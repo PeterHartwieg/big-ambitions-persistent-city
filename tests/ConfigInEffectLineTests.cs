@@ -51,11 +51,12 @@ public sealed class ConfigInEffectLineTests
     }
 
     [Theory]
-    [InlineData(1d / 3)] [InlineData(0.1)] [InlineData(0.30000000000000004)] [InlineData(299.99999999999994)] [InlineData(120)]
-    public void NumbersRoundTripExactlyInShortestForm(double value)
+    [InlineData(1d / 3, "0.3333333333333333")] [InlineData(0.1, "0.1")] [InlineData(0.30000000000000004, "0.30000000000000004")]
+    [InlineData(299.99999999999994, "299.99999999999994")] [InlineData(120, "120")]
+    public void NumbersRoundTripExactlyInShortestForm(double value, string expected)
     {
         string text = PrototypeSettings.RoundTrip(value);
+        Assert.Equal(expected, text);
         Assert.Equal(value, double.Parse(text, CultureInfo.InvariantCulture));
-        Assert.Equal(value.ToString("R", CultureInfo.InvariantCulture), text);
     }
 }

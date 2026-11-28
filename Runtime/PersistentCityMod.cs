@@ -245,6 +245,7 @@ namespace PersistentCity.Runtime
                     Say("Persistent City is disabled by a developer configuration override. Remove the override and reload the city to start it.");
                     enabled = false;
                 }
+                else log.Info(settings.ConfigInEffectLine());
             }
             catch (Exception error) { Fail(error.Message); }
         }
