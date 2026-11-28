@@ -29,7 +29,7 @@ In the Street Food repository. The PC side is implemented. See the [E6 plan](e6-
 | Item | Status | Needs |
 | --- | --- | --- |
 | Batched rig run of merged checks | partial | Current head; the GR, #239 and E6 rows in the [rig checklist](../rig-checklist.md). |
-| F4f gate run record | planned, not launched | Sealed FT-F4 and FT-F9 fixtures and the ops landing. Q6 and the gate crowd (256/64/120) are answered ([F4 plan](f4-perf-gate.md)). |
+| F4f gate run record | run recorded, verdict: G1 passed, full gate not established | [28e evidence](../rig-checklist.md#rig-28-nov-e-pc-f4f-g1-only-re-run-for-389). Chunked timed checks remain open. |
 | Recorded rig walk-through | planned | The same street at morning, midday and night. |
 | Final performance gate | planned | Final development head; save latency in its own requested run. |
 | Hands-on session | planned | Peter, last. |
