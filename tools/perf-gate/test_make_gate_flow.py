@@ -713,7 +713,7 @@ DEFAULT_MD_SHA256 = 'd603518242db44023ab9ee71bdb7cb520af61818ce1a6781e9d3ae73272
 DEFAULT_CHUNKS_SHA256 = '2741f6b3c440785ddb8743c8eb31b229064cebce9ea242a9c6396aab13b38978'
 DEFAULT_LIST_SHA256 = '0bb3707bd41305de6c2539e0df0d18cdd425635d1264c067a68a9e34e97afb66'
 CURRENT_INPUTS_SHA256 = '2fb6e9fcb067716094afacd7fee628718741dd1bbdbb82299f46244bf574a131'
-CURRENT_FLOW_SHA256 = '05cd9e92b312d05813a2bbf15789209d1e7fb9dac162ee54ade218d2ec0ec765'
+CURRENT_FLOW_SHA256 = '601741674a3877d442c37143c2c14363cd513bd11520f814aab953747a7d9d60'
 CURRENT_MD_SHA256 = 'aa0fbcd7bc051bfe0c7b3e6d3cdaea5889b32b0322d389e23339ed1db9246b59'
 CATALOGUE = gen.chunk_catalogue(FIXTURES, SCRIPTS, CONTRACT, DIGEST)
 BLOCKED_CHUNKS = [c['id'] for c in CATALOGUE if c['blocked']]
@@ -1321,9 +1321,13 @@ class ExistingFixtureTests(unittest.TestCase):
                                and s['args'].get('property') == 'AccountingDiagnostics')
             readiness = next(s for s in between if s['op'] == 'pc.readiness')
             self.assertEqual([s['op'] for s in between[:6]],
-                             ['ft.time', 'autosave.verify_off', 'ft.state', 'pc.state', 'pc.state', 'pc.readiness'])
+                             ['ft.time', 'autosave.verify_off', 'ft.state', 'pc.state', 'pc.readiness', 'pc.state'])
             self.assertEqual(between[0]['args']['pause'], True, 'pause is the next step after the load')
-            self.assertEqual([between[3], between[4]], [natives[0], diagnostics])
+            self.assertEqual([between[3], between[4], between[5]], [natives[0], readiness, diagnostics],
+                             'the factor is read after readiness, when StartCityClock has applied it')
+            self.assertEqual((diagnostics['args']['action'], diagnostics['args']['after']), ('read', readiness['id']))
+            self.assertIn('before the save', diagnostics['args']['on_mismatch'])
+            self.assertEqual(extraction['args']['consumes'], gen.EXTRACTION_OUTPUT)
             self.assertEqual(len(natives), 2)
             self.assertEqual(steps[index_of(save) - 2:index_of(save)], [boundary, natives[1]])
             for n in natives:
@@ -1340,7 +1344,7 @@ class ExistingFixtureTests(unittest.TestCase):
                               retime['report_lines']),
                              (gen.RETIME_COMMIT, 1, gen.RETIME_RESTART, 0, list(gen.RETIME_REPORT)))
             self.assertNotIn('rate', retime)
-            self.assertIn(f"step {diagnostics['id']}", retime['rate_rule'])
+            self.assertIn('AccountingDiagnostics read after readiness', retime['rate_rule'])
             self.assertIn('before the save', readiness['args']['on_mismatch'])
             self.assertEqual(boundary['args']['boundary_of'], clock['id'])
             self.assertEqual(boundary['args']['after_retime_of'], readiness['id'])
@@ -1358,8 +1362,10 @@ class ExistingFixtureTests(unittest.TestCase):
         clock = dict(day=3, weekday='Wednesday', time='06:00', paused=True, speed=1, run_until=None, arrived_at=None,
                      keep_needs=False)
         native = dict(day=3, hour=6, minute=0.01)
-        extraction = dict(id='a1', state='complete', summary=dict(
-            source=dict(name='copy', sha256='x'), native=dict(native, money=1000.0, save_name='copy'), key_count=4))
+        summary = dict(source=dict(name='copy', sha256='x'), native=dict(native, money=1000.0, save_name='copy'),
+                       key_count=4)
+        extraction = dict(summary, label='source', evidence_path='pcsave/source.json', sha256='y', epoch=None)
+        take = dict(before=dict(state='idle'), after=dict(id='a1', state='complete', summary=summary))
         diagnostics = dict(property='AccountingDiagnostics', runtime='PersistentCity.Runtime.PopulationRuntime',
                            native=dict(native, save='copy'), value=dict(policy='minute-epoch-drain-v1',
                                                                         configuredCalendarFactor=factor))
@@ -1412,9 +1418,17 @@ class ExistingFixtureTests(unittest.TestCase):
         flat = gen.save_boundary_failures('day 3 06:00', factor, extraction, clock, keys(None), diagnostics,
                                           commit + report, [], clock, keys(None))
         self.assertIn('the clock was not paused at the first read after the load', flat, 'the clock is under result.clock')
-        bare = gen.save_boundary_failures('day 3 06:00', factor, dict(summary=dict()), state(None), keys(None),
-                                          diagnostics, [], [], state(None), keys(None))
-        self.assertIn('the extraction has no native day, hour and minute', bare)
+        for reply in (extraction, take):
+            def run(load_native=None, boundary_native=None):
+                return gen.save_boundary_failures('day 3 06:00', factor, reply, state(None), keys(load_native),
+                                                  diagnostics, commit + report, [], state(None), keys(boundary_native))
+            self.assertEqual(run(), [], 'the fractional minute matches exactly')
+            self.assertEqual(run(boundary_native=dict(minute=0.02)), ['the native clock moved before the save'])
+        for reply in (dict(summary=dict()), dict(take, after=dict(take['after'], summary=dict())),
+                      take['after']):
+            bare = gen.save_boundary_failures('day 3 06:00', factor, reply, state(None), keys(None),
+                                              diagnostics, [], [], state(None), keys(None))
+            self.assertIn('the extraction has no native day, hour and minute', bare)
 
     def test_a_stop_after_the_lease_with_invalidation_incomplete_never_releases_a_usable_record(self):
         steps = FIXTURES_CHUNK['steps']

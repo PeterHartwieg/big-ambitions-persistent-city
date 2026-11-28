@@ -490,12 +490,15 @@ def save_checkpoint(f, c, name, minute):
 SAVE_BOUNDARY_RULE = ('the cold-load extraction boundary, in the sequence of the Rig cold-load receipts: extract the '
                       "copy's native day, hour and fractional minute with pcsave; ft.load the copy by name and pause "
                       'it with a separate ft.time call as the next step; read the FT clock and the live native clock '
-                      '(pcstate keys), which must equal the extraction; verify the configured GameClockFactor from '
-                      'AccountingDiagnostics; let the load-time Clock retime commit at most once and write its report '
-                      'while readiness is awaited; then read both clocks again right before the save, with no later '
+                      '(pcstate keys), which must equal the extraction; let the load-time Clock retime commit at most '
+                      'once and write its report while readiness is awaited; then verify the configured '
+                      'GameClockFactor with a pcstate read of AccountingDiagnostics; then read both clocks again right before the save, with no later '
                       'retime commit or restart; the FT clock reads whole minutes, the native clock catches drift '
                       'inside 06:00, and the PC cold-load digest of the reloaded first checkpoint must equal the one '
                       'the receipts pinned')
+
+EXTRACTION_OUTPUT = ('the flow runner pcsave summary (pcsave/<label>.summary.json): the native clock is its top-level '
+                     'native; the raw RIG-PCSAVE take reply carries the same object at after.summary.native')
 
 RETIME_COMMIT = 'Food reach at clock rate '
 RETIME_RESTART = 'the retime restarts in slices'
@@ -520,16 +523,22 @@ def ft_clock(reply):
 
 
 def native_clock(reply):
-    reply = reply or {}
-    native = reply.get('native') or (reply.get('summary') or {}).get('native') or {}
+    native = (reply or {}).get('native') or {}
     return tuple(native.get(k) for k in NATIVE_CLOCK)
+
+
+def extraction_clock(extraction):
+    extraction = extraction or {}
+    if 'after' in extraction:
+        extraction = (extraction.get('after') or {}).get('summary') or {}
+    return native_clock(extraction)
 
 
 def save_boundary_failures(state_at, factor, extraction, load_state, load_native, diagnostics, readiness_lines,
                            later_lines, boundary_state, boundary_native):
     out = []
     load_read, boundary_read = ft_clock(load_state), ft_clock(boundary_state)
-    source = native_clock(extraction)
+    source = extraction_clock(extraction)
     if None in source:
         out.append('the extraction has no native day, hour and minute')
     if not load_read.get('paused'):
@@ -576,7 +585,8 @@ def prepare_existing(f, name, spec):
     day, at = ex['state_at'].removeprefix('day ').split(' ')
     copy = f"copy of {ex['ft_save']}"
     extraction = f.add('pc.save_extract', c, dict(
-        save=copy, record='source native clock: summary.native day, hour and minute (fractional) as serialized',
+        save=copy, consumes=EXTRACTION_OUTPUT,
+        record='source native clock: native day, hour and minute (fractional) as serialized',
         rule='read only: pcsave copies the file before it deserializes it',
         on_mismatch='stop the chunk before any timing and publish no fixtures record; run the on_stop steps'),
         'candidate')
@@ -590,31 +600,32 @@ def prepare_existing(f, name, spec):
                                       rule=SAVE_BOUNDARY_RULE,
                                       on_mismatch='stop the chunk before any timing and publish no fixtures record; '
                                                   'run the on_stop steps'), 'candidate')
-    native_expect = (f"native day, hour and minute equal to step {extraction['id']}'s summary.native, compared "
+    native_expect = (f"native day, hour and minute equal to step {extraction['id']}'s native in its pcsave summary, compared "
                      'exactly, fractional minute included')
     f.add('pc.state', c, dict(action='keys', record='load native clock: the reply native (day, hour, minute)',
                               expect=native_expect, boundary_of=extraction['id'], rule=SAVE_BOUNDARY_RULE,
                               on_mismatch='stop the chunk before any timing and publish no fixtures record; run the '
                                           'on_stop steps'), 'candidate')
-    diagnostics = f.add('pc.state', c, dict(
-        property='AccountingDiagnostics', record='value.configuredCalendarFactor',
-        expect=dict(configuredCalendarFactor=factor),
-        rule='the configured GameClockFactor read from the PC runtime; the FT speed readback is MinutesMultiplier '
-             'divided by the GameSpeed preference and does not give the native rate',
-        on_mismatch='stop the chunk before any timing and publish no fixtures record; run the on_stop steps'),
-        'candidate')
     readiness = f.add('pc.readiness', c, dict(
         expect='simulation ready; accounting text no longer says held', clock='paused',
         load_retime=dict(commit_line=RETIME_COMMIT, at_most=1,
-                         rate_rule=f'the commit line counts the retime; its rate is recorded and not compared: the '
-                                   f'factor is verified by step {diagnostics["id"]}, and no absolute native '
-                                   'MinutesMultiplier is read',
+                         rate_rule='the commit line counts the retime; its rate is recorded and not compared: the '
+                                   'factor is verified by the AccountingDiagnostics read after readiness, and no '
+                                   'absolute native MinutesMultiplier is read',
                          restart_line=RETIME_RESTART, restarts=0, report_lines=list(RETIME_REPORT),
                          wait='when a commit line appeared, readiness also waits for all three report lines; the '
                               'report, allocation, frames, degraded and over-bound report lines are one retime, '
                               'never a second one',
                          record='every Player.log line since the load that starts with "Clock retime" or contains '
                                 'the commit or restart text'),
+        on_mismatch='stop the chunk before the save and publish no fixtures record; run the on_stop steps'),
+        'candidate')
+    f.add('pc.state', c, dict(
+        action='read', property='AccountingDiagnostics', after=readiness['id'], record='value.configuredCalendarFactor',
+        expect=dict(configuredCalendarFactor=factor),
+        rule='the configured GameClockFactor read from the PC runtime after readiness, once StartCityClock has applied '
+             'it; before that the clock factor is still the default 1. The FT speed readback is MinutesMultiplier '
+             'divided by the GameSpeed preference and does not give the native rate',
         on_mismatch='stop the chunk before the save and publish no fixtures record; run the on_stop steps'),
         'candidate')
     f.add('pc.state', c, dict(key='persistentcity:state_v1', read='persisted',
