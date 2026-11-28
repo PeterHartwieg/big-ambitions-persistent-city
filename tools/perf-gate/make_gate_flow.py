@@ -32,6 +32,7 @@ CAPABILITIES = {
     'RIG-VIEW screen_pos': (EXISTING, 'screen_pos list for body counts'),
     'RIG-WEEKS time_machine': (EXISTING, 'time-machine skip'),
     'Player.log collection': (EXISTING, 'Player.log lines and evidence in rig flow run'),
+    'RIG-PCSTATE': (EXISTING, 'persistentcity:state_v1 SHA-256 read from the loaded city'),
     'RIG-PERF-UNION': (PENDING, 'stage, arm, measure, stop and page-export the F4b probe through RIG-MODSET'),
     'RIG-PRESENT': (PENDING, 'ETW presentation trace bound to the game process, QPC timestamps, CSV export'),
     'RIG-FOREGROUND': (PENDING, 'focused foreground window at declared resolution, preset, vsync and cap, read back'),
@@ -62,7 +63,8 @@ OPS = {
     'fixture.produce': ['RIG-F4-PRODUCER'], 'fixture.shops': ['RIG-SHOPFIX'], 'fixture.stress': ['RIG-PCFIX'],
     'fixture.car': ['RIG-DRIVE'], 'fixture.anchors': ['FT state', 'RIG-VIEW screen_pos'],
     'fixture.copy': ['rig flow run'], 'fixture.hash': ['rig flow run'], 'fixture.remove_copies': ['rig flow run'],
-    'fixture.verify_inputs': ['rig flow run'],
+    'fixture.verify_inputs': ['rig flow run'], 'fixture.record': ['rig flow run'],
+    'fixture.record_verify': ['rig flow run'], 'pc.state': ['RIG-PCSTATE'],
     'ft.load': ['FT load'], 'ft.save': ['FT save'], 'ft.time': ['FT time'], 'ft.teleport': ['FT teleport'],
     'ft.state': ['FT state'], 'ft.console': ['FT console'],
     'pc.readiness': ['FT state', 'FT console'], 'native.readiness': ['FT state', 'RIG-PERF-UNION'],
@@ -170,6 +172,7 @@ class Flow:
         self.abort_after = round(self.planned * fixtures['abort_after_planned_fraction'], 3)
         self.lead = fixtures['checkpoint_lead_game_minutes']
         self.chunk = None
+        self.run = '${run}'
         self.g1_lite_bodies = False
         self.load_factor = {}
         self.created, self.blocked_sources = set(), {}
@@ -483,6 +486,10 @@ def prepare_existing(f, name, spec):
     f.add('ft.load', c, dict(save=f"copy of {ex['ft_save']}"), 'candidate')
     f.add('autosave.verify_off', c, dict(after='load'), 'candidate')
     f.add('pc.readiness', c, dict(expect='simulation ready; accounting text no longer says held'), 'candidate')
+    f.add('pc.state', c, dict(key='persistentcity:state_v1', boundary='cold-load extraction receipt of the loaded copy, '
+                              'the boundary of the pinned PC cold-load receipt', expect_sha256=ex['pc_cold_load_state_sha256'],
+                              on_mismatch='stop the chunk before any timing and publish no fixtures record; run the '
+                                          'on_stop steps'), 'candidate')
     population = spec['expected_population']
     f.add('ft.console', c, dict(line='pc population manifest',
                                 expect=dict(residents=ex['residents'], visitors_about=ex['visitors_about']),
@@ -513,6 +520,31 @@ def prepare_existing(f, name, spec):
         f.add('ft.time', c, dict(advance_to=f'day 3 {hhmm(minute)}', speed=3), 'candidate')
         save_checkpoint(f, c, name, minute)
     f.end_process(c)
+
+
+def fixtures_record_path(f):
+    return f'build/perf-gate/{f.run}/fixtures-record.json'
+
+
+def fixtures_record_binding(f):
+    out = dict(run=f.run, path=fixtures_record_path(f), complete=True, sources={})
+    for name, spec in f.fixtures['fixtures'].items():
+        ex = spec.get('existing')
+        if ex:
+            out['sources'][name] = dict(ft_save=ex['ft_save'], sha256=ex['sha256'],
+                                        pc_cold_load_state_sha256=ex['pc_cold_load_state_sha256'])
+    return out
+
+
+def publish_fixtures_record(f, checks):
+    hashes = [s for s in f.steps if s['op'] == 'fixture.hash' and s['args'].get('record') == 'fixtures[].provenance_hash']
+    f.add('fixture.record', checks, dict(
+        fixtures_record_binding(f), action='publish', checkpoints=sorted(s['args']['save'] for s in hashes),
+        checkpoint_hashes_from=[s['id'] for s in hashes],
+        source_verified_by=[s['id'] for s in f.steps if s['op'] in ('fixture.hash', 'pc.state')
+                            and 'expect_sha256' in s['args']],
+        rule='write only after every earlier step of this chunk passed; first delete any record at this path; a '
+             'stopped chunk publishes no record'))
 
 
 def prepare_fixtures(f):
@@ -845,6 +877,7 @@ def estimate_real_seconds(f):
 def build_flow(fixtures, scripts, contract, inputs_sha256, movement_state=None, run_id=None):
     fixtures = _with_run_id(fixtures, run_id)
     f = Flow(fixtures, scripts, contract)
+    f.run = run_id or f.run
     preflight(f, movement_state)
     produce_fixtures(f)
     preflight_profile(f)
@@ -852,6 +885,7 @@ def build_flow(fixtures, scripts, contract, inputs_sha256, movement_state=None, 
     f.add('header.require', ['G1'], dict(fields=[x for x in contract['header']['required'] + I1_FIELDS
                                                  if x not in OBSERVED_FIELDS],
                                          on_missing='stop the batch before timing; run the on_stop steps'))
+    publish_fixtures_record(f, ['fixtures'])
     g2_g3(f)
     matrix(f)
     g9(f)
@@ -884,7 +918,7 @@ def build_flow(fixtures, scripts, contract, inputs_sha256, movement_state=None, 
         'capabilities': {n: dict(status=s, what=w) for n, (s, w) in CAPABILITIES.items()},
         'run_header': run_header(f, movement_state),
         'checks': check_summary(f),
-        'pending_capabilities': {n: dict(steps=len(ids), first=ids[0]) for n, ids in sorted(pending_index.items())},
+        'pending_capabilities': pending_summary(f, pending_index),
         'processes': [dict(process=p, **i) for p, i in sorted(f.process_info.items())],
         'windows': f.windows,
         'estimated_real_seconds': estimate_real_seconds(f),
@@ -892,6 +926,16 @@ def build_flow(fixtures, scripts, contract, inputs_sha256, movement_state=None, 
     }
     if f.blocked_windows:
         out['blocked'] = f.blocked_windows
+    return out
+
+
+def pending_summary(f, pending_index):
+    optional = {s['id'] for s in f.steps if s.get('optional')}
+    out = {}
+    for n, ids in sorted(pending_index.items()):
+        out[n] = dict(steps=len(ids), first=ids[0])
+        if all(i in optional for i in ids):
+            out[n]['optional_only'] = True
     return out
 
 
@@ -955,8 +999,14 @@ def g1_lite(f, movement_state, checkpoints, fixtures_chunk, settings='primary'):
     next(s for s in f.steps if s['op'] == 'sampler.start')['args']['sampler'] = 'dotnet contamination sampler, whole chunk'
     f.add('trace.check', c, dict(expect='PresentMon-class presentation tracer installed and startable',
                                  record='tracer version for rig_capabilities'))
+    if checkpoints:
+        f.add('fixture.record_verify', c, dict(fixtures_record_binding(f), checkpoints=checkpoints,
+                                               expect='the record exists at path, is complete, names this run and '
+                                                      'these source hashes, and lists every checkpoint',
+                                               on_mismatch='stop the chunk before timing; run the on_stop steps'))
     for save in checkpoints:
-        f.add('fixture.hash', c, dict(save=save, expect='provenance hash recorded by the fixtures chunk',
+        f.add('fixture.hash', c, dict(save=save, record=fixtures_record_path(f),
+                                      expect=f'the sha256 of {save} in {fixtures_record_path(f)}',
                                       on_mismatch='stop the chunk before timing; run the on_stop steps'))
 
 
@@ -1173,6 +1223,7 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
                                                     if s['op'] == 'fixture.copy'})
     f = Flow(fixtures, scripts, contract)
     f.chunk = chunk_id
+    f.run = run_id or f.run
     f.allow_blocked = allow_blocked
     g1_lite(f, movement_state, checkpoints, fixtures_chunk, chunk_effective(scratch)[1])
     if not fixtures_chunk:
@@ -1183,6 +1234,7 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
         f.end_process(['restore'])
     if fixtures_chunk:
         header_require(f, ['G1-lite'])
+        publish_fixtures_record(f, ['fixtures'])
     if chunk_id == 'G14':
         _g14_one_process(f)
     chunk_restore(f, chunk_id)
@@ -1192,7 +1244,7 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
     if enforce_target and minutes > CHUNK_MAX_MINUTES and not long_reason:
         raise FlowError(f'chunk {chunk_id} is estimated at {minutes} real minutes, over the {CHUNK_MAX_MINUTES} min '
                         f'target; split it')
-    first_verify = next((s['id'] for s in f.steps if s['op'] == 'fixture.hash'), None)
+    first_verify = next((s['id'] for s in f.steps if s['op'] in ('fixture.record_verify', 'fixture.hash')), None)
     fallback = {('ft.console', 'pc population manifest'): first_verify, ('fixture.shops', None): first_verify,
                 ('fixture.hash', None): first_verify, ('probe.page', None): None,
                 ('ft.state', 'pc_config'): None, ('script.run', 'S-path'): None}
@@ -1220,7 +1272,8 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
     if not fixtures_chunk:
         header['fixtures'].update(filled_by=None, source="the fixtures chunk's provenance record (every fixture and "
                                                          'checkpoint hash), the same in every chunk',
-                                  verified_by=[s['id'] for s in f.steps if s['op'] == 'fixture.hash'],
+                                  verified_by=[s['id'] for s in f.steps
+                                               if s['op'] in ('fixture.record_verify', 'fixture.hash')],
                                   note='G1-lite verifies the checkpoints this chunk loads against that record')
     for field in ('logical_population', 'business_load'):
         if not fixtures_chunk:
@@ -1279,7 +1332,7 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
         'capabilities': {n: dict(status=st, what=w) for n, (st, w) in CAPABILITIES.items()},
         'run_header': header,
         'checks': check_summary(f, [c for c in order if c in present]),
-        'pending_capabilities': {n: dict(steps=len(ids), first=ids[0]) for n, ids in sorted(pending_index.items())},
+        'pending_capabilities': pending_summary(f, pending_index),
         'processes': [dict(process=p, **i) for p, i in sorted(f.process_info.items())],
         'windows': f.windows,
         'estimated_real_seconds': seconds,
@@ -1333,6 +1386,10 @@ def chunk_catalogue(fixtures, scripts, contract, inputs_sha256, enforce_target=F
                         condition=w.get('labels', {}).get('condition'),
                         repetition=w.get('labels', {}).get('repetition'), alignment=w['id'] in ALIGNMENT_SEGMENTS)
                    for w in flow['windows']]
+        if ch.get('blocked'):
+            windows.append(dict(id=f'BLOCKED {chunk_id}: no report completes it until an owner decision',
+                                kind='window', build=None, process=None, arm=None, script=None, condition=None,
+                                repetition=None, alignment=False, blocked=True))
         out.append(dict(id=chunk_id, checks=ch['checks'], estimated_minutes=ch['estimated_minutes'], pc_lock=True,
                         required=ch['required'], long=ch['long'], over_target=ch['over_target'],
                         report=ch['report'], windows=windows, pc_config=ch['pc_config'],
