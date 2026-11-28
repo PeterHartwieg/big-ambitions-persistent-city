@@ -776,6 +776,35 @@ class ChunkTests(unittest.TestCase):
         self.assertEqual(gen.on_stop_plan(CHUNK_FLOWS['fixtures'], [s['id'] for s in fixtures[:fixtures.index(
             next(s for s in fixtures if s['op'] == 'fixture.produce'))]] + produce), [])
 
+    def test_snapshot_restores_need_a_completed_snapshot_taken_before_the_change(self):
+        pairs = (('autosave.snapshot', 'autosave.record_disable', ('autosave.restore', 'autosave.verify_restored')),
+                 ('settings.snapshot', 'settings.apply_readback', ('settings.restore',)),
+                 ('modset.snapshot', 'modset.apply', ('modset.restore',)),
+                 ('pcconfig.record', 'pcconfig.apply', ('pcconfig.restore',)))
+        for cid, flow in CHUNK_FLOWS.items():
+            steps = flow['steps']
+            ids = [s['id'] for s in steps]
+            body = [s for s in steps if not s.get('on_stop')]
+            for snap_op, change_op, restores in pairs:
+                change = next((i for i, s in enumerate(steps) if s['op'] == change_op and not s.get('on_stop')), None)
+                if change is None:
+                    continue
+                snap = next(i for i, s in enumerate(steps) if s['op'] == snap_op)
+                self.assertLess(snap, change, (cid, snap_op))
+                restore_ids = [s['id'] for s in steps if s.get('on_stop') and s['op'] in restores]
+                self.assertEqual([steps[ids.index(i)]['on_stop_requires']['snapshot'] for i in restore_ids],
+                                 [snap_op] * len(restores), (cid, snap_op))
+                for plan in (gen.on_stop_plan(flow, ids[:snap], started=[ids[snap]]),
+                             gen.on_stop_plan(flow, [s['id'] for s in body if s['op'] != snap_op],
+                                              started=[ids[change]])):
+                    self.assertFalse(set(restore_ids) & set(plan), (cid, snap_op))
+                    self.assertEqual(steps[ids.index(plan[-1])]['op'], 'rig.lease', (cid, snap_op))
+                    self.assertIn('rig.restore_files', [steps[ids.index(i)]['op'] for i in plan], (cid, snap_op))
+                plan = gen.on_stop_plan(flow, ids[:change], started=[ids[change]])
+                self.assertLessEqual(set(restore_ids), set(plan), (cid, snap_op))
+                self.assertEqual(steps[ids.index(plan[-1])]['op'], 'rig.lease', (cid, snap_op))
+            self.assertIn('snapshot', flow['rules']['on_stop'], cid)
+
     def test_g10_warms_up_before_each_l4_skip(self):
         steps = CHUNK_FLOWS['G10']['steps']
         skips = [w['id'] for w in CHUNK_FLOWS['G10']['windows'] if w['id'].startswith('G10.skip-120')]

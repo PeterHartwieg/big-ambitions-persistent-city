@@ -50,6 +50,8 @@ OPS = {
     'game.build': ['rig flow run'], 'artifacts.hash': ['RIG-MODSET'], 'header.require': ['rig flow run'],
     'autosave.record_disable': ['rig flow run autosave guard'], 'autosave.verify_off': ['health autosave_disabled'],
     'autosave.restore': ['rig flow run autosave guard'], 'autosave.verify_restored': ['rig flow run autosave guard'],
+    'autosave.snapshot': ['rig flow run autosave guard'], 'settings.snapshot': ['RIG-FOREGROUND'],
+    'modset.snapshot': ['RIG-MODSET'],
     'settings.apply_readback': ['RIG-FOREGROUND'], 'settings.readback': ['RIG-FOREGROUND'],
     'settings.restore': ['RIG-FOREGROUND'],
     'priority.high': ['RIG-PRIORITY'], 'sampler.start': ['RIG-PRIORITY'], 'sampler.read': ['RIG-PRIORITY'],
@@ -825,6 +827,10 @@ def g1_lite(f, movement_state, checkpoints, fixtures_chunk, settings='primary'):
         produce_fixtures(f)
     else:
         f.add('rig.lease', c, dict(action='acquire', note='this chunk holds its own lease and releases it at its end'))
+    for op, what in (('autosave.snapshot', 'original autosave setting of the isolated profile'),
+                     ('settings.snapshot', 'original resolution, preset, vsync and cap of the isolated profile'),
+                     ('modset.snapshot', 'original mod DLL set')):
+        f.add(op, c, dict(record=what, before='any change this chunk makes'))
     preflight_profile(f, c, settings)
     next(s for s in f.steps if s['op'] == 'sampler.start')['args']['sampler'] = 'dotnet contamination sampler, whole chunk'
     f.add('trace.check', c, dict(expect='PresentMon-class presentation tracer installed and startable',
@@ -841,41 +847,49 @@ def header_require(f, checks):
 
 
 RESTORE_STEPS = (
-    ('log.collect', None, ('process.launch',)),
-    ('process.stop', dict(note='no-op when no player is running'), ('process.launch',)),
-    ('trace.stop', dict(note='stop PresentMon; no-op when no trace is running'), ('trace.start',)),
-    ('sampler.stop', {}, ('sampler.start',)),
+    ('log.collect', None, ('process.launch',), None),
+    ('process.stop', dict(note='no-op when no player is running'), ('process.launch',), None),
+    ('trace.stop', dict(note='stop PresentMon; no-op when no trace is running'), ('trace.start',), None),
+    ('sampler.stop', {}, ('sampler.start',), None),
     ('priority.restore', dict(to='original priority of every process this chunk raised; no-op after process.stop'),
-     ('priority.high',)),
-    ('modset.restore', dict(to='original mod DLL set recorded by this chunk\'s first modset.apply'), ('modset.apply',)),
-    ('pcconfig.restore', dict(rows="original PC config recorded in this chunk's G1-lite"), ('pcconfig.record',)),
-    ('settings.restore', dict(to="original resolution, preset, vsync, cap recorded by this chunk's first "
-                                 "settings.apply_readback"), ('settings.apply_readback',)),
-    ('autosave.restore', dict(to="original setting recorded in this chunk's G1-lite"), ('autosave.record_disable',)),
-    ('autosave.verify_restored', {}, ('autosave.record_disable',)),
-    ('fixture.remove_copies', dict(keep='window checkpoints saved by the fixtures chunk'), ('fixture.copy',)),
-    ('fixture.verify_inputs', {}, ('fixture.copy',)),
+     ('priority.high',), None),
+    ('modset.restore', dict(to="original mod DLL set recorded by this chunk's modset.snapshot"), ('modset.apply',),
+     'modset.snapshot'),
+    ('pcconfig.restore', dict(rows="original PC config recorded in this chunk's G1-lite"), ('pcconfig.apply',),
+     'pcconfig.record'),
+    ('settings.restore', dict(to="original resolution, preset, vsync, cap recorded by this chunk's settings.snapshot"),
+     ('settings.apply_readback',), 'settings.snapshot'),
+    ('autosave.restore', dict(to="original setting recorded by this chunk's autosave.snapshot"),
+     ('autosave.record_disable',), 'autosave.snapshot'),
+    ('autosave.verify_restored', {}, ('autosave.record_disable',), 'autosave.snapshot'),
+    ('fixture.remove_copies', dict(keep='window checkpoints saved by the fixtures chunk'), ('fixture.copy',), None),
+    ('fixture.verify_inputs', {}, ('fixture.copy',), None),
     ('rig.restore_files', dict(restore='preexisting rig files and preferences this chunk snapshotted after acquiring '
-                                       'the lease'), ()),
-    ('rig.lease', dict(action='release'), ()),
+                                       'the lease'), (), None),
+    ('rig.lease', dict(action='release'), (), None),
 )
 ON_STOP_RULE = ('if the chunk stops early, run the on_stop steps in order, each only while this chunk holds the rig '
                 'lease (its rig.lease acquire completed and the lease is still its own) and only when it started '
                 'one of the step\'s on_stop_requires.started_any ops (none listed: the lease alone); a step counts '
                 'as started once the runner begins it, before it reports completion, so a launch, trace start or '
-                'settings apply that timed out is still stopped or restored; a denied or lost lease runs none of '
-                'them; the lease release is last')
+                'settings apply that timed out is still stopped or restored; a restore that names '
+                'on_stop_requires.snapshot runs only when that snapshot step completed, and the snapshot steps run '
+                'before the first change they cover, so a restore never needs a snapshot that does not exist; a '
+                'skipped or failed restore does not stop the later on_stop steps; a denied or lost lease runs none '
+                'of them; the lease release is last')
 
 
 def chunk_restore(f, chunk_id):
     c = ['restore']
     if f.process is not None:
         f.end_process(c)
-    for op, args, opened in RESTORE_STEPS:
+    for op, args, opened, snapshot in RESTORE_STEPS:
         if op == 'log.collect':
             args = dict(collect=['Player.log', 'RLO frame-diagnostic lines', 'fix-128 summary lines'], chunk=chunk_id)
-        f.add(op, c, args, on_stop=True,
-              on_stop_requires=dict(lease='held by this chunk', started_any=list(opened)))
+        requires = dict(lease='held by this chunk', started_any=list(opened))
+        if snapshot:
+            requires['snapshot'] = snapshot
+        f.add(op, c, args, on_stop=True, on_stop_requires=requires)
 
 
 def on_stop_plan(flow, completed, lease_owned=True, started=()):
@@ -886,11 +900,15 @@ def on_stop_plan(flow, completed, lease_owned=True, started=()):
         return []
     begun = done | set(started)
     ops = {s['op'] for s in flow['steps'] if s['id'] in begun and not s.get('on_stop')}
+    captured = {s['op'] for s in flow['steps'] if s['id'] in done and not s.get('on_stop')}
     plan = []
     for s in flow['steps']:
         if not s.get('on_stop') or s['id'] in done:
             continue
         need = s['on_stop_requires']['started_any']
+        snapshot = s['on_stop_requires'].get('snapshot')
+        if snapshot and snapshot not in captured:
+            continue
         if not need or ops & set(need):
             plan.append(s['id'])
     return plan
