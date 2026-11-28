@@ -209,3 +209,34 @@ The F4 gate is the performance segment of the next combined native/perf batch. I
 6. G12, only when separately requested, after the gameplay segment and never inside it.
 
 A batch that runs before F2d merges produces a labelled baseline. F4f's final verdict needs the batch after F2d (preferably after F2e), on a head that includes F5i if it has merged by then.
+
+### Chunked execution
+
+Peter, 28 November 2026: the locked PC segment runs as independent sessions of about 60 to 70 minutes instead of one 4 to 8 hour lock. The gate does not change: `perf-gate/v2`, every threshold and budget, the crowd (256 walkers, 64 cars, 120 m), `fixtures.json` and the analyzer's judging are as above.
+
+`python tools/perf-gate/make_gate_flow.py --list-chunks` lists the chunks with their estimated real minutes, and `--chunk <id> --out <flow.json> [--md-out <flow.md>]` writes one chunk flow. Without `--chunk` the generator writes the same single batch flow as before. Each PC chunk takes its own lease and starts with G1-lite: identity and hashes, the profile (autosave recorded and off, settings, PC config recorded, dotnet sampler), the presentation tracer, and the hashes of the checkpoints it loads. The declared crowd and clock factor are checked when the flow is generated and read back at every candidate launch, together with physical bodies after the first candidate load. Then the chunk loads its checkpoints, warms up, runs its windows, and ends with the restore steps (`on_stop`, so also on early exit): PresentMon and sampler stop, priority, mod set, PC config, settings and autosave restored, copies removed, lease released. A restore step runs only while the chunk holds the lease and only for a resource the chunk opened or recorded; a denied or lost lease runs none, and the release comes last. Chunks share only the fixtures chunk's checkpoints on disk.
+
+| Chunk | Checks | Est. min |
+| --- | --- | ---: |
+| `fixtures` (run first) | fixture production and checkpoints | 56 |
+| `G2-G3` | G2, G3 | 27 |
+| `G4.<window>.r<n>`, 14 chunks: W-idle r1-r2, W-morning r1-r4, W-lunch r1-r2, W-evening r1-r4, W-midnight r1-r2 | G4 (with G5 on evening S-path, G8 at lunch, evening and midnight); one ABAB repetition of S-stationary and S-path | 51 each |
+| `G4.W-evening-High.r1-r2` | G4 report-only arm, outside the overall verdict | 64 |
+| `G5.W-evening.S-sweep.r1-r2`, `.r3-r4` | G5 | 64 each |
+| `G6.W-evening.S-drive.r1-r2`, `.r3-r4` | G6 | 64 each |
+| `G7.W-lunch.S-manage.r1-r2` | G7 | 64 |
+| `G9` | G9 | 45 |
+| `G13` | G13 | 30 |
+| `G14` | G14 | 93 |
+| `G10` | G10 (warm-up before each L4 skip) | 17 |
+| `G11` | box-side rollup, no rig lease | 0 |
+
+Estimates are at the declared unheld pace and count loads, warm-up, prime windows, gate windows, segments and checkpoint advances. The generator refuses any chunk other than G14 estimated over 70 minutes. G14 is the exception: its three soak days run in one game process, because splitting them across sessions resets the managed heap and R1 can no longer be judged. The generator refuses any split G14 id. G12 is not requested; G15 stays deferred.
+
+**Rollup.** Each chunk's box-side steps run `analyze.py` on that chunk alone and write `report-<chunk id>.json`; a chunk with segments then adds the rig's segment records (complete, valid) under `segments` without touching the analyzer's rows. G11 runs `python tools/perf-gate/report.py --rollup-dir . --json-out rollup.json --md-out rollup.md`, which reads the reports present; `--rollup <reports>` also works:
+
+- Every chunk header carries the same campaign identity: the host capability inventory (every capability with its version) and the fixtures chunk's provenance record. `pc_config` and `settings_read_back` are the chunk's effective declared values: G9 runs GameClockFactor 1 and the High-preset arm reads back High.
+- The rollup is refused when the reports differ in any other Decision 8 header field (`contract-v2.json` `header.required`), contract, contract SHA-256 or source, when a report's `pc_config` or `settings_read_back` differs from its chunk's declared value, or when a report holds windows or segments from another chunk.
+- A row fails when any report fails it. A row passes when every chunk that measures it has a complete report that passes it; `dense_street` needs one. A chunk without a report is `not run`. A report is complete when every gate window is present and valid and every segment has a complete, valid record; an incomplete report establishes nothing.
+- Reruns: all reports for a chunk are read. One complete passing report establishes the chunk, and a failure in any of them stays a failure.
+- Overall: `not established` until every required chunk has a complete report, with failed rows kept at row level; then `fail` when a judged row fails, otherwise the analyzer's overall rule, including the native-baseline exception.
