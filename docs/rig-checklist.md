@@ -28355,3 +28355,140 @@ The isolated player stopped cleanly. Both the full session and strict post-quit 
 Raw evidence is in `persistent-city-rig-2026-11-25i-mac`. The SHA-256 of `evidence-sha256.txt` is `58e43df040ae368fdf2bac147622ae340f61bf43608ad658c02ab3515f28eb2f`.
 
 Refs #379 #380
+
+## Rig 28 Nov d (PC, F4f gate run; supersedes 28c / #387)
+
+**Verdict — not established (blocked in G1).** G1 FAIL on the incomplete live configuration header. G2–G15 NOT RUN. Counts are **0 pass, 0 partial, 1 fail, 14 not run**. The 60 FPS claim, matched impact and dense-traffic criterion remain unestablished. The dependency-only baseline was unmeasured.
+
+### Run header
+
+| Field | Observation |
+| --- | --- |
+| Run and contract | persistent-city-rig-2026-11-28d-pc, agent1 on the Windows PC, 28 November 2026 Europe/Berlin. `perf-gate/v2`, `movement=F2e`, final-verdict configuration at 256 walkers, 64 cars and 120 m. |
+| Candidate | `a548e91471292e4d2b4df76a568d51dc4e666b7b` (#386), freshly rebuilt from a detached worktree using Windows Steam Managed references. Staged `PersistentCity.dll` SHA-256 `c36aaec1c97c51238c85e3104f88375bb011f451c1de24778eb846f22b9c522b`. |
+| F4b probe | Offline scope check passed (50 patches, 7 messages, 8 events, 0 helpers, 1 loop). DLL SHA-256 `8c6f2d4891781bfa06606445f873fb475fdedb96ea4d155abfc8e194a1e6d5f9`, expected-scope hash `4e2e1f1bdedf7f54b625c67d448979ddce92d609d5134c138ef190b59f84e55b`. Probe staging and native sampling belonged to G2. |
+| Rig and overlay | agent-rig `0756b69dd3d12e69ca87a4ec28b9c8891c9ee2e8` (#139, includes #138). Installed overlay `cb48714` and `AgentRigOps.dll` SHA-256 `8d9d18ddcf3748302cb96b3ea75eee07e6b866b95f3b1d05f6c76ff54f8f7b8d`. Runtime 7, Food Trucks 0.10.12, FT bridge protocol 1 on loopback port 18330. |
+| Installed build | Big Ambitions 3682, `reviewed-live5-cb48714`, manifest SHA-256 `8c1652a740c8540d3891859b8cde82e089a9dc810515cfeeffd7e9ec579ca4b1`. Proof before launch, in the caller-held flow and after stop verified 1517 files and excluded 78 RLO-generated InteriorDesigns paths including the index. |
+| Machine | Intel Core i5-13600KF (14 cores, 20 threads), NVIDIA GeForce RTX 4070, 63.84 GiB RAM, Windows 11 Pro build 26300.9974, driver 32.0.16.1088, 60 Hz, Balanced power plan. |
+| Capabilities exercised | Caller-held lease binding (#139), installed-build proof (#138), RIG-PCCONFIG keys (#137), RIG-FRAMECAP, RIG-FOREGROUND, RIG-PRIORITY, RIG-PRESENT, FT copy-on-load and console, RIG-PCSTATE and runtime gameplay save guard, at the revisions above. PresentMon 2.6.0 executable SHA-256 `b2a706bc6ad475749e3b7e3409263aa1e6906d45bdcf993f6dbc0f660188f1af`. Performance Log Users membership verified. |
+| Host load | Preflight and cleanup CPU 20% → 21%; available RAM 38.23 → 37.78 GiB. The 22.221 s preflight sampler saw 21.457% non-player CPU, led by other CLI work, PostgreSQL and Chrome. No dotnet activity surfaced among its top consumers. One active console session. PoE, OBS and the stream marker were absent at both snapshots. |
+| Fixtures | fixtures unsealed: Mac-produced saves (RLO 1.0.35), cold-load verified on PC by Rig 28 Nov, sha256 and state_sha256 below; no .v1.fixture.json manifest, no PC game_build-pinned production report. |
+
+### G1 readbacks
+
+| Check | Observed |
+| --- | --- |
+| Caller-held flow | All 18 steps passed, exit 0. Startup and post-load selfchecks and the log check passed. The flow verified it still held the caller's lease with pending 0 at cleanup. |
+| Foreground and frame cap | Owned foreground client and game both 1920×1080, focused, windowed, Low, vsync 0, target cap 90 and frame cap applied. |
+| Priority | `BelowNormal` → `High` with sampler start/stop. Flow verified restoration to `BelowNormal`. |
+| PresentMon | Pin probe, start, running status and stop passed. Closed ETW session, 620 owned-PID rows, 0 foreign rows, 0 intervals skipped, monotonic QPC and GPU-busy column. G1 smoke only. |
+| Autosave | Gameplay guard confirmed at startup and after load with `autosave_disabled=true`. Live save read showed the native preference of 5 min and max 3, guard installed, zero save attempts and no save in progress. The guard suppresses autosave without writing the native preferences. |
+| PC config staged | RIG-PCCONFIG accepted and receipt-pinned JSON numbers `GameClockFactor=0.3333333333333333`, `MaximumPedestrians=256`, `MaximumVehicles=64` and `PhysicalRadiusMetres=120`, and JSON boolean `PhysicalEnabled=true`. FoodChoicePriceWeight 1.2 and schema 1. |
+| PC config in player | Player.log reported `City clock factor=0.33333333333333331`, the same double. Physical population activated, and the capability command reported both physical body systems active. The live readbacks omit the street caps and radius. |
+| Gate blocker | `G1 header incomplete: live readback missing MaximumPedestrians, MaximumVehicles, PhysicalRadiusMetres`. This is the gate header failure reason. The Rig flow and all foreground, display, priority, PresentMon and build operations passed. |
+
+The stage command was `python scripts/stage_mod_windows.py --stage-mod PersistentCity "<stage>/package"`, preceded by `--what-if`. The package-scoped RIG-PCCONFIG transaction used the installed, candidate-hash-verified DLL and Rig's file guard. The flow ran with the standard caller-held CLI. The full DLL-set transaction removes and writes every installed DLL, including retained RLO. The package-scoped transaction touched only Persistent City's config and receipt.
+
+### Fixtures and population key
+
+fixtures unsealed: Mac-produced saves (RLO 1.0.35), cold-load verified on PC by Rig 28 Nov, sha256 and state_sha256 below; no .v1.fixture.json manifest, no PC game_build-pinned production report.
+
+| Fixture | Pinned HSG SHA-256 before first use and after cleanup | State SHA-256 and live result |
+| --- | --- | --- |
+| FT-F4-Declared (`FT ft-f4-declared v1`) | `08fd5d509974c0c0efa9a056e1a9ba05b762fadd494c4d657b730daaf5ceff43` (6,611,790 B) | Mac production and persisted key read back from the live PC game `179fc10348a491686c9d8a9a37f46f2b0e9cf627793d546d7f4fe5e892890039`. Rig's prior PC cold-load retimed-state prefix `c950efa5…`. This run loaded a disposable copy by name and confirmed 1000 residents, 2000 visitors, 20 portals and 1687 places at minute 4680. Three shops in the fixture. |
+| FT-F9 (`FT ft-f9 v1`) | `073eab89d66ca8ba7c584130406864473bef7b4ddc46fb61029988a52f8ef13d` (5,554,978 B) | Mac production `0d03436f6caaa3c8466e1d45008d0ec7c1e36c91135d6c09915af7b095f6221f`. Rig's prior PC cold-load retimed-state prefix `406361d2…`. Rig's 28 November load by name confirmed 1000 residents, 2000 visitors and 1689 places. F4f assigned it no timed check. |
+
+The fixture provenance records population keys `rlo:0.40.4:1168a681ea50d2a1e2a770f79e6de9005d594326c6e75dcdf6a767ea357d0311` for FT-F4-Declared and `rlo:0.40.4:149f277493cf093d3a9bde095864fa755b541781266060300aaefe96fef26e1e` for FT-F9.
+
+Full PC retimed-state digests were unavailable in the installed readbacks. The live key inventory hashes persisted bytes. The supplied provenance attributes the prior PC retimed-state differences to the 0.333 clock value and resulting journey replanning. This run's pre-stage configuration and declared flow used the exact one-third double.
+
+RLO 1.0.35. Readiness reached 400/400 identities and the highest match attempt was 1. No `attempt=2` seen. #386 was verified by rig with the new RLO and Declared fixture.
+
+```text
+[Mod:PersistentCity] Population key check result=match readiness={status=Ready reason=Ready path=CityApi rlo=1.0.35+b6916ba58e677f9864c07d876066ed797 identities=400/400 attempt=1 rereading_s=0.0 reads=6 loading=False day=3} saved/live seed=729753166/729753166 count=400/400 key=rlo:0.40.4:1168a681ea50/rlo:0.40.4:1168a681ea50 saved_key_recomputed=rlo:0.40.4:1168a681ea50 saved_rlo=1.0.35+b6916ba58e677f9864c07d876066ed797 parts ids=f494d381/f494d381 names=b985aff0/b985aff0 districts=b871fe7b/b871fe7b ages=e4f5c0d5/e4f5c0d5 sexes=82cf4f4f/82cf4f4f personas=aaa7d5d6/aaa7d5d6 looks=0331b886/0331b886 differ={seed=no only_saved=0 only_live=0 names=0 districts=0 ages=0 sexes=0 personas=0 looks=0 first=none}.
+[Mod:PersistentCity] Persistent population active: 1000 residents, 2000 visitors, 1687 places. Native-pace walking, subway and car journeys; physical population preflight follows road initialization. Ctrl+F8 opens food business feedback.
+```
+
+### Gate checks
+
+| Check | Result | Evidence or reason |
+| --- | --- | --- |
+| G1 Preflight | FAIL | Exact live numeric street caps and radius missing. The population match and all 18 caller-held flow steps passed. |
+| G2 Union coverage and overhead | NOT RUN | Blocked by G1. Probe built and scope check passed offline. |
+| G3 Presentation alignment | NOT RUN | Blocked by G1. G1 verified ETW capture; probe joins await G3. |
+| G4 Declared-load matrix | NOT RUN | Blocked by G1. Zero candidate/reference windows. |
+| G5 Dense streets and bodies | NOT RUN | Blocked by G1. Density floors remain 192 pedestrians and 32 cars. |
+| G6 Driving | NOT RUN | Blocked by G1. `RIG-DRIVE` route capability is required. |
+| G7 Management UI | NOT RUN | Blocked by G1. `RIG-UI-SCRIPT` scenario capability is required. |
+| G8 Accounting peaks | NOT RUN | Blocked by G1. |
+| G9 Fastest traveller | NOT RUN | Blocked by G1. |
+| G10 Startup, reload and skip latency | NOT RUN | Blocked by G1. The G1 attachment check supplied no gated latency results. |
+| G11 Stall attribution | NOT RUN | Blocked by G1. |
+| G12 Save-specific segment | NOT RUN | Separate request required. |
+| G13 Scripted management session | NOT RUN | Blocked by G1; requires `RIG-UI-SCRIPT`, `RIG-DRIVE` and `RIG-SHOPEDIT` price edit. |
+| G14 Soak | NOT RUN | Blocked by G1. |
+| G15 Stress city | NOT RUN | Deferred by #382. |
+| High-preset reporting arm | NOT RUN | Primary windows were blocked. Outside the G-check count. |
+
+| Condition | Scripts | Build and repetition | Valid frames | M1–M4 | P1–P3 | Reference / P4 | S1–S5, L1–L4, R1 | Density, bodies, GC |
+| --- | --- | --- | ---: | --- | --- | --- | --- | --- |
+| Idle, morning, lunch, evening, midnight | Stationary, path | Candidate and reference, all pending | 0 | Unmeasured | Unmeasured | Unmeasured | Unmeasured | Unmeasured |
+
+Mod-work p95, spike counts ≥30 ms, presented p95/p99, matched delta, budget misses and stall attribution are unmeasured. The G1 PresentMon smoke capture is outside the gate. Open items are the exact live caps and radius, full PC retimed-state provenance hashes, probe coverage and alignment, and the blocked gameplay matrix.
+
+### Installed DLL set
+
+Versions and hashes were read from the live PC install. A dash marks assemblies or dependencies without a product version beyond 0.0.0.0 in their metadata.
+
+| DLL | Product version | SHA-256 |
+| --- | --- | --- |
+| `AgentOverlay/AgentOverlay.dll` | 0.1.0 | `be3acc1bf15dbce191073727bb95b3f384aab81357e39998426ace739650fd7d` |
+| `AlcwareSeasons/AlcwareSeasons.dll` | — | `d56a88d2c5aff831e03bdbe9661d86434a16db12edaadf9c351f044ac637077d` |
+| `Bakery/Bakery.dll` | — | `6d68edab0f5600f51b912fb5228ac7fdc245e7962f8be968670715b2e60fee3a` |
+| `BigCopilotLink/BigCopilotLink.dll` | — | `d32421e2bf7516786d584134ca2b2aee7d4ae05b8b60aafddcc0ea55998709e6` |
+| `CameraTools/CameraTools.dll` | — | `e8125b371512d8020330dbeb70625851debd7203f129fd2d356fc26d11d148a7` |
+| `CampaignObjectives/CampaignObjectives.dll` | 1.3.0 | `dd57502b8172964963e2303b24478c7d4f84ebaa7428ac007a229214daba2d08` |
+| `CityPerformance/CityPerformance.dll` | 0.5.1 | `8f2dbd5dd205e4274b4e39d0121ef7edc5756e5004e998d5f207378938240bfe` |
+| `CityPerformance/Dependencies/0Harmony.dll` | 2.4.2.0+a264a1bf1ce689e4589e8dcc54b1e2818602a90a | `7b9e756306fa3d7620e02a857c8927a6ab04973f9bd8a77d3866700a6deac55c` |
+| `DrivenRides/Dependencies/0Harmony.dll` | 2.4.2.0+a264a1bf1ce689e4589e8dcc54b1e2818602a90a | `7b9e756306fa3d7620e02a857c8927a6ab04973f9bd8a77d3866700a6deac55c` |
+| `DrivenRides/Dependencies/DrivenRides.Core.dll` | 1.0.0+cdebd60f1ff3f32fac55e03fee8ed73b19fd9c5d | `b2a3fcd3112b967b82d670144b1e29375c67c7ef966848864c7eaaff05793aab` |
+| `DrivenRides/DrivenRides.dll` | — | `4c52d5d14867f84beee3b36ed97a3688370c8a48f21709fc55945b441bdc2d67` |
+| `DynamicRivals/DynamicRivals.dll` | — | `2ed7d5a5a37b8c5f4e1bf913a535c6d33035c88a666948078171430ff9b04ef8` |
+| `FoodTrucks/Dependencies/0Harmony.dll` | 2.4.2.0+a264a1bf1ce689e4589e8dcc54b1e2818602a90a | `7b9e756306fa3d7620e02a857c8927a6ab04973f9bd8a77d3866700a6deac55c` |
+| `FoodTrucks/Dependencies/BridgeControl.dll` | 1.0.0+b162bb43f327c3cde03415528cc3d242a0727610 | `476fd78d52b02e43ac0f44c85f529d2f8faf7a439f83c3f7e9d65271ddf28e68` |
+| `FoodTrucks/Dependencies/FoodTrucks.Core.dll` | 0.10.12 | `06733f5e9d9c11ff57940f285f0300f3c98fab1505df0d77e8de15f3ca11c68e` |
+| `FoodTrucks/FoodTrucks.dll` | 0.10.12 | `ef8c0c3ec32ec9ee2975ef02911690828ead1b6540d4adaf2d459ea7c9b30d16` |
+| `HardModePatch/Dependencies/0Harmony.dll` | 2.4.2.0+a264a1bf1ce689e4589e8dcc54b1e2818602a90a | `7b9e756306fa3d7620e02a857c8927a6ab04973f9bd8a77d3866700a6deac55c` |
+| `HardModePatch/HardModePatch.dll` | 0.5.0 | `44374fae1608f9a1f87674b202e67afe0972815d3b17d0d4581e45d0f273c2ab` |
+| `HARTFreeCamera/HARTFreeCamera.dll` | 1.1.1.0 | `da0939902b501750f2c6af643a61c36da51464fe98d0afe1df4e515981c63776` |
+| `HARTModPack/Dependencies/0Harmony.dll` | 2.4.2.0+a264a1bf1ce689e4589e8dcc54b1e2818602a90a | `7b9e756306fa3d7620e02a857c8927a6ab04973f9bd8a77d3866700a6deac55c` |
+| `HARTModPack/HARTModPack.dll` | 1.2.0 | `9173a664f8d66d0232c0b85e572d05d713713115746698cf63d50bbbca5e95d6` |
+| `HARTRivalBalance/Dependencies/0Harmony.dll` | 2.4.2.0+a264a1bf1ce689e4589e8dcc54b1e2818602a90a | `7b9e756306fa3d7620e02a857c8927a6ab04973f9bd8a77d3866700a6deac55c` |
+| `HARTRivalBalance/HARTRivalBalance.dll` | 0.2.0.0 | `b0d7ab972fb169caa62383a2fcc63d8d67c6183b03af5919d6ab2fdf8bab3ca2` |
+| `InternetCafe/InternetCafe.dll` | — | `4fc4ea9bdc455d86846ee90f7f4c250cdc5cc5520396b6f01352e9ced25521bd` |
+| `PersistentCity/Dependencies/0Harmony.dll` | 2.4.2.0+a264a1bf1ce689e4589e8dcc54b1e2818602a90a | `7b9e756306fa3d7620e02a857c8927a6ab04973f9bd8a77d3866700a6deac55c` |
+| `PersistentCity/PersistentCity.dll` | 0.10.0-persistent-city-candidate | `3141419552653a7b072b6d4b71c5982f2daecb1dd9b2c2219598909b7f2524e4` |
+| `PolyModsHyperreal/PolyModsHyperreal.dll` | — | `7d1bd589947558e2f3cc476f06d4699618732835718ffd2335f2e5102cfcef10` |
+| `RealLifeOverhaul/RealLifeOverhaul.dll` | 1.0.35+b6916ba58e677f9864c07d876066ed797f156b99 | `626e9f8e4f4f95d735711635b9c269f33ad356897d3d943af929a7d965ba97ba` |
+| `RetailCapacityUpgrades/RetailCapacityUpgrades.dll` | — | `4e1bab85feabe35b2508cdef8046616a94eec492285bcb0ecb700ba0bb426713` |
+| `Roadster/Dependencies/0Harmony.dll` | 2.4.2.0+a264a1bf1ce689e4589e8dcc54b1e2818602a90a | `7b9e756306fa3d7620e02a857c8927a6ab04973f9bd8a77d3866700a6deac55c` |
+| `Roadster/Roadster.dll` | — | `8412918ca1d6f04ff61286d57e3822fe828d89ab7da413e702eeb61c0bc779b9` |
+
+### Restoration and evidence
+
+The isolated player stopped, its disposable copy was removed, and PresentMon closed. After the player stopped, seven isolated Unity window preference values that persisted after verified live display restore were returned to their original DWORD values. The launcher regenerated its runtime-status `agent-runtime.json`. The recorded autosave preferences, `PlayerSettings.json`, frame-cap file (SHA-256 `c3f834f07de7673f70ebb9893b1ecce5e7c25b74fea50c08535d95694eff1f60`), PC config, package files, Food Trucks 0.10.12 DLL set, RLO DLL set, overlay and both fixture save hashes matched the pre-stage captures.
+
+The printed rollback used `<rig-root>/receipt-backups/20261128T190104Z`. Package and receipt values restored, with a receipt-entry ordering difference from serialization. The original backed-up receipt bytes were restored under the stopped-player file guard and verified (SHA-256 `0d9e8a6e23e08fa1c26a8a99b901858d45b86162095968dd2a2c4d91a19bdbc1`). Game-build proof passed after cleanup. Agent1 finished free with pending 0, and the player and PresentMon were absent.
+
+Raw evidence is under `<home>/HART-Builds/persistent-city-rig-2026-11-28d-pc`. The index `<stage>/evidence-sha256.txt` (SHA-256 `577aa121e1e726334112d5b72c65ff9c8d25c909508d720d407dcb5def67735f`) lists the report, PC Player.log, trace CSV and summary, capability readbacks, fixture and mod inventory snapshots and restoration evidence by relative path and hash. The summary is also at `<home>/Coding_Projects/.agent-logs/persistent-city-rig-2026-11-28d-pc.md`.
+
+| Raw evidence | SHA-256 |
+| --- | --- |
+| `<stage>/g1-flow/report.json` | `bc5a69c2938a8d0f09a43bc8cf354166e329fe1aa53fbbcf3b60601f2c2db490` |
+| `<stage>/g1-flow/Player.log` | `0e72d5e857c9518aaf4256450c1de09c2200b2b2614820bcc97aac1984177f6b` |
+| `<stage>/g1-flow/present/g1-smoke.csv` | `efb8fcc8cb87473e7a439329ec71f03c4f9ea84801228dabe3cbdc3c8e3ccdb2` |
+| `<stage>/g1-flow/present/g1-smoke.summary.json` | `2cd5fa48852bdaf164d606038d22c722df89b138e2ce3d75c5d2138efe8d973f` |
+| `<stage>/g1-pc-config/metadata-config.json` | `4dc9962f80d1b2cfe879cf03a5f19dd302f33f150ec97a5b64ba86eaa28413cd` |
+| `<stage>/restore-verification.json` | `af59e844a5f5a88aeb205e394d1bc5eeb8a34b6b7a9a2488817de8d5e2ba7d1a` |
+
+Refs #383 #384 #385 #386 #387
