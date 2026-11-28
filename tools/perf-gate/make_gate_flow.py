@@ -109,6 +109,21 @@ def hhmm(minute):
     return f'{minute // 60:02d}:{minute % 60:02d}'
 
 
+def console_args(op, args):
+    if op != 'ft.console' or 'command' not in (args or {}):
+        return args
+    if 'line' in args:
+        raise FlowError(f'ft.console step has both line and command: {args}')
+    return {('line' if k == 'command' else k): v for k, v in args.items()}
+
+
+def state_minute(existing):
+    parts = existing['state_at'].split()
+    if len(parts) != 3 or parts[0] != 'day' or parts[1] != '3':
+        raise FlowError(f"existing fixture {existing['ft_save']!r}: state_at {existing['state_at']!r} is not 'day 3 HH:MM'")
+    return minute_of(parts[2])
+
+
 def capabilities_of(op):
     if op not in OPS:
         raise FlowError(f'unknown op {op!r}')
@@ -157,10 +172,23 @@ class Flow:
         self.chunk = None
         self.g1_lite_bodies = False
         self.load_factor = {}
+        self.created, self.blocked_sources = set(), {}
+        for name, spec in fixtures['fixtures'].items():
+            existing = spec.get('existing')
+            if not (spec['prepare'] or existing):
+                continue
+            for minute in self.checkpoints(name):
+                if existing and minute < state_minute(existing):
+                    self.blocked_sources[self.checkpoint_name(name, minute)] = (name, minute)
+                else:
+                    self.created.add(self.checkpoint_name(name, minute))
+        self.allow_blocked = False
+        self.blocked_loads = []
+        self.blocked_windows = []
 
     def add(self, op, checks, args=None, build=None, window=None, note=None, **extra):
         step = dict(id=f'{len(self.steps) + 1:04d}', op=op, checks=list(checks), process=self.process, build=build,
-                    window=window, args=args or {}, capabilities=capabilities_of(op))
+                    window=window, args=console_args(op, args) or {}, capabilities=capabilities_of(op))
         if note:
             step['note'] = note
         step.update(extra)
@@ -175,6 +203,17 @@ class Flow:
         minutes = {minute_of(self.fixtures['windows'][w]['start']) - self.lead for w in spec['windows']}
         minutes.update(minute_of(m) for m in spec['extra_checkpoints'])
         return sorted(minutes)
+
+    def window_blocked(self, fixture, window_name):
+        source = self.checkpoint_name(fixture, minute_of(self.fixtures['windows'][window_name]['start']) - self.lead)
+        return source if source in self.blocked_sources else None
+
+    def blocked_reason(self, source):
+        fixture, minute = self.blocked_sources[source]
+        existing = self.fixtures['fixtures'][fixture]['existing']
+        return (f"loads checkpoint {source} (day 3 {hhmm(minute)}), earlier than the existing fixture "
+                f"{existing['ft_save']!r} state at {existing['state_at']}, so the fixtures chunk cannot create it; "
+                'not run until an owner decision supplies that checkpoint')
 
     def launch(self, checks, build, fixture, settings='primary', pc_config=None):
         self.process_count += 1
@@ -211,6 +250,11 @@ class Flow:
             self.armed = False
         self.load_factor[self.process] = factor
         source = self.checkpoint_name(fixture, minute)
+        if source not in self.created:
+            if source not in self.blocked_sources or not self.allow_blocked:
+                raise FlowError(f'{source} is not a checkpoint the fixtures chunk creates'
+                                + (f'; {self.blocked_reason(source)}' if source in self.blocked_sources else ''))
+            self.blocked_loads.append(source)
         copy = dict(source=source, disposable=True, never_save=build == 'reference')
         self.add('fixture.copy', checks, copy, build)
         self.add('ft.load', checks, dict(save=f'copy of {source}'), build)
@@ -277,11 +321,13 @@ class Flow:
             self.add('trace.export', checks, dict(format='csv'), build, wid)
 
     def _script_steps(self, script, part, build):
-        return [dict(s) for s in self.scripts[script].get(part, []) if build in s.get('builds', [build])]
+        return [dict(s, **({'args': console_args(s['op'], s['args'])} if 'args' in s else {}))
+                for s in self.scripts[script].get(part, []) if build in s.get('builds', [build])]
 
     def _run(self, checks, wid, build, script, until, drain_s=30):
         loop = self._script_steps(script, 'loop', build)
-        samplers = [dict(s) for s in self.scripts[script].get('samplers', [])]
+        samplers = [dict(s, **({'args': console_args(s['op'], s['args'])} if 'args' in s else {}))
+                    for s in self.scripts[script].get('samplers', [])]
         for s in samplers + loop:
             s['capabilities'] = capabilities_of(s['op'])
         samplers.append(dict(op='probe.page', args=dict(sections=['frames', 'ticks', 'diagnostics'], drain=True),
@@ -402,16 +448,78 @@ def preflight_profile(f, c=('G1',), settings='primary'):
 
 
 def produce_fixtures(f):
+    produced = False
     for name, spec in f.fixtures['fixtures'].items():
         produce = spec.get('produce')
-        if produce:
+        if produce and not spec.get('existing'):
+            produced = True
             f.add('fixture.produce', ['fixtures'], dict(produce, fixture=name), None, requires=dict(
                 player_running=False, flow_lease_held=False))
-    f.add('rig.lease', ['fixtures'], dict(action='acquire', note='after every producer has released its own lease'))
+    f.add('rig.lease', ['fixtures'], dict(action='acquire', note='after every producer has released its own lease'
+                                          if produced else 'no producer runs: the gate fixture already exists'))
+
+
+def save_checkpoint(f, c, name, minute):
+    at = f'day 3 {hhmm(minute)}'
+    f.add('ft.save', c, dict(save=f.checkpoint_name(name, minute), at=at, outside_windows=True), 'candidate')
+    f.add('fixture.hash', c, dict(save=f.checkpoint_name(name, minute), record='fixtures[].provenance_hash'),
+          'candidate')
+
+
+def prepare_existing(f, name, spec):
+    c = ['fixtures']
+    ex = spec['existing']
+    start = state_minute(ex)
+    f.add('fixture.hash', c, dict(save=ex['ft_save'], rig_fixture=ex['rig_fixture'], expect_sha256=ex['sha256'],
+                                  expect_bytes=ex['bytes'], sealed=ex['sealed'], record='fixtures[].source',
+                                  content=dict(state_at=ex['state_at'], residents=ex['residents'], shops=ex['shops'],
+                                               owned_car=ex['owned_car']),
+                                  rule='read only: never write the source; the flow loads disposable copies',
+                                  on_mismatch='stop the chunk before any timing; run the on_stop steps'))
+    f.launch(c, 'candidate', name)
+    f.add('fixture.copy', c, dict(source=ex['ft_save'], disposable=True, never_save=False,
+                                  note='checkpoints are saved under their own names; the source is never written'),
+          'candidate')
+    f.add('ft.load', c, dict(save=f"copy of {ex['ft_save']}"), 'candidate')
+    f.add('autosave.verify_off', c, dict(after='load'), 'candidate')
+    f.add('pc.readiness', c, dict(expect='simulation ready; accounting text no longer says held'), 'candidate')
+    population = spec['expected_population']
+    f.add('ft.console', c, dict(line='pc population manifest',
+                                expect=dict(residents=ex['residents'], visitors_about=ex['visitors_about']),
+                                on_mismatch='stop the chunk before any timing; run the on_stop steps',
+                                source=population['source']), 'candidate')
+    car = next((s for s in spec['prepare'] if s['op'] == 'fixture.car'), None)
+    if car:
+        drive = CAPABILITIES['RIG-DRIVE'][0]
+        f.add('fixture.car', c, car.get('args'), 'candidate', for_checks=car.get('for_checks'), optional=True,
+              on_missing_capability='skip this step and record "owned car not added"; never stops the chunk',
+              note='RIG-DRIVE is pending; G6 S-drive and G13 S-session stay NOT RUN until an owned car exists',
+              record='owned car not added' if drive == PENDING else 'owned car added')
+    save_checkpoint(f, c, name, start)
+    survey = spec.get('survey')
+    first = f.checkpoint_name(name, start)
+    if survey:
+        f.add('fixture.copy', c, dict(source=first, disposable=True, never_save=True), 'candidate')
+        f.add('ft.load', c, dict(save=f'copy of {first}'), 'candidate')
+        f.add('autosave.verify_off', c, dict(after='load'), 'candidate')
+        f.add('ft.time', c, dict(advance_to=survey['at'], speed=3), 'candidate')
+        f.add('fixture.anchors', c, dict(anchors=survey['anchors'], survey_game_minutes=survey['game_minutes'],
+                                         rule=survey['rule']), 'candidate')
+        f.add('ft.load', c, dict(save=first), 'candidate')
+        f.add('autosave.verify_off', c, dict(after='load'), 'candidate')
+    for minute in f.checkpoints(name):
+        if minute <= start:
+            continue
+        f.add('ft.time', c, dict(advance_to=f'day 3 {hhmm(minute)}', speed=3), 'candidate')
+        save_checkpoint(f, c, name, minute)
+    f.end_process(c)
 
 
 def prepare_fixtures(f):
     for name, spec in f.fixtures['fixtures'].items():
+        if spec.get('existing'):
+            prepare_existing(f, name, spec)
+            continue
         if not spec['prepare']:
             continue
         c = ['fixtures']
@@ -504,6 +612,10 @@ def abab(f, condition, window_name, scripts, arm, repetitions, fixture, factor, 
 def matrix(f):
     factor = f.fixtures['declared_pace']['game_clock_factor']
     for name, w in f.fixtures['windows'].items():
+        source = f.window_blocked('FT-F4-Declared', name)
+        if source:
+            f.blocked_windows.append(dict(condition=name, checkpoint=source, reason=f.blocked_reason(source)))
+            continue
         abab(f, name, name, w['scripts'], 'primary', w['repetitions'], 'FT-F4-Declared', factor)
     abab(f, 'W-evening@High', 'W-evening', ['S-path'], 'report-only', 2, 'FT-F4-Declared', factor,
          settings='report_only_high', checks=['G4'])
@@ -637,6 +749,7 @@ def cleanup(f):
 
 
 def run_header(f, movement_state, fallback=None):
+    existing = f.fixtures['fixtures']['FT-F4-Declared'].get('existing')
     def by_op(op, contains=None):
         for s in f.steps:
             if s['op'] == op and (contains is None or contains in json.dumps(s['args'])):
@@ -653,7 +766,7 @@ def run_header(f, movement_state, fallback=None):
         'fixtures': by_op('fixture.hash'), 'contract_version': None, 'movement_state': by_op('source.identity'),
         'rig_capabilities': by_op('rig.identity'),
         'logical_population': by_op('ft.console', 'pc population manifest'),
-        'business_load': by_op('fixture.shops'),
+        'business_load': by_op('fixture.hash', existing['ft_save']) if existing else by_op('fixture.shops'),
         'calendar_pace': None,
         'observed_body_load': by_op('script.run', 'S-path'),
     }
@@ -670,6 +783,10 @@ def run_header(f, movement_state, fallback=None):
     header['settings_read_back']['declared'] = f.fixtures['declared_settings']['primary']
     header['pc_config']['declared'] = f.fixtures['pc_config_defaults']
     header['fixtures']['names'] = sorted(f.fixtures['fixtures'])
+    if existing:
+        header['fixtures']['existing_source'] = dict(
+            fixture='FT-F4-Declared', **{k: existing[k] for k in ('ft_save', 'rig_fixture', 'sha256', 'bytes',
+                                                                   'pc_cold_load_state_sha256', 'state_at', 'sealed')})
     header['calendar_pace']['declared'] = f.fixtures['declared_pace']
     header['logical_population']['declared'] = f.fixtures['fixtures']['FT-F4-Declared']['expected_population']
     header['business_load']['declared'] = f.fixtures['fixtures']['FT-F4-Declared']['business_load']
@@ -748,7 +865,7 @@ def build_flow(fixtures, scripts, contract, inputs_sha256, movement_state=None, 
     for s in f.steps:
         for n in s['capabilities'][PENDING]:
             pending_index.setdefault(n, []).append(s['id'])
-    return {
+    out = {
         'format': FORMAT,
         'plan': 'docs/plans/f4-perf-gate.md, Decisions 1, 2, 3 and 8; section 7',
         'contract_version': contract['contract'],
@@ -773,6 +890,9 @@ def build_flow(fixtures, scripts, contract, inputs_sha256, movement_state=None, 
         'estimated_real_seconds': estimate_real_seconds(f),
         'steps': f.steps,
     }
+    if f.blocked_windows:
+        out['blocked'] = f.blocked_windows
+    return out
 
 
 CHUNK_MAX_MINUTES = 70
@@ -1018,6 +1138,7 @@ def _check_declared(fixtures, contract):
 def _body_flow(fixtures, scripts, contract, chunk_id, body):
     f = Flow(fixtures, scripts, contract)
     f.chunk = chunk_id
+    f.allow_blocked = True
     body(f)
     if f.process is not None:
         f.end_process(['restore'])
@@ -1032,7 +1153,7 @@ def _g14_one_process(f):
 
 
 def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movement_state=None, run_id=None,
-                     enforce_target=True):
+                     enforce_target=True, allow_blocked=False):
     fixtures = _with_run_id(fixtures, run_id)
     bodies = dict(chunk_bodies(fixtures))
     if chunk_id not in bodies:
@@ -1045,10 +1166,14 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
     body = bodies[chunk_id] or prepare_fixtures
     fixtures_chunk = chunk_id == 'fixtures'
     scratch = _body_flow(fixtures, scripts, contract, chunk_id, body)
+    blocked = sorted(set(scratch.blocked_loads))
+    if blocked and not allow_blocked:
+        raise FlowError(f'chunk {chunk_id} BLOCKED: ' + '; '.join(scratch.blocked_reason(s) for s in blocked))
     checkpoints = [] if fixtures_chunk else sorted({s['args']['source'] for s in scratch.steps
                                                     if s['op'] == 'fixture.copy'})
     f = Flow(fixtures, scripts, contract)
     f.chunk = chunk_id
+    f.allow_blocked = allow_blocked
     g1_lite(f, movement_state, checkpoints, fixtures_chunk, chunk_effective(scratch)[1])
     if not fixtures_chunk:
         header_require(f, ['G1-lite'])
@@ -1071,6 +1196,9 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
     fallback = {('ft.console', 'pc population manifest'): first_verify, ('fixture.shops', None): first_verify,
                 ('fixture.hash', None): first_verify, ('probe.page', None): None,
                 ('ft.state', 'pc_config'): None, ('script.run', 'S-path'): None}
+    existing = fixtures['fixtures']['FT-F4-Declared'].get('existing')
+    if existing:
+        fallback[('fixture.hash', existing['ft_save'])] = first_verify
     header = run_header(f, movement_state, fallback)
     pc_config, settings = chunk_effective(f)
     header['pc_config'].update(value=pc_config, filled_by=None,
@@ -1117,7 +1245,7 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
                     key=CHECK_ORDER.index) or ['fixtures']
     report = f'report-{chunk_id}.json' if groups else None
     gate = [w for w in f.windows if w['kind'] == 'window']
-    return {
+    out = {
         'format': FORMAT,
         'plan': 'docs/plans/f4-perf-gate.md, Decisions 1, 2, 3 and 8; section 7; Chunked execution',
         'contract_version': contract['contract'],
@@ -1159,6 +1287,12 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
         'box_side': box_side(chunk_id, groups, [w['id'] for w in f.windows if w['kind'] == 'segment'],
                              [w['id'] for w in f.windows if w['id'] in ALIGNMENT_SEGMENTS]),
     }
+    if blocked:
+        out['chunk']['blocked'] = '; '.join(scratch.blocked_reason(s) for s in blocked)
+    car = next((s for s in f.steps if s['op'] == 'fixture.car' and s.get('optional')), None)
+    if car:
+        out['chunk']['records'] = dict(owned_car=car['record'])
+    return out
 
 
 def g11_flow(fixtures, scripts, contract, inputs_sha256):
@@ -1188,9 +1322,11 @@ def chunk_catalogue(fixtures, scripts, contract, inputs_sha256, enforce_target=F
     for chunk_id, _ in chunk_bodies(fixtures):
         if chunk_id == 'G11':
             out.append(dict(id='G11', checks=['G11'], estimated_minutes=0, pc_lock=False, required=False, long=None,
-                            over_target=False, report=None, windows=[], pc_config=None, settings_read_back=None))
+                            over_target=False, report=None, windows=[], pc_config=None, settings_read_back=None,
+                            blocked=None))
             continue
-        flow = build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, enforce_target=enforce_target)
+        flow = build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, enforce_target=enforce_target,
+                                allow_blocked=True)
         ch = flow['chunk']
         windows = [dict(id=w['id'], kind=w['kind'], build=w['build'], process=w['process'],
                         arm=w.get('labels', {}).get('arm'), script=w.get('script'),
@@ -1200,7 +1336,7 @@ def chunk_catalogue(fixtures, scripts, contract, inputs_sha256, enforce_target=F
         out.append(dict(id=chunk_id, checks=ch['checks'], estimated_minutes=ch['estimated_minutes'], pc_lock=True,
                         required=ch['required'], long=ch['long'], over_target=ch['over_target'],
                         report=ch['report'], windows=windows, pc_config=ch['pc_config'],
-                        settings_read_back=ch['settings_read_back']))
+                        settings_read_back=ch['settings_read_back'], blocked=ch.get('blocked')))
     return out
 
 
@@ -1208,6 +1344,8 @@ def list_chunks(catalogue):
     lines = [f"{'chunk':<32} {'minutes':>7}  {'lock':<4}  {'checks':<16} note"]
     for c in catalogue:
         note = []
+        if c.get('blocked'):
+            note.append('BLOCKED: ' + c['blocked'])
         if c['long']:
             note.append('longer than the 60-70 min target: ' + c['long'])
         elif c['over_target']:
@@ -1220,8 +1358,11 @@ def list_chunks(catalogue):
             note.append('report-only arm, outside the overall verdict')
         lines.append(f"{c['id']:<32} {c['estimated_minutes']:>7.1f}  {'PC' if c['pc_lock'] else 'box':<4}  "
                      f"{','.join(c['checks']):<16} {'; '.join(note)}".rstrip())
-    pc = [c['estimated_minutes'] for c in catalogue if c['pc_lock']]
-    lines.append(f'{len(pc)} PC chunks, {sum(pc) / 60:.1f} real hours in total; G12 not requested; G15 deferred')
+    pc = [c['estimated_minutes'] for c in catalogue if c['pc_lock'] and not c.get('blocked')]
+    blocked = [c['id'] for c in catalogue if c.get('blocked')]
+    lines.append(f'{len(pc)} PC chunks, {sum(pc) / 60:.1f} real hours in total'
+                 + (f" ({len(blocked)} BLOCKED chunks not counted: {', '.join(blocked)})" if blocked else '')
+                 + '; G12 not requested; G15 deferred')
     return '\n'.join(lines) + '\n'
 
 

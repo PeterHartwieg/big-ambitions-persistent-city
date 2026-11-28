@@ -129,6 +129,17 @@ class RollupVerdictTests(unittest.TestCase):
                 self.assertIn('P4', not_run)
                 self.assertEqual(r['rows']['dense_street']['verdict'], analyze.PASS)
 
+    def test_blocked_w_idle_chunks_are_required_and_not_run(self):
+        blocked = [c['id'] for c in CATALOGUE if c['blocked']]
+        self.assertEqual(blocked, ['G4.W-idle.r1', 'G4.W-idle.r2'])
+        self.assertLessEqual(set(blocked), set(REQUIRED))
+        r = roll({k: v for k, v in FULL.items() if k not in blocked})
+        self.assertEqual(r['overall'], analyze.NOT_ESTABLISHED)
+        self.assertEqual(r['open_required_chunks'], blocked)
+        status = {c['id']: c['status'] for c in r['chunks']}
+        self.assertEqual({status[c] for c in blocked}, {report.NOT_RUN})
+        self.assertIn('M1', [rid for rid, row in r['rows'].items() if row['verdict'] == report.NOT_RUN])
+
     def test_report_only_chunk_does_not_block_the_verdict(self):
         reports = {k: v for k, v in FULL.items() if k != 'G4.W-evening-High.r1-r2'}
         r = roll(reports)
@@ -275,8 +286,8 @@ class RollupRefusalTests(unittest.TestCase):
         def caps(cid):
             used = gen.build_chunk_flow(*gen.load_inputs(), cid)['run_header']['rig_capabilities']['used']
             return [dict(name=n, version='rig-1') for n in used]
-        self.assertEqual(caps('G4.W-idle.r1'), caps('G10'))
-        reports = {cid: chunk_report(cid, rig_capabilities=caps('G4.W-idle.r1')) for cid in FULL}
+        self.assertEqual(caps('G4.W-morning.r1'), caps('G10'))
+        reports = {cid: chunk_report(cid, rig_capabilities=caps('G4.W-morning.r1')) for cid in FULL}
         reports['G10'] = chunk_report('G10', rig_capabilities=caps('G10'))
         self.assertEqual(roll(reports)['overall'], analyze.PASS)
 

@@ -218,9 +218,9 @@ Peter, 28 November 2026: the locked PC segment runs as independent sessions of a
 
 | Chunk | Checks | Est. min |
 | --- | --- | ---: |
-| `fixtures` (run first) | fixture production and checkpoints | 56 |
+| `fixtures` (run first) | loads the pinned `FT ft-f4-declared v1` and saves the checkpoints | 41 |
 | `G2-G3` | G2, G3 | 27 |
-| `G4.<window>.r<n>`, 14 chunks: W-idle r1-r2, W-morning r1-r4, W-lunch r1-r2, W-evening r1-r4, W-midnight r1-r2 | G4 (with G5 on evening S-path, G8 at lunch, evening and midnight); one ABAB repetition of S-stationary and S-path | 51 each |
+| `G4.<window>.r<n>`, 14 chunks: W-idle r1-r2 (blocked, see below), W-morning r1-r4, W-lunch r1-r2, W-evening r1-r4, W-midnight r1-r2 | G4 (with G5 on evening S-path, G8 at lunch, evening and midnight); one ABAB repetition of S-stationary and S-path | 51 each |
 | `G4.W-evening-High.r1-r2` | G4 report-only arm, outside the overall verdict | 64 |
 | `G5.W-evening.S-sweep.r1-r2`, `.r3-r4` | G5 | 64 each |
 | `G6.W-evening.S-drive.r1-r2`, `.r3-r4` | G6 | 64 each |
@@ -230,6 +230,8 @@ Peter, 28 November 2026: the locked PC segment runs as independent sessions of a
 | `G14` | G14 | 93 |
 | `G10` | G10 (warm-up before each L4 skip) | 17 |
 | `G11` | box-side rollup, no rig lease | 0 |
+
+**Existing fixture.** Rig produced the gate fixture on 28 November, so the `fixtures` chunk loads it by name instead of producing a city; `FT-F4-Declared.existing` in `fixtures.json` pins the save `FT ft-f4-declared v1` (`ft-f4-declared@1`, sha256 `08fd5d509974c0c0efa9a056e1a9ba05b762fadd494c4d657b730daaf5ceff43`), unsealed, at day 3 06:00 with 1000 residents and three staffed food shops, and wins over `produce` and `prepare`. The chunk hashes the source before launch and stops before any timing on a mismatch, then loads a disposable copy, reads the population manifest, saves `FT-F4-Declared@d3-0600`, runs the survey on a copy of that checkpoint and saves 06:30, 10:00, 11:15, 17:15 and 23:00 in order. It skips the producer, the 00:30 aging and `fixture.shops`. The car step is optional while RIG-DRIVE is pending and records "owned car not added", so G6 S-drive and G13 S-session stay not run until a car exists. `G4.W-idle.r1` and `.r2` are blocked because their 02:30 checkpoint is earlier than the fixture's state: `--chunk` refuses them, `--list-chunks` marks them BLOCKED, the batch flow lists W-idle under `blocked`, and the rollup counts them as required chunks not run until Peter decides W-idle. Every `ft.console` step passes its text as `line`, the argument the Rig `console` call takes.
 
 Estimates are at the declared unheld pace and count loads, warm-up, prime windows, gate windows, segments and checkpoint advances. The generator refuses any chunk other than G14 estimated over 70 minutes. G14 is the exception: its three soak days run in one game process, because splitting them across sessions resets the managed heap and R1 can no longer be judged. The generator refuses any split G14 id. G12 is not requested; G15 stays deferred.
 
