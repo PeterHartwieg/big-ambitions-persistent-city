@@ -484,6 +484,11 @@ def save_checkpoint(f, c, name, minute):
           'candidate')
 
 
+SAVE_BOUNDARY_RULE = ('the cold-load extraction boundary: load the copy, keep the game clock paused with no speed or '
+                      'clock factor change, wait for readiness, save; the first checkpoint and its PC cold-load digest '
+                      'come from that boundary, so the simulation minute the save serializes is the loaded one')
+
+
 def prepare_existing(f, name, spec):
     c = ['fixtures']
     ex = spec['existing']
@@ -500,7 +505,16 @@ def prepare_existing(f, name, spec):
           'candidate')
     f.add('ft.load', c, dict(save=f"copy of {ex['ft_save']}"), 'candidate')
     f.add('autosave.verify_off', c, dict(after='load'), 'candidate')
-    f.add('pc.readiness', c, dict(expect='simulation ready; accounting text no longer says held'), 'candidate')
+    f.add('ft.time', c, dict(pause=True, keep_needs=True, rule=SAVE_BOUNDARY_RULE), 'candidate')
+    clock = f.add('ft.state', c, dict(record='load clock: day, game minute, fractional simulation minute, paused, '
+                                             'native speed and the GameClockFactor in effect',
+                                      expect=dict(paused=True, at=ex['state_at'],
+                                                  GameClockFactor=f.process_info[f.process]['pc_config']
+                                                  ['GameClockFactor']),
+                                      on_mismatch='stop the chunk before any timing and publish no fixtures record; '
+                                                  'run the on_stop steps'), 'candidate')
+    f.add('pc.readiness', c, dict(expect='simulation ready; accounting text no longer says held', clock='paused'),
+          'candidate')
     f.add('pc.state', c, dict(key='persistentcity:state_v1', read='persisted',
                               boundary='the loaded disposable copy after pc.readiness, before any time advance or save',
                               expect_sha256=ex['pc_persisted_state_sha256'],
@@ -520,6 +534,13 @@ def prepare_existing(f, name, spec):
               on_missing_capability='skip this step and record "owned car not added"; never stops the chunk',
               note='RIG-DRIVE is pending; G6 S-drive and G13 S-session stay NOT RUN until an owned car exists',
               record='owned car not added' if drive == PENDING else 'owned car added')
+    f.add('ft.state', c, dict(record='save boundary clock', boundary_of=clock['id'],
+                              expect=f"paused, and day, game minute and fractional simulation minute equal to step "
+                                     f"{clock['id']}'s read; no speed change and no 'Clock retime' Player.log line "
+                                     'since the load',
+                              rule=SAVE_BOUNDARY_RULE,
+                              on_mismatch='stop the chunk before the save and publish no fixtures record; run the '
+                                          'on_stop steps'), 'candidate')
     save_checkpoint(f, c, name, start)
     survey = spec.get('survey')
     first = f.checkpoint_name(name, start)
@@ -575,14 +596,21 @@ def record_field_sources(f):
     return dict(logical_population=population, business_load=load)
 
 
+def verify_inputs_args(f):
+    return dict(sources=fixtures_record_binding(f)['sources'],
+                expect='every source still has its pinned sha256 and was never written',
+                on_failure='stop the chunk and publish no fixtures record; run the on_stop steps')
+
+
 def publish_fixtures_record(f, checks):
     if not existing_of(f.fixtures):
         return
+    verify = f.add('fixture.verify_inputs', checks, verify_inputs_args(f))
+    publish_record(f, checks, verify)
+
+
+def publish_record(f, checks, verify):
     hashes = [s for s in f.steps if s['op'] == 'fixture.hash' and s['args'].get('record') == 'fixtures[].provenance_hash']
-    verify = f.add('fixture.verify_inputs', checks, dict(
-        sources=fixtures_record_binding(f)['sources'],
-        expect='every source still has its pinned sha256 and was never written',
-        on_failure='stop the chunk and publish no fixtures record; run the on_stop steps'))
     f.add('fixture.record', checks, dict(
         fixtures_record_binding(f), action='publish', checkpoints=sorted(s['args']['save'] for s in hashes),
         checkpoint_hashes_from=[s['id'] for s in hashes],
@@ -1100,23 +1128,42 @@ ON_STOP_RULE = ('if the chunk stops early, run the on_stop steps in order, each 
                 'before the first change they cover, so a restore never needs a snapshot that does not exist; a '
                 'skipped or failed restore does not stop the later on_stop steps; a denied or lost lease runs none '
                 'of them; the lease release is last')
+ON_STOP_RECORD_RULE = ('; a step that names on_stop_requires.completed_any runs only after one of those steps '
+                       'completed, so the fixtures chunk keeps its lease when neither record invalidation completed')
 
 
-def chunk_restore(f, chunk_id):
+def chunk_restore(f, chunk_id, publish=False):
     c = ['restore']
     if f.process is not None:
         f.end_process(c)
+    tail = []
     for op, args, opened, snapshot in RESTORE_STEPS:
         if op == 'log.collect':
             args = dict(collect=['Player.log', 'RLO frame-diagnostic lines', 'fix-128 summary lines'], chunk=chunk_id)
         requires = dict(lease='held by this chunk', started_any=list(opened))
         if snapshot:
             requires['snapshot'] = snapshot
+        if publish and op == 'fixture.verify_inputs':
+            tail.append((op, dict(args, **verify_inputs_args(f)), requires))
+            continue
+        if publish and op == 'rig.lease':
+            first = next(s for s in f.steps if s['op'] == 'fixture.record' and s['args']['action'] == 'invalidate')
+            retry = f.add('fixture.record', c, dict(
+                fixtures_record_binding(f), action='invalidate',
+                rule='early-stop cleanup deletes any record at path again, so a stop after the lease with the first '
+                     'invalidation incomplete never leaves the previous record usable; a no-op when no record exists',
+                on_failure='keep the lease: the release below needs a completed invalidation'),
+                on_stop=True, on_stop_requires=dict(lease='held by this chunk', started_any=[]))
+            for vop, vargs, vrequires in tail:
+                verify = f.add(vop, c, vargs, on_stop=True, on_stop_requires=vrequires)
+            publish_record(f, ['fixtures'], verify)
+            requires['completed_any'] = [first['id'], retry['id']]
         f.add(op, c, args, on_stop=True, on_stop_requires=requires)
 
 
-def on_stop_plan(flow, completed, lease_owned=True, started=()):
+def on_stop_plan(flow, completed, lease_owned=True, started=(), failed=()):
     done = {s['id'] for s in flow['steps'] if s['id'] in set(completed)}
+    failed = set(failed) - done
     acquired = any(s['id'] in done and s['op'] == 'rig.lease' and s['args'].get('action') == 'acquire'
                    for s in flow['steps'])
     if not (acquired and lease_owned):
@@ -1126,11 +1173,14 @@ def on_stop_plan(flow, completed, lease_owned=True, started=()):
     captured = {s['op'] for s in flow['steps'] if s['id'] in done and not s.get('on_stop')}
     plan = []
     for s in flow['steps']:
-        if not s.get('on_stop') or s['id'] in done:
+        if not s.get('on_stop') or s['id'] in done or s['id'] in failed:
             continue
         need = s['on_stop_requires']['started_any']
         snapshot = s['on_stop_requires'].get('snapshot')
         if snapshot and snapshot not in captured:
+            continue
+        after = s['on_stop_requires'].get('completed_any')
+        if after and not set(after) & (done | set(plan)):
             continue
         if not need or ops & set(need):
             plan.append(s['id'])
@@ -1287,10 +1337,9 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
         f.end_process(['restore'])
     if fixtures_chunk:
         header_require(f, ['G1-lite'])
-        publish_fixtures_record(f, ['fixtures'])
     if chunk_id == 'G14':
         _g14_one_process(f)
-    chunk_restore(f, chunk_id)
+    chunk_restore(f, chunk_id, publish=fixtures_chunk and bool(existing_of(fixtures)))
     seconds = chunk_estimate_real_seconds(f)
     minutes = round(seconds / 60, 1)
     long_reason = CHUNK_LONG.get(chunk_id)
@@ -1372,7 +1421,8 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
                       order='ABAB per condition: repetition r runs reference then candidate',
                       first_window_per_process='discarded prime window',
                       matched_stop='matched windows stop at the game span only; a window below the clean floor is short',
-                      on_stop=ON_STOP_RULE,
+                      on_stop=ON_STOP_RULE + (ON_STOP_RECORD_RULE if any(
+                          'completed_any' in s.get('on_stop_requires', {}) for s in f.steps) else ''),
                       autosave="recorded and disabled in this chunk's G1-lite; verified off after every launch and load "
                                "and before every window; restored at the end of the chunk",
                       saves='only in the fixtures chunk, outside windows; the reference arm never saves',
