@@ -147,7 +147,7 @@ No new Runtime telemetry; no change to frame budgets, caps, radius, clock factor
 | F4c | Presentation trace and stall attribution, `tools/perf-gate/` | implemented |
 | F4d | Batch flow and fixture specs, `tools/perf-gate/make_gate_flow.py` | implemented |
 | F4e | Offline pre-gate, `tools/perf-gate-offline/` | implemented |
-| F4f | Gate run record: import the batch's report, record verdict, spikes, stalls and open items | planned |
+| F4f | Gate run record: import the batch's report, record verdict, spikes, stalls and open items | run recorded, verdict: 60 FPS not established (G1 rig infrastructure) |
 
 F4f's final verdict needs F2d merged (F2e preferred), so body cost reflects cars following the kernel. A batch before that is a labelled baseline. No F4 slice edits Core, Persistence or Runtime, or changes the save format.
 
