@@ -705,13 +705,13 @@ class CliTests(unittest.TestCase):
 
 
 DEFAULT_INPUTS_SHA256 = '4c1d1f23c90abca6c9baab44e7fd67715a9bb1b819a00189155d46bac18a08ca'
-DEFAULT_FLOW_SHA256 = 'b8fe1fc2eb22d6d532b04cf52e58003fbb50a908242a9e8d48306b41c19a096b'
-DEFAULT_MD_SHA256 = '11ac31798344a9df80f1972084858d4369c1e2588622ec66abe0fc0093d66997'
-DEFAULT_CHUNKS_SHA256 = '48997b5782b61276fc594754351f94c23f168b65294ac3b545e60bc92f1609b6'
-DEFAULT_LIST_SHA256 = '795c75ef5e727d53abec558002c7d5bc5873606b1f46dd65df4e518745ecc0b1'
-CURRENT_INPUTS_SHA256 = 'e757fa92060c33df96b94f04bbf71d1e66a111f3cca11ba0546e7ccc4f16716e'
-CURRENT_FLOW_SHA256 = '1c9d0eea2e67bb989f008fde0701becc24dce76b82f43ab026d03808aa6fc61a'
-CURRENT_MD_SHA256 = 'fcf678af2d0bf86e75cbe1cbf0517a7b353ec1d8825b293a776abd2983a21d1a'
+DEFAULT_FLOW_SHA256 = '8f0392db847bbfa771b7eb0b6eb3de2a8c58d7ba8c5cfafa4312e2208f5fa259'
+DEFAULT_MD_SHA256 = 'd603518242db44023ab9ee71bdb7cb520af61818ce1a6781e9d3ae732720f352'
+DEFAULT_CHUNKS_SHA256 = '2741f6b3c440785ddb8743c8eb31b229064cebce9ea242a9c6396aab13b38978'
+DEFAULT_LIST_SHA256 = '0bb3707bd41305de6c2539e0df0d18cdd425635d1264c067a68a9e34e97afb66'
+CURRENT_INPUTS_SHA256 = '2fb6e9fcb067716094afacd7fee628718741dd1bbdbb82299f46244bf574a131'
+CURRENT_FLOW_SHA256 = '55bb547ed13ad8163e41476034142ac49d5ddf28361261e78a9d7756e64f1c7a'
+CURRENT_MD_SHA256 = '528656fe19bd0875d0f6ff868da56d13846417e1de4d5b5519d833c8a82b1dfb'
 CATALOGUE = gen.chunk_catalogue(FIXTURES, SCRIPTS, CONTRACT, DIGEST)
 BLOCKED_CHUNKS = [c['id'] for c in CATALOGUE if c['blocked']]
 PC_CHUNKS = [c['id'] for c in CATALOGUE if c['pc_lock'] and not c['blocked']]
@@ -752,8 +752,10 @@ class ChunkTests(unittest.TestCase):
             self.assertTrue(all(s['checks'] in (['G1-lite'], ['fixtures']) for s in prologue), cid)
             source_hash = {s['op'] for s in prologue if s['checks'] == ['fixtures'] and s['op'] == 'fixture.hash'
                            and s['args'].get('expect_sha256') == EXISTING['sha256'] and cid == 'fixtures'}
+            invalidate = {s['op'] for s in prologue if s['op'] == 'fixture.record' and cid == 'fixtures'
+                          and s['args']['action'] == 'invalidate'}
             self.assertEqual({s['op'] for s in prologue if s['checks'] == ['fixtures']} - {'fixture.produce', 'rig.lease'}
-                             - source_hash, set(), cid)
+                             - source_hash - invalidate, set(), cid)
             self.assertLessEqual(G1_LITE_OPS - {'header.require'} - {s['op'] for s in prologue}, set(), cid)
             first_timed = min(i for i, s in enumerate(steps) if s['op'] in ('trace.start', 'probe.measure_start')) \
                 if any(s['op'] in ('trace.start', 'probe.measure_start') for s in steps) else len(steps)
@@ -1090,6 +1092,9 @@ class ExistingFixtureTests(unittest.TestCase):
         self.assertEqual(EXISTING['bytes'], 6611790)
         self.assertEqual(EXISTING['pc_cold_load_state_sha256'],
                          'c950efa572dc3b1e2b93ea5b08c192d251f3d787babfed3006a057600968d333')
+        self.assertEqual(EXISTING['pc_persisted_state_sha256'],
+                         '179fc10348a491686c9d8a9a37f46f2b0e9cf627793d546d7f4fe5e892890039',
+                         'the persisted state_v1 RIG-PCSTATE read from the loaded copy in Rig 28 Nov e')
         self.assertEqual((EXISTING['state_at'], EXISTING['sealed'], EXISTING['residents'], EXISTING['shops'],
                           EXISTING['owned_car']), ('day 3 06:00', False, 1000, 3, False))
         self.assertIn('Fixture and population evidence', EXISTING['evidence'])
@@ -1143,8 +1148,18 @@ class ExistingFixtureTests(unittest.TestCase):
                 verify = [s for s in flow['steps'] if s['op'] == 'fixture.record_verify']
                 self.assertEqual(len(verify), 1, cid)
                 self.assertEqual(verify[0]['args']['sources']['FT-F4-Declared']['sha256'], EXISTING['sha256'], cid)
-                verify[0]['args']['sources'] = {}
-                self.assertEqual(dump(flow), dump(fresh), cid)
+                self.assertEqual(verify[0]['args']['imports'], ['logical_population', 'business_load'], cid)
+
+                def body(fl):
+                    return [{k: v for k, v in s.items() if k != 'id'} for s in fl['steps'] if s['checks'] != ['G1-lite']]
+
+                def lite(fl):
+                    return [(s['op'], s['args'].get('save')) for s in fl['steps'] if s['checks'] == ['G1-lite']]
+                self.assertEqual(dump(dict(b=body(flow))), dump(dict(b=body(fresh))), cid)
+                self.assertEqual([x for x in lite(flow) if x[0] != 'fixture.record_verify'], lite(fresh), cid)
+                self.assertEqual(dump(dict(w=[dict(w, steps=None) for w in flow['windows']])),
+                                 dump(dict(w=[dict(w, steps=None) for w in fresh['windows']])), cid)
+                self.assertEqual(set(flow['capabilities']) - set(fresh['capabilities']), {'RIG-PCSTATE'}, cid)
 
     def test_no_producer_and_no_shops_in_the_fixtures_chunk_or_the_full_flow(self):
         for steps in (FIXTURES_CHUNK['steps'], STEPS):
@@ -1173,9 +1188,11 @@ class ExistingFixtureTests(unittest.TestCase):
             self.assertLess(hashes[0], first_launch)
             self.assertLess(hashes[0], first_timed)
             touching = [s for s in steps if EXISTING['ft_save'] in json.dumps(s['args'])]
-            self.assertEqual([s['op'] for s in touching], ['fixture.hash', 'fixture.copy', 'ft.load', 'fixture.record'])
-            self.assertTrue(touching[1]['args']['disposable'])
-            self.assertEqual(touching[2]['args']['save'], f"copy of {EXISTING['ft_save']}")
+            self.assertEqual([s['op'] for s in touching],
+                             ['fixture.record', 'fixture.hash', 'fixture.copy', 'ft.load', 'fixture.record'])
+            self.assertEqual([touching[0]['args']['action'], touching[-1]['args']['action']], ['invalidate', 'publish'])
+            self.assertTrue(touching[2]['args']['disposable'])
+            self.assertEqual(touching[3]['args']['save'], f"copy of {EXISTING['ft_save']}")
             self.assertEqual(flow['run_header']['business_load']['filled_by'], h['id'])
             self.assertEqual(h['args']['content']['shops'], 3)
 
@@ -1216,14 +1233,19 @@ class ExistingFixtureTests(unittest.TestCase):
         self.assertEqual(steps[i + 1]['args']['save'], 'FT-F4-Declared@d3-0600')
         self.assertLess(next(j for j, s in enumerate(steps) if s['op'] == 'ft.save'), i)
 
-    def test_pc_cold_load_state_is_compared_before_any_checkpoint(self):
+    def test_pc_persisted_state_is_compared_before_any_checkpoint(self):
         for steps in (FIXTURES_CHUNK['steps'], STEPS):
             states = [s for s in steps if s['op'] == 'pc.state']
             self.assertEqual(len(states), 1)
             state = states[0]
             self.assertEqual(state['args']['key'], 'persistentcity:state_v1')
-            self.assertEqual(state['args']['expect_sha256'], EXISTING['pc_cold_load_state_sha256'])
-            self.assertIn('cold-load', state['args']['boundary'])
+            self.assertEqual(state['args']['read'], 'persisted')
+            self.assertEqual(state['args']['expect_sha256'], EXISTING['pc_persisted_state_sha256'])
+            self.assertEqual(state['args']['reference']['pc_cold_load_state_sha256'], EXISTING['pc_cold_load_state_sha256'])
+            self.assertIn('before any time advance or save', state['args']['boundary'])
+            readiness = next(s for s in steps if s['op'] == 'pc.readiness' and s['checks'] == ['fixtures'])
+            self.assertLess(index_of(readiness), index_of(state))
+            self.assertFalse([s for s in steps[index_of(readiness):index_of(state)] if s['op'] in ('ft.time', 'ft.save')])
             self.assertIn('stop the chunk before any timing', state['args']['on_mismatch'])
             self.assertIn('publish no fixtures record', state['args']['on_mismatch'])
             self.assertEqual(state['capabilities'], dict(existing=['RIG-PCSTATE'], pending=[]))
@@ -1237,7 +1259,7 @@ class ExistingFixtureTests(unittest.TestCase):
     def test_fixtures_record_is_published_last_and_bound_to_run_and_source(self):
         for flow in (FIXTURES_CHUNK, FLOW):
             steps = flow['steps']
-            records = [s for s in steps if s['op'] == 'fixture.record']
+            records = [s for s in steps if s['op'] == 'fixture.record' and s['args']['action'] == 'publish']
             self.assertEqual(len(records), 1)
             rec = records[0]
             self.assertEqual(rec['args']['action'], 'publish')
@@ -1246,7 +1268,8 @@ class ExistingFixtureTests(unittest.TestCase):
             self.assertTrue(rec['args']['complete'])
             self.assertEqual(rec['args']['sources']['FT-F4-Declared'],
                              dict(ft_save=EXISTING['ft_save'], sha256=EXISTING['sha256'],
-                                  pc_cold_load_state_sha256=EXISTING['pc_cold_load_state_sha256']))
+                                  pc_persisted_state_sha256=EXISTING['pc_persisted_state_sha256']))
+            self.assertIn('rename it over path', rec['args']['rule'])
             saved = [s['args']['save'] for s in steps if s['op'] == 'ft.save']
             self.assertEqual(rec['args']['checkpoints'], sorted(saved))
             hashed = [s for s in steps if s['op'] == 'fixture.hash' and s['args'].get('record') == 'fixtures[].provenance_hash']
@@ -1260,6 +1283,61 @@ class ExistingFixtureTests(unittest.TestCase):
                               and 'fixtures' in s['checks']])
         self.assertFalse([cid for cid, f in CHUNK_FLOWS.items() if cid != 'fixtures'
                           and [s for s in f['steps'] if s['op'] == 'fixture.record']])
+
+    def test_a_same_run_retry_that_stops_early_leaves_no_usable_record(self):
+        for flow in (FIXTURES_CHUNK, FLOW):
+            steps = flow['steps']
+            records = [s for s in steps if s['op'] == 'fixture.record']
+            self.assertEqual([s['args']['action'] for s in records], ['invalidate', 'publish'])
+            invalidate, publish = records
+            self.assertEqual({k: invalidate['args'][k] for k in ('run', 'path', 'sources')},
+                             {k: publish['args'][k] for k in ('run', 'path', 'sources')})
+            acquire = next(s for s in steps if s['op'] == 'rig.lease' and s['args']['action'] == 'acquire')
+            self.assertLess(index_of(acquire), index_of(invalidate))
+            reads = [i for i, s in enumerate(steps) if s['op'] in ('fixture.hash', 'pc.state', 'ft.save', 'fixture.copy')
+                     and s['checks'] == ['fixtures']]
+            self.assertLess(index_of(invalidate), min(reads))
+            for stop in range(len(steps)):
+                record = 'previous complete record'
+                for s in steps[:stop]:
+                    if s['op'] == 'fixture.record':
+                        record = None if s['args']['action'] == 'invalidate' else 'this attempt'
+                if stop <= index_of(invalidate):
+                    self.assertFalse([i for i in reads if i < stop], stop)
+                elif stop <= index_of(publish):
+                    self.assertIsNone(record, (flow.get('chunk', {}).get('id'), stop))
+
+    def test_the_record_fills_the_header_fields_later_chunks_require(self):
+        publish = next(s for s in FIXTURES_CHUNK['steps'] if s['op'] == 'fixture.record'
+                       and s['args']['action'] == 'publish')
+        by_id = {s['id']: s for s in FIXTURES_CHUNK['steps']}
+        fields = publish['args']['header_fields']
+        self.assertEqual(by_id[fields['logical_population']['value_from']]['args']['line'], 'pc population manifest')
+        self.assertEqual(by_id[fields['business_load']['value_from']]['args']['save'], EXISTING['ft_save'])
+        for name, field in fields.items():
+            self.assertEqual(FIXTURES_CHUNK['run_header'][name]['filled_by'], field['value_from'], name)
+        for cid, flow in CHUNK_FLOWS.items():
+            verify = [s for s in flow['steps'] if s['op'] == 'fixture.record_verify']
+            if not verify:
+                continue
+            header = flow['run_header']
+            from_record = sorted(k for k, v in header.items() if v.get('filled_by') == verify[0]['id'])
+            self.assertTrue(from_record, cid)
+            required = next(s for s in flow['steps'] if s['op'] == 'header.require')['args']['fields']
+            self.assertEqual(sorted(verify[0]['args']['imports']), from_record, cid)
+            self.assertLessEqual(set(from_record), set(fields), cid)
+            self.assertLessEqual(set(from_record), set(required), cid)
+            for name in from_record:
+                self.assertEqual(header[name]['record_field'], f'header_fields.{name}', cid)
+
+    def test_fresh_path_has_no_record_protocol(self):
+        for flow in [FRESH_FLOW, FRESH_FIXTURES_CHUNK] + [
+                gen.build_chunk_flow(FRESH_FIXTURES, SCRIPTS, CONTRACT, DIGEST, cid) for cid in ('G9', 'G13')]:
+            ops = {s['op'] for s in flow['steps']}
+            self.assertFalse(ops & {'fixture.record', 'fixture.record_verify', 'pc.state'})
+            self.assertNotIn('RIG-PCSTATE', flow['capabilities'])
+            self.assertNotIn('RIG-PCSTATE', flow['run_header']['rig_capabilities'].get('used', []))
+        self.assertIn('RIG-PCSTATE', FIXTURES_CHUNK['capabilities'])
 
     def test_later_chunks_verify_the_record_of_this_run_and_source(self):
         def g1(fixtures, run_id):

@@ -126,6 +126,15 @@ def state_minute(existing):
     return minute_of(parts[2])
 
 
+def existing_of(fixtures):
+    return {name: spec['existing'] for name, spec in fixtures['fixtures'].items() if spec.get('existing')}
+
+
+def capability_table(fixtures):
+    skip = set() if existing_of(fixtures) else {'RIG-PCSTATE'}
+    return {n: dict(status=s, what=w) for n, (s, w) in CAPABILITIES.items() if n not in skip}
+
+
 def capabilities_of(op):
     if op not in OPS:
         raise FlowError(f'unknown op {op!r}')
@@ -473,6 +482,10 @@ def prepare_existing(f, name, spec):
     c = ['fixtures']
     ex = spec['existing']
     start = state_minute(ex)
+    f.add('fixture.record', c, dict(fixtures_record_binding(f), action='invalidate',
+                                    rule='delete any record at path before the source is read or a checkpoint is '
+                                         'written, so a retry of this run that stops early leaves no usable record',
+                                    on_failure='stop the chunk before any timing; run the on_stop steps'))
     f.add('fixture.hash', c, dict(save=ex['ft_save'], rig_fixture=ex['rig_fixture'], expect_sha256=ex['sha256'],
                                   expect_bytes=ex['bytes'], sealed=ex['sealed'], record='fixtures[].source',
                                   content=dict(state_at=ex['state_at'], residents=ex['residents'], shops=ex['shops'],
@@ -486,8 +499,12 @@ def prepare_existing(f, name, spec):
     f.add('ft.load', c, dict(save=f"copy of {ex['ft_save']}"), 'candidate')
     f.add('autosave.verify_off', c, dict(after='load'), 'candidate')
     f.add('pc.readiness', c, dict(expect='simulation ready; accounting text no longer says held'), 'candidate')
-    f.add('pc.state', c, dict(key='persistentcity:state_v1', boundary='cold-load extraction receipt of the loaded copy, '
-                              'the boundary of the pinned PC cold-load receipt', expect_sha256=ex['pc_cold_load_state_sha256'],
+    f.add('pc.state', c, dict(key='persistentcity:state_v1', read='persisted',
+                              boundary='the loaded disposable copy after pc.readiness, before any time advance or save',
+                              expect_sha256=ex['pc_persisted_state_sha256'],
+                              reference=dict(pc_cold_load_state_sha256=ex['pc_cold_load_state_sha256'],
+                                             note='recorded evidence only: no supported operation reproduces the '
+                                                  'cold-load extraction receipt'),
                               on_mismatch='stop the chunk before any timing and publish no fixtures record; run the '
                                           'on_stop steps'), 'candidate')
     population = spec['expected_population']
@@ -532,19 +549,34 @@ def fixtures_record_binding(f):
         ex = spec.get('existing')
         if ex:
             out['sources'][name] = dict(ft_save=ex['ft_save'], sha256=ex['sha256'],
-                                        pc_cold_load_state_sha256=ex['pc_cold_load_state_sha256'])
+                                        pc_persisted_state_sha256=ex['pc_persisted_state_sha256'])
     return out
 
 
+RECORD_FIELDS = ('logical_population', 'business_load')
+
+
+def record_field_sources(f):
+    ex = existing_of(f.fixtures)['FT-F4-Declared']
+    population = next(s['id'] for s in f.steps if s['op'] == 'ft.console'
+                      and s['args'].get('line') == 'pc population manifest' and s['checks'] == ['fixtures'])
+    load = next(s['id'] for s in f.steps if s['op'] == 'fixture.hash' and s['args'].get('save') == ex['ft_save'])
+    return dict(logical_population=population, business_load=load)
+
+
 def publish_fixtures_record(f, checks):
+    if not existing_of(f.fixtures):
+        return
     hashes = [s for s in f.steps if s['op'] == 'fixture.hash' and s['args'].get('record') == 'fixtures[].provenance_hash']
     f.add('fixture.record', checks, dict(
         fixtures_record_binding(f), action='publish', checkpoints=sorted(s['args']['save'] for s in hashes),
         checkpoint_hashes_from=[s['id'] for s in hashes],
         source_verified_by=[s['id'] for s in f.steps if s['op'] in ('fixture.hash', 'pc.state')
                             and 'expect_sha256' in s['args']],
-        rule='write only after every earlier step of this chunk passed; first delete any record at this path; a '
-             'stopped chunk publishes no record'))
+        header_fields={k: dict(value_from=v) for k, v in record_field_sources(f).items()},
+        rule='write only after every earlier step of this chunk passed: write the record to a temporary file beside '
+             'path and rename it over path, so path holds either no record or a complete one; a stopped chunk '
+             'publishes no record'))
 
 
 def prepare_fixtures(f):
@@ -818,7 +850,7 @@ def run_header(f, movement_state, fallback=None):
     if existing:
         header['fixtures']['existing_source'] = dict(
             fixture='FT-F4-Declared', **{k: existing[k] for k in ('ft_save', 'rig_fixture', 'sha256', 'bytes',
-                                                                   'pc_cold_load_state_sha256', 'state_at', 'sealed')})
+                                                                   'pc_persisted_state_sha256', 'pc_cold_load_state_sha256', 'state_at', 'sealed')})
     header['calendar_pace']['declared'] = f.fixtures['declared_pace']
     header['logical_population']['declared'] = f.fixtures['fixtures']['FT-F4-Declared']['expected_population']
     header['business_load']['declared'] = f.fixtures['fixtures']['FT-F4-Declared']['business_load']
@@ -915,7 +947,7 @@ def build_flow(fixtures, scripts, contract, inputs_sha256, movement_state=None, 
                       autosave='recorded and disabled in G1; verified off after every launch and load and before every window; restored at cleanup',
                       saves='only in fixture preparation, outside windows; the reference arm never saves',
                       excluded=dict(G12='save-specific segment, requested separately (F7 plan section 7); never in this flow')),
-        'capabilities': {n: dict(status=s, what=w) for n, (s, w) in CAPABILITIES.items()},
+        'capabilities': capability_table(f.fixtures),
         'run_header': run_header(f, movement_state),
         'checks': check_summary(f),
         'pending_capabilities': pending_summary(f, pending_index),
@@ -999,15 +1031,20 @@ def g1_lite(f, movement_state, checkpoints, fixtures_chunk, settings='primary'):
     next(s for s in f.steps if s['op'] == 'sampler.start')['args']['sampler'] = 'dotnet contamination sampler, whole chunk'
     f.add('trace.check', c, dict(expect='PresentMon-class presentation tracer installed and startable',
                                  record='tracer version for rig_capabilities'))
-    if checkpoints:
+    existing = existing_of(f.fixtures)
+    if checkpoints and existing:
         f.add('fixture.record_verify', c, dict(fixtures_record_binding(f), checkpoints=checkpoints,
+                                               imports=list(RECORD_FIELDS),
                                                expect='the record exists at path, is complete, names this run and '
-                                                      'these source hashes, and lists every checkpoint',
+                                                      'these source hashes, lists every checkpoint and carries a '
+                                                      'value for every imported header field',
                                                on_mismatch='stop the chunk before timing; run the on_stop steps'))
     for save in checkpoints:
-        f.add('fixture.hash', c, dict(save=save, record=fixtures_record_path(f),
-                                      expect=f'the sha256 of {save} in {fixtures_record_path(f)}',
-                                      on_mismatch='stop the chunk before timing; run the on_stop steps'))
+        if existing:
+            args = dict(save=save, record=fixtures_record_path(f), expect=f'the sha256 of {save} in {fixtures_record_path(f)}')
+        else:
+            args = dict(save=save, expect='provenance hash recorded by the fixtures chunk')
+        f.add('fixture.hash', c, dict(args, on_mismatch='stop the chunk before timing; run the on_stop steps'))
 
 
 def header_require(f, checks):
@@ -1266,7 +1303,8 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
                                              'G1-lite before header.require (the High-preset arm reads back High); '
                                              'every launch applies and reads them back again with focus; the rollup '
                                              'checks them per chunk')
-    header['rig_capabilities'].update(used=sorted(CAPABILITIES), chunk_uses=header['rig_capabilities']['used'],
+    header['rig_capabilities'].update(used=sorted(capability_table(fixtures)),
+                                      chunk_uses=header['rig_capabilities']['used'],
                                       note='the versioned host capability inventory, the same list in every chunk; '
                                            'chunk_uses names the ones this chunk exercises')
     if not fixtures_chunk:
@@ -1275,9 +1313,11 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
                                   verified_by=[s['id'] for s in f.steps
                                                if s['op'] in ('fixture.record_verify', 'fixture.hash')],
                                   note='G1-lite verifies the checkpoints this chunk loads against that record')
-    for field in ('logical_population', 'business_load'):
+    for field in RECORD_FIELDS:
         if not fixtures_chunk:
             header[field]['note'] = "from the fixtures chunk's record, carried with the verified checkpoint hashes"
+            if existing:
+                header[field]['record_field'] = f'header_fields.{field}'
     body_load = header['observed_body_load']
     if body_load['filled_by'] is None:
         script_run = next((s['id'] for s in f.steps if s['op'] == 'script.run'), None)
@@ -1329,7 +1369,7 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
                                'checkpoint advances',
                       rollup=ROLLUP_REPORTS_RULE,
                       excluded=dict(G12='not requested for the chunked gate', G15='deferred (Decision 2)')),
-        'capabilities': {n: dict(status=st, what=w) for n, (st, w) in CAPABILITIES.items()},
+        'capabilities': capability_table(f.fixtures),
         'run_header': header,
         'checks': check_summary(f, [c for c in order if c in present]),
         'pending_capabilities': pending_summary(f, pending_index),
