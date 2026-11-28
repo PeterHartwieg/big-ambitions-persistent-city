@@ -245,6 +245,7 @@ namespace PersistentCity.Runtime
                     Say("Persistent City is disabled by a developer configuration override. Remove the override and reload the city to start it.");
                     enabled = false;
                 }
+                else log.Info(settings.ConfigInEffectLine());
             }
             catch (Exception error) { Fail(error.Message); }
         }
@@ -1166,6 +1167,7 @@ namespace PersistentCity.Runtime
             NativeTravelPace.ResetReading();
             log?.Info("City clock factor=" + settings.GameClockFactor.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
                 + "; Driven Rides coordinated=" + NativeCityClock.CoordinatesDrivenRides + ". Movement speed unchanged.");
+            log?.Info(settings.ConfigInEffectLine());
             LogActivationLines();
             ResetAdvanceDiagnostics();
             if (saveEpoch == null || !saveEpoch.BoundTo(save) || saveEpoch.Sequence != prepared.EpochSequence)

@@ -226,6 +226,21 @@ namespace PersistentCity.Runtime
             get => Math.Min(MaximumVehicles, interiorVehicles);
             set { int effective = value == int.MinValue ? 12 : Math.Max(0, Math.Min(24, value)); vehiclesAdjusted |= effective != value; interiorVehicles = effective; }
         }
+        public const string ConfigInEffectPrefix = "pc_config in effect:";
+        public string ConfigInEffectLine()
+            => ConfigInEffectPrefix + " GameClockFactor=" + RoundTrip(GameClockFactor) + " PhysicalEnabled=" + (PhysicalEnabled ? "true" : "false")
+                + " MaximumPedestrians=" + MaximumPedestrians.ToString(CultureInfo.InvariantCulture) + " MaximumVehicles=" + MaximumVehicles.ToString(CultureInfo.InvariantCulture)
+                + " PhysicalRadiusMetres=" + RoundTrip(PhysicalRadiusMetres) + " InteriorMaximumPedestrians=" + InteriorMaximumPedestrians.ToString(CultureInfo.InvariantCulture)
+                + " InteriorMaximumVehicles=" + InteriorMaximumVehicles.ToString(CultureInfo.InvariantCulture);
+        internal static string RoundTrip(double value)
+        {
+            for (int digits = 15; digits < 17; digits++)
+            {
+                string text = value.ToString("G" + digits, CultureInfo.InvariantCulture);
+                if (double.Parse(text, CultureInfo.InvariantCulture) == value) return text;
+            }
+            return value.ToString("G17", CultureInfo.InvariantCulture);
+        }
         public void ReportInteriorSettings(Action<string> report)
         {
             if (interiorReported) return;
