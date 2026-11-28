@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -91,18 +92,21 @@ def write(report, json_path, md_path):
 
 
 ROLLUP_FORMAT = 'perf-gate-rollup/v1'
+PER_CHUNK_FIELDS = {'pc_config': 'pc_config', 'settings_read_back': 'settings_read_back'}
 NOT_RUN = 'not run'
 MEASUREMENT_CHECKS = {'S5': 'G9', 'L1': 'G10', 'L2': 'G10', 'L3': 'G10', 'L4': 'G10', 'R1': 'G14'}
 WINDOW_ROW_KINDS = ('window', 'stalls', 'accounting', 'flag')
 ROLLUP_RULE = [
     'Every chunk report is analyze.py output for one chunk, named report-<chunk id>.json; its windows must belong to that chunk.',
-    'All reports share one Decision 8 header identity (every contract header field), contract, contract SHA-256 and source, or the rollup is refused.',
+    'All reports share one campaign identity (every Decision 8 header field except pc_config and settings_read_back), contract, contract SHA-256 and source, or the rollup is refused.',
+    'pc_config and settings_read_back must equal the chunk\'s declared effective rows (G9 runs GameClockFactor 1; the High-preset arm reads back High), or the rollup is refused.',
     'A row fails when any report fails it, in any chunk, including reruns and chunks outside the row.',
     'Otherwise a row passes when every chunk that measures it has a complete report that passes it; dense_street passes when one such chunk passes it.',
-    'A chunk with no report is not run; a report missing any of the chunk\'s gate windows is incomplete and establishes nothing.',
+    'A chunk with no report is not run. A report is complete only when every gate window of the chunk is present and valid and every segment has a complete, valid segment record; an incomplete report establishes nothing.',
     'Reruns: several reports for one chunk are all read; one complete passing report establishes that chunk, and a failure in any of them stays a failure. The same file given twice is read once.',
-    'Overall: fail when any judged row fails; otherwise not established until every required chunk has a complete report; then the analyzer\'s overall rule.',
+    'Overall: not established until every required chunk has a complete report, with failed rows kept at row level; then fail when any judged row fails, otherwise the analyzer\'s overall rule.',
 ]
+SEGMENT_KEY = 'segments'
 
 
 def _chunk_id(path):
@@ -134,6 +138,35 @@ def _responsibility(catalogue, contract):
             if ch['required'] and check in ch['checks']:
                 rows[rid].append(ch['id'])
     return rows, secondary
+
+
+def _same(a, b):
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return math.isclose(a, b, rel_tol=1e-4, abs_tol=1e-9)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+    return a == b
+
+
+def _completeness(path, chunk, report):
+    import analyze
+    windows = {w['id']: w for w in report.get('windows', [])}
+    gate = [w['id'] for w in chunk['windows'] if w['kind'] == 'window']
+    segments = [w['id'] for w in chunk['windows'] if w['kind'] == 'segment']
+    records = report.get(SEGMENT_KEY) or []
+    if not isinstance(records, list) or not all(isinstance(x, dict) for x in records):
+        raise analyze.Refused(f'{path}: {SEGMENT_KEY} must be a list of segment records')
+    by_id = {x.get('id'): x for x in records}
+    foreign = sorted(str(x) for x in set(by_id) - set(segments))
+    if foreign:
+        raise analyze.Refused(f"{path}: segment records {', '.join(foreign)} do not belong to chunk {chunk['id']}")
+    return dict(missing_windows=[w for w in gate if w not in windows],
+                invalid_windows=[w for w in gate if w in windows and windows[w].get('valid') is not True],
+                missing_segments=[x for x in segments if x not in by_id],
+                invalid_segments=[x for x in segments if x in by_id and not (by_id[x].get('complete') is True
+                                                                            and by_id[x].get('valid') is True)])
 
 
 def _union_row(rid, responsible, entries, any_mode=False):
@@ -198,18 +231,17 @@ def rollup(named_reports, catalogue=None):
         foreign = sorted(set(ids) - expected)
         if foreign:
             raise analyze.Refused(f"{path}: windows {', '.join(foreign)} do not belong to chunk {chunk}")
-        gate = [w['id'] for w in by_id[chunk]['windows'] if w['kind'] == 'window']
-        missing = [w for w in gate if w not in ids]
+        gaps = _completeness(path, by_id[chunk], report)
         entries.append(dict(chunk=chunk, path=str(path), report=report, rows=report.get('rows') or {},
-                            secondary=report.get('secondary_arm_rows') or {}, complete=not missing,
-                            missing_windows=missing))
+                            secondary=report.get('secondary_arm_rows') or {},
+                            complete=not any(gaps.values()), **gaps))
     entries.sort(key=lambda e: (order[e['chunk']], e['path']))
     first = entries[0]['report']
     version = first.get('contract')
     if version != inputs[2]['contract'] or version not in analyze.FROZEN_CONTRACTS:
         raise analyze.Refused(f'{entries[0]["path"]}: contract {version!r} is not the chunked gate contract')
     contract = analyze.load_contract(analyze.FROZEN_CONTRACTS[version])
-    fields = contract['header']['required']
+    fields = [f for f in contract['header']['required'] if f not in PER_CHUNK_FIELDS]
     for e in entries:
         r = e['report']
         diffs = [k for k in ('contract', 'contract_sha256', 'source') if r.get(k) != first.get(k)]
@@ -217,6 +249,11 @@ def rollup(named_reports, catalogue=None):
         if diffs:
             raise analyze.Refused(f"Decision 8 header identity differs between {entries[0]['path']} and {e['path']}: "
                                   + ', '.join(diffs))
+        for field, key in PER_CHUNK_FIELDS.items():
+            declared, got = by_id[e['chunk']][key], (r.get('header') or {}).get(field)
+            if not _same(got, declared):
+                raise analyze.Refused(f"Decision 8 header {field} in {e['path']} is {json.dumps(got, sort_keys=True)}, "
+                                      f"not chunk {e['chunk']}'s declared {json.dumps(declared, sort_keys=True)}")
     if first.get('contract_sha256') != contract['_sha256']:
         raise analyze.Refused(f"contract SHA-256 {first.get('contract_sha256')} is not the frozen {version} file")
     if first.get('source') != 'native':
@@ -232,13 +269,8 @@ def rollup(named_reports, catalogue=None):
         mine = [e for e in entries if e['chunk'] == c['id']]
         status[c['id']] = (('complete' if any(e['complete'] for e in mine) else 'incomplete') if mine else NOT_RUN)
     open_chunks = [c for c in required if status[c] != 'complete']
-    judged = {rid: v for rid, v in rows.items() if rid != 'M2'}
-    if any(v['verdict'] == analyze.FAIL for v in judged.values()):
-        verdict = analyze.FAIL
-    elif open_chunks:
-        verdict = analyze.NOT_ESTABLISHED
-    else:
-        verdict = analyze.overall(rows)
+    failed = [rid for rid, v in rows.items() if rid != 'M2' and v['verdict'] == analyze.FAIL]
+    verdict = analyze.NOT_ESTABLISHED if open_chunks else analyze.overall(rows)
     baseline = any(v.get('native_baseline') for v in rows.values())
 
     def tagged(key):
@@ -246,11 +278,14 @@ def rollup(named_reports, catalogue=None):
     return dict(format=ROLLUP_FORMAT, contract=version, contract_sha256=contract['_sha256'], source='native',
                 rule=ROLLUP_RULE, identity={f: first['header'].get(f) for f in fields}, overall=verdict,
                 sixty_fps=analyze.NATIVE_BASELINE if baseline else None,
-                open_required_chunks=open_chunks, rows=rows, secondary_arm_rows=secondary,
+                open_required_chunks=open_chunks, failed_rows=failed, rows=rows, secondary_arm_rows=secondary,
                 chunks=[dict(id=c['id'], checks=c['checks'], estimated_minutes=c['estimated_minutes'],
                              required=c['required'], status=status[c['id']], report=c['report'],
+                             pc_config=c['pc_config'], settings_read_back=c['settings_read_back'],
                              reports=[dict(path=e['path'], overall=e['report'].get('overall'), complete=e['complete'],
-                                           missing_windows=e['missing_windows'])
+                                           missing_windows=e['missing_windows'], invalid_windows=e['invalid_windows'],
+                                           missing_segments=e['missing_segments'],
+                                           invalid_segments=e['invalid_segments'])
                                       for e in entries if e['chunk'] == c['id']])
                         for c in catalogue if c['report']],
                 windows=[dict(id=w['id'], chunk=e['chunk'], report=e['path'], valid=w.get('valid'),
@@ -260,18 +295,23 @@ def rollup(named_reports, catalogue=None):
                 pairs=tagged('pairs'), spikes=tagged('spikes'), stalls=tagged('stalls'))
 
 
+GAP_LABELS = (('missing_windows', 'missing'), ('invalid_windows', 'invalid'), ('missing_segments', 'no segment record'),
+              ('invalid_segments', 'segment incomplete or invalid'))
+
+
 def render_rollup_markdown(r):
     lines = [f"# Perf gate rollup ({r['contract']}, chunked)", '',
              f"**Overall: {r['overall']}**" + (f". {r['sixty_fps']}" if r['sixty_fps'] else ''), '',
              f"Contract SHA-256 `{r['contract_sha256']}`. Movement state `{r['identity'].get('movement_state')}`.", '']
     if r['open_required_chunks']:
         lines += ['Required chunks without a complete report: ' + ', '.join(r['open_required_chunks']) + '.', '']
+    if r['failed_rows']:
+        lines += ['Failed rows: ' + ', '.join(r['failed_rows']) + '.', '']
     lines += ['## Rule', ''] + [f'- {x}' for x in r['rule']]
     lines += ['', '## Chunks', '', '| Chunk | Checks | Est. min | Required | Status | Reports |', '| --- | --- | ---: | --- | --- | --- |']
     for c in r['chunks']:
-        reports = '; '.join(f"`{x['path']}` {x['overall']}" + ('' if x['complete'] else
-                                                               ' (missing ' + ', '.join(x['missing_windows']) + ')')
-                            for x in c['reports']) or '-'
+        reports = '; '.join(f"`{x['path']}` {x['overall']}" + ('' if x['complete'] else ' (incomplete: ' + '; '.join(
+            f"{label} {', '.join(x[key])}" for key, label in GAP_LABELS if x[key]) + ')') for x in c['reports']) or '-'
         lines.append(f"| {c['id']} | {', '.join(c['checks'])} | {c['estimated_minutes']} | "
                      f"{'yes' if c['required'] else 'no'} | {c['status']} | {reports} |")
     lines += ['', '## Row verdicts (primary arm)', '', '| Row | Verdict | Reason |', '| --- | --- | --- |']
@@ -295,14 +335,23 @@ def render_rollup_markdown(r):
 def main(argv=None):
     import analyze
     parser = argparse.ArgumentParser(description='Roll per-chunk perf-gate reports up into one verdict.')
-    parser.add_argument('--rollup', nargs='+', type=Path, required=True, metavar='REPORT',
+    parser.add_argument('--rollup', nargs='+', type=Path, default=[], metavar='REPORT',
                         help='chunk reports written by analyze.py, named report-<chunk id>.json')
+    parser.add_argument('--rollup-dir', type=Path, action='append', default=[], metavar='DIR',
+                        help='read every report-<chunk id>.json in DIR; absent chunks stay not run')
     parser.add_argument('--json-out', type=Path, required=True)
     parser.add_argument('--md-out', type=Path, required=True)
     args = parser.parse_args(argv)
+    if not args.rollup and not args.rollup_dir:
+        parser.error('give --rollup REPORT... or --rollup-dir DIR')
     try:
         named = []
-        for path in args.rollup:
+        paths = list(args.rollup)
+        for d in args.rollup_dir:
+            if not d.is_dir():
+                raise analyze.Refused(f'{d}: not a directory')
+            paths += sorted(d.glob('report-*.json'))
+        for path in paths:
             try:
                 named.append((path, json.loads(path.read_text(encoding='utf-8-sig'))))
             except (OSError, ValueError) as e:

@@ -1,8 +1,6 @@
 """Generate the F4 perf-gate rig flow (perf-gate-flow/v1) from fixtures.json, scripts/ and contract-v1.json.
 
 python tools/perf-gate/make_gate_flow.py --out <flow.json> [--md-out <flow.md>] [--movement-state <label>]
-python tools/perf-gate/make_gate_flow.py --list-chunks
-python tools/perf-gate/make_gate_flow.py --chunk <id> --out <chunk.json> [--md-out <chunk.md>]
 
 Writes a flow; runs nothing. The batch fills the run header and each window's export labels. Every step names
 its op, the checks it serves, its process and build, and the existing and pending rig capabilities it needs.
@@ -82,7 +80,7 @@ OPS = {
     'window.receipts': ['rig flow run'], 'rig.restore_files': ['rig flow run'], 'rig.lease': ['rig flow run'],
     'native.load_done': ['FT state'],
     'host.check_scopes': [], 'host.assemble_export': [], 'host.analyze': [], 'host.attribute': [],
-    'trace.check': ['RIG-PRESENT'], 'priority.restore': ['RIG-PRIORITY'], 'host.rollup': [],
+    'trace.check': ['RIG-PRESENT'], 'priority.restore': ['RIG-PRIORITY'], 'host.rollup': [], 'host.segments': [],
 }
 
 PREP_AT = 'day 3 00:30'
@@ -572,8 +570,14 @@ def g15(f):
              checks=['G15'])
 
 
-def g10(f):
+def g10(f, skip_warmup=False):
     c = ['G10']
+
+    def before_skip(build):
+        f.add('ft.time', c, dict(speed=1), build)
+        if skip_warmup:
+            f.add('wait.real', c, dict(seconds=f.warmup, discard=True,
+                                       note='warm-up after the L1-L3 records, before the L4 skip'), build)
     factor = f.fixtures['declared_pace']['game_clock_factor']
     minute = minute_of('06:00')
     name = 'FT-F4-Declared'
@@ -588,14 +592,14 @@ def g10(f):
             f.load(c, name, minute, factor)
             f.ready(c)
             f.add('ft.state', c, dict(record='in-session reload: L2 activation and L3 held seconds'), 'candidate')
-            f.add('ft.time', c, dict(speed=1), 'candidate')
+            before_skip('candidate')
             f.segment(c, 'G10.skip-120.candidate', 'g10', dict(game_minutes_since_start_at_least=120), trace=False,
                       op_steps=[('time_machine.skip', dict(game_minutes=120, record='L4 real_s'))], latency=True)
         f.end_process(c)
     f.launch(c, 'reference', name)
     f.load(c, name, minute, factor)
     f.ready(c)
-    f.add('ft.time', c, dict(speed=1), 'reference')
+    before_skip('reference')
     f.segment(c, 'G10.skip-120.reference', 'g10', dict(game_minutes_since_start_at_least=120), trace=False,
               op_steps=[('time_machine.skip', dict(game_minutes=120, record='L4 reference_real_s'))], latency=True)
     f.end_process(c)
@@ -810,7 +814,7 @@ def chunk_bodies(fixtures):
                                                           'FT-F4-Declared', factor, settings='report_only_high',
                                                           checks=['G4'])))
     out += sorted(extra, key=lambda e: (CHECK_ORDER.index(e[0].split('.')[0]), e[0]))
-    out += [('G9', g9), ('G13', g13), ('G14', g14), ('G10', g10), ('G11', None)]
+    out += [('G9', g9), ('G13', g13), ('G14', g14), ('G10', lambda f: g10(f, skip_warmup=True)), ('G11', None)]
     return out
 
 
@@ -836,33 +840,70 @@ def header_require(f, checks):
                                          on_missing='stop the chunk before timing; run the on_stop steps'))
 
 
+RESTORE_STEPS = (
+    ('log.collect', None, ('process.launch',)),
+    ('process.stop', dict(note='no-op when no player is running'), ('process.launch',)),
+    ('trace.stop', dict(note='stop PresentMon; no-op when no trace is running'), ('trace.start',)),
+    ('sampler.stop', {}, ('sampler.start',)),
+    ('priority.restore', dict(to='original priority of every process this chunk raised; no-op after process.stop'),
+     ('priority.high',)),
+    ('modset.restore', dict(to='original mod DLL set recorded by this chunk\'s first modset.apply'), ('modset.apply',)),
+    ('pcconfig.restore', dict(rows="original PC config recorded in this chunk's G1-lite"), ('pcconfig.record',)),
+    ('settings.restore', dict(to="original resolution, preset, vsync, cap recorded by this chunk's first "
+                                 "settings.apply_readback"), ('settings.apply_readback',)),
+    ('autosave.restore', dict(to="original setting recorded in this chunk's G1-lite"), ('autosave.record_disable',)),
+    ('autosave.verify_restored', {}, ('autosave.record_disable',)),
+    ('fixture.remove_copies', dict(keep='window checkpoints saved by the fixtures chunk'), ('fixture.copy',)),
+    ('fixture.verify_inputs', {}, ('fixture.copy',)),
+    ('rig.restore_files', dict(restore='preexisting rig files and preferences this chunk snapshotted after acquiring '
+                                       'the lease'), ()),
+    ('rig.lease', dict(action='release'), ()),
+)
+ON_STOP_RULE = ('if the chunk stops early, run the on_stop steps in order, each only while this chunk holds the rig '
+                'lease (its rig.lease acquire completed and the lease is still its own) and only when it completed '
+                'one of the step\'s on_stop_requires.completed_any ops (none listed: the lease alone); a denied or '
+                'lost lease runs none of them; the lease release is last')
+
+
 def chunk_restore(f, chunk_id):
     c = ['restore']
     if f.process is not None:
         f.end_process(c)
-    f.add('log.collect', c, dict(collect=['Player.log', 'RLO frame-diagnostic lines', 'fix-128 summary lines'],
-                                 chunk=chunk_id), on_stop=True)
-    for op, args in (('process.stop', dict(note='no-op when no player is running')),
-                     ('trace.stop', dict(note='stop PresentMon; no-op when no trace is running')),
-                     ('sampler.stop', {}),
-                     ('priority.restore', dict(to='original priority of every process this chunk raised; '
-                                                  'no-op after process.stop')),
-                     ('modset.restore', dict(to='original mod DLL set')),
-                     ('pcconfig.restore', dict(rows="original PC config recorded in this chunk's G1-lite")),
-                     ('settings.restore', dict(to='original resolution, preset, vsync, cap')),
-                     ('autosave.restore', dict(to="original setting recorded in this chunk's G1-lite")),
-                     ('autosave.verify_restored', {}),
-                     ('fixture.remove_copies', dict(keep='window checkpoints saved by the fixtures chunk')),
-                     ('fixture.verify_inputs', {}),
-                     ('rig.restore_files', dict(restore='preexisting rig files and preferences')),
-                     ('rig.lease', dict(action='release'))):
-        f.add(op, c, args, on_stop=True)
+    for op, args, opened in RESTORE_STEPS:
+        if op == 'log.collect':
+            args = dict(collect=['Player.log', 'RLO frame-diagnostic lines', 'fix-128 summary lines'], chunk=chunk_id)
+        f.add(op, c, args, on_stop=True,
+              on_stop_requires=dict(lease='held by this chunk', completed_any=list(opened)))
 
 
-def box_side(chunk_id, groups):
+def on_stop_plan(flow, completed, lease_owned=True):
+    done = {s['id'] for s in flow['steps'] if s['id'] in set(completed)}
+    acquired = any(s['id'] in done and s['op'] == 'rig.lease' and s['args'].get('action') == 'acquire'
+                   for s in flow['steps'])
+    if not (acquired and lease_owned):
+        return []
+    ops = {s['op'] for s in flow['steps'] if s['id'] in done}
+    plan = []
+    for s in flow['steps']:
+        if not s.get('on_stop') or s['id'] in done:
+            continue
+        need = s['on_stop_requires']['completed_any']
+        if not need or ops & set(need):
+            plan.append(s['id'])
+    return plan
+
+
+SEGMENT_RECORD = ('segment records: id, complete (its until condition met, not aborted), valid (autosave off, no save '
+                  'and an unchanged save epoch inside it, receipts pass) and invalid_reasons')
+
+
+def box_side(chunk_id, groups, segments=()):
     if not groups:
         return []
     steps = []
+    record = [('host.segments', dict(chunk=chunk_id, segments=list(segments), record=SEGMENT_RECORD,
+                                     out=f'report-{chunk_id}.json', key='segments',
+                                     rule='adds the key only; rows, windows and overall stay as analyze.py wrote them'))]
     for op, args in (
             ('host.assemble_export', dict(chunk=chunk_id, groups=groups, format='perf-gate-export/v1',
                                           out=f'export-{chunk_id}.json', require_header=OBSERVED_FIELDS,
@@ -873,7 +914,8 @@ def box_side(chunk_id, groups):
                                     inputs=['probe pages', 'trace CSV', 'Player.log'])),
             ('host.analyze', dict(chunk=chunk_id, command=f'python tools/perf-gate/analyze.py export-{chunk_id}.json '
                                                           f'--json-out report-{chunk_id}.json '
-                                                          f'--md-out report-{chunk_id}.md'))):
+                                                          f'--md-out report-{chunk_id}.md')),
+            *(record if segments else [])):
         steps.append(dict(id=f'B{len(steps) + 1:03d}', op=op, checks=['G11'], args=args,
                           capabilities=capabilities_of(op)))
     return steps
@@ -920,6 +962,18 @@ def chunk_estimate_real_seconds(f):
             total += (until['game_minutes_since_start_at_least'] * pace['real_seconds_per_game_minute'] * declared
                       / factor / first_step.get(w['id'], 1))
     return round(total)
+
+
+def chunk_effective(f):
+    rows = []
+    for info in f.process_info.values():
+        if info['build'] == 'candidate' and info['pc_config'] not in rows:
+            rows.append(info['pc_config'])
+    settings = sorted({info['settings'] for info in f.process_info.values()}) or ['primary']
+    if len(rows) > 1 or len(settings) > 1:
+        raise FlowError(f'chunk {f.chunk} mixes PC config rows {rows} or settings {settings}; one chunk header holds one '
+                        'of each')
+    return (rows[0] if rows else dict(f.fixtures['pc_config_defaults'])), settings[0]
 
 
 def _check_declared(fixtures, contract):
@@ -990,11 +1044,26 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
                 ('fixture.hash', None): first_verify, ('probe.page', None): None,
                 ('ft.state', 'pc_config'): None, ('script.run', 'S-path'): None}
     header = run_header(f, movement_state, fallback)
-    header['pc_config'].update(value=fixtures['pc_config_defaults'], filled_by=None,
+    pc_config, settings = chunk_effective(f)
+    header['pc_config'].update(value=pc_config, filled_by=None,
                                verified_by=[s['id'] for s in f.steps if s['op'] == 'ft.state'
                                             and 'pc_config' in json.dumps(s['args'])],
-                               note='declared rows, identical in every chunk; every candidate launch applies and reads '
-                                    'back its own rows (processes[].pc_config, G9 runs GameClockFactor 1)')
+                               note="this chunk's effective candidate rows: the declared defaults with the chunk's "
+                                    'declared overrides (G9 runs GameClockFactor 1); every candidate launch applies and '
+                                    'reads them back; the rollup checks them per chunk')
+    launch_readback = next((s['id'] for s in f.steps if s['op'] == 'settings.apply_readback' and s['process']), None)
+    header['settings_read_back'].update(filled_by=launch_readback or header['settings_read_back']['filled_by'],
+                                        settings=settings, declared=fixtures['declared_settings'][settings],
+                                        note="this chunk's launch settings, read back with focus (the High-preset arm "
+                                             'reads back High); the rollup checks them per chunk')
+    header['rig_capabilities'].update(used=sorted(CAPABILITIES), chunk_uses=header['rig_capabilities']['used'],
+                                      note='the versioned host capability inventory, the same list in every chunk; '
+                                           'chunk_uses names the ones this chunk exercises')
+    if not fixtures_chunk:
+        header['fixtures'].update(filled_by=None, source="the fixtures chunk's provenance record (every fixture and "
+                                                         'checkpoint hash), the same in every chunk',
+                                  verified_by=[s['id'] for s in f.steps if s['op'] == 'fixture.hash'],
+                                  note='G1-lite verifies the checkpoints this chunk loads against that record')
     for field in ('logical_population', 'business_load'):
         if not fixtures_chunk:
             header[field]['note'] = "from the fixtures chunk's record, carried with the verified checkpoint hashes"
@@ -1027,6 +1096,7 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
         'chunk': dict(id=chunk_id, checks=checks, estimated_minutes=minutes, target=CHUNK_TARGET,
                       over_target=minutes > CHUNK_MAX_MINUTES, long=long_reason, pc_lock=True,
                       required=report is not None and not (gate and all(w['labels']['arm'] != 'primary' for w in gate)),
+                      pc_config=pc_config, settings_read_back=fixtures['declared_settings'][settings],
                       report=report, depends_on=[] if fixtures_chunk else ['fixtures'],
                       checkpoints=checkpoints, export_groups=groups),
         'rules': dict(min_clean_real_seconds=f.min_clean, warmup_real_seconds=f.warmup,
@@ -1035,7 +1105,7 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
                       order='ABAB per condition: repetition r runs reference then candidate',
                       first_window_per_process='discarded prime window',
                       matched_stop='matched windows stop at the game span only; a window below the clean floor is short',
-                      on_stop='if the chunk stops early, run every step with on_stop true, in order',
+                      on_stop=ON_STOP_RULE,
                       autosave="recorded and disabled in this chunk's G1-lite; verified off after every launch and load "
                                "and before every window; restored at the end of the chunk",
                       saves='only in the fixtures chunk, outside windows; the reference arm never saves',
@@ -1056,17 +1126,17 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
         'windows': f.windows,
         'estimated_real_seconds': seconds,
         'steps': f.steps,
-        'box_side': box_side(chunk_id, groups),
+        'box_side': box_side(chunk_id, groups, [w['id'] for w in f.windows if w['kind'] == 'segment']),
     }
 
 
 def g11_flow(fixtures, scripts, contract, inputs_sha256):
     reports = [c['report'] for c in chunk_catalogue(fixtures, scripts, contract, inputs_sha256) if c['report']]
-    command = ('python tools/perf-gate/report.py --rollup ' + ' '.join(reports)
-               + ' --json-out report-rollup.json --md-out report-rollup.md')
+    command = 'python tools/perf-gate/report.py --rollup-dir . --json-out rollup.json --md-out rollup.md'
     step = dict(id='0001', op='host.rollup', checks=['G11'], process=None, build=None, window=None,
-                args=dict(command=command, inputs=reports,
-                          rule='report.py --rollup: union of the per-chunk analyzer reports'),
+                args=dict(command=command, inputs=reports, reads='every report-<chunk id>.json present in the directory',
+                          rule='report.py --rollup-dir: union of the chunk reports present; the chunk catalogue names '
+                               'the expected ones, so absent reports stay not run and optional ones never block'),
                 capabilities=capabilities_of('host.rollup'))
     return {
         'format': FORMAT,
@@ -1087,7 +1157,7 @@ def chunk_catalogue(fixtures, scripts, contract, inputs_sha256, enforce_target=F
     for chunk_id, _ in chunk_bodies(fixtures):
         if chunk_id == 'G11':
             out.append(dict(id='G11', checks=['G11'], estimated_minutes=0, pc_lock=False, required=False, long=None,
-                            over_target=False, report=None, windows=[]))
+                            over_target=False, report=None, windows=[], pc_config=None, settings_read_back=None))
             continue
         flow = build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, enforce_target=enforce_target)
         ch = flow['chunk']
@@ -1097,7 +1167,8 @@ def chunk_catalogue(fixtures, scripts, contract, inputs_sha256, enforce_target=F
                         repetition=w.get('labels', {}).get('repetition')) for w in flow['windows']]
         out.append(dict(id=chunk_id, checks=ch['checks'], estimated_minutes=ch['estimated_minutes'], pc_lock=True,
                         required=ch['required'], long=ch['long'], over_target=ch['over_target'],
-                        report=ch['report'], windows=windows))
+                        report=ch['report'], windows=windows, pc_config=ch['pc_config'],
+                        settings_read_back=ch['settings_read_back']))
     return out
 
 

@@ -726,7 +726,66 @@ class ChunkTests(unittest.TestCase):
                 self.assertEqual(bodies[0]['args']['expect']['MaximumPedestrians'], 256)
                 self.assertEqual(bodies[0]['args']['expect']['MaximumVehicles'], 64)
                 self.assertEqual(bodies[0]['args']['expect']['PhysicalRadiusMetres'], 120)
-            self.assertEqual(flow['run_header']['pc_config']['value'], FIXTURES['pc_config_defaults'])
+            override = FIXTURES['fixtures']['FT-F4-FastestTraveller']['pc_config'] if cid == 'G9' else {}
+            self.assertEqual(flow['run_header']['pc_config']['value'], dict(FIXTURES['pc_config_defaults'], **override))
+            self.assertEqual([s['op'] for s in on_stop if not s['on_stop_requires']['completed_any']],
+                             ['rig.restore_files', 'rig.lease'], cid)
+
+    def test_cleanup_runs_only_while_the_chunk_holds_the_lease(self):
+        for cid, flow in CHUNK_FLOWS.items():
+            steps = flow['steps']
+            ids = [s['id'] for s in steps]
+            acquire = next(i for i, s in enumerate(steps) if s['op'] == 'rig.lease' and s['args']['action'] == 'acquire')
+            self.assertEqual(gen.on_stop_plan(flow, ids[:acquire]), [], cid)
+            self.assertEqual(gen.on_stop_plan(flow, ids[:acquire + 3], lease_owned=False), [], cid)
+            middle = [s['id'] for s in steps if not s.get('on_stop')]
+            self.assertEqual(gen.on_stop_plan(flow, middle, lease_owned=False), [], cid)
+            opened = {s['op'] for s in steps if not s.get('on_stop')}
+            self.assertEqual(gen.on_stop_plan(flow, middle),
+                             [s['id'] for s in steps if s.get('on_stop') and (
+                                 not s['on_stop_requires']['completed_any']
+                                 or opened & set(s['on_stop_requires']['completed_any']))], cid)
+            if 'trace.start' not in opened:
+                self.assertNotIn('trace.stop', [steps[ids.index(i)]['op'] for i in gen.on_stop_plan(flow, middle)])
+            plan = gen.on_stop_plan(flow, ids[:acquire + 1])
+            self.assertEqual([steps[ids.index(i)]['op'] for i in plan], ['rig.restore_files', 'rig.lease'], cid)
+            record = next(i for i, s in enumerate(steps) if s['op'] == 'autosave.record_disable')
+            plan = [steps[ids.index(i)]['op'] for i in gen.on_stop_plan(flow, ids[:record + 1])]
+            self.assertEqual(plan, ['autosave.restore', 'autosave.verify_restored', 'rig.restore_files', 'rig.lease'],
+                             cid)
+            self.assertEqual(plan[-1], 'rig.lease')
+            self.assertIn('lease', flow['rules']['on_stop'])
+        fixtures = CHUNK_FLOWS['fixtures']['steps']
+        produce = [s['id'] for s in fixtures if s['op'] == 'fixture.produce']
+        self.assertEqual(gen.on_stop_plan(CHUNK_FLOWS['fixtures'], [s['id'] for s in fixtures[:fixtures.index(
+            next(s for s in fixtures if s['op'] == 'fixture.produce'))]] + produce), [])
+
+    def test_g10_warms_up_before_each_l4_skip(self):
+        steps = CHUNK_FLOWS['G10']['steps']
+        skips = [w['id'] for w in CHUNK_FLOWS['G10']['windows'] if w['id'].startswith('G10.skip-120')]
+        self.assertEqual(len(skips), 2)
+        for wid in skips:
+            first = next(i for i, s in enumerate(steps) if s['window'] == wid)
+            before = steps[first - 2:first]
+            self.assertEqual([s['op'] for s in before], ['ft.time', 'wait.real'], wid)
+            self.assertEqual(before[1]['args']['seconds'], CONTRACT['windows']['warmup_real_seconds'])
+        default = [s for s in STEPS if 'G10' in s['checks'] and s['op'] == 'wait.real']
+        self.assertEqual(default, [])
+
+    def test_chunk_headers_share_one_campaign_identity(self):
+        def campaign(flow):
+            h = flow['run_header']
+            return (h['rig_capabilities']['used'], h['fixtures'].get('source'), h['fixtures']['names'])
+        values = {cid: campaign(f) for cid, f in CHUNK_FLOWS.items() if cid != 'fixtures'}
+        self.assertEqual(len({json.dumps(v) for v in values.values()}), 1, values)
+        self.assertEqual(values['G9'][0], sorted(gen.CAPABILITIES))
+        for cid, flow in CHUNK_FLOWS.items():
+            h = flow['run_header']
+            self.assertLessEqual(set(h['rig_capabilities']['chunk_uses']), set(h['rig_capabilities']['used']), cid)
+            self.assertEqual(h['settings_read_back']['declared'], flow['chunk']['settings_read_back'], cid)
+            self.assertEqual(h['pc_config']['value'], flow['chunk']['pc_config'], cid)
+        self.assertEqual(CHUNK_FLOWS['G4.W-evening-High.r1-r2']['run_header']['settings_read_back']['declared'],
+                         FIXTURES['declared_settings']['report_only_high'])
 
     def test_chunk_invariants_match_the_full_flow(self):
         prime_ids = set()
@@ -840,8 +899,11 @@ class ChunkTests(unittest.TestCase):
                           if s['op'] in ('fixture.produce', 'fixture.shops', 'ft.save')])
         for cid, flow in CHUNK_FLOWS.items():
             if flow['chunk']['report']:
-                self.assertEqual(flow['box_side'][-1]['op'], 'host.analyze')
-                self.assertIn(f"--json-out report-{cid}.json", flow['box_side'][-1]['args']['command'])
+                analyze_step = next(s for s in flow['box_side'] if s['op'] == 'host.analyze')
+                self.assertIn(f"--json-out report-{cid}.json", analyze_step['args']['command'])
+                segments = [w['id'] for w in flow['windows'] if w['kind'] == 'segment']
+                record = [s for s in flow['box_side'] if s['op'] == 'host.segments']
+                self.assertEqual([s['args']['segments'] for s in record], [segments] if segments else [], cid)
 
     def test_declared_crowd_is_checked_when_the_chunk_is_generated(self):
         low = copy.deepcopy(FIXTURES)

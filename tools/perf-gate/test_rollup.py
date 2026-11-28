@@ -1,6 +1,7 @@
 import copy
 import importlib.util
 import json
+import shlex
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,7 @@ _spec = importlib.util.spec_from_file_location('synthetic', HERE / 'fixtures' / 
 synthetic = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(synthetic)
 CONTRACT = analyze.load_contract()
+FIXTURES = gen.load_inputs()[0]
 CATALOGUE = gen.chunk_catalogue(*gen.load_inputs())
 BY_ID = {c['id']: c for c in CATALOGUE}
 REPORTING = [c for c in CATALOGUE if c['report']]
@@ -32,6 +34,8 @@ MEASUREMENTS = {
 
 
 def chunk_export(chunk_id, mod=0.5, drop=(), invalid=False, **header):
+    header.setdefault('pc_config', BY_ID[chunk_id]['pc_config'])
+    header.setdefault('settings_read_back', BY_ID[chunk_id]['settings_read_back'])
     windows = []
     for w in BY_ID[chunk_id]['windows']:
         if w['kind'] != 'window' or w['id'] in drop:
@@ -51,8 +55,18 @@ def chunk_export(chunk_id, mod=0.5, drop=(), invalid=False, **header):
     return export
 
 
-def chunk_report(chunk_id, **kw):
-    return analyze.analyze([chunk_export(chunk_id, **kw)], CONTRACT)
+def segment_records(chunk_id, skip=(), invalid=()):
+    return [dict(id=w['id'], complete=True, valid=w['id'] not in invalid,
+                 invalid_reasons=['receipt failed: autosave'] if w['id'] in invalid else [])
+            for w in BY_ID[chunk_id]['windows'] if w['kind'] == 'segment' and w['id'] not in skip]
+
+
+def chunk_report(chunk_id, segments=None, **kw):
+    r = analyze.analyze([chunk_export(chunk_id, **kw)], CONTRACT)
+    records = segment_records(chunk_id) if segments is None else segments
+    if records:
+        r[report.SEGMENT_KEY] = records
+    return r
 
 
 FULL = {c['id']: chunk_report(c['id']) for c in REPORTING}
@@ -115,8 +129,12 @@ class RollupVerdictTests(unittest.TestCase):
         self.assertEqual(r['rows']['M1']['verdict'], analyze.FAIL)
         self.assertIn('G4.W-evening.r2', r['rows']['M1']['reason'])
         self.assertEqual(r['overall'], analyze.FAIL)
+        self.assertIn('M1', r['failed_rows'])
         partial = roll({'G4.W-evening.r2': reports['G4.W-evening.r2'], 'G9': FULL['G9']})
-        self.assertEqual(partial['overall'], analyze.FAIL, 'more chunks cannot turn a failure into a pass')
+        self.assertEqual(partial['overall'], analyze.NOT_ESTABLISHED, 'a partial matrix publishes no final verdict')
+        self.assertEqual(partial['rows']['M1']['verdict'], analyze.FAIL, 'the failure stays at row level')
+        self.assertIn('M1', partial['failed_rows'])
+        self.assertIn('Failed rows: ', report.render_rollup_markdown(partial))
 
     def test_a_fail_outside_the_rows_owner_still_fails(self):
         reports = dict(FULL)
@@ -139,6 +157,38 @@ class RollupVerdictTests(unittest.TestCase):
         self.assertEqual(chunk['status'], 'incomplete')
         self.assertEqual(chunk['reports'][0]['missing_windows'], [dropped])
         self.assertIn('incomplete', r['rows']['M1']['reason'])
+
+    def test_empty_segment_chunk_report_is_incomplete(self):
+        segments = [w['id'] for w in BY_ID['G2-G3']['windows'] if w['kind'] == 'segment']
+        self.assertEqual(len(segments), 5)
+        for records, gap in (([], 'missing_segments'), (segment_records('G2-G3', invalid=(segments[0],)), 'invalid_segments')):
+            r = roll(dict(FULL, **{'G2-G3': chunk_report('G2-G3', segments=records)}))
+            self.assertEqual(r['overall'], analyze.NOT_ESTABLISHED, gap)
+            self.assertEqual(r['open_required_chunks'], ['G2-G3'])
+            chunk = next(c for c in r['chunks'] if c['id'] == 'G2-G3')
+            self.assertEqual(chunk['status'], 'incomplete')
+            self.assertTrue(chunk['reports'][0][gap])
+        for cid in ('G9', 'G10'):
+            r = roll(dict(FULL, **{cid: chunk_report(cid, segments=[])}))
+            self.assertEqual(r['open_required_chunks'], [cid])
+        with self.assertRaises(analyze.Refused):
+            roll(dict(FULL, **{'G2-G3': chunk_report('G2-G3', segments=[dict(id='G9a.speed1', complete=True,
+                                                                              valid=True)])}))
+
+    def test_one_invalid_mandatory_window_keeps_the_chunk_open(self):
+        export = chunk_export('G4.W-idle.r1')
+        target = next(w for w in export['windows'] if w['build'] == 'candidate')
+        target['receipts']['autosave'] = 'fail'
+        single = analyze.analyze([export], CONTRACT)
+        before = copy.deepcopy(single)
+        self.assertEqual(sum(1 for w in single['windows'] if not w['valid']), 1)
+        r = roll(dict(FULL, **{'G4.W-idle.r1': single}))
+        self.assertEqual(single, before, 'the analyzer report is not rewritten')
+        self.assertEqual(r['overall'], analyze.NOT_ESTABLISHED)
+        self.assertEqual(r['open_required_chunks'], ['G4.W-idle.r1'])
+        chunk = next(c for c in r['chunks'] if c['id'] == 'G4.W-idle.r1')
+        self.assertEqual(chunk['reports'][0]['invalid_windows'], [target['id']])
+        self.assertEqual(r['windows'][[w['id'] for w in r['windows']].index(target['id'])]['valid'], False)
 
     def test_rerun_rule_is_deterministic(self):
         invalid = chunk_report('G4.W-idle.r2', invalid=True)
@@ -172,13 +222,35 @@ class RollupRefusalTests(unittest.TestCase):
     def test_decision8_identity_mismatch_is_refused(self):
         for field, value in (('game_build', 'other-build'), ('movement_state', 'F2d'), ('pc_dll_sha256', 'f' * 64),
                              ('machine', dict(synthetic.header()['machine'], cpu='other')),
-                             ('pc_config', dict(GameClockFactor=1.0))):
+                             ('pc_config', dict(BY_ID['G10']['pc_config'], GameClockFactor=1.0)),
+                             ('settings_read_back', FIXTURES['declared_settings']['report_only_high'])):
             reports = dict(FULL)
             reports['G10'] = chunk_report('G10', **{field: value})
             with self.assertRaises(analyze.Refused) as ctx:
                 roll(reports)
             self.assertIn(field, str(ctx.exception))
             self.assertIn('Decision 8', str(ctx.exception))
+
+    def test_declared_g9_factor_and_high_arm_are_per_chunk(self):
+        self.assertEqual(BY_ID['G9']['pc_config']['GameClockFactor'], 1.0)
+        self.assertEqual(BY_ID['G4.W-evening-High.r1-r2']['settings_read_back']['preset'], 'High')
+        self.assertEqual(roll(FULL)['overall'], analyze.PASS)
+        for cid, field, value in (('G9', 'pc_config', FIXTURES['pc_config_defaults']),
+                                  ('G4.W-evening-High.r1-r2', 'settings_read_back', FIXTURES['declared_settings']['primary'])):
+            with self.assertRaises(analyze.Refused) as ctx:
+                roll(dict(FULL, **{cid: chunk_report(cid, **{field: value})}))
+            self.assertIn(field, str(ctx.exception))
+        rounded = dict(BY_ID['G10']['pc_config'], GameClockFactor=0.33333)
+        self.assertEqual(roll(dict(FULL, G10=chunk_report('G10', pc_config=rounded)))['overall'], analyze.PASS)
+
+    def test_generated_headers_give_one_campaign_identity(self):
+        def caps(cid):
+            used = gen.build_chunk_flow(*gen.load_inputs(), cid)['run_header']['rig_capabilities']['used']
+            return [dict(name=n, version='rig-1') for n in used]
+        self.assertEqual(caps('G4.W-idle.r1'), caps('G10'))
+        reports = {cid: chunk_report(cid, rig_capabilities=caps('G4.W-idle.r1')) for cid in FULL}
+        reports['G10'] = chunk_report('G10', rig_capabilities=caps('G10'))
+        self.assertEqual(roll(reports)['overall'], analyze.PASS)
 
     def test_contract_and_source_mismatch_are_refused(self):
         tampered = copy.deepcopy(FULL['G13'])
@@ -236,7 +308,28 @@ class RollupCliTests(unittest.TestCase):
     def test_g11_flow_rolls_up_exactly_the_chunk_reports(self):
         flow = gen.build_chunk_flow(*gen.load_inputs(), 'G11')
         self.assertEqual(flow['steps'][0]['args']['inputs'], [c['report'] for c in REPORTING])
-        self.assertIn('report.py --rollup', flow['steps'][0]['args']['command'])
+        self.assertIn('report.py --rollup-dir', flow['steps'][0]['args']['command'])
+
+    def test_generated_g11_command_rolls_up_the_reports_present(self):
+        argv = shlex.split(gen.build_chunk_flow(*gen.load_inputs(), 'G11')['steps'][0]['args']['command'])
+        self.assertEqual(argv[1], 'tools/perf-gate/report.py')
+        argv = [sys.executable, str(HERE / 'report.py')] + argv[2:]
+        for absent, expected in (('G4.W-evening-High.r1-r2', 'pass'), ('G13', 'not established')):
+            tmp = Path(tempfile.mkdtemp())
+            try:
+                for cid, r in FULL.items():
+                    if cid != absent:
+                        (tmp / f'report-{cid}.json').write_text(json.dumps(r), encoding='utf-8')
+                out = subprocess.run(argv, cwd=tmp, capture_output=True, text=True)
+                self.assertEqual(out.returncode, 0, out.stderr)
+                result = json.loads((tmp / argv[argv.index('--json-out') + 1]).read_text())
+                self.assertEqual(result['overall'], expected, absent)
+                status = {c['id']: c['status'] for c in result['chunks']}
+                self.assertEqual(status[absent], report.NOT_RUN)
+                again = subprocess.run(argv, cwd=tmp, capture_output=True, text=True)
+                self.assertEqual(again.returncode, 0, again.stderr)
+            finally:
+                shutil.rmtree(tmp)
 
 
 if __name__ == '__main__':
