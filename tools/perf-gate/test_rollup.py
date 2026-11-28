@@ -1,0 +1,243 @@
+import copy
+import importlib.util
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import analyze  # noqa: E402
+import make_gate_flow as gen  # noqa: E402
+import report  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location('synthetic', HERE / 'fixtures' / 'synthetic.py')
+synthetic = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(synthetic)
+CONTRACT = analyze.load_contract()
+CATALOGUE = gen.chunk_catalogue(*gen.load_inputs())
+BY_ID = {c['id']: c for c in CATALOGUE}
+REPORTING = [c for c in CATALOGUE if c['report']]
+REQUIRED = [c['id'] for c in REPORTING if c['required']]
+MEASUREMENTS = {
+    'G9': dict(S5=dict(hours=[dict(real_s=66.0, unheld_real_s=66.0)], days=[dict(real_s=528.0, unheld_real_s=528.0)],
+                       s1_s2_hold=True)),
+    'G10': dict(L1=dict(samples_s=[20.0]), L2=dict(samples_ms=[12.0]), L3=dict(samples_s=[4.0]),
+                L4=dict(real_s=30.0, reference_real_s=25.0, s1_s2_hold=True)),
+    'G14': dict(R1=dict(heap_mb_per_day=[100.0, 101.0, 102.0], m1_p95_per_day=[0.5, 0.5, 0.5])),
+}
+
+
+def chunk_export(chunk_id, mod=0.5, drop=(), invalid=False, **header):
+    windows = []
+    for w in BY_ID[chunk_id]['windows']:
+        if w['kind'] != 'window' or w['id'] in drop:
+            continue
+        candidate = w['build'] == 'candidate'
+        extra = dict(condition=w['condition'], script=w['script'], arm=w['arm'], repetition=w['repetition'])
+        if candidate and w['script'] == 'S-path':
+            extra['density'] = dict(median_pedestrians=200, median_cars=40)
+        window = synthetic.window(w['id'], build=w['build'], mod=[mod] * 100 if candidate else None, **extra)
+        if invalid:
+            window['receipts']['autosave'] = 'fail'
+        windows.append(window)
+    export = synthetic.export(windows, **header)
+    for check, measurements in MEASUREMENTS.items():
+        if check in BY_ID[chunk_id]['checks']:
+            export['measurements'] = copy.deepcopy(measurements)
+    return export
+
+
+def chunk_report(chunk_id, **kw):
+    return analyze.analyze([chunk_export(chunk_id, **kw)], CONTRACT)
+
+
+FULL = {c['id']: chunk_report(c['id']) for c in REPORTING}
+
+
+def named(reports, prefix=''):
+    return [(f'{prefix}report-{cid}.json', r) for cid, r in reports.items()]
+
+
+def roll(reports, prefix=''):
+    return report.rollup(named(reports, prefix), CATALOGUE)
+
+
+class RollupVerdictTests(unittest.TestCase):
+    def test_full_matrix_gives_an_established_verdict(self):
+        r = roll(FULL)
+        self.assertEqual(r['overall'], analyze.PASS, {k: v for k, v in r['rows'].items() if v['verdict'] != 'pass'})
+        self.assertEqual(r['open_required_chunks'], [])
+        self.assertTrue(all(c['status'] == 'complete' for c in r['chunks']))
+        for rid in ('M1', 'P1', 'P4', 'S1', 'S5', 'L1', 'L4', 'R1', 'dense_street'):
+            self.assertEqual(r['rows'][rid]['verdict'], analyze.PASS, rid)
+        self.assertEqual(r['secondary_arm_rows']['M1']['verdict'], analyze.PASS)
+        self.assertEqual(r['format'], report.ROLLUP_FORMAT)
+
+    def test_each_chunk_alone_is_not_established(self):
+        for cid in ('G4.W-idle.r1', 'G9', 'G14'):
+            r = roll({cid: FULL[cid]})
+            self.assertEqual(r['overall'], analyze.NOT_ESTABLISHED, cid)
+
+    def test_missing_chunk_stays_not_run_and_the_verdict_is_not_established(self):
+        for missing in ('G13', 'G4.W-morning.r3', 'G9', 'G10', 'G2-G3'):
+            reports = {k: v for k, v in FULL.items() if k != missing}
+            r = roll(reports)
+            self.assertEqual(r['overall'], analyze.NOT_ESTABLISHED, missing)
+            self.assertEqual(r['open_required_chunks'], [missing])
+            status = {c['id']: c['status'] for c in r['chunks']}
+            self.assertEqual(status[missing], report.NOT_RUN)
+            not_run = [rid for rid, row in r['rows'].items() if row['verdict'] == report.NOT_RUN]
+            for rid in not_run:
+                self.assertIn(missing, r['rows'][rid]['reason'])
+            if missing == 'G9':
+                self.assertEqual(not_run, ['S5'])
+            if missing == 'G10':
+                self.assertEqual(not_run, ['L1', 'L2', 'L3', 'L4'])
+            if missing.startswith('G4.'):
+                self.assertIn('M1', not_run)
+                self.assertIn('P4', not_run)
+                self.assertEqual(r['rows']['dense_street']['verdict'], analyze.PASS)
+
+    def test_report_only_chunk_does_not_block_the_verdict(self):
+        reports = {k: v for k, v in FULL.items() if k != 'G4.W-evening-High.r1-r2'}
+        r = roll(reports)
+        self.assertEqual(r['overall'], analyze.PASS)
+        self.assertEqual(r['secondary_arm_rows']['M1']['verdict'], report.NOT_RUN)
+
+    def test_a_fail_in_any_chunk_dominates(self):
+        reports = dict(FULL)
+        reports['G4.W-evening.r2'] = chunk_report('G4.W-evening.r2', mod=8.0)
+        r = roll(reports)
+        self.assertEqual(r['rows']['M1']['verdict'], analyze.FAIL)
+        self.assertIn('G4.W-evening.r2', r['rows']['M1']['reason'])
+        self.assertEqual(r['overall'], analyze.FAIL)
+        partial = roll({'G4.W-evening.r2': reports['G4.W-evening.r2'], 'G9': FULL['G9']})
+        self.assertEqual(partial['overall'], analyze.FAIL, 'more chunks cannot turn a failure into a pass')
+
+    def test_a_fail_outside_the_rows_owner_still_fails(self):
+        reports = dict(FULL)
+        g9 = chunk_export('G9')
+        g9['measurements']['S5']['days'][0]['real_s'] = 2000.0
+        reports['G9'] = analyze.analyze([g9], CONTRACT)
+        reports['G4.W-idle.r1'] = copy.deepcopy(FULL['G4.W-idle.r1'])
+        reports['G4.W-idle.r1']['rows']['L1'] = dict(verdict=analyze.FAIL, reason='synthetic')
+        r = roll(reports)
+        self.assertEqual(r['rows']['S5']['verdict'], analyze.FAIL)
+        self.assertIn('G4.W-idle.r1', r['rows']['L1']['reason'])
+
+    def test_incomplete_chunk_report_establishes_nothing(self):
+        dropped = next(w['id'] for w in BY_ID['G4.W-lunch.r1']['windows'] if w['kind'] == 'window')
+        reports = dict(FULL)
+        reports['G4.W-lunch.r1'] = chunk_report('G4.W-lunch.r1', drop=(dropped,))
+        r = roll(reports)
+        self.assertEqual(r['overall'], analyze.NOT_ESTABLISHED)
+        chunk = next(c for c in r['chunks'] if c['id'] == 'G4.W-lunch.r1')
+        self.assertEqual(chunk['status'], 'incomplete')
+        self.assertEqual(chunk['reports'][0]['missing_windows'], [dropped])
+        self.assertIn('incomplete', r['rows']['M1']['reason'])
+
+    def test_rerun_rule_is_deterministic(self):
+        invalid = chunk_report('G4.W-idle.r2', invalid=True)
+        failing = chunk_report('G4.W-idle.r2', mod=8.0)
+        for first, second in ((invalid, FULL['G4.W-idle.r2']), (FULL['G4.W-idle.r2'], invalid)):
+            items = named(FULL) + [('rerun/report-G4.W-idle.r2.json', first), ('zz/report-G4.W-idle.r2.json', second)]
+            r = report.rollup(items, CATALOGUE)
+            self.assertEqual(r['overall'], analyze.PASS, 'a valid rerun establishes the chunk')
+            self.assertEqual(len(next(c for c in r['chunks'] if c['id'] == 'G4.W-idle.r2')['reports']), 3)
+        a = report.rollup(named(FULL) + [('rerun/report-G4.W-idle.r2.json', failing)], CATALOGUE)
+        b = report.rollup([('rerun/report-G4.W-idle.r2.json', failing)] + named(FULL), CATALOGUE)
+        self.assertEqual(a['overall'], analyze.FAIL, 'a passing rerun never hides a failure')
+        self.assertEqual(json.dumps(a, sort_keys=True), json.dumps(b, sort_keys=True), 'input order does not matter')
+        twice = report.rollup(named(FULL) + named({'G13': FULL['G13']}), CATALOGUE)
+        self.assertEqual(len(next(c for c in twice['chunks'] if c['id'] == 'G13')['reports']), 1)
+
+    def test_native_baseline_is_carried_through(self):
+        reports = dict(FULL)
+        export = chunk_export('G4.W-evening.r1')
+        for w in export['windows']:
+            if w['build'] == 'reference':
+                w['presented_ms'] = [20.0] * 100
+        reports['G4.W-evening.r1'] = analyze.analyze([export], CONTRACT)
+        r = roll(reports)
+        self.assertEqual(r['rows']['P1']['verdict'], analyze.NOT_ESTABLISHED)
+        self.assertTrue(r['rows']['P1']['native_baseline'])
+        self.assertEqual(r['sixty_fps'], analyze.NATIVE_BASELINE)
+
+
+class RollupRefusalTests(unittest.TestCase):
+    def test_decision8_identity_mismatch_is_refused(self):
+        for field, value in (('game_build', 'other-build'), ('movement_state', 'F2d'), ('pc_dll_sha256', 'f' * 64),
+                             ('machine', dict(synthetic.header()['machine'], cpu='other')),
+                             ('pc_config', dict(GameClockFactor=1.0))):
+            reports = dict(FULL)
+            reports['G10'] = chunk_report('G10', **{field: value})
+            with self.assertRaises(analyze.Refused) as ctx:
+                roll(reports)
+            self.assertIn(field, str(ctx.exception))
+            self.assertIn('Decision 8', str(ctx.exception))
+
+    def test_contract_and_source_mismatch_are_refused(self):
+        tampered = copy.deepcopy(FULL['G13'])
+        tampered['contract_sha256'] = '0' * 64
+        with self.assertRaises(analyze.Refused):
+            roll(dict(FULL, G13=tampered))
+        everywhere = {k: dict(v, contract_sha256='0' * 64) for k, v in FULL.items()}
+        with self.assertRaises(analyze.Refused) as ctx:
+            roll(everywhere)
+        self.assertIn('frozen', str(ctx.exception))
+        offline = {k: dict(v, source='offline') for k, v in FULL.items()}
+        with self.assertRaises(analyze.Refused):
+            roll(offline)
+        v1 = {'G13': dict(FULL['G13'], contract='perf-gate/v1')}
+        with self.assertRaises(analyze.Refused):
+            roll(v1)
+
+    def test_a_report_must_name_its_own_chunk(self):
+        with self.assertRaises(analyze.Refused) as ctx:
+            report.rollup([('report-G4.W-idle.r2.json', FULL['G4.W-idle.r1'])], CATALOGUE)
+        self.assertIn('do not belong', str(ctx.exception))
+        for name in ('report.json', 'report-G14.day1.json', 'report-fixtures.json', 'report-G11.json'):
+            with self.assertRaises(analyze.Refused):
+                report.rollup([(name, FULL['G14'])], CATALOGUE)
+        with self.assertRaises(analyze.Refused):
+            report.rollup([], CATALOGUE)
+
+
+class RollupCliTests(unittest.TestCase):
+    def test_cli_writes_the_rollup_and_refuses_without_writing(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            for cid, r in FULL.items():
+                (tmp / f'report-{cid}.json').write_text(json.dumps(r), encoding='utf-8')
+            paths = [str(tmp / f'report-{cid}.json') for cid in FULL]
+            out = subprocess.run([sys.executable, str(HERE / 'report.py'), '--rollup', *paths, '--json-out',
+                                  str(tmp / 'rollup.json'), '--md-out', str(tmp / 'rollup.md')],
+                                 capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertTrue(out.stdout.startswith('pass:'))
+            md = (tmp / 'rollup.md').read_text(encoding='utf-8')
+            self.assertIn('**Overall: pass**', md)
+            self.assertIn('G4.W-idle.r1', md)
+            self.assertEqual(json.loads((tmp / 'rollup.json').read_text())['overall'], 'pass')
+            bad = dict(FULL['G10'], header=dict(FULL['G10']['header'], game_build='other'))
+            (tmp / 'report-G10.json').write_text(json.dumps(bad), encoding='utf-8')
+            out = subprocess.run([sys.executable, str(HERE / 'report.py'), '--rollup', *paths, '--json-out',
+                                  str(tmp / 'r2.json'), '--md-out', str(tmp / 'r2.md')], capture_output=True, text=True)
+            self.assertEqual(out.returncode, 2)
+            self.assertIn('REFUSED', out.stderr)
+            self.assertFalse((tmp / 'r2.json').exists() or (tmp / 'r2.md').exists())
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_g11_flow_rolls_up_exactly_the_chunk_reports(self):
+        flow = gen.build_chunk_flow(*gen.load_inputs(), 'G11')
+        self.assertEqual(flow['steps'][0]['args']['inputs'], [c['report'] for c in REPORTING])
+        self.assertIn('report.py --rollup', flow['steps'][0]['args']['command'])
+
+
+if __name__ == '__main__':
+    unittest.main()

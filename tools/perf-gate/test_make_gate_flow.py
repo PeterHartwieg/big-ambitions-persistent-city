@@ -660,5 +660,216 @@ class CliTests(unittest.TestCase):
             shutil.rmtree(tmp)
 
 
+
+DEFAULT_INPUTS_SHA256 = '4c1d1f23c90abca6c9baab44e7fd67715a9bb1b819a00189155d46bac18a08ca'
+DEFAULT_FLOW_SHA256 = '8f0392db847bbfa771b7eb0b6eb3de2a8c58d7ba8c5cfafa4312e2208f5fa259'
+DEFAULT_MD_SHA256 = 'd603518242db44023ab9ee71bdb7cb520af61818ce1a6781e9d3ae732720f352'
+CATALOGUE = gen.chunk_catalogue(FIXTURES, SCRIPTS, CONTRACT, DIGEST)
+PC_CHUNKS = [c['id'] for c in CATALOGUE if c['pc_lock']]
+CHUNK_FLOWS = {cid: gen.build_chunk_flow(FIXTURES, SCRIPTS, CONTRACT, DIGEST, cid) for cid in PC_CHUNKS}
+G1_LITE_OPS = {'rig.identity', 'source.identity', 'artifacts.hash', 'host.check_scopes', 'game.build', 'machine.read',
+               'rig.lease', 'autosave.record_disable', 'autosave.verify_off', 'settings.apply_readback',
+               'pcconfig.record', 'sampler.start', 'trace.check', 'header.require'}
+RESTORE_OPS = ['log.collect', 'process.stop', 'trace.stop', 'sampler.stop', 'priority.restore', 'modset.restore',
+               'pcconfig.restore', 'settings.restore', 'autosave.restore', 'autosave.verify_restored',
+               'fixture.remove_copies', 'fixture.verify_inputs', 'rig.restore_files', 'rig.lease']
+
+
+class ChunkTests(unittest.TestCase):
+    def test_default_output_is_byte_identical_without_chunk(self):
+        import hashlib
+        self.assertNotIn('chunk', FLOW)
+        self.assertNotIn('box_side', FLOW)
+        if DIGEST != DEFAULT_INPUTS_SHA256:
+            self.skipTest('fixtures, scripts or contract changed since the chunking baseline')
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            r = subprocess.run([sys.executable, str(HERE / 'make_gate_flow.py'), '--out', str(tmp / 'flow.json'),
+                                '--md-out', str(tmp / 'flow.md')], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(hashlib.sha256((tmp / 'flow.json').read_bytes()).hexdigest(), DEFAULT_FLOW_SHA256)
+            self.assertEqual(hashlib.sha256((tmp / 'flow.md').read_bytes()).hexdigest(), DEFAULT_MD_SHA256)
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_every_pc_chunk_starts_with_g1_lite_and_ends_with_restore(self):
+        for cid, flow in CHUNK_FLOWS.items():
+            steps = flow['steps']
+            self.assertEqual(steps[0]['checks'], ['G1-lite'], cid)
+            require = next(i for i, s in enumerate(steps) if s['op'] == 'header.require')
+            first_launch = next(i for i, s in enumerate(steps) if s['op'] in ('modset.apply', 'process.launch'))
+            prologue = steps[:min(require, first_launch)]
+            self.assertTrue(all(s['checks'] in (['G1-lite'], ['fixtures']) for s in prologue), cid)
+            self.assertEqual({s['op'] for s in prologue if s['checks'] == ['fixtures']} - {'fixture.produce', 'rig.lease'},
+                             set(), cid)
+            self.assertLessEqual(G1_LITE_OPS - {'header.require'} - {s['op'] for s in prologue}, set(), cid)
+            first_timed = min(i for i, s in enumerate(steps) if s['op'] in ('trace.start', 'probe.measure_start')) \
+                if any(s['op'] in ('trace.start', 'probe.measure_start') for s in steps) else len(steps)
+            self.assertLess(require, first_timed, cid)
+            for save in flow['chunk']['checkpoints']:
+                verify = [i for i, s in enumerate(steps) if s['op'] == 'fixture.hash' and s['args']['save'] == save]
+                self.assertTrue(verify and verify[0] < first_launch, (cid, save))
+            on_stop = [s for s in steps if s.get('on_stop')]
+            self.assertEqual(steps[-len(on_stop):], on_stop, cid)
+            self.assertEqual([s['op'] for s in on_stop], RESTORE_OPS, cid)
+            self.assertTrue(all(s['checks'] == ['restore'] for s in on_stop), cid)
+            self.assertEqual(steps[-1]['args'], dict(action='release'))
+            acquire = [i for i, s in enumerate(steps) if s['op'] == 'rig.lease' and s['args']['action'] == 'acquire']
+            self.assertEqual(len(acquire), 1, cid)
+            changing = ('autosave.', 'settings.', 'pcconfig.', 'sampler.', 'priority.', 'process.', 'modset.',
+                        'fixture.copy', 'ft.', 'probe.', 'trace.')
+            self.assertFalse([s for s in steps[:acquire[0]] if s['op'].startswith(changing)], cid)
+            launched = [p for p in flow['processes'] if p['build'] == 'candidate']
+            bodies = [s for s in steps if s['op'] == 'log.physical_diagnostics' and s['checks'] == ['G1-lite']]
+            if cid != 'fixtures':
+                self.assertEqual(len(bodies), 1 if launched else 0, cid)
+                self.assertEqual(bodies[0]['args']['expect']['MaximumPedestrians'], 256)
+                self.assertEqual(bodies[0]['args']['expect']['MaximumVehicles'], 64)
+                self.assertEqual(bodies[0]['args']['expect']['PhysicalRadiusMetres'], 120)
+            self.assertEqual(flow['run_header']['pc_config']['value'], FIXTURES['pc_config_defaults'])
+
+    def test_chunk_invariants_match_the_full_flow(self):
+        prime_ids = set()
+        for cid, flow in CHUNK_FLOWS.items():
+            steps = flow['steps']
+            for i, s in enumerate(steps):
+                if s['op'] in LOADS:
+                    self.assertEqual(steps[i + 1]['op'], 'autosave.verify_off', (cid, s['id']))
+            seen = set()
+            for w in flow['windows']:
+                if w['process'] not in seen and w['kind'] != 'segment':
+                    self.assertTrue(w['prime'], (cid, w['id']))
+                    seen.add(w['process'])
+                if w['prime']:
+                    self.assertTrue(w['id'].startswith(cid + '.'), w['id'])
+                    self.assertNotIn(w['id'], prime_ids)
+                    prime_ids.add(w['id'])
+                self.assertRegex(w['id'].replace('@', '_'), PROBE_LABEL)
+                start = next((s for s in steps if s['window'] == w['id'] and s['op'] in gen.START_OPS), None)
+                if start is None:
+                    continue
+                j = int(start['id']) - 2
+                while steps[j]['op'] != 'autosave.verify_off':
+                    self.assertNotIn(steps[j]['op'], TIME_JUMPS, (cid, w['id']))
+                    j -= 1
+            if cid != 'fixtures':
+                self.assertFalse([s for s in steps if s['op'] in gen.SAVE_OPS], cid)
+            self.assertEqual(flow['contract_version'], 'perf-gate/v2')
+            self.assertEqual(flow['inputs_sha256'], DIGEST)
+
+    def test_chunks_cover_exactly_the_default_windows_and_segments(self):
+        default = sorted(w['id'] for w in WINDOWS if not w['prime'])
+        chunked = sorted(w['id'] for flow in CHUNK_FLOWS.values() for w in flow['windows'] if not w['prime'])
+        self.assertEqual(chunked, default)
+        by_id = {w['id']: w for w in WINDOWS}
+        for flow in CHUNK_FLOWS.values():
+            for w in flow['windows']:
+                if not w['prime']:
+                    self.assertEqual({k: v for k, v in w.items() if k != 'process'},
+                                     {k: v for k, v in by_id[w['id']].items() if k != 'process'}, w['id'])
+
+    def test_no_chunk_except_g14_is_estimated_over_70_minutes(self):
+        for c in CATALOGUE:
+            if c['id'] == 'G14':
+                self.assertGreater(c['estimated_minutes'], gen.CHUNK_MAX_MINUTES)
+                self.assertIn('longer than', gen.list_chunks([c]))
+                continue
+            self.assertLessEqual(c['estimated_minutes'], gen.CHUNK_MAX_MINUTES, c['id'])
+            self.assertIsNone(c['long'])
+        for cid, flow in CHUNK_FLOWS.items():
+            self.assertEqual(flow['chunk']['estimated_minutes'], round(flow['estimated_real_seconds'] / 60, 1))
+            self.assertGreater(flow['estimated_real_seconds'], 0, cid)
+
+    def test_a_chunk_over_the_target_is_refused(self):
+        slow = copy.deepcopy(FIXTURES)
+        slow['prime_window_real_seconds'] = 1500
+        with self.assertRaises(gen.FlowError) as ctx:
+            gen.build_chunk_flow(slow, SCRIPTS, CONTRACT, DIGEST, 'G4.W-idle.r1')
+        self.assertIn('over the 70 min target', str(ctx.exception))
+        listing = gen.list_chunks(gen.chunk_catalogue(slow, SCRIPTS, CONTRACT, DIGEST))
+        self.assertIn('REFUSED', listing)
+        gen.build_chunk_flow(slow, SCRIPTS, CONTRACT, DIGEST, 'G14')
+
+    def test_g14_is_one_chunk_and_never_split(self):
+        flow = CHUNK_FLOWS['G14']
+        soak = [w for w in flow['windows'] if w['kind'] == 'window']
+        self.assertEqual(len(soak), 3)
+        self.assertEqual(len({w['process'] for w in soak}), 1)
+        self.assertEqual(len([s for s in flow['steps'] if s['op'] == 'process.launch']), 1)
+        self.assertEqual(len([s for s in flow['steps'] if s['op'] == 'probe.heap']), 3)
+        self.assertTrue(flow['chunk']['long'])
+        self.assertEqual([c for c in PC_CHUNKS if 'G14' in CHUNK_FLOWS[c]['chunk']['checks']], ['G14'])
+        for bad in ('G14.day1', 'G14.d2', 'G14-part2'):
+            with self.assertRaises(gen.FlowError) as ctx:
+                gen.build_chunk_flow(FIXTURES, SCRIPTS, CONTRACT, DIGEST, bad)
+            self.assertIn('resets the managed heap', str(ctx.exception))
+        split = gen.Flow(FIXTURES, SCRIPTS, CONTRACT)
+        split.windows = [dict(kind='window', checks=['G14'], process=p) for p in (1, 2, 2)]
+        with self.assertRaises(gen.FlowError):
+            gen._g14_one_process(split)
+
+    def test_g4_runs_one_abab_repetition_per_chunk(self):
+        g4 = [c for c in PC_CHUNKS if c.startswith('G4.') and 'High' not in c]
+        self.assertEqual(len(g4), sum(w['repetitions'] for w in FIXTURES['windows'].values()))
+        self.assertEqual(len(g4), 14)
+        for cid in g4:
+            gate = [w for w in CHUNK_FLOWS[cid]['windows'] if w['kind'] == 'window']
+            self.assertEqual([(w['build'], w['script']) for w in gate],
+                             [('reference', 'S-stationary'), ('reference', 'S-path'),
+                              ('candidate', 'S-stationary'), ('candidate', 'S-path')], cid)
+            self.assertEqual(len({w['labels']['repetition'] for w in gate}), 1)
+            self.assertEqual(len({w['process'] for w in gate}), 2)
+
+    def test_other_checks_get_their_own_chunks(self):
+        ids = set(PC_CHUNKS)
+        for cid in ('fixtures', 'G2-G3', 'G9', 'G10', 'G13', 'G14', 'G4.W-evening-High.r1-r2',
+                    'G5.W-evening.S-sweep.r1-r2', 'G6.W-evening.S-drive.r1-r2', 'G7.W-lunch.S-manage.r1-r2'):
+            self.assertIn(cid, ids)
+        self.assertEqual(CHUNK_FLOWS['G2-G3']['chunk']['checks'], ['G2', 'G3'])
+        self.assertFalse([c for c in ids if c.startswith(('G12', 'G15', 'G11'))])
+        g11 = next(c for c in CATALOGUE if c['id'] == 'G11')
+        self.assertFalse(g11['pc_lock'])
+        flow = gen.build_chunk_flow(FIXTURES, SCRIPTS, CONTRACT, DIGEST, 'G11')
+        self.assertEqual([s['op'] for s in flow['steps']], ['host.rollup'])
+        self.assertEqual(flow['processes'], [])
+        self.assertEqual(CHUNK_FLOWS['G9']['rules']['excluded']['G12'], 'not requested for the chunked gate')
+        fixtures = CHUNK_FLOWS['fixtures']
+        self.assertIsNone(fixtures['chunk']['report'])
+        self.assertTrue([s for s in fixtures['steps'] if s['op'] == 'fixture.produce'])
+        self.assertFalse([s for c, f in CHUNK_FLOWS.items() if c != 'fixtures' for s in f['steps']
+                          if s['op'] in ('fixture.produce', 'fixture.shops', 'ft.save')])
+        for cid, flow in CHUNK_FLOWS.items():
+            if flow['chunk']['report']:
+                self.assertEqual(flow['box_side'][-1]['op'], 'host.analyze')
+                self.assertIn(f"--json-out report-{cid}.json", flow['box_side'][-1]['args']['command'])
+
+    def test_declared_crowd_is_checked_when_the_chunk_is_generated(self):
+        low = copy.deepcopy(FIXTURES)
+        low['pc_config_defaults']['MaximumVehicles'] = 24
+        with self.assertRaises(gen.FlowError):
+            gen.build_chunk_flow(low, SCRIPTS, CONTRACT, DIGEST, 'G4.W-idle.r1')
+
+    def test_chunk_cli(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            r = subprocess.run([sys.executable, str(HERE / 'make_gate_flow.py'), '--list-chunks'],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            for c in CATALOGUE:
+                self.assertIn(c['id'], r.stdout)
+            r = subprocess.run([sys.executable, str(HERE / 'make_gate_flow.py'), '--chunk', 'G9', '--out',
+                                str(tmp / 'g9.json'), '--md-out', str(tmp / 'g9.md')], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(json.loads((tmp / 'g9.json').read_text())['chunk']['id'], 'G9')
+            self.assertIn('# Perf gate chunk G9', (tmp / 'g9.md').read_text())
+            r = subprocess.run([sys.executable, str(HERE / 'make_gate_flow.py'), '--chunk', 'G99', '--out',
+                                str(tmp / 'x.json')], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2)
+            self.assertIn('--list-chunks', r.stderr)
+            self.assertFalse((tmp / 'x.json').exists())
+        finally:
+            shutil.rmtree(tmp)
+
+
 if __name__ == '__main__':
     unittest.main()
