@@ -28,7 +28,7 @@ namespace PersistentCity.Persistence
                 catch (SaveValidationException e) { return new SaveReadResult(SaveReadStatus.Invalid, null, e.Message); }
             }
             if (result.Status == SaveReadStatus.Loaded && !string.Equals(result.State!.PopulationKey, expectedPopulationKey, StringComparison.Ordinal))
-                return new SaveReadResult(SaveReadStatus.Invalid, null, "Stored state belongs to another population.");
+                return new SaveReadResult(SaveReadStatus.Invalid, null, "Stored state belongs to another population.", otherPopulation: result.State);
             return result;
         }
 

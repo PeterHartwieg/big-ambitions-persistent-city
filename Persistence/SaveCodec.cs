@@ -16,10 +16,11 @@ namespace PersistentCity.Persistence
 
     public sealed class SaveReadResult
     {
-        internal SaveReadResult(SaveReadStatus status, CityState? state, string error, int sourceSchema = 0)
-        { Status = status; State = state; Error = error; SourceSchema = sourceSchema; }
+        internal SaveReadResult(SaveReadStatus status, CityState? state, string error, int sourceSchema = 0, CityState? otherPopulation = null)
+        { Status = status; State = state; Error = error; SourceSchema = sourceSchema; OtherPopulation = otherPopulation; }
         public SaveReadStatus Status { get; }
         public CityState? State { get; }
+        public CityState? OtherPopulation { get; }
         public string Error { get; }
         public int SourceSchema { get; }
     }

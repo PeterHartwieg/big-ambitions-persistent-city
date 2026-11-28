@@ -79,6 +79,15 @@ namespace PersistentCity.Runtime
             public double ReadMilliseconds, CreateMilliseconds, ValidateMilliseconds;
             public string? EpochMarker;
             public long EpochSequence;
+            public string KeyCheck = "";
+        }
+
+        private sealed class PopulationKeyRefusal : Exception
+        {
+            public PopulationKeyRefusal(string message, string savedKey, string check, CityState? saved = null) : base(message) { SavedKey = savedKey; Check = check; Saved = saved; }
+            public string SavedKey { get; }
+            public CityState? Saved { get; }
+            public string Check { get; }
         }
         private Task<PreparedCity>? initialization;
         private SaveSession? saveSession;
@@ -90,6 +99,7 @@ namespace PersistentCity.Runtime
         private Assembly? dependency;
         private float nextStart, nextDependencyCheck, nextStationScan, nextSummary;
         private readonly StartupClockHold startupHold = new StartupClockHold();
+        private readonly PopulationKeyRetry keyRetry = new PopulationKeyRetry();
         private int gateChanges, roadSnapshots, seenRoadSnapshots, waitingFrames;
         private readonly Dictionary<string, int> roadRebuildReasons = new Dictionary<string, int>(StringComparer.Ordinal);
         private string lastRoadRebuild = "";
@@ -947,6 +957,12 @@ namespace PersistentCity.Runtime
             if (!NativeTravelPace.StartObservation()) { Fail(NativeTravelPace.LastError); return; }
             dependency = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "RealLifeOverhaul");
             var source = ReadRlo("startup");
+            if (keyRetry.Active && source.Status != RloReadStatus.Incompatible)
+            {
+                var next = RloPopulationKeyCheck.Recheck(keyRetry, SaveGameManager.Current, source, Time.unscaledTime, KeyReadiness(deadline: true), out string terminal, out string refusal);
+                if (next == PopulationKeyRetryDecision.Refuse) { log?.Info(terminal); Fail(refusal + (keyRetry.Provisional ? " Nothing was saved." : " Original payload retained.")); return; }
+                if (next == PopulationKeyRetryDecision.Wait) return;
+            }
             if (source.Status != RloReadStatus.Ready)
             {
                 Say(source.Message);
@@ -976,6 +992,7 @@ namespace PersistentCity.Runtime
             bool timed = timeActivation = saveCost != null;
             if (timed) { activationHadPayload = initializingHadPayload; activationPayloadCharacters = initializingPayload?.Length ?? 0; }
             BeginInitializingSaveEpoch(save, save.modData, epochMarker?.Sequence ?? 0);
+            string readiness = KeyReadiness();
             initialization = Task.Run(() =>
             {
                 long readStarted = timed ? Stopwatch.GetTimestamp() : 0;
@@ -983,22 +1000,32 @@ namespace PersistentCity.Runtime
                 var stored = session.InitialReadResult;
                 long created = timed ? Stopwatch.GetTimestamp() : 0;
                 CityState state;
+                string keyCheck;
                 if (stored.Status == SaveReadStatus.Missing)
+                {
                     state = Population.CreateFromHousing(source.Identities, places, source.PopulationKey, source.SourceVersion, source.CitySeed, minute);
+                    keyCheck = RloPopulationKeyCheck.TryDescribe("new", null, source, readiness);
+                }
                 else if (stored.Status == SaveReadStatus.Loaded && stored.State != null)
                 {
                     state = stored.State;
-                    if (!source.MatchesPopulation(state)) throw new InvalidDataException("Snapshot donor identities differ from current RLO profiles.");
+                    if (!source.MatchesPopulation(state))
+                        throw new PopulationKeyRefusal("Snapshot donor identities differ from current RLO profiles.", "",
+                            RloPopulationKeyCheck.TryDescribe("identities-differ", state, source, readiness));
+                    keyCheck = RloPopulationKeyCheck.TryDescribe("match", state, source, readiness);
                 }
+                else if (stored.OtherPopulation != null)
+                    throw new PopulationKeyRefusal("Population save refused: " + stored.Error, stored.OtherPopulation.PopulationKey ?? "",
+                        RloPopulationKeyCheck.TryDescribe("refused", stored.OtherPopulation, source, readiness), stored.OtherPopulation);
                 else throw new InvalidDataException("Population save refused: " + stored.Error);
                 string? epochMismatch = SaveEpochStore.DescribesState(epochMarker, stored.SourceSchema, stored.State);
                 if (epochMismatch != null) throw new InvalidDataException("Save-epoch check refused: " + epochMismatch);
                 NativeTravelPace.PrepareInitialTiming(state, stored.Status == SaveReadStatus.Missing, clockRate);
                 long validating = timed ? Stopwatch.GetTimestamp() : 0;
                 SaveCodec.ValidateForActivation(state);
-                if (!timed) return new PreparedCity { State = state, Saves = session, EpochMarker = epochText, EpochSequence = epochMarker?.Sequence ?? 0 };
+                if (!timed) return new PreparedCity { State = state, Saves = session, EpochMarker = epochText, EpochSequence = epochMarker?.Sequence ?? 0, KeyCheck = keyCheck };
                 long validated = Stopwatch.GetTimestamp();
-                return new PreparedCity { State = state, Saves = session, EpochMarker = epochText, EpochSequence = epochMarker?.Sequence ?? 0,
+                return new PreparedCity { State = state, Saves = session, EpochMarker = epochText, EpochSequence = epochMarker?.Sequence ?? 0, KeyCheck = keyCheck,
                     ReadMilliseconds = (created - readStarted) * MillisecondsPerTimestamp,
                     CreateMilliseconds = (validating - created) * MillisecondsPerTimestamp, ValidateMilliseconds = (validated - validating) * MillisecondsPerTimestamp };
             });
@@ -1014,7 +1041,7 @@ namespace PersistentCity.Runtime
 
         private void ArmStartupClock(object? save)
         {
-            if (simulation != null || initialization != null) return;
+            if (simulation != null || initialization != null || keyRetry.ForSave(save)) return;
             if (startupHold.ForSave(save) && NativeCityClock.Bound) NativeCityClock.Stop();
             if (startupHold.Begin() || startupHold.Holding && !NativeCityClock.Armed && !NativeCityClock.Bound) NativeCityClock.Arm();
         }
@@ -1052,7 +1079,13 @@ namespace PersistentCity.Runtime
             initializingPayload = null;
             if (pending.IsFaulted)
             {
-                string error = pending.Exception?.GetBaseException().Message ?? "Unknown initialization failure.";
+                var failure = pending.Exception?.GetBaseException();
+                string error = failure?.Message ?? "Unknown initialization failure.";
+                if (failure is PopulationKeyRefusal refusal && ReferenceEquals(expectedSave, save) && save != null)
+                {
+                    log?.Info(refusal.Check);
+                    if (keyRetry.Refused(save, refusal.SavedKey, Time.unscaledTime, error, refusal.Saved)) { SayKeyRecheck(); return; }
+                }
                 if (ReferenceEquals(expectedSave, save)) Fail(error + " Original payload retained.");
                 else { NativeCityClock.Stop(); DropSaveEpoch(); }
                 return;
@@ -1067,8 +1100,19 @@ namespace PersistentCity.Runtime
             if (!ReferenceEquals(currentEpoch, prepared.EpochMarker)) { Fail("Save-epoch marker changed during initialization. Every saved key is retained."); return; }
             var source = ReadRlo("activation");
             rloDiffers = source.Status == RloReadStatus.Ready && !source.MatchesPopulation(state);
-            if (!source.MatchesPopulation(state)) { Fail("RLO donor catalogue changed during initialization (" + source.Continuity(state) + ", " + source.Reason + "). Original payload retained."); return; }
+            if (!source.MatchesPopulation(state))
+            {
+                string changed = "RLO donor catalogue changed during initialization (" + source.Continuity(state) + ", " + source.Reason + ").";
+                log?.Info(RloPopulationKeyCheck.TryDescribe("activation-" + source.Continuity(state), state, source, KeyReadiness()));
+                bool provisional = !initializingHadPayload;
+                bool unsettled = source.Status == RloReadStatus.NotReady
+                    || source.Status == RloReadStatus.Ready && (provisional || !string.Equals(source.PopulationKey, state.PopulationKey, StringComparison.Ordinal));
+                if (unsettled && keyRetry.Refused(save, state.PopulationKey, Time.unscaledTime, changed, state, provisional)) { SayKeyRecheck(provisional); return; }
+                Fail(changed + " Original payload retained."); return;
+            }
             rloTransient = false;
+            keyRetry.Reset();
+            log?.Info(prepared.KeyCheck);
             if (state.Minute > Now() + 0.001) { Fail("Population snapshot is ahead of this save's clock; original payload retained."); return; }
             if (!AccountingClock.Compatible(state.Minute, Now()))
             { StopAccounting(); return; }
@@ -1140,6 +1184,18 @@ namespace PersistentCity.Runtime
             var save = SaveGameManager.Current;
             return save.Day * 1440.0 + save.Hour * 60.0 + save.Minute;
         }
+
+        private void SayKeyRecheck(bool provisional = false)
+            => Say((provisional ? "The RLO population changed while the new city was prepared; rebuilding it from the next ready RLO population for up to "
+                    : "The live RLO population does not match the saved city yet; re-checking RLO for up to ")
+                + PopulationKeyRetry.WindowSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + (provisional ? " seconds before refusing. Nothing is saved until it attaches." : " seconds before refusing. Original payload retained."));
+
+        private string KeyReadiness(bool deadline = false)
+            => keyRetry.AttemptField(deadline)
+                + " rereading_s=" + (keyRetry.Active ? Time.unscaledTime - keyRetry.FirstRefusedAt : 0).ToString("F1", System.Globalization.CultureInfo.InvariantCulture)
+                + " reads=" + rlo.Reads.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " loading=" + UI.Load.LoadScene.isLoading + " day=" + (SaveGameManager.Current?.Day ?? -1).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         private RloReadResult ReadRlo(string context)
         {
