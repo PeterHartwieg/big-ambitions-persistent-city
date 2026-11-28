@@ -55,10 +55,23 @@ def chunk_export(chunk_id, mod=0.5, drop=(), invalid=False, **header):
     return export
 
 
-def segment_records(chunk_id, skip=(), invalid=()):
-    return [dict(id=w['id'], complete=True, valid=w['id'] not in invalid,
-                 invalid_reasons=['receipt failed: autosave'] if w['id'] in invalid else [])
-            for w in BY_ID[chunk_id]['windows'] if w['kind'] == 'segment' and w['id'] not in skip]
+def presentation(fraction=0.995):
+    aligned = fraction >= 0.99
+    return dict(established=aligned, aligned=aligned, joined_fraction=fraction, clean_frames=1000,
+                joined=round(fraction * 1000))
+
+
+def segment_records(chunk_id, skip=(), invalid=(), joined_fraction=0.995):
+    out = []
+    for w in BY_ID[chunk_id]['windows']:
+        if w['kind'] != 'segment' or w['id'] in skip:
+            continue
+        record = dict(id=w['id'], complete=True, valid=w['id'] not in invalid,
+                      invalid_reasons=['receipt failed: autosave'] if w['id'] in invalid else [])
+        if w['alignment']:
+            record['presentation'] = presentation(joined_fraction)
+        out.append(record)
+    return out
 
 
 def chunk_report(chunk_id, segments=None, **kw):
@@ -174,6 +187,21 @@ class RollupVerdictTests(unittest.TestCase):
         with self.assertRaises(analyze.Refused):
             roll(dict(FULL, **{'G2-G3': chunk_report('G2-G3', segments=[dict(id='G9a.speed1', complete=True,
                                                                               valid=True)])}))
+
+    def test_g3_alignment_below_the_join_floor_keeps_g2_g3_open(self):
+        self.assertEqual([w['id'] for w in BY_ID['G2-G3']['windows'] if w['alignment']], ['G3.alignment'])
+        self.assertEqual([w['id'] for c in CATALOGUE for w in c['windows'] if w['alignment']], ['G3.alignment'])
+        lying = [dict(r, presentation=dict(r['presentation'], established=True, aligned=True, joined_fraction=0.70))
+                 if 'presentation' in r else r for r in segment_records('G2-G3')]
+        without = [{k: v for k, v in r.items() if k != 'presentation'} for r in segment_records('G2-G3')]
+        for records in (segment_records('G2-G3', joined_fraction=0.70), lying, without):
+            r = roll(dict(FULL, **{'G2-G3': chunk_report('G2-G3', segments=records)}))
+            self.assertEqual(r['overall'], analyze.NOT_ESTABLISHED)
+            self.assertEqual(r['open_required_chunks'], ['G2-G3'])
+            chunk = next(c for c in r['chunks'] if c['id'] == 'G2-G3')
+            self.assertEqual(chunk['reports'][0]['invalid_segments'], ['G3.alignment'])
+        step = next(s for s in gen.build_chunk_flow(*gen.load_inputs(), 'G2-G3')['box_side'] if s['op'] == 'host.segments')
+        self.assertEqual(step['args']['alignment_segments'], ['G3.alignment'])
 
     def test_one_invalid_mandatory_window_keeps_the_chunk_open(self):
         export = chunk_export('G4.W-idle.r1')
@@ -320,6 +348,8 @@ class RollupCliTests(unittest.TestCase):
                 for cid, r in FULL.items():
                     if cid != absent:
                         (tmp / f'report-{cid}.json').write_text(json.dumps(r), encoding='utf-8')
+                (tmp / 'report-rollup.json').write_text(json.dumps(dict(format='earlier rollup')), encoding='utf-8')
+                (tmp / 'report-G4.unknown.json').write_text('not json', encoding='utf-8')
                 out = subprocess.run(argv, cwd=tmp, capture_output=True, text=True)
                 self.assertEqual(out.returncode, 0, out.stderr)
                 result = json.loads((tmp / argv[argv.index('--json-out') + 1]).read_text())
@@ -328,6 +358,11 @@ class RollupCliTests(unittest.TestCase):
                 self.assertEqual(status[absent], report.NOT_RUN)
                 again = subprocess.run(argv, cwd=tmp, capture_output=True, text=True)
                 self.assertEqual(again.returncode, 0, again.stderr)
+                strict = subprocess.run([sys.executable, str(HERE / 'report.py'), '--rollup', str(tmp / 'report-rollup.json'),
+                                         '--json-out', str(tmp / 'x.json'), '--md-out', str(tmp / 'x.md')],
+                                        capture_output=True, text=True)
+                self.assertEqual(strict.returncode, 2)
+                self.assertIn('name it report-<chunk id>.json', strict.stderr)
             finally:
                 shutil.rmtree(tmp)
 

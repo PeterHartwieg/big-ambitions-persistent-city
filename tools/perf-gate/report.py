@@ -102,7 +102,7 @@ ROLLUP_RULE = [
     'pc_config and settings_read_back must equal the chunk\'s declared effective rows (G9 runs GameClockFactor 1; the High-preset arm reads back High), or the rollup is refused.',
     'A row fails when any report fails it, in any chunk, including reruns and chunks outside the row.',
     'Otherwise a row passes when every chunk that measures it has a complete report that passes it; dense_street passes when one such chunk passes it.',
-    'A chunk with no report is not run. A report is complete only when every gate window of the chunk is present and valid and every segment has a complete, valid segment record; an incomplete report establishes nothing.',
+    'A chunk with no report is not run. A report is complete only when every gate window of the chunk is present and valid and every segment has a complete, valid segment record (G3.alignment also needs an established F4c join at >= 99% of clean frames); an incomplete report establishes nothing.',
     'Reruns: several reports for one chunk are all read; one complete passing report establishes that chunk, and a failure in any of them stays a failure. The same file given twice is read once.',
     'Overall: not established until every required chunk has a complete report, with failed rows kept at row level; then fail when any judged row fails, otherwise the analyzer\'s overall rule.',
 ]
@@ -152,6 +152,7 @@ def _same(a, b):
 
 def _completeness(path, chunk, report):
     import analyze
+    import present
     windows = {w['id']: w for w in report.get('windows', [])}
     gate = [w['id'] for w in chunk['windows'] if w['kind'] == 'window']
     segments = [w['id'] for w in chunk['windows'] if w['kind'] == 'segment']
@@ -162,11 +163,23 @@ def _completeness(path, chunk, report):
     foreign = sorted(str(x) for x in set(by_id) - set(segments))
     if foreign:
         raise analyze.Refused(f"{path}: segment records {', '.join(foreign)} do not belong to chunk {chunk['id']}")
+    aligned = {w['id'] for w in chunk['windows'] if w['kind'] == 'segment' and w.get('alignment')}
+
+    def joined(record):
+        p = record.get('presentation')
+        if not isinstance(p, dict) or p.get('established') is not True or p.get('aligned') is not True:
+            return False
+        fraction = p.get('joined_fraction')
+        return isinstance(fraction, (int, float)) and not isinstance(fraction, bool) and \
+            fraction >= present.JOIN_MIN_FRACTION
+
+    def done(x):
+        r = by_id[x]
+        return r.get('complete') is True and r.get('valid') is True and (x not in aligned or joined(r))
     return dict(missing_windows=[w for w in gate if w not in windows],
                 invalid_windows=[w for w in gate if w in windows and windows[w].get('valid') is not True],
                 missing_segments=[x for x in segments if x not in by_id],
-                invalid_segments=[x for x in segments if x in by_id and not (by_id[x].get('complete') is True
-                                                                            and by_id[x].get('valid') is True)])
+                invalid_segments=[x for x in segments if x in by_id and not done(x)])
 
 
 def _union_row(rid, responsible, entries, any_mode=False):
@@ -338,7 +351,8 @@ def main(argv=None):
     parser.add_argument('--rollup', nargs='+', type=Path, default=[], metavar='REPORT',
                         help='chunk reports written by analyze.py, named report-<chunk id>.json')
     parser.add_argument('--rollup-dir', type=Path, action='append', default=[], metavar='DIR',
-                        help='read every report-<chunk id>.json in DIR; absent chunks stay not run')
+                        help="read the chunk catalogue's report-<chunk id>.json files present in DIR; other files are "
+                             'ignored and absent chunks stay not run')
     parser.add_argument('--json-out', type=Path, required=True)
     parser.add_argument('--md-out', type=Path, required=True)
     args = parser.parse_args(argv)
@@ -347,16 +361,20 @@ def main(argv=None):
     try:
         named = []
         paths = list(args.rollup)
+        catalogue = None
+        if args.rollup_dir:
+            import make_gate_flow
+            catalogue = make_gate_flow.chunk_catalogue(*make_gate_flow.load_inputs())
         for d in args.rollup_dir:
             if not d.is_dir():
                 raise analyze.Refused(f'{d}: not a directory')
-            paths += sorted(d.glob('report-*.json'))
+            paths += [d / c['report'] for c in catalogue if c['report'] and (d / c['report']).is_file()]
         for path in paths:
             try:
                 named.append((path, json.loads(path.read_text(encoding='utf-8-sig'))))
             except (OSError, ValueError) as e:
                 raise analyze.Refused(f'{path}: {e}')
-        result = rollup(named)
+        result = rollup(named, catalogue)
     except analyze.Refused as refusal:
         print('REFUSED: ' + str(refusal), file=sys.stderr)
         return 2

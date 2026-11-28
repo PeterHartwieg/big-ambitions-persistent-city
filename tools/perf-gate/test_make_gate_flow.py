@@ -728,7 +728,7 @@ class ChunkTests(unittest.TestCase):
                 self.assertEqual(bodies[0]['args']['expect']['PhysicalRadiusMetres'], 120)
             override = FIXTURES['fixtures']['FT-F4-FastestTraveller']['pc_config'] if cid == 'G9' else {}
             self.assertEqual(flow['run_header']['pc_config']['value'], dict(FIXTURES['pc_config_defaults'], **override))
-            self.assertEqual([s['op'] for s in on_stop if not s['on_stop_requires']['completed_any']],
+            self.assertEqual([s['op'] for s in on_stop if not s['on_stop_requires']['started_any']],
                              ['rig.restore_files', 'rig.lease'], cid)
 
     def test_cleanup_runs_only_while_the_chunk_holds_the_lease(self):
@@ -743,8 +743,8 @@ class ChunkTests(unittest.TestCase):
             opened = {s['op'] for s in steps if not s.get('on_stop')}
             self.assertEqual(gen.on_stop_plan(flow, middle),
                              [s['id'] for s in steps if s.get('on_stop') and (
-                                 not s['on_stop_requires']['completed_any']
-                                 or opened & set(s['on_stop_requires']['completed_any']))], cid)
+                                 not s['on_stop_requires']['started_any']
+                                 or opened & set(s['on_stop_requires']['started_any']))], cid)
             if 'trace.start' not in opened:
                 self.assertNotIn('trace.stop', [steps[ids.index(i)]['op'] for i in gen.on_stop_plan(flow, middle)])
             plan = gen.on_stop_plan(flow, ids[:acquire + 1])
@@ -755,6 +755,22 @@ class ChunkTests(unittest.TestCase):
                              cid)
             self.assertEqual(plan[-1], 'rig.lease')
             self.assertIn('lease', flow['rules']['on_stop'])
+            for op, restore in (('process.launch', 'process.stop'), ('trace.start', 'trace.stop'),
+                                ('settings.apply_readback', 'settings.restore')):
+                hit = next((i for i, s in enumerate(steps) if s['op'] == op and i > acquire and not s.get('on_stop')
+                            and not any(t['op'] == op for t in steps[:i])), None)
+                if hit is None:
+                    continue
+                restore_id = next(s['id'] for s in steps if s.get('on_stop') and s['op'] == restore)
+                before = [s['id'] for s in steps[:hit] if not s.get('on_stop')]
+                if not any(steps[ids.index(i)]['op'] == op for i in before):
+                    self.assertNotIn(restore_id, gen.on_stop_plan(flow, before), (cid, op))
+                plan = gen.on_stop_plan(flow, before, started=[steps[hit]['id']])
+                self.assertIn(restore_id, plan, (cid, op))
+                self.assertEqual(steps[ids.index(plan[-1])]['op'], 'rig.lease', (cid, op))
+            self.assertEqual(gen.on_stop_plan(flow, ids[:acquire], started=ids[acquire:acquire + 5]), [], cid)
+            self.assertEqual(gen.on_stop_plan(flow, ids[:acquire + 1], lease_owned=False,
+                                              started=ids[acquire + 1:acquire + 30]), [], cid)
         fixtures = CHUNK_FLOWS['fixtures']['steps']
         produce = [s['id'] for s in fixtures if s['op'] == 'fixture.produce']
         self.assertEqual(gen.on_stop_plan(CHUNK_FLOWS['fixtures'], [s['id'] for s in fixtures[:fixtures.index(
@@ -771,6 +787,28 @@ class ChunkTests(unittest.TestCase):
             self.assertEqual(before[1]['args']['seconds'], CONTRACT['windows']['warmup_real_seconds'])
         default = [s for s in STEPS if 'G10' in s['checks'] and s['op'] == 'wait.real']
         self.assertEqual(default, [])
+
+    def test_every_chunk_fills_its_preflight_fields_before_header_require(self):
+        for cid, flow in CHUNK_FLOWS.items():
+            steps = flow['steps']
+            index = {s['id']: i for i, s in enumerate(steps)}
+            require = next(i for i, s in enumerate(steps) if s['op'] == 'header.require')
+            for field in steps[require]['args']['fields']:
+                spec = flow['run_header'][field]
+                if spec['filled_by'] is None:
+                    self.assertTrue(spec['value'] != '${fill}' or spec.get('source'), (cid, field))
+                else:
+                    self.assertLess(index[spec['filled_by']], require, (cid, field))
+            readback = steps[index[flow['run_header']['settings_read_back']['filled_by']]]
+            self.assertEqual(readback['op'], 'settings.apply_readback', cid)
+            declared = flow['chunk']['settings_read_back']
+            self.assertEqual({k: readback['args'][k] for k in declared}, declared, cid)
+            self.assertTrue(flow['run_header']['settings_read_back']['verified_by'] or not flow['processes'], cid)
+            for sid in flow['run_header']['settings_read_back']['verified_by']:
+                self.assertTrue(steps[index[sid]]['args']['focused'], cid)
+        high = CHUNK_FLOWS['G4.W-evening-High.r1-r2']
+        self.assertEqual(high['steps'][int(high['run_header']['settings_read_back']['filled_by']) - 1]['args']['preset'],
+                         'High')
 
     def test_chunk_headers_share_one_campaign_identity(self):
         def campaign(flow):

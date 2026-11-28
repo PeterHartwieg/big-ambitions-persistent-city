@@ -389,11 +389,11 @@ def preflight(f, movement_state, c=('G1',)):
     f.add('machine.read', c, dict(record=f.contract['header']['machine_fields']))
 
 
-def preflight_profile(f, c=('G1',)):
+def preflight_profile(f, c=('G1',), settings='primary'):
     c = list(c)
     f.add('autosave.record_disable', c, dict(record='original setting, once'))
     f.add('autosave.verify_off', c, dict(after='disable'))
-    f.add('settings.apply_readback', c, dict(f.fixtures['declared_settings']['primary'], target='isolated profile preferences',
+    f.add('settings.apply_readback', c, dict(f.fixtures['declared_settings'][settings], target='isolated profile preferences',
                                              note='every launch sets and reads these back again with focus'))
     f.add('pcconfig.record', c, dict(record='original PC config of the isolated profile, once'))
     f.add('sampler.start', c, dict(sampler='dotnet contamination sampler, whole batch'))
@@ -818,14 +818,14 @@ def chunk_bodies(fixtures):
     return out
 
 
-def g1_lite(f, movement_state, checkpoints, fixtures_chunk):
+def g1_lite(f, movement_state, checkpoints, fixtures_chunk, settings='primary'):
     c = ['G1-lite']
     preflight(f, movement_state, c)
     if fixtures_chunk:
         produce_fixtures(f)
     else:
         f.add('rig.lease', c, dict(action='acquire', note='this chunk holds its own lease and releases it at its end'))
-    preflight_profile(f, c)
+    preflight_profile(f, c, settings)
     next(s for s in f.steps if s['op'] == 'sampler.start')['args']['sampler'] = 'dotnet contamination sampler, whole chunk'
     f.add('trace.check', c, dict(expect='PresentMon-class presentation tracer installed and startable',
                                  record='tracer version for rig_capabilities'))
@@ -860,9 +860,11 @@ RESTORE_STEPS = (
     ('rig.lease', dict(action='release'), ()),
 )
 ON_STOP_RULE = ('if the chunk stops early, run the on_stop steps in order, each only while this chunk holds the rig '
-                'lease (its rig.lease acquire completed and the lease is still its own) and only when it completed '
-                'one of the step\'s on_stop_requires.completed_any ops (none listed: the lease alone); a denied or '
-                'lost lease runs none of them; the lease release is last')
+                'lease (its rig.lease acquire completed and the lease is still its own) and only when it started '
+                'one of the step\'s on_stop_requires.started_any ops (none listed: the lease alone); a step counts '
+                'as started once the runner begins it, before it reports completion, so a launch, trace start or '
+                'settings apply that timed out is still stopped or restored; a denied or lost lease runs none of '
+                'them; the lease release is last')
 
 
 def chunk_restore(f, chunk_id):
@@ -873,21 +875,22 @@ def chunk_restore(f, chunk_id):
         if op == 'log.collect':
             args = dict(collect=['Player.log', 'RLO frame-diagnostic lines', 'fix-128 summary lines'], chunk=chunk_id)
         f.add(op, c, args, on_stop=True,
-              on_stop_requires=dict(lease='held by this chunk', completed_any=list(opened)))
+              on_stop_requires=dict(lease='held by this chunk', started_any=list(opened)))
 
 
-def on_stop_plan(flow, completed, lease_owned=True):
+def on_stop_plan(flow, completed, lease_owned=True, started=()):
     done = {s['id'] for s in flow['steps'] if s['id'] in set(completed)}
     acquired = any(s['id'] in done and s['op'] == 'rig.lease' and s['args'].get('action') == 'acquire'
                    for s in flow['steps'])
     if not (acquired and lease_owned):
         return []
-    ops = {s['op'] for s in flow['steps'] if s['id'] in done}
+    begun = done | set(started)
+    ops = {s['op'] for s in flow['steps'] if s['id'] in begun and not s.get('on_stop')}
     plan = []
     for s in flow['steps']:
         if not s.get('on_stop') or s['id'] in done:
             continue
-        need = s['on_stop_requires']['completed_any']
+        need = s['on_stop_requires']['started_any']
         if not need or ops & set(need):
             plan.append(s['id'])
     return plan
@@ -895,15 +898,22 @@ def on_stop_plan(flow, completed, lease_owned=True):
 
 SEGMENT_RECORD = ('segment records: id, complete (its until condition met, not aborted), valid (autosave off, no save '
                   'and an unchanged save epoch inside it, receipts pass) and invalid_reasons')
+ALIGNMENT_SEGMENTS = ('G3.alignment',)
+ALIGNMENT_RECORD = ("alignment segments also carry presentation: host.attribute's F4c presentation block for the segment "
+                    '(established, aligned, joined_fraction); the segment is complete only when the join is established '
+                    'at joined_fraction >= 0.99')
 
 
-def box_side(chunk_id, groups, segments=()):
+def box_side(chunk_id, groups, segments=(), alignment=()):
     if not groups:
         return []
     steps = []
-    record = [('host.segments', dict(chunk=chunk_id, segments=list(segments), record=SEGMENT_RECORD,
-                                     out=f'report-{chunk_id}.json', key='segments',
-                                     rule='adds the key only; rows, windows and overall stay as analyze.py wrote them'))]
+    args = dict(chunk=chunk_id, segments=list(segments), record=SEGMENT_RECORD, out=f'report-{chunk_id}.json',
+                key='segments', rule='adds the key only; rows, windows and overall stay as analyze.py wrote them')
+    if alignment:
+        args.update(alignment_segments=list(alignment), alignment_record=ALIGNMENT_RECORD,
+                    inputs=['host.attribute presentation blocks'])
+    record = [('host.segments', args)]
     for op, args in (
             ('host.assemble_export', dict(chunk=chunk_id, groups=groups, format='perf-gate-export/v1',
                                           out=f'export-{chunk_id}.json', require_header=OBSERVED_FIELDS,
@@ -1021,7 +1031,7 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
                                                     if s['op'] == 'fixture.copy'})
     f = Flow(fixtures, scripts, contract)
     f.chunk = chunk_id
-    g1_lite(f, movement_state, checkpoints, fixtures_chunk)
+    g1_lite(f, movement_state, checkpoints, fixtures_chunk, chunk_effective(scratch)[1])
     if not fixtures_chunk:
         header_require(f, ['G1-lite'])
     f.g1_lite_bodies = not fixtures_chunk
@@ -1051,11 +1061,13 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
                                note="this chunk's effective candidate rows: the declared defaults with the chunk's "
                                     'declared overrides (G9 runs GameClockFactor 1); every candidate launch applies and '
                                     'reads them back; the rollup checks them per chunk')
-    launch_readback = next((s['id'] for s in f.steps if s['op'] == 'settings.apply_readback' and s['process']), None)
-    header['settings_read_back'].update(filled_by=launch_readback or header['settings_read_back']['filled_by'],
-                                        settings=settings, declared=fixtures['declared_settings'][settings],
-                                        note="this chunk's launch settings, read back with focus (the High-preset arm "
-                                             'reads back High); the rollup checks them per chunk')
+    header['settings_read_back'].update(settings=settings, declared=fixtures['declared_settings'][settings],
+                                        verified_by=[s['id'] for s in f.steps
+                                                     if s['op'] == 'settings.apply_readback' and s['process']],
+                                        note="this chunk's settings, applied to the isolated profile and read back in "
+                                             'G1-lite before header.require (the High-preset arm reads back High); '
+                                             'every launch applies and reads them back again with focus; the rollup '
+                                             'checks them per chunk')
     header['rig_capabilities'].update(used=sorted(CAPABILITIES), chunk_uses=header['rig_capabilities']['used'],
                                       note='the versioned host capability inventory, the same list in every chunk; '
                                            'chunk_uses names the ones this chunk exercises')
@@ -1126,7 +1138,8 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
         'windows': f.windows,
         'estimated_real_seconds': seconds,
         'steps': f.steps,
-        'box_side': box_side(chunk_id, groups, [w['id'] for w in f.windows if w['kind'] == 'segment']),
+        'box_side': box_side(chunk_id, groups, [w['id'] for w in f.windows if w['kind'] == 'segment'],
+                             [w['id'] for w in f.windows if w['id'] in ALIGNMENT_SEGMENTS]),
     }
 
 
@@ -1134,7 +1147,7 @@ def g11_flow(fixtures, scripts, contract, inputs_sha256):
     reports = [c['report'] for c in chunk_catalogue(fixtures, scripts, contract, inputs_sha256) if c['report']]
     command = 'python tools/perf-gate/report.py --rollup-dir . --json-out rollup.json --md-out rollup.md'
     step = dict(id='0001', op='host.rollup', checks=['G11'], process=None, build=None, window=None,
-                args=dict(command=command, inputs=reports, reads='every report-<chunk id>.json present in the directory',
+                args=dict(command=command, inputs=reports, reads='the inputs present in the directory; other files there, such as an earlier rollup, are not read',
                           rule='report.py --rollup-dir: union of the chunk reports present; the chunk catalogue names '
                                'the expected ones, so absent reports stay not run and optional ones never block'),
                 capabilities=capabilities_of('host.rollup'))
@@ -1164,7 +1177,8 @@ def chunk_catalogue(fixtures, scripts, contract, inputs_sha256, enforce_target=F
         windows = [dict(id=w['id'], kind=w['kind'], build=w['build'], process=w['process'],
                         arm=w.get('labels', {}).get('arm'), script=w.get('script'),
                         condition=w.get('labels', {}).get('condition'),
-                        repetition=w.get('labels', {}).get('repetition')) for w in flow['windows']]
+                        repetition=w.get('labels', {}).get('repetition'), alignment=w['id'] in ALIGNMENT_SEGMENTS)
+                   for w in flow['windows']]
         out.append(dict(id=chunk_id, checks=ch['checks'], estimated_minutes=ch['estimated_minutes'], pc_lock=True,
                         required=ch['required'], long=ch['long'], over_target=ch['over_target'],
                         report=ch['report'], windows=windows, pc_config=ch['pc_config'],
