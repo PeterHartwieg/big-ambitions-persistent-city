@@ -11,6 +11,7 @@ namespace PersistentCity.Compatibility
     {
         public const int DigestHex = 8;
         public const int KeyHex = 12;
+        public const string Unavailable = "unavailable";
         private static readonly string[] Parts = { "ids", "names", "districts", "ages", "sexes", "personas", "looks" };
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
@@ -20,10 +21,25 @@ namespace PersistentCity.Compatibility
             catch (Exception error) { return "Population key check failed: " + error.GetType().Name + " result=" + Token(result) + "."; }
         }
 
+        public static PopulationKeyRetryDecision Recheck(PopulationKeyRetry retry, object? current, RloReadResult live, double now, string readiness, out string terminal, out string refusal)
+        {
+            if (retry == null) throw new ArgumentNullException(nameof(retry));
+            if (live == null) throw new ArgumentNullException(nameof(live));
+            terminal = refusal = "";
+            var expected = retry.Expected;
+            var decision = retry.Decide(current, live.Status == RloReadStatus.Ready ? live.PopulationKey : null, now);
+            if (decision != PopulationKeyRetryDecision.Refuse) return decision;
+            string continuity = expected == null ? "none" : live.Continuity(expected).ToString();
+            terminal = TryDescribe("deadline-" + continuity, expected, live, readiness);
+            refusal = retry.Refusal + " Final RLO re-check read " + live.Status + " (" + continuity + ", " + live.Reason + ").";
+            return decision;
+        }
+
         public static string Describe(string result, CityState? saved, RloReadResult live, string readiness)
         {
             if (live == null) throw new ArgumentNullException(nameof(live));
             var savedIdentities = saved == null ? null : Sorted(saved.SourceIdentities);
+            bool ready = live.Status == RloReadStatus.Ready;
             var liveIdentities = Sorted(live.Identities);
             var line = new StringBuilder(768);
             line.Append("Population key check result=").Append(Token(result))
@@ -31,9 +47,9 @@ namespace PersistentCity.Compatibility
                 .Append(" path=").Append(Path(live)).Append(" rlo=").Append(Token(live.SourceVersion))
                 .Append(" identities=").Append(liveIdentities.Count.ToString(Invariant)).Append('/').Append(RloIdentityAdapter.ReviewedPopulation.ToString(Invariant));
             if (!string.IsNullOrEmpty(readiness)) line.Append(' ').Append(readiness);
-            line.Append("} saved/live seed=").Append(saved == null ? "none" : saved.Seed.ToString(Invariant)).Append('/').Append(live.CitySeed.ToString(Invariant))
-                .Append(" count=").Append(savedIdentities == null ? "none" : savedIdentities.Count.ToString(Invariant)).Append('/').Append(liveIdentities.Count.ToString(Invariant))
-                .Append(" key=").Append(saved == null ? "none" : ShortKey(saved.PopulationKey)).Append('/').Append(ShortKey(live.PopulationKey));
+            line.Append("} saved/live seed=").Append(saved == null ? "none" : saved.Seed.ToString(Invariant)).Append('/').Append(ready ? live.CitySeed.ToString(Invariant) : Unavailable)
+                .Append(" count=").Append(savedIdentities == null ? "none" : savedIdentities.Count.ToString(Invariant)).Append('/').Append(ready ? liveIdentities.Count.ToString(Invariant) : Unavailable)
+                .Append(" key=").Append(saved == null ? "none" : ShortKey(saved.PopulationKey)).Append('/').Append(ready ? ShortKey(live.PopulationKey) : Unavailable);
             if (saved != null && savedIdentities != null)
                 line.Append(" saved_key_recomputed=").Append(ShortKey(RloIdentityAdapter.PopulationHash(saved.Seed, savedIdentities)))
                     .Append(" saved_rlo=").Append(Token(saved.RloVersion));
@@ -43,9 +59,13 @@ namespace PersistentCity.Compatibility
                 var text = new StringBuilder(liveIdentities.Count * 16);
                 for (int part = 0; part < Parts.Length; part++)
                     line.Append(' ').Append(Parts[part]).Append('=').Append(savedIdentities == null ? "none" : Digest(hash, text, savedIdentities, part))
-                        .Append('/').Append(Digest(hash, text, liveIdentities, part));
+                        .Append('/').Append(ready ? Digest(hash, text, liveIdentities, part) : Unavailable);
             }
-            if (saved != null && savedIdentities != null) Differences(line, saved.Seed != live.CitySeed, savedIdentities, liveIdentities);
+            if (saved != null && savedIdentities != null)
+            {
+                if (ready) Differences(line, saved.Seed != live.CitySeed, savedIdentities, liveIdentities);
+                else line.Append(" differ=").Append(Unavailable);
+            }
             return line.Append('.').ToString();
         }
 

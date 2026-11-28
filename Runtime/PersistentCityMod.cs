@@ -84,8 +84,9 @@ namespace PersistentCity.Runtime
 
         private sealed class PopulationKeyRefusal : Exception
         {
-            public PopulationKeyRefusal(string message, string savedKey, string check) : base(message) { SavedKey = savedKey; Check = check; }
+            public PopulationKeyRefusal(string message, string savedKey, string check, CityState? saved = null) : base(message) { SavedKey = savedKey; Check = check; Saved = saved; }
             public string SavedKey { get; }
+            public CityState? Saved { get; }
             public string Check { get; }
         }
         private Task<PreparedCity>? initialization;
@@ -958,8 +959,8 @@ namespace PersistentCity.Runtime
             var source = ReadRlo("startup");
             if (keyRetry.Active && source.Status != RloReadStatus.Incompatible)
             {
-                var next = keyRetry.Decide(SaveGameManager.Current, source.Status == RloReadStatus.Ready ? source.PopulationKey : null, Time.unscaledTime);
-                if (next == PopulationKeyRetryDecision.Refuse) { Fail(keyRetry.Refusal + " Original payload retained."); return; }
+                var next = RloPopulationKeyCheck.Recheck(keyRetry, SaveGameManager.Current, source, Time.unscaledTime, KeyReadiness(), out string terminal, out string refusal);
+                if (next == PopulationKeyRetryDecision.Refuse) { log?.Info(terminal); Fail(refusal + " Original payload retained."); return; }
                 if (next == PopulationKeyRetryDecision.Wait) return;
             }
             if (source.Status != RloReadStatus.Ready)
@@ -1015,7 +1016,7 @@ namespace PersistentCity.Runtime
                 }
                 else if (stored.OtherPopulation != null)
                     throw new PopulationKeyRefusal("Population save refused: " + stored.Error, stored.OtherPopulation.PopulationKey ?? "",
-                        RloPopulationKeyCheck.TryDescribe("refused", stored.OtherPopulation, source, readiness));
+                        RloPopulationKeyCheck.TryDescribe("refused", stored.OtherPopulation, source, readiness), stored.OtherPopulation);
                 else throw new InvalidDataException("Population save refused: " + stored.Error);
                 string? epochMismatch = SaveEpochStore.DescribesState(epochMarker, stored.SourceSchema, stored.State);
                 if (epochMismatch != null) throw new InvalidDataException("Save-epoch check refused: " + epochMismatch);
@@ -1083,7 +1084,7 @@ namespace PersistentCity.Runtime
                 if (failure is PopulationKeyRefusal refusal && ReferenceEquals(expectedSave, save) && save != null)
                 {
                     log?.Info(refusal.Check);
-                    if (keyRetry.Refused(save, refusal.SavedKey, Time.unscaledTime, error)) { SayKeyRecheck(); return; }
+                    if (keyRetry.Refused(save, refusal.SavedKey, Time.unscaledTime, error, refusal.Saved)) { SayKeyRecheck(); return; }
                 }
                 if (ReferenceEquals(expectedSave, save)) Fail(error + " Original payload retained.");
                 else { NativeCityClock.Stop(); DropSaveEpoch(); }
@@ -1103,9 +1104,10 @@ namespace PersistentCity.Runtime
             {
                 string changed = "RLO donor catalogue changed during initialization (" + source.Continuity(state) + ", " + source.Reason + ").";
                 log?.Info(RloPopulationKeyCheck.TryDescribe("activation-" + source.Continuity(state), state, source, KeyReadiness()));
+                bool provisional = !initializingHadPayload;
                 bool unsettled = source.Status == RloReadStatus.NotReady
-                    || source.Status == RloReadStatus.Ready && !string.Equals(source.PopulationKey, state.PopulationKey, StringComparison.Ordinal);
-                if (unsettled && keyRetry.Refused(save, state.PopulationKey, Time.unscaledTime, changed)) { SayKeyRecheck(); return; }
+                    || source.Status == RloReadStatus.Ready && (provisional || !string.Equals(source.PopulationKey, state.PopulationKey, StringComparison.Ordinal));
+                if (unsettled && keyRetry.Refused(save, state.PopulationKey, Time.unscaledTime, changed, state, provisional)) { SayKeyRecheck(provisional); return; }
                 Fail(changed + " Original payload retained."); return;
             }
             rloTransient = false;
@@ -1183,10 +1185,11 @@ namespace PersistentCity.Runtime
             return save.Day * 1440.0 + save.Hour * 60.0 + save.Minute;
         }
 
-        private void SayKeyRecheck()
-            => Say("The live RLO population does not match the saved city yet; re-checking RLO for up to "
+        private void SayKeyRecheck(bool provisional = false)
+            => Say((provisional ? "The RLO population changed while the new city was prepared; rebuilding it from the next ready RLO population for up to "
+                    : "The live RLO population does not match the saved city yet; re-checking RLO for up to ")
                 + PopulationKeyRetry.WindowSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                + " seconds before refusing. Original payload retained.");
+                + (provisional ? " seconds before refusing. Nothing is saved until it attaches." : " seconds before refusing. Original payload retained."));
 
         private string KeyReadiness()
             => "attempt=" + (keyRetry.Attempts + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)

@@ -131,7 +131,11 @@ namespace PersistentCity.Tests
             Assert.False(refreshing.MatchesPopulation(state));
             string line = RloPopulationKeyCheck.TryDescribe("activation-" + refreshing.Continuity(state), state, refreshing, "attempt=1");
             Assert.StartsWith("Population key check result=activation-Transient readiness={status=NotReady", line);
-            Assert.Contains(" key=" + Short(full.PopulationKey) + "/none ", line);
+            Assert.Contains(" seed=1000/unavailable count=400/unavailable key=" + Short(full.PopulationKey) + "/unavailable ", line);
+            Assert.Contains(" ids=", line);
+            Assert.Matches(" ids=[0-9a-f]{8}/unavailable", line);
+            Assert.EndsWith(" differ=unavailable.", line);
+            Assert.DoesNotContain("only_saved", line);
 
             var save = new object();
             var retry = new PopulationKeyRetry();
@@ -149,6 +153,70 @@ namespace PersistentCity.Tests
 
             Assert.True(retry.Refused(save, state.PopulationKey, 24, "changed"));
             Assert.Equal(PopulationKeyRetryDecision.Refuse, retry.Decide(save, settled.PopulationKey, 20 + PopulationKeyRetry.WindowSeconds));
+        }
+
+        [Fact]
+        public void RefreshingThenAStableDifferentReadyKeyIsDescribedAtTheDeadline()
+        {
+            var full = Read(1000);
+            var data = Saved(full, out string payload);
+            var state = SaveSession.Open(data, full.PopulationKey).InitialReadResult.State!;
+            Serve(1000); CityApiHooks.CitizensStatus = 3;
+            var refreshing = adapter.Read(StandIn.Build("1.0.35"));
+            CityApiHooks.CitizensStatus = 0;
+
+            var save = new object();
+            var retry = new PopulationKeyRetry();
+            Assert.True(retry.Refused(save, state.PopulationKey, 50, "RLO donor catalogue changed during initialization (Transient, " + refreshing.Reason + ").", state));
+            var other = Read(1000, district: i => "district" + i % 4);
+            for (double t = 51; t < 50 + PopulationKeyRetry.WindowSeconds; t += 1)
+            {
+                Assert.Equal(PopulationKeyRetryDecision.Wait, RloPopulationKeyCheck.Recheck(retry, save, other, t, "attempt=2", out string waiting, out string none));
+                Assert.Equal("", waiting);
+                Assert.Equal("", none);
+            }
+            Assert.Equal(PopulationKeyRetryDecision.Refuse, RloPopulationKeyCheck.Recheck(retry, save, other, 50 + PopulationKeyRetry.WindowSeconds, "attempt=2", out string terminal, out string refusal));
+            output.WriteLine(terminal);
+            Assert.StartsWith("Population key check result=deadline-Different readiness={status=Ready", terminal);
+            Assert.Contains(" key=" + Short(full.PopulationKey) + "/" + Short(other.PopulationKey) + " ", terminal);
+            Assert.Contains("differ={seed=no only_saved=0 only_live=0 names=0 districts=", terminal);
+            Assert.StartsWith("RLO donor catalogue changed during initialization (Transient", refusal);
+            Assert.EndsWith(" Final RLO re-check read Ready (Different, Ready).", refusal);
+            Assert.Same(payload, data[SaveStore.StateKey]);
+        }
+
+        [Fact]
+        public void ANewCityBuiltFromAnEarlierSnapshotIsRebuiltFromTheNextReadyPopulation()
+        {
+            var first = Read(1000, district: i => "district" + i % 4);
+            var places = new[] { new Place { Id = "home", Name = "Home", Kind = PlaceKind.Home, Capacity = 1000 } };
+            var provisional = Population.CreateFromHousing(first.Identities, places, first.PopulationKey, first.SourceVersion, first.CitySeed, 4680);
+            var settled = Read(1000);
+            Assert.False(settled.MatchesPopulation(provisional));
+
+            var save = new object();
+            var retry = new PopulationKeyRetry();
+            Assert.True(retry.Refused(save, provisional.PopulationKey, 10, "RLO donor catalogue changed during initialization (Different, Ready).", provisional, provisional: true));
+            Serve(1000); CityApiHooks.CitizensStatus = 3;
+            var refreshing = adapter.Read(StandIn.Build("1.0.35"));
+            CityApiHooks.CitizensStatus = 0;
+            Assert.Equal(PopulationKeyRetryDecision.Wait, RloPopulationKeyCheck.Recheck(retry, save, refreshing, 11, "", out _, out _));
+            Assert.Equal(PopulationKeyRetryDecision.Start, RloPopulationKeyCheck.Recheck(retry, save, settled, 12, "", out string terminal, out _));
+            Assert.Equal("", terminal);
+
+            var empty = new Dictionary<string, string>(StringComparer.Ordinal);
+            Assert.Equal(SaveReadStatus.Missing, SaveSession.Open(empty, settled.PopulationKey).InitialReadResult.Status);
+            var rebuilt = Population.CreateFromHousing(settled.Identities, places, settled.PopulationKey, settled.SourceVersion, settled.CitySeed, 4680);
+            Assert.True(settled.MatchesPopulation(rebuilt));
+            Assert.Empty(empty);
+
+            Assert.True(retry.Refused(save, rebuilt.PopulationKey, 13, "changed", rebuilt, provisional: true));
+            Assert.Equal(PopulationKeyRetryDecision.Refuse, RloPopulationKeyCheck.Recheck(retry, save, first, 10 + PopulationKeyRetry.WindowSeconds, "", out terminal, out _));
+            Assert.StartsWith("Population key check result=deadline-Different", terminal);
+
+            var existing = new PopulationKeyRetry();
+            Assert.True(existing.Refused(save, provisional.PopulationKey, 10, "changed", provisional));
+            Assert.Equal(PopulationKeyRetryDecision.Wait, RloPopulationKeyCheck.Recheck(existing, save, settled, 12, "", out _, out _));
         }
 
         [Fact]

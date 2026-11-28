@@ -21,8 +21,10 @@ namespace PersistentCity.Core
         public bool ForSave(object? current) => save != null && ReferenceEquals(save, current);
 
         public string SavedKey => savedKey;
+        public CityState? Expected { get; private set; }
+        public bool Provisional { get; private set; }
 
-        public bool Refused(object current, string expectedKey, double now, string refusal)
+        public bool Refused(object current, string expectedKey, double now, string refusal, CityState? expected = null, bool provisional = false)
         {
             if (current == null) throw new ArgumentNullException(nameof(current));
             if (!Position.Finite(now)) throw new ArgumentOutOfRangeException(nameof(now));
@@ -32,6 +34,8 @@ namespace PersistentCity.Core
                 save = current; Attempts = 0; FirstRefusedAt = now; deadline = now + WindowSeconds;
             }
             savedKey = expectedKey;
+            Expected = expected;
+            Provisional = provisional;
             Refusal = refusal ?? "";
             Attempts++;
             return Attempts < MaximumAttempts && now < deadline;
@@ -42,12 +46,13 @@ namespace PersistentCity.Core
             if (save == null) return PopulationKeyRetryDecision.Start;
             if (!ReferenceEquals(save, current)) { Reset(); return PopulationKeyRetryDecision.Start; }
             if (!(now < deadline)) return PopulationKeyRetryDecision.Refuse;
-            return string.Equals(liveKey, savedKey, StringComparison.Ordinal) ? PopulationKeyRetryDecision.Start : PopulationKeyRetryDecision.Wait;
+            bool start = Provisional ? !string.IsNullOrEmpty(liveKey) : string.Equals(liveKey, savedKey, StringComparison.Ordinal);
+            return start ? PopulationKeyRetryDecision.Start : PopulationKeyRetryDecision.Wait;
         }
 
         public void Reset()
         {
-            save = null; savedKey = ""; Refusal = ""; Attempts = 0; deadline = FirstRefusedAt = 0;
+            save = null; savedKey = ""; Refusal = ""; Expected = null; Provisional = false; Attempts = 0; deadline = FirstRefusedAt = 0;
         }
     }
 }
