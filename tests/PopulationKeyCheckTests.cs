@@ -74,9 +74,11 @@ namespace PersistentCity.Tests
 
             var save = new object();
             var retry = new PopulationKeyRetry();
-            Assert.True(retry.Refused(save, unsettled.PopulationKey, 10, "Population save refused: " + refused.Error));
+            Assert.True(retry.Refused(save, refused.OtherPopulation.PopulationKey, 10, "Population save refused: " + refused.Error));
             Assert.Equal(PopulationKeyRetryDecision.Wait, retry.Decide(save, unsettled.PopulationKey, 11));
             Assert.Equal(PopulationKeyRetryDecision.Wait, retry.Decide(save, null, 12));
+            Assert.Equal(PopulationKeyRetryDecision.Wait, retry.Decide(save, Read(1000, district: i => "district" + i % 5).PopulationKey, 12.5));
+            Assert.Equal(1, retry.Attempts);
             var settled = Read(1000);
             Assert.Equal(PopulationKeyRetryDecision.Start, retry.Decide(save, settled.PopulationKey, 13));
 
@@ -101,9 +103,10 @@ namespace PersistentCity.Tests
 
                 var save = new object();
                 var retry = new PopulationKeyRetry();
-                Assert.True(retry.Refused(save, other.PopulationKey, 100, "Population save refused: " + refused.Error));
+                Assert.True(retry.Refused(save, refused.OtherPopulation!.PopulationKey, 100, "Population save refused: " + refused.Error));
                 for (double t = 100; t < 100 + PopulationKeyRetry.WindowSeconds; t += 1)
                     Assert.Equal(PopulationKeyRetryDecision.Wait, retry.Decide(save, other.PopulationKey, t));
+                Assert.Equal(1, retry.Attempts);
                 Assert.Equal(PopulationKeyRetryDecision.Refuse, retry.Decide(save, other.PopulationKey, 100 + PopulationKeyRetry.WindowSeconds));
                 Assert.Equal(PopulationKeyRetryDecision.Refuse, retry.Decide(save, original.PopulationKey, 100 + PopulationKeyRetry.WindowSeconds));
                 Assert.Equal("Population save refused: Stored state belongs to another population.", retry.Refusal);
@@ -112,18 +115,73 @@ namespace PersistentCity.Tests
         }
 
         [Fact]
+        public void AnActivationReadThatIsRefreshingOrChangedIsRecheckedUntilTheFullKeyMatchesAgain()
+        {
+            var full = Read(1000);
+            var data = Saved(full, out string payload);
+            var worker = SaveSession.Open(data, full.PopulationKey).InitialReadResult;
+            Assert.Equal(SaveReadStatus.Loaded, worker.Status);
+            var state = worker.State!;
+            Assert.True(full.MatchesPopulation(state));
+
+            Serve(1000); CityApiHooks.CitizensStatus = 3;
+            var refreshing = adapter.Read(StandIn.Build("1.0.35"));
+            CityApiHooks.CitizensStatus = 0;
+            Assert.Equal(RloReadStatus.NotReady, refreshing.Status);
+            Assert.False(refreshing.MatchesPopulation(state));
+            string line = RloPopulationKeyCheck.TryDescribe("activation-" + refreshing.Continuity(state), state, refreshing, "attempt=1");
+            Assert.StartsWith("Population key check result=activation-Transient readiness={status=NotReady", line);
+            Assert.Contains(" key=" + Short(full.PopulationKey) + "/none ", line);
+
+            var save = new object();
+            var retry = new PopulationKeyRetry();
+            Assert.True(retry.Refused(save, state.PopulationKey, 20, "RLO donor catalogue changed during initialization."));
+            Assert.Equal(PopulationKeyRetryDecision.Wait, retry.Decide(save, refreshing.PopulationKey, 21));
+            var changed = Read(1000, district: i => "district" + i % 4);
+            Assert.Equal(PopulationKeyRetryDecision.Wait, retry.Decide(save, changed.PopulationKey, 22));
+            var settled = Read(1000);
+            Assert.Equal(PopulationKeyRetryDecision.Start, retry.Decide(save, settled.PopulationKey, 23));
+
+            var again = SaveSession.Open(data, settled.PopulationKey).InitialReadResult;
+            Assert.Equal(SaveReadStatus.Loaded, again.Status);
+            Assert.True(settled.MatchesPopulation(again.State!));
+            Assert.Same(payload, data[SaveStore.StateKey]);
+
+            Assert.True(retry.Refused(save, state.PopulationKey, 24, "changed"));
+            Assert.Equal(PopulationKeyRetryDecision.Refuse, retry.Decide(save, settled.PopulationKey, 20 + PopulationKeyRetry.WindowSeconds));
+        }
+
+        [Fact]
+        public void TheDiagnosticNeverThrowsIntoTheAttachPath()
+        {
+            var original = Read(1000);
+            var broken = new CityState { Seed = 1000, PopulationKey = original.PopulationKey };
+            broken.SourceIdentities.Add(new CitizenIdentity { Id = null! });
+            Assert.ThrowsAny<Exception>(() => RloPopulationKeyCheck.Describe("match", broken, original, "attempt=1"));
+            string line = RloPopulationKeyCheck.TryDescribe("match", broken, original, "attempt=1");
+            Assert.StartsWith("Population key check failed: ", line);
+            Assert.EndsWith(" result=match.", line);
+        }
+
+        [Fact]
         public void RecheckingIsBoundedPerSaveAndStartsAgainForAnotherSave()
         {
             var save = new object();
             var retry = new PopulationKeyRetry();
             Assert.Equal(PopulationKeyRetryDecision.Start, retry.Decide(save, "k0", 0));
+            Assert.False(retry.Refused(save, "", 0, "refused"));
+            Assert.False(retry.Active);
             for (int attempt = 1; attempt < PopulationKeyRetry.MaximumAttempts; attempt++)
-                Assert.True(retry.Refused(save, "k" + attempt, attempt, "refused"));
-            Assert.False(retry.Refused(save, "k-last", 5, "refused"));
+            {
+                Assert.True(retry.Refused(save, "saved", attempt, "refused"));
+                Assert.Equal(PopulationKeyRetryDecision.Wait, retry.Decide(save, "k" + attempt, attempt + 0.5));
+                Assert.Equal(PopulationKeyRetryDecision.Start, retry.Decide(save, "saved", attempt + 0.5));
+            }
+            Assert.False(retry.Refused(save, "saved", 5, "refused"));
             Assert.Equal(PopulationKeyRetry.MaximumAttempts, retry.Attempts);
             var late = new PopulationKeyRetry();
             Assert.True(late.Refused(save, "a", 0, "refused"));
-            Assert.False(late.Refused(save, "b", PopulationKeyRetry.WindowSeconds, "refused"));
+            Assert.False(late.Refused(save, "a", PopulationKeyRetry.WindowSeconds, "refused"));
 
             var next = new object();
             Assert.True(retry.ForSave(save));

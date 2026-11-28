@@ -14,6 +14,12 @@ namespace PersistentCity.Compatibility
         private static readonly string[] Parts = { "ids", "names", "districts", "ages", "sexes", "personas", "looks" };
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
+        public static string TryDescribe(string result, CityState? saved, RloReadResult live, string readiness)
+        {
+            try { return Describe(result, saved, live, readiness); }
+            catch (Exception error) { return "Population key check failed: " + error.GetType().Name + " result=" + Token(result) + "."; }
+        }
+
         public static string Describe(string result, CityState? saved, RloReadResult live, string readiness)
         {
             if (live == null) throw new ArgumentNullException(nameof(live));

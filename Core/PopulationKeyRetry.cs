@@ -10,7 +10,7 @@ namespace PersistentCity.Core
         public const int MaximumAttempts = 4;
 
         private object? save;
-        private string refusedLiveKey = "";
+        private string savedKey = "";
         private double deadline;
 
         public bool Active => save != null;
@@ -20,15 +20,18 @@ namespace PersistentCity.Core
 
         public bool ForSave(object? current) => save != null && ReferenceEquals(save, current);
 
-        public bool Refused(object current, string liveKey, double now, string refusal)
+        public string SavedKey => savedKey;
+
+        public bool Refused(object current, string expectedKey, double now, string refusal)
         {
             if (current == null) throw new ArgumentNullException(nameof(current));
             if (!Position.Finite(now)) throw new ArgumentOutOfRangeException(nameof(now));
+            if (string.IsNullOrEmpty(expectedKey)) return false;
             if (!ReferenceEquals(save, current))
             {
                 save = current; Attempts = 0; FirstRefusedAt = now; deadline = now + WindowSeconds;
             }
-            refusedLiveKey = liveKey ?? "";
+            savedKey = expectedKey;
             Refusal = refusal ?? "";
             Attempts++;
             return Attempts < MaximumAttempts && now < deadline;
@@ -39,13 +42,12 @@ namespace PersistentCity.Core
             if (save == null) return PopulationKeyRetryDecision.Start;
             if (!ReferenceEquals(save, current)) { Reset(); return PopulationKeyRetryDecision.Start; }
             if (!(now < deadline)) return PopulationKeyRetryDecision.Refuse;
-            if (string.IsNullOrEmpty(liveKey) || string.Equals(liveKey, refusedLiveKey, StringComparison.Ordinal)) return PopulationKeyRetryDecision.Wait;
-            return PopulationKeyRetryDecision.Start;
+            return string.Equals(liveKey, savedKey, StringComparison.Ordinal) ? PopulationKeyRetryDecision.Start : PopulationKeyRetryDecision.Wait;
         }
 
         public void Reset()
         {
-            save = null; refusedLiveKey = ""; Refusal = ""; Attempts = 0; deadline = FirstRefusedAt = 0;
+            save = null; savedKey = ""; Refusal = ""; Attempts = 0; deadline = FirstRefusedAt = 0;
         }
     }
 }
