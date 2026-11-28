@@ -28422,7 +28422,9 @@ The state hashes in the last column come from Rig's original PC cold-load extrac
 | Checks | Verdict | Evidence or reason |
 | --- | --- | --- |
 | G1 | PASS | All required G1 header fields, live settings and population readbacks captured. |
-| G2–G15, G4 candidate and reference windows, High arm | NOT RUN | 28e is a G1-only check of #389; the chunked gate (make_gate_flow.py --chunk, PR #390) runs in separate ~60 min sessions. |
+| G2–G11, G13, G14, G4 candidate and reference windows, High arm | NOT RUN | 28e is a G1-only check of #389; the chunked gate (make_gate_flow.py --chunk, PR #390) runs in separate ~60 min sessions. |
+| G12 | NOT RUN | Not requested; PR #390 leaves the save-specific segment out of the chunked gate. |
+| G15 | NOT RUN | Deferred with FT-F4-Stress10k (Decision 2, [F4 perf gate](plans/f4-perf-gate.md)); the chunked gate schedules no G15 window. |
 
 Windows recorded: 0. M1–M4, P1–P4, S1–S5, L1–L4 and R1 are unmeasured, including mod-work p95, every ≥30 ms spike, presented-frame p95/p99, matched delta, stall attribution, density, body counts and GC counts. The G1 smoke trace verifies capture only. There are no measured budget misses. The menu console half and the chunked gate remain open.
 
