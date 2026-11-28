@@ -22,7 +22,7 @@ namespace PersistentCity.Runtime
                 {
                     var inputs = ReadCapabilityInputs();
                     Debug.Log("[Persistent City] capability status (read-only)\n" + capabilityReport.Status(CapabilitySnapshot.Build(inputs), Application.version, CapabilitySnapshot.Context(inputs))
-                        + "\n" + RloOverruleLine());
+                        + "\n" + RloOverruleLine().TrimEnd('\n') + "\n" + settings.ConfigInEffectLine());
                 }
                 catch (Exception error) { Debug.LogWarning("[Persistent City] capability status unavailable: " + error.Message); }
                 return;
