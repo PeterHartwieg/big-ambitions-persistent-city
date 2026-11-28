@@ -20,7 +20,11 @@ synthetic = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(synthetic)
 CONTRACT = analyze.load_contract()
 FIXTURES = gen.load_inputs()[0]
-CATALOGUE = gen.chunk_catalogue(*gen.load_inputs())
+REAL_CATALOGUE = gen.chunk_catalogue(*gen.load_inputs())
+BLOCKED = [c['id'] for c in REAL_CATALOGUE if c['blocked']]
+OPEN_FIXTURES = copy.deepcopy(FIXTURES)
+del OPEN_FIXTURES['fixtures']['FT-F4-Declared']['existing']
+CATALOGUE = gen.chunk_catalogue(OPEN_FIXTURES, *gen.load_inputs()[1:])
 BY_ID = {c['id']: c for c in CATALOGUE}
 REPORTING = [c for c in CATALOGUE if c['report']]
 REQUIRED = [c['id'] for c in REPORTING if c['required']]
@@ -128,6 +132,36 @@ class RollupVerdictTests(unittest.TestCase):
                 self.assertIn('M1', not_run)
                 self.assertIn('P4', not_run)
                 self.assertEqual(r['rows']['dense_street']['verdict'], analyze.PASS)
+
+    def test_blocked_w_idle_chunks_are_required_and_not_run(self):
+        self.assertEqual(BLOCKED, ['G4.W-idle.r1', 'G4.W-idle.r2'])
+        self.assertFalse([c for c in CATALOGUE if c['blocked']])
+        self.assertLessEqual(set(BLOCKED), {c['id'] for c in REAL_CATALOGUE if c['report'] and c['required']})
+        r = report.rollup(named({k: v for k, v in FULL.items() if k not in BLOCKED}), REAL_CATALOGUE)
+        self.assertEqual(r['overall'], analyze.NOT_ESTABLISHED)
+        self.assertEqual(r['open_required_chunks'], BLOCKED)
+        status = {c['id']: c['status'] for c in r['chunks']}
+        self.assertEqual({status[c] for c in BLOCKED}, {report.NOT_RUN})
+        self.assertIn('M1', [rid for rid, row in r['rows'].items() if row['verdict'] == report.NOT_RUN])
+
+    def test_existing_blocked_chunk_reports_never_complete_them(self):
+        self.assertEqual(roll(FULL)['overall'], analyze.PASS)
+        for cid in BLOCKED:
+            self.assertIn(f'report-{cid}.json', [p for p, _ in named(FULL)])
+            open_ids = {w['id'] for w in BY_ID[cid]['windows']}
+            real_ids = {w['id'] for w in next(c for c in REAL_CATALOGUE if c['id'] == cid)['windows']
+                        if not w.get('blocked')}
+            self.assertEqual(open_ids, real_ids, 'the stale report carries every window the chunk had')
+        r = report.rollup(named(FULL), REAL_CATALOGUE)
+        self.assertEqual(r['overall'], analyze.NOT_ESTABLISHED)
+        self.assertEqual(r['open_required_chunks'], BLOCKED)
+        chunks = {c['id']: c for c in r['chunks']}
+        for cid in BLOCKED:
+            self.assertTrue(chunks[cid]['required'])
+            self.assertNotEqual(chunks[cid]['status'], 'complete')
+            self.assertEqual([w for w in chunks[cid]['reports'][0]['missing_windows'] if w.startswith('BLOCKED')],
+                             [f'BLOCKED {cid}: no report completes it until an owner decision'])
+        self.assertEqual([c for c in r['open_required_chunks'] if c not in BLOCKED], [])
 
     def test_report_only_chunk_does_not_block_the_verdict(self):
         reports = {k: v for k, v in FULL.items() if k != 'G4.W-evening-High.r1-r2'}
@@ -275,8 +309,8 @@ class RollupRefusalTests(unittest.TestCase):
         def caps(cid):
             used = gen.build_chunk_flow(*gen.load_inputs(), cid)['run_header']['rig_capabilities']['used']
             return [dict(name=n, version='rig-1') for n in used]
-        self.assertEqual(caps('G4.W-idle.r1'), caps('G10'))
-        reports = {cid: chunk_report(cid, rig_capabilities=caps('G4.W-idle.r1')) for cid in FULL}
+        self.assertEqual(caps('G4.W-morning.r1'), caps('G10'))
+        reports = {cid: chunk_report(cid, rig_capabilities=caps('G4.W-morning.r1')) for cid in FULL}
         reports['G10'] = chunk_report('G10', rig_capabilities=caps('G10'))
         self.assertEqual(roll(reports)['overall'], analyze.PASS)
 
@@ -318,11 +352,12 @@ class RollupCliTests(unittest.TestCase):
                                   str(tmp / 'rollup.json'), '--md-out', str(tmp / 'rollup.md')],
                                  capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stderr)
-            self.assertTrue(out.stdout.startswith('pass:'))
+            self.assertTrue(out.stdout.startswith('not established:'), out.stdout)
             md = (tmp / 'rollup.md').read_text(encoding='utf-8')
-            self.assertIn('**Overall: pass**', md)
+            self.assertIn('**Overall: not established**', md)
             self.assertIn('G4.W-idle.r1', md)
-            self.assertEqual(json.loads((tmp / 'rollup.json').read_text())['overall'], 'pass')
+            result = json.loads((tmp / 'rollup.json').read_text())
+            self.assertEqual((result['overall'], result['open_required_chunks']), ('not established', BLOCKED))
             bad = dict(FULL['G10'], header=dict(FULL['G10']['header'], game_build='other'))
             (tmp / 'report-G10.json').write_text(json.dumps(bad), encoding='utf-8')
             out = subprocess.run([sys.executable, str(HERE / 'report.py'), '--rollup', *paths, '--json-out',
@@ -342,7 +377,7 @@ class RollupCliTests(unittest.TestCase):
         argv = shlex.split(gen.build_chunk_flow(*gen.load_inputs(), 'G11')['steps'][0]['args']['command'])
         self.assertEqual(argv[1], 'tools/perf-gate/report.py')
         argv = [sys.executable, str(HERE / 'report.py')] + argv[2:]
-        for absent, expected in (('G4.W-evening-High.r1-r2', 'pass'), ('G13', 'not established')):
+        for absent, expected in (('G4.W-evening-High.r1-r2', BLOCKED), ('G13', BLOCKED + ['G13'])):
             tmp = Path(tempfile.mkdtemp())
             try:
                 for cid, r in FULL.items():
@@ -353,7 +388,8 @@ class RollupCliTests(unittest.TestCase):
                 out = subprocess.run(argv, cwd=tmp, capture_output=True, text=True)
                 self.assertEqual(out.returncode, 0, out.stderr)
                 result = json.loads((tmp / argv[argv.index('--json-out') + 1]).read_text())
-                self.assertEqual(result['overall'], expected, absent)
+                self.assertEqual(result['overall'], 'not established', absent)
+                self.assertEqual(sorted(result['open_required_chunks']), sorted(expected), absent)
                 status = {c['id']: c['status'] for c in result['chunks']}
                 self.assertEqual(status[absent], report.NOT_RUN)
                 again = subprocess.run(argv, cwd=tmp, capture_output=True, text=True)
