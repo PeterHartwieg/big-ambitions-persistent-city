@@ -1,6 +1,6 @@
 # F4: an integrated 60 FPS experience gate
 
-Plan of 9 November 2026, trimmed 13 November 2026. Refs [#91](https://github.com/PeterHartwieg/big-ambitions-persistent-city/issues/91). F4a to F4e are implemented; F4f, the gate run, is planned. The full plan, with the slice breakdown, file ownership and source citations, is at [`a3a6c8db8686f4382ac3cf941010e0b614e48805`](https://github.com/PeterHartwieg/big-ambitions-persistent-city/blob/a3a6c8db8686f4382ac3cf941010e0b614e48805/docs/plans/f4-perf-gate.md). Decisions in force are in the [city direction register](../decisions/2026-11-10-city-direction.md).
+Plan of 9 November 2026, trimmed 13 November 2026. Refs [#91](https://github.com/PeterHartwieg/big-ambitions-persistent-city/issues/91). F4a to F4e are implemented. The F4f run record reports a block at G1 configuration validation. The full plan, with the slice breakdown, file ownership and source citations, is at [`a3a6c8db8686f4382ac3cf941010e0b614e48805`](https://github.com/PeterHartwieg/big-ambitions-persistent-city/blob/a3a6c8db8686f4382ac3cf941010e0b614e48805/docs/plans/f4-perf-gate.md). Decisions in force are in the [city direction register](../decisions/2026-11-10-city-direction.md).
 
 ## 1. Goal
 
@@ -147,7 +147,7 @@ No new Runtime telemetry; no change to frame budgets, caps, radius, clock factor
 | F4c | Presentation trace and stall attribution, `tools/perf-gate/` | implemented |
 | F4d | Batch flow and fixture specs, `tools/perf-gate/make_gate_flow.py` | implemented |
 | F4e | Offline pre-gate, `tools/perf-gate-offline/` | implemented |
-| F4f | Gate run record: import the batch's report, record verdict, spikes, stalls and open items | planned |
+| F4f | Gate run record: import the batch's report, record verdict, spikes, stalls and open items | run recorded, verdict: blocked at G1 configuration validation ([rig record](../rig-checklist.md#rig-28-nov-a-pc-f4f-gate-run)) |
 
 F4f's final verdict needs F2d merged (F2e preferred), so body cost reflects cars following the kernel. A batch before that is a labelled baseline. No F4 slice edits Core, Persistence or Runtime, or changes the save format.
 
