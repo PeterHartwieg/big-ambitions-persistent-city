@@ -33,6 +33,8 @@ CAPABILITIES = {
     'RIG-WEEKS time_machine': (EXISTING, 'time-machine skip'),
     'Player.log collection': (EXISTING, 'Player.log lines and evidence in rig flow run'),
     'RIG-PCSTATE': (EXISTING, 'persistentcity:state_v1 SHA-256 read from the loaded city'),
+    'RIG-PCSAVE': (EXISTING, "offline extraction of a save's persistentcity keys and native day, hour and fractional "
+                             'minute'),
     'RIG-PERF-UNION': (PENDING, 'stage, arm, measure, stop and page-export the F4b probe through RIG-MODSET'),
     'RIG-PRESENT': (PENDING, 'ETW presentation trace bound to the game process, QPC timestamps, CSV export'),
     'RIG-FOREGROUND': (PENDING, 'focused foreground window at declared resolution, preset, vsync and cap, read back'),
@@ -65,6 +67,7 @@ OPS = {
     'fixture.copy': ['rig flow run'], 'fixture.hash': ['rig flow run'], 'fixture.remove_copies': ['rig flow run'],
     'fixture.verify_inputs': ['rig flow run'], 'fixture.record': ['rig flow run'],
     'fixture.record_verify': ['rig flow run'], 'pc.state': ['RIG-PCSTATE'],
+    'pc.save_extract': ['RIG-PCSAVE'],
     'ft.load': ['FT load'], 'ft.save': ['FT save'], 'ft.time': ['FT time'], 'ft.teleport': ['FT teleport'],
     'ft.state': ['FT state'], 'ft.console': ['FT console'],
     'pc.readiness': ['FT state', 'FT console'], 'native.readiness': ['FT state', 'RIG-PERF-UNION'],
@@ -131,7 +134,7 @@ def existing_of(fixtures):
 
 
 def capability_table(fixtures):
-    skip = set() if existing_of(fixtures) else {'RIG-PCSTATE'}
+    skip = set() if existing_of(fixtures) else {'RIG-PCSTATE', 'RIG-PCSAVE'}
     return {n: dict(status=s, what=w) for n, (s, w) in CAPABILITIES.items() if n not in skip}
 
 
@@ -484,20 +487,20 @@ def save_checkpoint(f, c, name, minute):
           'candidate')
 
 
-SAVE_BOUNDARY_RULE = ('the cold-load extraction boundary, in the sequence of the Rig cold-load receipts: ft.load the '
-                      'copy by name, then pause with a separate ft.time call; read the clock; let the load-time '
-                      'Clock retime commit once at the declared GameClockFactor and write its report while readiness '
-                      'is awaited; then save with no later speed change, retime commit or retime restart; the FT '
-                      'clock reads whole minutes, so drift inside 06:00 is caught by the PC cold-load digest of the '
-                      'reloaded first checkpoint, which must equal the one the receipts pinned')
+SAVE_BOUNDARY_RULE = ('the cold-load extraction boundary, in the sequence of the Rig cold-load receipts: extract the '
+                      "copy's native day, hour and fractional minute with pcsave; ft.load the copy by name and pause "
+                      'it with a separate ft.time call as the next step; read the FT clock and the live native clock '
+                      '(pcstate keys), which must equal the extraction; verify the configured GameClockFactor from '
+                      'AccountingDiagnostics; let the load-time Clock retime commit at most once and write its report '
+                      'while readiness is awaited; then read both clocks again right before the save, with no later '
+                      'retime commit or restart; the FT clock reads whole minutes, the native clock catches drift '
+                      'inside 06:00, and the PC cold-load digest of the reloaded first checkpoint must equal the one '
+                      'the receipts pinned')
 
 RETIME_COMMIT = 'Food reach at clock rate '
 RETIME_RESTART = 'the retime restarts in slices'
 RETIME_REPORT = ('Clock retime:', 'Clock retime allocation:', 'Clock retime frames:')
-
-
-def retime_rate(factor, multiplier=1.0):
-    return f'{factor * multiplier:.3f}'
+NATIVE_CLOCK = ('day', 'hour', 'minute')
 
 
 def log_text(line):
@@ -512,17 +515,35 @@ def retime_lines(lines):
     return commits, restarts, reports
 
 
-def save_boundary_failures(state_at, rate, load_read, readiness_lines, later_lines, boundary_read):
+def ft_clock(reply):
+    return ((reply or {}).get('result') or {}).get('clock') or {}
+
+
+def native_clock(reply):
+    reply = reply or {}
+    native = reply.get('native') or (reply.get('summary') or {}).get('native') or {}
+    return tuple(native.get(k) for k in NATIVE_CLOCK)
+
+
+def save_boundary_failures(state_at, factor, extraction, load_state, load_native, diagnostics, readiness_lines,
+                           later_lines, boundary_state, boundary_native):
     out = []
+    load_read, boundary_read = ft_clock(load_state), ft_clock(boundary_state)
+    source = native_clock(extraction)
+    if None in source:
+        out.append('the extraction has no native day, hour and minute')
     if not load_read.get('paused'):
         out.append('the clock was not paused at the first read after the load')
     if f"day {load_read.get('day')} {load_read.get('time')}" != state_at:
         out.append('the clock moved between the load and the first read')
+    if native_clock(load_native) != source:
+        out.append('the native clock moved between the load and the pause')
+    configured = ((diagnostics or {}).get('value') or {}).get('configuredCalendarFactor')
+    if not isinstance(configured, (int, float)) or abs(configured - factor) > 1e-9:
+        out.append('the configured GameClockFactor is not the declared one')
     commits, restarts, reports = retime_lines(readiness_lines)
     if len(commits) > 1:
         out.append('the load-time Clock retime committed more than once')
-    if any(r != rate for r in commits):
-        out.append('the load-time Clock retime committed at another clock rate')
     if restarts:
         out.append('the load-time Clock retime restarted')
     if commits and reports != set(RETIME_REPORT):
@@ -532,6 +553,8 @@ def save_boundary_failures(state_at, rate, load_read, readiness_lines, later_lin
         out.append('a Clock retime committed or restarted after readiness')
     if any(boundary_read.get(k) != load_read.get(k) for k in ('day', 'time', 'paused', 'speed')):
         out.append('the clock was unpaused, moved or changed speed before the save')
+    if native_clock(boundary_native) != source:
+        out.append('the native clock moved before the save')
     return out
 
 
@@ -551,22 +574,41 @@ def prepare_existing(f, name, spec):
           'candidate')
     factor = f.process_info[f.process]['pc_config']['GameClockFactor']
     day, at = ex['state_at'].removeprefix('day ').split(' ')
-    f.add('ft.load', c, dict(save=f"copy of {ex['ft_save']}", rule=SAVE_BOUNDARY_RULE), 'candidate')
+    copy = f"copy of {ex['ft_save']}"
+    extraction = f.add('pc.save_extract', c, dict(
+        save=copy, record='source native clock: summary.native day, hour and minute (fractional) as serialized',
+        rule='read only: pcsave copies the file before it deserializes it',
+        on_mismatch='stop the chunk before any timing and publish no fixtures record; run the on_stop steps'),
+        'candidate')
+    f.add('ft.load', c, dict(save=copy, rule=SAVE_BOUNDARY_RULE), 'candidate')
+    f.add('ft.time', c, dict(pause=True, rule='the separate pause call the Rig cold-load receipts made as the next '
+                                              'step after the load; ft.load takes only the save name'), 'candidate')
     f.add('autosave.verify_off', c, dict(after='load'), 'candidate')
-    f.add('ft.time', c, dict(pause=True, rule='the separate pause call the Rig cold-load receipts made right after '
-                                              'the load; ft.load takes only the save name'), 'candidate')
-    clock = f.add('ft.state', c, dict(record='load clock: the FT clock reply (day, time as HH:MM with the minute '
-                                             'truncated, paused, speed)',
+    clock = f.add('ft.state', c, dict(record='load clock: the FT clock reply, result.clock (day, time as HH:MM with '
+                                             'the minute truncated, paused, speed)',
                                       expect=dict(day=int(day), time=at, paused=True),
                                       rule=SAVE_BOUNDARY_RULE,
                                       on_mismatch='stop the chunk before any timing and publish no fixtures record; '
                                                   'run the on_stop steps'), 'candidate')
+    native_expect = (f"native day, hour and minute equal to step {extraction['id']}'s summary.native, compared "
+                     'exactly, fractional minute included')
+    f.add('pc.state', c, dict(action='keys', record='load native clock: the reply native (day, hour, minute)',
+                              expect=native_expect, boundary_of=extraction['id'], rule=SAVE_BOUNDARY_RULE,
+                              on_mismatch='stop the chunk before any timing and publish no fixtures record; run the '
+                                          'on_stop steps'), 'candidate')
+    diagnostics = f.add('pc.state', c, dict(
+        property='AccountingDiagnostics', record='value.configuredCalendarFactor',
+        expect=dict(configuredCalendarFactor=factor),
+        rule='the configured GameClockFactor read from the PC runtime; the FT speed readback is MinutesMultiplier '
+             'divided by the GameSpeed preference and does not give the native rate',
+        on_mismatch='stop the chunk before any timing and publish no fixtures record; run the on_stop steps'),
+        'candidate')
     readiness = f.add('pc.readiness', c, dict(
         expect='simulation ready; accounting text no longer says held', clock='paused',
-        load_retime=dict(commit_line=RETIME_COMMIT, rate=retime_rate(factor), at_most=1,
-                         rate_rule=f'the line gives GameClockFactor {factor} times the native MinutesMultiplier of '
-                                   f'the speed step {clock["id"]} read, to three decimals ({retime_rate(factor)} at '
-                                   'speed 1); the fixture owns a food scope, so every commit writes this line',
+        load_retime=dict(commit_line=RETIME_COMMIT, at_most=1,
+                         rate_rule=f'the commit line counts the retime; its rate is recorded and not compared: the '
+                                   f'factor is verified by step {diagnostics["id"]}, and no absolute native '
+                                   'MinutesMultiplier is read',
                          restart_line=RETIME_RESTART, restarts=0, report_lines=list(RETIME_REPORT),
                          wait='when a commit line appeared, readiness also waits for all three report lines; the '
                               'report, allocation, frames, degraded and over-bound report lines are one retime, '
@@ -600,6 +642,10 @@ def prepare_existing(f, name, spec):
                                      f"{readiness['id']}; report lines of the load-time retime are allowed",
                               after_retime_of=readiness['id'],
                               rule=SAVE_BOUNDARY_RULE,
+                              on_mismatch='stop the chunk before the save and publish no fixtures record; run the '
+                                          'on_stop steps'), 'candidate')
+    f.add('pc.state', c, dict(action='keys', record='save boundary native clock: the reply native (day, hour, minute)',
+                              expect=native_expect, boundary_of=extraction['id'], rule=SAVE_BOUNDARY_RULE,
                               on_mismatch='stop the chunk before the save and publish no fixtures record; run the '
                                           'on_stop steps'), 'candidate')
     save_checkpoint(f, c, name, start)
@@ -899,6 +945,7 @@ def cleanup(f):
     c = ['cleanup']
     if f.process is not None:
         f.end_process(c)
+    leased = dict(on_stop_requires=dict(lease=BATCH_LEASE, started_any=[])) if existing_of(f.fixtures) else {}
     for op, args in (('process.stop', dict(note='no-op when no player is running')), ('sampler.stop', {}),
                      ('modset.restore', dict(to='original mod DLL set')),
                      ('pcconfig.restore', dict(rows='original PC config recorded in G1')),
@@ -906,7 +953,7 @@ def cleanup(f):
                      ('autosave.restore', dict(to='original setting recorded in G1')), ('autosave.verify_restored', {}),
                      ('fixture.remove_copies', {}), ('fixture.verify_inputs', {}),
                      ('rig.restore_files', dict(restore='preexisting rig files and preferences'))):
-        f.add(op, c, args, on_stop=True)
+        f.add(op, c, args, on_stop=True, **leased)
     release = dict(on_stop=True)
     if existing_of(f.fixtures):
         release['on_stop_requires'] = dict(lease=BATCH_LEASE, started_any=[],
@@ -916,9 +963,10 @@ def cleanup(f):
 
 BATCH_LEASE = 'held by this batch'
 FULL_BATCH_LEASE_RULE = ('; a step that names on_stop_requires.lease runs only while the batch holds the rig lease (its '
-                         'rig.lease acquire completed and the lease is still its own): a denied or lost lease skips '
-                         'the record deletion and the release, so the batch never deletes a record or releases a '
-                         'lease that another chunk owns')
+                         'rig.lease acquire completed and the lease is still its own): every cleanup step names it, so '
+                         'a denied or lost lease skips the process stop, the restores, the copy removal, the record '
+                         'deletion and the release, and the batch never touches a rig, a record or a lease that '
+                         'another chunk owns; before the acquire the batch has only read')
 FULL_BATCH_RECORD_RULE = ('the batch flow never publishes a fixtures record: it deletes any record of its run after '
                           'the lease and again in cleanup, and releases the lease only after one deletion completed, '
                           'so later chunks of this run find no record from it')
