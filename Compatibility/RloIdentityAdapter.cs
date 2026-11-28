@@ -309,7 +309,7 @@ namespace PersistentCity.Compatibility
             return ids;
         }
 
-        private static string PopulationHash(int seed, List<CitizenIdentity> identities)
+        internal static string PopulationHash(int seed, List<CitizenIdentity> identities)
         {
             using var bytes = new MemoryStream(64 + identities.Count * 64);
             using (var writer = new BinaryWriter(bytes, Encoding.UTF8, true))
