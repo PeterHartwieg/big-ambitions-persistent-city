@@ -711,8 +711,8 @@ DEFAULT_MD_SHA256 = 'd603518242db44023ab9ee71bdb7cb520af61818ce1a6781e9d3ae73272
 DEFAULT_CHUNKS_SHA256 = '2741f6b3c440785ddb8743c8eb31b229064cebce9ea242a9c6396aab13b38978'
 DEFAULT_LIST_SHA256 = '0bb3707bd41305de6c2539e0df0d18cdd425635d1264c067a68a9e34e97afb66'
 CURRENT_INPUTS_SHA256 = '2fb6e9fcb067716094afacd7fee628718741dd1bbdbb82299f46244bf574a131'
-CURRENT_FLOW_SHA256 = 'b841e27c5e0509ce97f05f781bcf3378d51d51bfc99f8fe3d838879d1aa82fc1'
-CURRENT_MD_SHA256 = '18e764e4a32315bde2ca2324e29066e64ebaf498338611deb2193dc7dd76a55a'
+CURRENT_FLOW_SHA256 = '9e1f9d0b0fe685b4859b939de782444696a0131363a03e977ba13189ef844983'
+CURRENT_MD_SHA256 = '0d7132b64745e5600547a8fb6c76230febdcf8487e926fdaec69fda02b8934a9'
 CATALOGUE = gen.chunk_catalogue(FIXTURES, SCRIPTS, CONTRACT, DIGEST)
 BLOCKED_CHUNKS = [c['id'] for c in CATALOGUE if c['blocked']]
 PC_CHUNKS = [c['id'] for c in CATALOGUE if c['pc_lock'] and not c['blocked']]
@@ -1220,8 +1220,11 @@ class ExistingFixtureTests(unittest.TestCase):
         load = next(i for i, s in enumerate(steps) if s['op'] == 'ft.load')
         first_save = next(i for i, s in enumerate(steps) if s['op'] == 'ft.save')
         self.assertEqual(steps[load]['args']['save'], f"copy of {EXISTING['ft_save']}")
-        self.assertEqual((steps[load]['args']['pause'], steps[load]['args']['keep_needs']), (True, True))
-        self.assertFalse([s for s in steps[load + 1:first_save] if s['op'] in ('ft.time', 'ft.load', 'wait.game')])
+        self.assertNotIn('pause', steps[load]['args'])
+        pauses = [s for s in steps[load + 1:first_save] if s['op'] == 'ft.time']
+        self.assertEqual([s['args']['pause'] for s in pauses], [True])
+        self.assertEqual(set(pauses[0]['args']), {'pause', 'rule'})
+        self.assertFalse([s for s in steps[load + 1:first_save] if s['op'] in ('ft.load', 'wait.game')])
         self.assertTrue(steps[first_save]['args']['outside_windows'])
         self.assertIsNone(steps[first_save]['window'])
         self.assertEqual(steps[first_save + 1]['op'], 'fixture.hash')
@@ -1302,56 +1305,72 @@ class ExistingFixtureTests(unittest.TestCase):
         for flow in (FIXTURES_CHUNK, FLOW):
             steps = flow['steps']
             load = next(s for s in steps if s['op'] == 'ft.load' and s['args']['save'] == f"copy of {EXISTING['ft_save']}")
-            self.assertEqual((load['args']['pause'], load['args']['keep_needs']), (True, True))
+            self.assertEqual(set(load['args']), {'save', 'rule'}, 'ft.load takes only the save name')
             save = next(s for s in steps if s['op'] == 'ft.save')
             between = steps[index_of(load) + 1:index_of(save)]
             clock, boundary = [s for s in between if s['op'] == 'ft.state']
             readiness = next(s for s in between if s['op'] == 'pc.readiness')
-            self.assertEqual([s['op'] for s in between[:3]], ['autosave.verify_off', 'ft.state', 'pc.readiness'])
+            self.assertEqual([s['op'] for s in between[:4]], ['autosave.verify_off', 'ft.time', 'ft.state', 'pc.readiness'])
+            self.assertEqual(between[1]['args']['pause'], True)
             self.assertEqual(steps[index_of(save) - 1], boundary)
-            self.assertEqual(clock['args']['expect']['paused'], True)
-            self.assertEqual(clock['args']['expect']['at'], EXISTING['state_at'])
-            self.assertIn('source save serialized', clock['args']['expect']['fractional_minute'])
+            self.assertEqual(clock['args']['expect'], dict(day=3, time='06:00', paused=True))
             launch_rows = next(s for s in steps if s['op'] == 'pcconfig.apply' and s['process'] == load['process'])
             factor = launch_rows['args']['rows']['GameClockFactor']
-            self.assertEqual(clock['args']['expect']['GameClockFactor'], factor)
-            self.assertIn('fractional simulation minute', clock['args']['record'])
+            retime = readiness['args']['load_retime']
             self.assertEqual(readiness['args']['clock'], 'paused')
-            self.assertEqual(readiness['args']['load_retime'],
-                             dict(GameClockFactor=factor, at_most=1, restarts=0,
-                                  record=readiness['args']['load_retime']['record']))
+            self.assertEqual((retime['commit_line'], retime['rate'], retime['at_most'], retime['restart_line'],
+                              retime['restarts'], retime['report_lines']),
+                             (gen.RETIME_COMMIT, gen.retime_rate(factor), 1, gen.RETIME_RESTART, 0,
+                              list(gen.RETIME_REPORT)))
+            self.assertEqual(retime['rate'], '0.333')
             self.assertIn('before the save', readiness['args']['on_mismatch'])
             self.assertEqual(boundary['args']['boundary_of'], clock['id'])
             self.assertEqual(boundary['args']['after_retime_of'], readiness['id'])
-            self.assertIn('fractional simulation minute, native speed and GameClockFactor equal to step ' + clock['id'],
-                          boundary['args']['expect'])
-            self.assertIn("no 'Clock retime' Player.log line after the load-time retime step " + readiness['id'],
-                          boundary['args']['expect'])
-            self.assertIn('before the save', boundary['args']['on_mismatch'])
+            self.assertIn(f"day, time and speed equal to step {clock['id']}", boundary['args']['expect'])
+            self.assertIn(gen.RETIME_COMMIT, boundary['args']['expect'])
+            self.assertIn(gen.RETIME_RESTART, boundary['args']['expect'])
             self.assertIn('publish no fixtures record', boundary['args']['on_mismatch'])
             self.assertEqual({load['args']['rule'], clock['args']['rule'], boundary['args']['rule']},
                              {gen.SAVE_BOUNDARY_RULE})
-            self.assertFalse([s for s in between if s['op'] in ('ft.load', 'ft.time', 'wait.game', 'wait.real',
-                                                                'pcconfig.apply')])
+            self.assertFalse([s for s in between if s['op'] in ('ft.load', 'wait.game', 'wait.real', 'pcconfig.apply')])
+            self.assertFalse([s for s in between if s['op'] == 'ft.time' and s['args'] != between[1]['args']])
 
-    def test_the_save_boundary_allows_the_load_retime_and_refuses_drift(self):
-        factor = FIXTURES['declared_pace']['game_clock_factor']
-        read = dict(paused=True, minute=360.0, factor=factor, speed=0)
+    def test_the_save_boundary_reads_the_ft_clock_reply_and_one_retime_log(self):
+        rate = gen.retime_rate(FIXTURES['declared_pace']['game_clock_factor'])
+        read = dict(day=3, weekday='Wednesday', time='06:00', paused=True, speed=1, run_until=None, arrived_at=None,
+                    keep_needs=False)
+        p = '[Mod:PersistentCity] '
+        commit = [p + 'Clock retime degraded 2 journeys: each keeps its old pace on its current road edge.',
+                  p + f'Food reach at clock rate {rate} game minutes per second: walking covers 6.0 m per game minute, '
+                      'so a 60-minute lunch break with 20 minutes eating and 1 minute service reaches food shops '
+                      'within 117 m one way.']
+        report = [p + 'Clock retime: body release 0.0 ms over 0 updates, journey retime 3.1 ms over 2 updates '
+                      '(snapshot 1, slowest 2.0 ms, restarts 0), final slice and commit 1.2 ms.',
+                  p + 'Clock retime allocation: total 1.2 MB.',
+                  p + 'Clock retime frames: slowest update 2.0 ms in journeys; routes 1 update.']
+        over = [p + 'Clock retime report: frame 812 report 31.0 ms, over 30.0 ms (own update).']
+        restart = [p + 'Clock retime inputs changed between slices; the retime restarts in slices (restart 1).']
 
-        def failures(load=None, readiness=(factor,), later=(), boundary=None):
-            return gen.save_boundary_failures(360.0, factor, dict(read, **(load or {})), list(readiness), list(later),
-                                              dict(read, **(boundary or {})))
+        def failures(load=None, readiness=commit + report, later=(), boundary=None):
+            return gen.save_boundary_failures('day 3 06:00', rate, dict(read, **(load or {})), list(readiness),
+                                              list(later), dict(read, **(boundary or {})))
         self.assertEqual(failures(), [])
         self.assertEqual(failures(readiness=()), [])
-        self.assertEqual(failures(load=dict(minute=360.25), boundary=dict(minute=360.25)),
+        self.assertEqual(failures(later=over), [], 'the over-bound report of the same retime')
+        self.assertEqual(failures(readiness=commit, later=report + over),
+                         ['readiness ended before the load-time Clock retime wrote its report'])
+        self.assertEqual(failures(readiness=commit + report + commit), ['the load-time Clock retime committed more than once'])
+        self.assertEqual(failures(readiness=[x.replace(rate, '6.667') for x in commit] + report),
+                         ['the load-time Clock retime committed at another clock rate'])
+        self.assertEqual(failures(readiness=restart + commit + report), ['the load-time Clock retime restarted'])
+        self.assertEqual(failures(later=commit), ['a Clock retime committed or restarted after readiness'])
+        self.assertEqual(failures(later=restart), ['a Clock retime committed or restarted after readiness'])
+        self.assertEqual(failures(load=dict(time='06:01'), boundary=dict(time='06:01')),
                          ['the clock moved between the load and the first read'])
-        self.assertEqual(failures(load=dict(paused=False)), ['the clock was not paused at the first read after the load'])
-        self.assertEqual(failures(readiness=(1.0,)), ['the load-time Clock retime committed at another GameClockFactor'])
-        self.assertEqual(failures(readiness=(factor, factor)), ['the load-time Clock retime restarted or ran more than once'])
-        self.assertEqual(failures(later=(factor,)), ['a Clock retime ran after the load-time retime'])
-        self.assertEqual(failures(boundary=dict(minute=360.5)), ['the fractional simulation minute changed before the save'])
-        self.assertEqual(failures(boundary=dict(speed=1)), ['the clock was unpaused or its speed changed before the save'])
-        self.assertEqual(failures(boundary=dict(factor=1.0)), ['the GameClockFactor changed before the save'])
+        self.assertEqual(failures(load=dict(paused=False), boundary=dict(paused=False)),
+                         ['the clock was not paused at the first read after the load'])
+        for change in (dict(time='06:01'), dict(paused=False), dict(speed=3)):
+            self.assertEqual(failures(boundary=change), ['the clock was unpaused, moved or changed speed before the save'])
 
     def test_a_stop_after_the_lease_with_invalidation_incomplete_never_releases_a_usable_record(self):
         steps = FIXTURES_CHUNK['steps']
@@ -1473,9 +1492,13 @@ class ExistingFixtureTests(unittest.TestCase):
                          {k: first['args'][k] for k in ('run', 'path', 'sources')})
         self.assertIn('never publishes a fixtures record', FLOW['rules']['fixtures_record'])
         self.assertIn('completed_any', FLOW['rules']['on_stop'])
+        self.assertIn('on_stop_requires.lease', FLOW['rules']['on_stop'])
+        self.assertIn('a denied or lost lease skips the record deletion and the release', FLOW['rules']['on_stop'])
         release = steps[-1]
         self.assertEqual((release['op'], release['args']), ('rig.lease', dict(action='release')))
         self.assertEqual(release['on_stop_requires']['completed_any'], [first['id'], retry['id']])
+        self.assertEqual((retry['on_stop_requires']['lease'], release['on_stop_requires']['lease']),
+                         (gen.BATCH_LEASE, gen.BATCH_LEASE))
         removal = next(s for s in steps if s['op'] == 'fixture.remove_copies')
         verify = next(s for s in steps if s['op'] == 'fixture.verify_inputs')
         self.assertTrue(verify.get('on_stop'))
@@ -1491,6 +1514,12 @@ class ExistingFixtureTests(unittest.TestCase):
         completed = [s['id'] for s in steps[:index_of(verify)] if not s.get('on_stop')] + [removal['id']]
         plan = gen.on_stop_plan(FLOW, completed, started=[verify['id']], failed=[verify['id']])
         self.assertEqual(plan[-2:], [retry['id'], release['id']], 'final input check failed')
+        process_stop = next(s for s in steps if s['op'] == 'process.stop' and s.get('on_stop'))
+        for done, owned in ((ids[:index_of(acquire)], True), (through_acquire, False), (completed, False)):
+            plan = gen.on_stop_plan(FLOW, done, lease_owned=owned, started=[acquire['id']])
+            self.assertNotIn(retry['id'], plan, 'denied or lost lease')
+            self.assertNotIn(release['id'], plan, 'denied or lost lease')
+            self.assertIn(process_stop['id'], plan, 'the batch still restores what it changed')
         self.assertFalse([s for s in steps if s['op'] == 'fixture.record' and s['args']['action'] == 'publish'])
 
     def test_the_chunk_publishes_after_copy_removal_and_the_final_input_check_under_its_lease(self):
