@@ -45,7 +45,7 @@ namespace PersistentCity.Compatibility
             line.Append("Population key check result=").Append(Token(result))
                 .Append(" readiness={status=").Append(live.Status).Append(" reason=").Append(live.Reason)
                 .Append(" path=").Append(Path(live)).Append(" rlo=").Append(Token(live.SourceVersion))
-                .Append(" identities=").Append(liveIdentities.Count.ToString(Invariant)).Append('/').Append(RloIdentityAdapter.ReviewedPopulation.ToString(Invariant));
+                .Append(" identities=").Append(ready || liveIdentities.Count > 0 ? liveIdentities.Count.ToString(Invariant) : Unavailable).Append('/').Append(RloIdentityAdapter.ReviewedPopulation.ToString(Invariant));
             if (!string.IsNullOrEmpty(readiness)) line.Append(' ').Append(readiness);
             line.Append("} saved/live seed=").Append(saved == null ? "none" : saved.Seed.ToString(Invariant)).Append('/').Append(ready ? live.CitySeed.ToString(Invariant) : Unavailable)
                 .Append(" count=").Append(savedIdentities == null ? "none" : savedIdentities.Count.ToString(Invariant)).Append('/').Append(ready ? liveIdentities.Count.ToString(Invariant) : Unavailable)

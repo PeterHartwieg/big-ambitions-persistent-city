@@ -131,6 +131,7 @@ namespace PersistentCity.Tests
             Assert.False(refreshing.MatchesPopulation(state));
             string line = RloPopulationKeyCheck.TryDescribe("activation-" + refreshing.Continuity(state), state, refreshing, "attempt=1");
             Assert.StartsWith("Population key check result=activation-Transient readiness={status=NotReady", line);
+            Assert.Contains(" identities=unavailable/400 attempt=1", line);
             Assert.Contains(" seed=1000/unavailable count=400/unavailable key=" + Short(full.PopulationKey) + "/unavailable ", line);
             Assert.Contains(" ids=", line);
             Assert.Matches(" ids=[0-9a-f]{8}/unavailable", line);
@@ -171,12 +172,15 @@ namespace PersistentCity.Tests
             var other = Read(1000, district: i => "district" + i % 4);
             for (double t = 51; t < 50 + PopulationKeyRetry.WindowSeconds; t += 1)
             {
-                Assert.Equal(PopulationKeyRetryDecision.Wait, RloPopulationKeyCheck.Recheck(retry, save, other, t, "attempt=2", out string waiting, out string none));
+                Assert.Equal(PopulationKeyRetryDecision.Wait, RloPopulationKeyCheck.Recheck(retry, save, other, t, retry.AttemptField(deadline: true), out string waiting, out string none));
                 Assert.Equal("", waiting);
                 Assert.Equal("", none);
             }
-            Assert.Equal(PopulationKeyRetryDecision.Refuse, RloPopulationKeyCheck.Recheck(retry, save, other, 50 + PopulationKeyRetry.WindowSeconds, "attempt=2", out string terminal, out string refusal));
+            Assert.Equal(PopulationKeyRetryDecision.Refuse, RloPopulationKeyCheck.Recheck(retry, save, other, 50 + PopulationKeyRetry.WindowSeconds, retry.AttemptField(deadline: true), out string terminal, out string refusal));
             output.WriteLine(terminal);
+            Assert.Contains(" identities=400/400 attempt=1}", terminal);
+            Assert.DoesNotContain("attempt=2", terminal);
+            Assert.Equal("attempt=2", retry.AttemptField(deadline: false));
             Assert.StartsWith("Population key check result=deadline-Different readiness={status=Ready", terminal);
             Assert.Contains(" key=" + Short(full.PopulationKey) + "/" + Short(other.PopulationKey) + " ", terminal);
             Assert.Contains("differ={seed=no only_saved=0 only_live=0 names=0 districts=", terminal);

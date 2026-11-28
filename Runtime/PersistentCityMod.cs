@@ -959,8 +959,8 @@ namespace PersistentCity.Runtime
             var source = ReadRlo("startup");
             if (keyRetry.Active && source.Status != RloReadStatus.Incompatible)
             {
-                var next = RloPopulationKeyCheck.Recheck(keyRetry, SaveGameManager.Current, source, Time.unscaledTime, KeyReadiness(), out string terminal, out string refusal);
-                if (next == PopulationKeyRetryDecision.Refuse) { log?.Info(terminal); Fail(refusal + " Original payload retained."); return; }
+                var next = RloPopulationKeyCheck.Recheck(keyRetry, SaveGameManager.Current, source, Time.unscaledTime, KeyReadiness(deadline: true), out string terminal, out string refusal);
+                if (next == PopulationKeyRetryDecision.Refuse) { log?.Info(terminal); Fail(refusal + (keyRetry.Provisional ? " Nothing was saved." : " Original payload retained.")); return; }
                 if (next == PopulationKeyRetryDecision.Wait) return;
             }
             if (source.Status != RloReadStatus.Ready)
@@ -1191,8 +1191,8 @@ namespace PersistentCity.Runtime
                 + PopulationKeyRetry.WindowSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + (provisional ? " seconds before refusing. Nothing is saved until it attaches." : " seconds before refusing. Original payload retained."));
 
-        private string KeyReadiness()
-            => "attempt=" + (keyRetry.Attempts + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
+        private string KeyReadiness(bool deadline = false)
+            => keyRetry.AttemptField(deadline)
                 + " rereading_s=" + (keyRetry.Active ? Time.unscaledTime - keyRetry.FirstRefusedAt : 0).ToString("F1", System.Globalization.CultureInfo.InvariantCulture)
                 + " reads=" + rlo.Reads.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + " loading=" + UI.Load.LoadScene.isLoading + " day=" + (SaveGameManager.Current?.Day ?? -1).ToString(System.Globalization.CultureInfo.InvariantCulture);

@@ -50,6 +50,9 @@ namespace PersistentCity.Core
             return start ? PopulationKeyRetryDecision.Start : PopulationKeyRetryDecision.Wait;
         }
 
+        public string AttemptField(bool deadline)
+            => "attempt=" + (deadline ? Attempts : Attempts + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
         public void Reset()
         {
             save = null; savedKey = ""; Refusal = ""; Expected = null; Provisional = false; Attempts = 0; deadline = FirstRefusedAt = 0;
