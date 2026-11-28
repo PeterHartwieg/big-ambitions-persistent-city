@@ -711,8 +711,8 @@ DEFAULT_MD_SHA256 = 'd603518242db44023ab9ee71bdb7cb520af61818ce1a6781e9d3ae73272
 DEFAULT_CHUNKS_SHA256 = '2741f6b3c440785ddb8743c8eb31b229064cebce9ea242a9c6396aab13b38978'
 DEFAULT_LIST_SHA256 = '0bb3707bd41305de6c2539e0df0d18cdd425635d1264c067a68a9e34e97afb66'
 CURRENT_INPUTS_SHA256 = '2fb6e9fcb067716094afacd7fee628718741dd1bbdbb82299f46244bf574a131'
-CURRENT_FLOW_SHA256 = '1f94d06fa204fdc12876d847dd0947d3d0ff58b8325cec9351df6142e9dba8a0'
-CURRENT_MD_SHA256 = 'cd45d137129b6f53c42319e5a09e4cec98dc2b70f62161aa7ee34be0d1bbad26'
+CURRENT_FLOW_SHA256 = 'b841e27c5e0509ce97f05f781bcf3378d51d51bfc99f8fe3d838879d1aa82fc1'
+CURRENT_MD_SHA256 = '18e764e4a32315bde2ca2324e29066e64ebaf498338611deb2193dc7dd76a55a'
 CATALOGUE = gen.chunk_catalogue(FIXTURES, SCRIPTS, CONTRACT, DIGEST)
 BLOCKED_CHUNKS = [c['id'] for c in CATALOGUE if c['blocked']]
 PC_CHUNKS = [c['id'] for c in CATALOGUE if c['pc_lock'] and not c['blocked']]
@@ -1200,11 +1200,11 @@ class ExistingFixtureTests(unittest.TestCase):
             self.assertLess(hashes[0], first_launch)
             self.assertLess(hashes[0], first_timed)
             touching = [s for s in steps if EXISTING['ft_save'] in json.dumps(s['args'])]
-            retry = ['fixture.record'] if flow is FIXTURES_CHUNK else []
+            publish = ['fixture.verify_inputs', 'fixture.record'] if flow is FIXTURES_CHUNK else []
             self.assertEqual([s['op'] for s in touching],
-                             ['fixture.record', 'fixture.hash', 'fixture.copy', 'ft.load'] + retry
-                             + ['fixture.verify_inputs', 'fixture.record'])
-            self.assertEqual([touching[0]['args']['action'], touching[-1]['args']['action']], ['invalidate', 'publish'])
+                             ['fixture.record', 'fixture.hash', 'fixture.copy', 'ft.load', 'fixture.record'] + publish)
+            self.assertEqual([touching[0]['args']['action'], touching[-1]['args']['action']],
+                             ['invalidate', 'publish' if flow is FIXTURES_CHUNK else 'invalidate'])
             self.assertTrue(touching[2]['args']['disposable'])
             self.assertEqual(touching[3]['args']['save'], f"copy of {EXISTING['ft_save']}")
             self.assertEqual(flow['run_header']['business_load']['filled_by'], h['id'])
@@ -1220,9 +1220,8 @@ class ExistingFixtureTests(unittest.TestCase):
         load = next(i for i, s in enumerate(steps) if s['op'] == 'ft.load')
         first_save = next(i for i, s in enumerate(steps) if s['op'] == 'ft.save')
         self.assertEqual(steps[load]['args']['save'], f"copy of {EXISTING['ft_save']}")
-        held = [s for s in steps[load + 1:first_save] if s['op'] in ('ft.time', 'ft.load', 'wait.game')]
-        self.assertEqual([(s['op'], s['args']['pause']) for s in held], [('ft.time', True)])
-        self.assertFalse({'speed', 'advance_to', 'run_until'} & set(held[0]['args']))
+        self.assertEqual((steps[load]['args']['pause'], steps[load]['args']['keep_needs']), (True, True))
+        self.assertFalse([s for s in steps[load + 1:first_save] if s['op'] in ('ft.time', 'ft.load', 'wait.game')])
         self.assertTrue(steps[first_save]['args']['outside_windows'])
         self.assertIsNone(steps[first_save]['window'])
         self.assertEqual(steps[first_save + 1]['op'], 'fixture.hash')
@@ -1272,7 +1271,7 @@ class ExistingFixtureTests(unittest.TestCase):
         self.assertFalse([s for s in FRESH_FIXTURES_CHUNK['steps'] if s['op'] == 'pc.state'])
 
     def test_fixtures_record_is_published_last_and_bound_to_run_and_source(self):
-        for flow in (FIXTURES_CHUNK, FLOW):
+        for flow in (FIXTURES_CHUNK,):
             steps = flow['steps']
             records = [s for s in steps if s['op'] == 'fixture.record' and s['args']['action'] == 'publish']
             self.assertEqual(len(records), 1)
@@ -1303,28 +1302,56 @@ class ExistingFixtureTests(unittest.TestCase):
         for flow in (FIXTURES_CHUNK, FLOW):
             steps = flow['steps']
             load = next(s for s in steps if s['op'] == 'ft.load' and s['args']['save'] == f"copy of {EXISTING['ft_save']}")
+            self.assertEqual((load['args']['pause'], load['args']['keep_needs']), (True, True))
             save = next(s for s in steps if s['op'] == 'ft.save')
             between = steps[index_of(load) + 1:index_of(save)]
-            pause = next(s for s in between if s['op'] == 'ft.time')
-            self.assertEqual((pause['args']['pause'], pause['args']['keep_needs']), (True, True))
             clock, boundary = [s for s in between if s['op'] == 'ft.state']
-            self.assertEqual([s['op'] for s in between[:4]],
-                             ['autosave.verify_off', 'ft.time', 'ft.state', 'pc.readiness'])
+            readiness = next(s for s in between if s['op'] == 'pc.readiness')
+            self.assertEqual([s['op'] for s in between[:3]], ['autosave.verify_off', 'ft.state', 'pc.readiness'])
             self.assertEqual(steps[index_of(save) - 1], boundary)
             self.assertEqual(clock['args']['expect']['paused'], True)
             self.assertEqual(clock['args']['expect']['at'], EXISTING['state_at'])
+            self.assertIn('source save serialized', clock['args']['expect']['fractional_minute'])
             launch_rows = next(s for s in steps if s['op'] == 'pcconfig.apply' and s['process'] == load['process'])
-            self.assertEqual(clock['args']['expect']['GameClockFactor'], launch_rows['args']['rows']['GameClockFactor'])
+            factor = launch_rows['args']['rows']['GameClockFactor']
+            self.assertEqual(clock['args']['expect']['GameClockFactor'], factor)
             self.assertIn('fractional simulation minute', clock['args']['record'])
+            self.assertEqual(readiness['args']['clock'], 'paused')
+            self.assertEqual(readiness['args']['load_retime'],
+                             dict(GameClockFactor=factor, at_most=1, restarts=0,
+                                  record=readiness['args']['load_retime']['record']))
+            self.assertIn('before the save', readiness['args']['on_mismatch'])
             self.assertEqual(boundary['args']['boundary_of'], clock['id'])
-            self.assertIn('fractional simulation minute equal to step ' + clock['id'], boundary['args']['expect'])
-            self.assertIn('Clock retime', boundary['args']['expect'])
+            self.assertEqual(boundary['args']['after_retime_of'], readiness['id'])
+            self.assertIn('fractional simulation minute, native speed and GameClockFactor equal to step ' + clock['id'],
+                          boundary['args']['expect'])
+            self.assertIn("no 'Clock retime' Player.log line after the load-time retime step " + readiness['id'],
+                          boundary['args']['expect'])
             self.assertIn('before the save', boundary['args']['on_mismatch'])
             self.assertIn('publish no fixtures record', boundary['args']['on_mismatch'])
-            self.assertEqual(pause['args']['rule'], boundary['args']['rule'])
-            self.assertFalse([s for s in between if s['op'] in ('ft.load', 'wait.game', 'wait.real', 'pcconfig.apply')
-                              or (s['op'] == 'ft.time' and s is not pause)])
-            self.assertEqual(next(s for s in between if s['op'] == 'pc.readiness')['args']['clock'], 'paused')
+            self.assertEqual({load['args']['rule'], clock['args']['rule'], boundary['args']['rule']},
+                             {gen.SAVE_BOUNDARY_RULE})
+            self.assertFalse([s for s in between if s['op'] in ('ft.load', 'ft.time', 'wait.game', 'wait.real',
+                                                                'pcconfig.apply')])
+
+    def test_the_save_boundary_allows_the_load_retime_and_refuses_drift(self):
+        factor = FIXTURES['declared_pace']['game_clock_factor']
+        read = dict(paused=True, minute=360.0, factor=factor, speed=0)
+
+        def failures(load=None, readiness=(factor,), later=(), boundary=None):
+            return gen.save_boundary_failures(360.0, factor, dict(read, **(load or {})), list(readiness), list(later),
+                                              dict(read, **(boundary or {})))
+        self.assertEqual(failures(), [])
+        self.assertEqual(failures(readiness=()), [])
+        self.assertEqual(failures(load=dict(minute=360.25), boundary=dict(minute=360.25)),
+                         ['the clock moved between the load and the first read'])
+        self.assertEqual(failures(load=dict(paused=False)), ['the clock was not paused at the first read after the load'])
+        self.assertEqual(failures(readiness=(1.0,)), ['the load-time Clock retime committed at another GameClockFactor'])
+        self.assertEqual(failures(readiness=(factor, factor)), ['the load-time Clock retime restarted or ran more than once'])
+        self.assertEqual(failures(later=(factor,)), ['a Clock retime ran after the load-time retime'])
+        self.assertEqual(failures(boundary=dict(minute=360.5)), ['the fractional simulation minute changed before the save'])
+        self.assertEqual(failures(boundary=dict(speed=1)), ['the clock was unpaused or its speed changed before the save'])
+        self.assertEqual(failures(boundary=dict(factor=1.0)), ['the GameClockFactor changed before the save'])
 
     def test_a_stop_after_the_lease_with_invalidation_incomplete_never_releases_a_usable_record(self):
         steps = FIXTURES_CHUNK['steps']
@@ -1340,22 +1367,25 @@ class ExistingFixtureTests(unittest.TestCase):
                          {k: first['args'][k] for k in ('run', 'path', 'sources')})
         self.assertLess(index_of(retry), index_of(publish))
         through_acquire = ids[:index_of(acquire) + 1]
-        plan = gen.on_stop_plan(FIXTURES_CHUNK, through_acquire, started=[first['id']], failed=[first['id']])
         restore_files = next(s for s in steps if s['op'] == 'rig.restore_files')
+        plan = gen.on_stop_plan(FIXTURES_CHUNK, through_acquire, started=[first['id']], failed=[first['id']])
         self.assertEqual(plan, [restore_files['id'], retry['id'], release['id']])
-        both = gen.on_stop_plan(FIXTURES_CHUNK, through_acquire + plan[:1], started=[first['id'], retry['id']],
-                                failed=[first['id'], retry['id']])
-        self.assertNotIn(release['id'], both)
+        plan = gen.on_stop_plan(FIXTURES_CHUNK, through_acquire, started=[first['id']], failed=[first['id']],
+                                results={retry['id']: False})
+        self.assertEqual(plan, [restore_files['id'], retry['id']], 'a failed retry keeps the lease')
+        plan = gen.on_stop_plan(FIXTURES_CHUNK, through_acquire + [first['id']], started=[first['id']],
+                                results={retry['id']: False})
+        self.assertEqual(plan, [restore_files['id'], retry['id'], release['id']], 'the first deletion succeeded')
         for stop in range(index_of(acquire) + 1, index_of(publish)):
             completed = [s['id'] for s in steps[:stop] if not s.get('on_stop')]
             for broke in ([], [first['id']]):
                 done = [i for i in completed if i not in broke]
-                for fails_retry in (False, True):
-                    failed = broke + ([retry['id']] if fails_retry else [])
-                    plan = gen.on_stop_plan(FIXTURES_CHUNK, done, started=[steps[stop]['id']], failed=failed)
+                for retry_ok in (True, False):
+                    plan = gen.on_stop_plan(FIXTURES_CHUNK, done, started=[steps[stop]['id']], failed=broke,
+                                            results={retry['id']: retry_ok})
                     self.assertNotIn(publish['id'], plan)
-                    invalidated = first['id'] in done or retry['id'] in plan
-                    self.assertEqual(release['id'] in plan, invalidated, (stop, broke, fails_retry))
+                    invalidated = first['id'] in done or (retry['id'] in plan and retry_ok)
+                    self.assertEqual(release['id'] in plan, invalidated, (stop, broke, retry_ok))
                     if release['id'] in plan and retry['id'] in plan:
                         self.assertLess(plan.index(retry['id']), plan.index(release['id']))
 
@@ -1363,7 +1393,11 @@ class ExistingFixtureTests(unittest.TestCase):
         for flow in (FIXTURES_CHUNK, FLOW):
             steps = flow['steps']
             records = [s for s in steps if s['op'] == 'fixture.record' and not s.get('on_stop')]
-            self.assertEqual([s['args']['action'] for s in records], ['invalidate', 'publish'])
+            if flow is FLOW:
+                self.assertEqual([s['args']['action'] for s in records], ['invalidate'])
+                records.append(next(s for s in steps if s['op'] == 'fixture.record' and s.get('on_stop')))
+            else:
+                self.assertEqual([s['args']['action'] for s in records], ['invalidate', 'publish'])
             invalidate, publish = records
             self.assertEqual({k: invalidate['args'][k] for k in ('run', 'path', 'sources')},
                              {k: publish['args'][k] for k in ('run', 'path', 'sources')})
@@ -1400,9 +1434,10 @@ class ExistingFixtureTests(unittest.TestCase):
             self.assertEqual(first_save['process'], cold['process'])
             later = [s for s in steps if s['op'] in ('ft.time', 'ft.save') and index_of(s) > index_of(first_save)]
             self.assertLess(index_of(cold), min(index_of(s) for s in later))
-            publish = next(s for s in steps if s['op'] == 'fixture.record' and s['args']['action'] == 'publish')
-            self.assertIn(cold['id'], publish['args']['source_verified_by'])
-            self.assertLess(index_of(cold), index_of(publish))
+            if flow is FIXTURES_CHUNK:
+                publish = next(s for s in steps if s['op'] == 'fixture.record' and s['args']['action'] == 'publish')
+                self.assertIn(cold['id'], publish['args']['source_verified_by'])
+                self.assertLess(index_of(cold), index_of(publish))
 
     def test_the_lease_is_followed_by_invalidation_before_any_setup(self):
         for flow in (FIXTURES_CHUNK, FLOW):
@@ -1427,16 +1462,36 @@ class ExistingFixtureTests(unittest.TestCase):
                 elif stop > index_of(invalidate) and record != 'this attempt':
                     self.assertIsNone(record, stop)
 
-    def test_input_verification_passes_before_the_record_is_published(self):
+    def test_the_batch_flow_never_publishes_the_chunk_record_and_keeps_the_lease_until_it_is_deleted(self):
         steps = FLOW['steps']
-        publish = next(s for s in steps if s['op'] == 'fixture.record' and s['args']['action'] == 'publish')
-        checks = [s for s in steps if s['op'] == 'fixture.verify_inputs' and not s.get('on_stop')]
-        self.assertEqual(len(checks), 1)
-        verify = checks[0]
-        self.assertEqual(index_of(verify) + 1, index_of(publish))
-        self.assertEqual(publish['args']['inputs_verified_by'], [verify['id']])
-        self.assertEqual(verify['args']['sources'], publish['args']['sources'])
-        self.assertIn('publish no fixtures record', verify['args']['on_failure'])
+        ids = [s['id'] for s in steps]
+        records = [s for s in steps if s['op'] == 'fixture.record']
+        self.assertEqual([(s['args']['action'], bool(s.get('on_stop'))) for s in records],
+                         [('invalidate', False), ('invalidate', True)])
+        first, retry = records
+        self.assertEqual({k: retry['args'][k] for k in ('run', 'path', 'sources')},
+                         {k: first['args'][k] for k in ('run', 'path', 'sources')})
+        self.assertIn('never publishes a fixtures record', FLOW['rules']['fixtures_record'])
+        self.assertIn('completed_any', FLOW['rules']['on_stop'])
+        release = steps[-1]
+        self.assertEqual((release['op'], release['args']), ('rig.lease', dict(action='release')))
+        self.assertEqual(release['on_stop_requires']['completed_any'], [first['id'], retry['id']])
+        removal = next(s for s in steps if s['op'] == 'fixture.remove_copies')
+        verify = next(s for s in steps if s['op'] == 'fixture.verify_inputs')
+        self.assertTrue(verify.get('on_stop'))
+        self.assertLess(index_of(removal), index_of(verify))
+        self.assertLess(index_of(verify), index_of(retry))
+        acquire = next(s for s in steps if s['op'] == 'rig.lease' and s['args']['action'] == 'acquire')
+        through_acquire = ids[:index_of(acquire) + 1]
+        for retry_ok in (True, False):
+            plan = gen.on_stop_plan(FLOW, through_acquire, started=[first['id']], failed=[first['id']],
+                                    results={retry['id']: retry_ok})
+            self.assertIn(retry['id'], plan)
+            self.assertEqual(release['id'] in plan, retry_ok, 'initial deletion failed')
+        completed = [s['id'] for s in steps[:index_of(verify)] if not s.get('on_stop')] + [removal['id']]
+        plan = gen.on_stop_plan(FLOW, completed, started=[verify['id']], failed=[verify['id']])
+        self.assertEqual(plan[-2:], [retry['id'], release['id']], 'final input check failed')
+        self.assertFalse([s for s in steps if s['op'] == 'fixture.record' and s['args']['action'] == 'publish'])
 
     def test_the_chunk_publishes_after_copy_removal_and_the_final_input_check_under_its_lease(self):
         steps = FIXTURES_CHUNK['steps']

@@ -484,9 +484,34 @@ def save_checkpoint(f, c, name, minute):
           'candidate')
 
 
-SAVE_BOUNDARY_RULE = ('the cold-load extraction boundary: load the copy, keep the game clock paused with no speed or '
-                      'clock factor change, wait for readiness, save; the first checkpoint and its PC cold-load digest '
-                      'come from that boundary, so the simulation minute the save serializes is the loaded one')
+SAVE_BOUNDARY_RULE = ('the cold-load extraction boundary: load the copy with the game clock paused, so the clock '
+                      'never runs between the load and the first read; let the load-time Clock retime commit at the '
+                      'declared GameClockFactor while readiness is awaited; then save with no later speed, clock '
+                      'factor or retime change; the first checkpoint and its PC cold-load digest come from that '
+                      'boundary, so the simulation minute the save serializes is the one the source serialized')
+
+
+def save_boundary_failures(serialized_minute, factor, load_read, readiness_retimes, later_retimes, boundary_read):
+    out = []
+    if not load_read['paused']:
+        out.append('the clock was not paused at the first read after the load')
+    if load_read['minute'] != serialized_minute:
+        out.append('the clock moved between the load and the first read')
+    if load_read['factor'] != factor:
+        out.append('the GameClockFactor at load is not the declared one')
+    if len(readiness_retimes) > 1:
+        out.append('the load-time Clock retime restarted or ran more than once')
+    if any(r != factor for r in readiness_retimes):
+        out.append('the load-time Clock retime committed at another GameClockFactor')
+    if later_retimes:
+        out.append('a Clock retime ran after the load-time retime')
+    if not boundary_read['paused'] or boundary_read['speed'] != load_read['speed']:
+        out.append('the clock was unpaused or its speed changed before the save')
+    if boundary_read['minute'] != load_read['minute']:
+        out.append('the fractional simulation minute changed before the save')
+    if boundary_read['factor'] != factor:
+        out.append('the GameClockFactor changed before the save')
+    return out
 
 
 def prepare_existing(f, name, spec):
@@ -503,18 +528,26 @@ def prepare_existing(f, name, spec):
     f.add('fixture.copy', c, dict(source=ex['ft_save'], disposable=True, never_save=False,
                                   note='checkpoints are saved under their own names; the source is never written'),
           'candidate')
-    f.add('ft.load', c, dict(save=f"copy of {ex['ft_save']}"), 'candidate')
+    factor = f.process_info[f.process]['pc_config']['GameClockFactor']
+    f.add('ft.load', c, dict(save=f"copy of {ex['ft_save']}", pause=True, keep_needs=True, rule=SAVE_BOUNDARY_RULE),
+          'candidate')
     f.add('autosave.verify_off', c, dict(after='load'), 'candidate')
-    f.add('ft.time', c, dict(pause=True, keep_needs=True, rule=SAVE_BOUNDARY_RULE), 'candidate')
     clock = f.add('ft.state', c, dict(record='load clock: day, game minute, fractional simulation minute, paused, '
-                                             'native speed and the GameClockFactor in effect',
-                                      expect=dict(paused=True, at=ex['state_at'],
-                                                  GameClockFactor=f.process_info[f.process]['pc_config']
-                                                  ['GameClockFactor']),
+                                             'native speed and the GameClockFactor in effect; and the simulation '
+                                             'minute the source save serialized',
+                                      expect=dict(paused=True, at=ex['state_at'], GameClockFactor=factor,
+                                                  fractional_minute='equal to the simulation minute the source save '
+                                                                    'serialized'),
+                                      rule=SAVE_BOUNDARY_RULE,
                                       on_mismatch='stop the chunk before any timing and publish no fixtures record; '
                                                   'run the on_stop steps'), 'candidate')
-    f.add('pc.readiness', c, dict(expect='simulation ready; accounting text no longer says held', clock='paused'),
-          'candidate')
+    readiness = f.add('pc.readiness', c, dict(expect='simulation ready; accounting text no longer says held',
+                                              clock='paused',
+                                              load_retime=dict(GameClockFactor=factor, at_most=1, restarts=0,
+                                                               record="the load-time 'Clock retime' commit line of "
+                                                                      'Player.log since the load, if any'),
+                                              on_mismatch='stop the chunk before the save and publish no fixtures '
+                                                          'record; run the on_stop steps'), 'candidate')
     f.add('pc.state', c, dict(key='persistentcity:state_v1', read='persisted',
                               boundary='the loaded disposable copy after pc.readiness, before any time advance or save',
                               expect_sha256=ex['pc_persisted_state_sha256'],
@@ -535,9 +568,10 @@ def prepare_existing(f, name, spec):
               note='RIG-DRIVE is pending; G6 S-drive and G13 S-session stay NOT RUN until an owned car exists',
               record='owned car not added' if drive == PENDING else 'owned car added')
     f.add('ft.state', c, dict(record='save boundary clock', boundary_of=clock['id'],
-                              expect=f"paused, and day, game minute and fractional simulation minute equal to step "
-                                     f"{clock['id']}'s read; no speed change and no 'Clock retime' Player.log line "
-                                     'since the load',
+                              expect=f"paused, and day, game minute, fractional simulation minute, native speed "
+                                     f"and GameClockFactor equal to step {clock['id']}'s read; no 'Clock retime' "
+                                     f"Player.log line after the load-time retime step {readiness['id']} recorded",
+                              after_retime_of=readiness['id'],
                               rule=SAVE_BOUNDARY_RULE,
                               on_mismatch='stop the chunk before the save and publish no fixtures record; run the '
                                           'on_stop steps'), 'candidate')
@@ -600,13 +634,6 @@ def verify_inputs_args(f):
     return dict(sources=fixtures_record_binding(f)['sources'],
                 expect='every source still has its pinned sha256 and was never written',
                 on_failure='stop the chunk and publish no fixtures record; run the on_stop steps')
-
-
-def publish_fixtures_record(f, checks):
-    if not existing_of(f.fixtures):
-        return
-    verify = f.add('fixture.verify_inputs', checks, verify_inputs_args(f))
-    publish_record(f, checks, verify)
 
 
 def publish_record(f, checks, verify):
@@ -851,9 +878,17 @@ def cleanup(f):
                      ('settings.restore', dict(to='original resolution, preset, vsync, cap')),
                      ('autosave.restore', dict(to='original setting recorded in G1')), ('autosave.verify_restored', {}),
                      ('fixture.remove_copies', {}), ('fixture.verify_inputs', {}),
-                     ('rig.restore_files', dict(restore='preexisting rig files and preferences')),
-                     ('rig.lease', dict(action='release'))):
+                     ('rig.restore_files', dict(restore='preexisting rig files and preferences'))):
         f.add(op, c, args, on_stop=True)
+    release = dict(on_stop=True)
+    if existing_of(f.fixtures):
+        release['on_stop_requires'] = dict(started_any=[], completed_any=retry_invalidation(f, c))
+    f.add('rig.lease', c, dict(action='release'), **release)
+
+
+FULL_BATCH_RECORD_RULE = ('the batch flow never publishes a fixtures record: it deletes any record of its run after '
+                          'the lease and again in cleanup, and releases the lease only after one deletion completed, '
+                          'so later chunks of this run find no record from it')
 
 
 def run_header(f, movement_state, fallback=None):
@@ -961,7 +996,6 @@ def build_flow(fixtures, scripts, contract, inputs_sha256, movement_state=None, 
     f.add('header.require', ['G1'], dict(fields=[x for x in contract['header']['required'] + I1_FIELDS
                                                  if x not in OBSERVED_FIELDS],
                                          on_missing='stop the batch before timing; run the on_stop steps'))
-    publish_fixtures_record(f, ['fixtures'])
     g2_g3(f)
     matrix(f)
     g9(f)
@@ -987,7 +1021,9 @@ def build_flow(fixtures, scripts, contract, inputs_sha256, movement_state=None, 
                       order='ABAB per condition: repetition r runs reference then candidate',
                       first_window_per_process='discarded prime window',
                       matched_stop='matched windows stop at the game span only; a window below the clean floor is short',
-                      on_stop='if the batch stops early, run every step with on_stop true, in order',
+                      on_stop='if the batch stops early, run every step with on_stop true, in order' + (
+                          ON_STOP_RECORD_RULE.replace('the fixtures chunk', 'the batch') if existing_of(f.fixtures)
+                          else ''),
                       autosave='recorded and disabled in G1; verified off after every launch and load and before every window; restored at cleanup',
                       saves='only in fixture preparation, outside windows; the reference arm never saves',
                       excluded=dict(G12='save-specific segment, requested separately (F7 plan section 7); never in this flow')),
@@ -1002,6 +1038,8 @@ def build_flow(fixtures, scripts, contract, inputs_sha256, movement_state=None, 
     }
     if f.blocked_windows:
         out['blocked'] = f.blocked_windows
+    if existing_of(f.fixtures):
+        out['rules']['fixtures_record'] = FULL_BATCH_RECORD_RULE
     return out
 
 
@@ -1147,23 +1185,29 @@ def chunk_restore(f, chunk_id, publish=False):
             tail.append((op, dict(args, **verify_inputs_args(f)), requires))
             continue
         if publish and op == 'rig.lease':
-            first = next(s for s in f.steps if s['op'] == 'fixture.record' and s['args']['action'] == 'invalidate')
-            retry = f.add('fixture.record', c, dict(
-                fixtures_record_binding(f), action='invalidate',
-                rule='early-stop cleanup deletes any record at path again, so a stop after the lease with the first '
-                     'invalidation incomplete never leaves the previous record usable; a no-op when no record exists',
-                on_failure='keep the lease: the release below needs a completed invalidation'),
-                on_stop=True, on_stop_requires=dict(lease='held by this chunk', started_any=[]))
+            invalidations = retry_invalidation(f, c, dict(lease='held by this chunk'))
             for vop, vargs, vrequires in tail:
                 verify = f.add(vop, c, vargs, on_stop=True, on_stop_requires=vrequires)
             publish_record(f, ['fixtures'], verify)
-            requires['completed_any'] = [first['id'], retry['id']]
+            requires['completed_any'] = invalidations
         f.add(op, c, args, on_stop=True, on_stop_requires=requires)
 
 
-def on_stop_plan(flow, completed, lease_owned=True, started=(), failed=()):
+def retry_invalidation(f, checks, requires=None):
+    first = next(s for s in f.steps if s['op'] == 'fixture.record' and s['args']['action'] == 'invalidate')
+    retry = f.add('fixture.record', checks, dict(
+        fixtures_record_binding(f), action='invalidate',
+        rule='early-stop cleanup deletes any record at path again, so a stop after the lease with the first '
+             'invalidation incomplete never leaves the previous record usable; a no-op when no record exists',
+        on_failure='keep the lease: the release below needs a completed invalidation'),
+        on_stop=True, on_stop_requires=dict(requires or {}, started_any=[]))
+    return [first['id'], retry['id']]
+
+
+def on_stop_plan(flow, completed, lease_owned=True, started=(), failed=(), results=None):
     done = {s['id'] for s in flow['steps'] if s['id'] in set(completed)}
     failed = set(failed) - done
+    results = results or {}
     acquired = any(s['id'] in done and s['op'] == 'rig.lease' and s['args'].get('action') == 'acquire'
                    for s in flow['steps'])
     if not (acquired and lease_owned):
@@ -1175,15 +1219,18 @@ def on_stop_plan(flow, completed, lease_owned=True, started=(), failed=()):
     for s in flow['steps']:
         if not s.get('on_stop') or s['id'] in done or s['id'] in failed:
             continue
-        need = s['on_stop_requires']['started_any']
-        snapshot = s['on_stop_requires'].get('snapshot')
+        requires = s.get('on_stop_requires', {})
+        need = requires.get('started_any')
+        snapshot = requires.get('snapshot')
         if snapshot and snapshot not in captured:
             continue
-        after = s['on_stop_requires'].get('completed_any')
-        if after and not set(after) & (done | set(plan)):
+        after = requires.get('completed_any')
+        if after and not set(after) & done:
             continue
         if not need or ops & set(need):
             plan.append(s['id'])
+            if results.get(s['id'], True):
+                done.add(s['id'])
     return plan
 
 
