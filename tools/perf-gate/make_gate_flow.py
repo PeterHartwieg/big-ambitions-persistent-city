@@ -469,6 +469,12 @@ def produce_fixtures(f):
                 player_running=False, flow_lease_held=False))
     f.add('rig.lease', ['fixtures'], dict(action='acquire', note='after every producer has released its own lease'
                                           if produced else 'no producer runs: the gate fixture already exists'))
+    if existing_of(f.fixtures):
+        f.add('fixture.record', ['fixtures'], dict(
+            fixtures_record_binding(f), action='invalidate',
+            rule='delete any record at path right after the lease is acquired, before profile, tracer or source '
+                 'steps, so a retry of this run that stops early leaves no usable record',
+            on_failure='stop the chunk before any timing; run the on_stop steps'))
 
 
 def save_checkpoint(f, c, name, minute):
@@ -482,10 +488,6 @@ def prepare_existing(f, name, spec):
     c = ['fixtures']
     ex = spec['existing']
     start = state_minute(ex)
-    f.add('fixture.record', c, dict(fixtures_record_binding(f), action='invalidate',
-                                    rule='delete any record at path before the source is read or a checkpoint is '
-                                         'written, so a retry of this run that stops early leaves no usable record',
-                                    on_failure='stop the chunk before any timing; run the on_stop steps'))
     f.add('fixture.hash', c, dict(save=ex['ft_save'], rig_fixture=ex['rig_fixture'], expect_sha256=ex['sha256'],
                                   expect_bytes=ex['bytes'], sealed=ex['sealed'], record='fixtures[].source',
                                   content=dict(state_at=ex['state_at'], residents=ex['residents'], shops=ex['shops'],
@@ -502,9 +504,8 @@ def prepare_existing(f, name, spec):
     f.add('pc.state', c, dict(key='persistentcity:state_v1', read='persisted',
                               boundary='the loaded disposable copy after pc.readiness, before any time advance or save',
                               expect_sha256=ex['pc_persisted_state_sha256'],
-                              reference=dict(pc_cold_load_state_sha256=ex['pc_cold_load_state_sha256'],
-                                             note='recorded evidence only: no supported operation reproduces the '
-                                                  'cold-load extraction receipt'),
+                              note='the source as Rig 28 Nov e read it; the PC cold-load state is compared after '
+                                   'the first checkpoint is reloaded',
                               on_mismatch='stop the chunk before any timing and publish no fixtures record; run the '
                                           'on_stop steps'), 'candidate')
     population = spec['expected_population']
@@ -522,15 +523,25 @@ def prepare_existing(f, name, spec):
     save_checkpoint(f, c, name, start)
     survey = spec.get('survey')
     first = f.checkpoint_name(name, start)
+    f.add('fixture.copy', c, dict(source=first, disposable=True, never_save=True), 'candidate')
+    f.add('ft.load', c, dict(save=f'copy of {first}'), 'candidate')
+    f.add('autosave.verify_off', c, dict(after='load'), 'candidate')
+    f.add('pc.readiness', c, dict(expect='simulation ready; accounting text no longer says held'), 'candidate')
+    f.add('pc.state', c, dict(key='persistentcity:state_v1', read='persisted', extraction='pc_cold_load',
+                              boundary=f'the loaded disposable copy of {first}, which this PC process saved right '
+                                       'after the cold load of the source, after pc.readiness and before any time '
+                                       'advance or save',
+                              expect_sha256=ex['pc_cold_load_state_sha256'],
+                              rule='the PC cold-load extraction: cold load the source, save, load that save, read '
+                                   'its persisted state; Rig 28 Nov cold-load receipts pinned this digest',
+                              on_mismatch='stop the chunk before any timing and publish no fixtures record; run the '
+                                          'on_stop steps'), 'candidate')
     if survey:
-        f.add('fixture.copy', c, dict(source=first, disposable=True, never_save=True), 'candidate')
-        f.add('ft.load', c, dict(save=f'copy of {first}'), 'candidate')
-        f.add('autosave.verify_off', c, dict(after='load'), 'candidate')
         f.add('ft.time', c, dict(advance_to=survey['at'], speed=3), 'candidate')
         f.add('fixture.anchors', c, dict(anchors=survey['anchors'], survey_game_minutes=survey['game_minutes'],
                                          rule=survey['rule']), 'candidate')
-        f.add('ft.load', c, dict(save=first), 'candidate')
-        f.add('autosave.verify_off', c, dict(after='load'), 'candidate')
+    f.add('ft.load', c, dict(save=first), 'candidate')
+    f.add('autosave.verify_off', c, dict(after='load'), 'candidate')
     for minute in f.checkpoints(name):
         if minute <= start:
             continue
@@ -568,11 +579,16 @@ def publish_fixtures_record(f, checks):
     if not existing_of(f.fixtures):
         return
     hashes = [s for s in f.steps if s['op'] == 'fixture.hash' and s['args'].get('record') == 'fixtures[].provenance_hash']
+    verify = f.add('fixture.verify_inputs', checks, dict(
+        sources=fixtures_record_binding(f)['sources'],
+        expect='every source still has its pinned sha256 and was never written',
+        on_failure='stop the chunk and publish no fixtures record; run the on_stop steps'))
     f.add('fixture.record', checks, dict(
         fixtures_record_binding(f), action='publish', checkpoints=sorted(s['args']['save'] for s in hashes),
         checkpoint_hashes_from=[s['id'] for s in hashes],
         source_verified_by=[s['id'] for s in f.steps if s['op'] in ('fixture.hash', 'pc.state')
                             and 'expect_sha256' in s['args']],
+        inputs_verified_by=[verify['id']],
         header_fields={k: dict(value_from=v) for k, v in record_field_sources(f).items()},
         rule='write only after every earlier step of this chunk passed: write the record to a temporary file beside '
              'path and rename it over path, so path holds either no record or a complete one; a stopped chunk '
