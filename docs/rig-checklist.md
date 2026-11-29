@@ -17,7 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
-- **29 November, Mac (rig 29b), build `4047fff0`**. PR #398 recorded 0 PASS / 2 PARTIAL / 0 FAIL / 2 NOT RUN. The 60× and 1× street windows passed at 4.0520 and 3.6359 ms mod-work p95, with zero spikes ≥30 ms. [29b results](#rig-results---29-november-2026-mac-rig-29b-pr-398-checks-at-4047fff0).
+- **29 November, Mac (rig 29b), build `4047fff0`**. PR #398 recorded 0 PASS / 2 PARTIAL / 0 FAIL / 2 NOT RUN. The 60× and 1× street windows passed at 4.0520 and 3.6359 ms recorder-off mod-work p95 (provisional), with zero spikes ≥30 ms. [29b results](#rig-results---29-november-2026-mac-rig-29b-pr-398-checks-at-4047fff0).
 - **29 November, Mac (rig 29a), build `55bc66ea`**. PR #396 checks recorded 2 PASS / 1 PARTIAL / 0 FAIL / 1 NOT RUN. Same-process reload and cold startup passed. Recorder-off mod-work p95 was 2.5828 ms (provisional). [29a results](#rig-results---29-november-2026-mac-rig-29a-pr-396-checks-at-55bc66ea).
 - **29 November p, PC (rig persistent-city-rig-2026-11-29p-pc), build `c4572d88`**. F4f fixtures chunk FAIL in preflight. The rig requires a loaded FT city for the pre-load `pcsave` extraction. 0/6 checkpoints verified. [29p results](#rig-results---29-november-2026-pc-rig-persistent-city-rig-2026-11-29p-pc-f4f-gate-chunk-fixtures-at-c4572d88).
 - **26 November, Mac (rig 17z), build `566c14e4`**. E6 check 13 re-check after #380. 3 PASS / 0 PARTIAL / 0 FAIL / 0 NOT RUN across three required windows. Highest required mod-work p95 was 3.2598 ms. [17z results](#rig-results---26-november-2026-mac-rig-17z-e6-check-13-re-check-after-380-at-566c14e4).
@@ -28624,7 +28624,7 @@ Player PID 43676 used the verified 256-walker, 64-car, 120 m crowd, with 1,000 r
 
 ### First-morning observation
 
-On the same PID, the native main-menu op returned to the menu and `call new_game` opened a Normal disposable city. The first city read was Day 1 08:00 at 16:26:46.555 CET. The bridge logged `new game saved as 'FT RIGTMP-29b-Morning' (947253 bytes); paused.` at 16:26:49.971, and the 1× unpause reply still read 08:00 at 16:26:50.637. `AccountingDiagnostics` showed `nativeMinute: 1920.0`, `logicalMinute: 1920.0`, `waitingSeconds: 94.8974383` at 16:28:25.650. At 16:28:27.203 it showed `waitingSeconds: 0.0` and `maxRecoverySeconds: 95.1322771` with the native clock advancing. The 08:00 hold lasted **95.132 s**. The clock reached 08:02 at 16:28:33.151. The log and status returned no player-facing held line to quote.
+On the same PID, the native main-menu op returned to the menu and `call new_game` opened a Normal disposable city. The first city read was Day 1 08:00 at 16:26:46.555 CET. The bridge logged `new game saved as 'FT RIGTMP-29b-Morning' (947253 bytes); paused.` at 16:26:49.971, and the 1× unpause reply still read 08:00 at 16:26:50.637. `AccountingDiagnostics` showed `nativeMinute: 1920.0`, `logicalMinute: 1920.0`, `waitingSeconds: 94.8974383` at 16:28:25.650. At 16:28:27.203 it showed `waitingSeconds: 0.0` and `maxRecoverySeconds: 95.1322771` with the native clock advancing. The 08:00 hold lasted 95.132 s. This is informational only and gives no verdict for check 9a. The clock reached 08:02 at 16:28:33.151. The log and status returned no player-facing held line to quote.
 
 ### Restore and log gate
 
