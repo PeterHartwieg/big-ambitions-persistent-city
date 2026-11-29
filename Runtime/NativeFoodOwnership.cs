@@ -210,6 +210,12 @@ namespace PersistentCity.Runtime
                 && row.BusinessId == businessId && row.Signature == FoodBusinessCatalogue.BusinessIdentity(reg)
                 && observed.TryGetValue(row.PlaceId, out var previous) && ReferenceEquals(previous, reg);
 
+        internal static FoodAuthority? Peek(BuildingRegistration reg)
+        {
+            if (!ReferenceEquals(save, SaveGameManager.Current) || !records.TryGetValue(NativeFoodMarket.PlaceId(reg), out var row)
+                || row.Signature != FoodBusinessCatalogue.BusinessIdentity(reg)) return null;
+            return observed.TryGetValue(row.PlaceId, out var previous) && !ReferenceEquals(previous, reg) ? null : row;
+        }
         internal static FoodAuthority? Find(BuildingRegistration reg)
         {
             EnsureSave();

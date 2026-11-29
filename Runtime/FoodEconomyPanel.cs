@@ -193,7 +193,7 @@ namespace PersistentCity.Runtime
         }
         private string ShopName(string placeId, IPlaceView? place)
             => foodMarket?.NameOf(placeId) ?? (place != null && place.Name.Length > 0 ? place.Name : placeId);
-        private string ShopPausedLine(string placeId) => EconomyPanelLines.ShopPaused(foodMarket?.ScopeStatus(placeId) ?? "Waiting for business ownership");
+        private const string NoMarketShopStatus = "Waiting for business ownership";
         public object EconomyPanelDiagnostics
         {
             get
@@ -208,10 +208,10 @@ namespace PersistentCity.Runtime
                 return new {
                     active = true, panelOpen = showEconomy, shopPage = Math.Min(economyShopPage, pages - 1) + 1, shopPages = pages,
                     rivalSummary = rival.Summary, rivalDays = rival.Days,
-                    unmanagedShops = foodMarket?.UnmanagedShopStatuses() ?? Array.Empty<string>(),
+                    unmanagedShops = foodMarket?.QuietUnmanagedShopStatuses() ?? Array.Empty<string>(),
                     noManagedShops = scopes.Count == 0 ? EconomyPanelLines.NoManagedShops : "",
                     shops = scopes.Select(s => new { s.PlaceId, name = ShopName(s.PlaceId, places.TryGetValue(s.PlaceId, out var p) ? p : null),
-                        status = ShopPausedLine(s.PlaceId) }).ToArray()
+                        status = EconomyPanelLines.ShopPaused(foodMarket?.QuietScopeStatus(s.PlaceId) ?? NoMarketShopStatus) }).ToArray()
                 };
             }
         }
@@ -242,7 +242,7 @@ namespace PersistentCity.Runtime
             if (scopes.Count == 0) text.AppendLine(EconomyPanelLines.NoManagedShops);
             if (foodMarket != null)
                 foreach (string explanation in foodMarket.UnmanagedShopStatuses()) text.AppendLine(explanation);
-            text.AppendLine(EconomyPanelLines.RivalBlock(simulation.FreeRivalOutflow()));
+            EconomyPanelLines.AppendRivalBlock(text, simulation.FreeRivalOutflow());
             text.AppendLine();
             var nativeAccounts = foodMarket?.ReadAccounts() ?? Array.Empty<NativeFoodAccount>();
             var regulars = simulation.ProjectRegulars(ObservedOwnShop);
@@ -265,8 +265,7 @@ namespace PersistentCity.Runtime
                 var place = shopPlaces[scope.PlaceId] ?? throw new InvalidOperationException("Managed shop place is missing.");
                 text.AppendLine(ShopName(scope.PlaceId, place));
                 if (regularText != null) text.AppendLine(regularText);
-                string paused = ShopPausedLine(scope.PlaceId);
-                if (paused.Length > 0) text.AppendLine(paused);
+                EconomyPanelLines.AppendShopPaused(text, foodMarket?.ScopeStatus(scope.PlaceId) ?? NoMarketShopStatus);
                 history.AppendShopDays(text, scope.PlaceId, scope.BusinessId, day, recordingSince, Amount, LocalizedName);
                 history.AppendPeriods(text, scope.PlaceId, scope.BusinessId, day, v2RecordingSince);
                 history.AppendJournal(text, foodMarket?.JournalFor(scope.BusinessId),

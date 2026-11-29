@@ -25,7 +25,7 @@ namespace PersistentCity.Runtime
             refused = NativeCityClock.Refused, pacingAffected = NativeCityClock.PacingAffected,
             stoppedAfterAccountingFailure = accountingStopped,
             historicalClockMisses = simulation?.HistoricalClockMisses ?? 0,
-            heldLine = HeldLineDue() ? CalendarHold.Line(HoldFacts()) : "",
+            heldLine = !NativeCityClock.Refused && NativeCityClock.WaitingSeconds > 0 ? CalendarHold.ActiveLine(HoldFacts()) : "",
             heldLineVisible = HudCityShown() && !showEconomy && HeldLineDue(),
             accountingDetail = AccountingDetailLine(fresh: true)
         };

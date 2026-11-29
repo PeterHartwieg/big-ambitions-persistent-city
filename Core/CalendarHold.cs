@@ -68,6 +68,9 @@ namespace PersistentCity.Core
         public static string Line(in CalendarHoldFacts facts)
             => "Persistent City: calendar held " + Seconds(facts.WaitingSeconds) + " while " + Cause(facts) + ". Ctrl+F8: details.";
 
+        public static string ActiveLine(in CalendarHoldFacts facts)
+            => Position.Finite(facts.WaitingSeconds) && facts.WaitingSeconds > 0 ? Line(facts) : "";
+
         public static string Detail(in CalendarHoldFacts facts)
             => "Calendar held now for " + facts.WaitingSeconds.ToString("F1", CultureInfo.InvariantCulture) + " s while " + Cause(facts) + ".";
 

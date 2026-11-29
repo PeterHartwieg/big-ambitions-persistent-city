@@ -383,12 +383,12 @@ namespace PersistentCity.Runtime
             var image = contracts.Serving(key);
             if (image == null) return false;
             if (!(image.Stamp is ShopContractStamp stamp) || !LoadedCatalogueEligibilityReader.CurrentStamp(r).Matches(stamp))
-            { RefuseStructural(key, r, "stamp"); return false; }
+            { if (!statusReadOnly) RefuseStructural(key, r, "stamp"); return false; }
             var catalogue = contractReader?.Catalogue;
             if (catalogue != null && contracts.VerifiedCatalogue(key) != catalogue.Revision)
             {
-                if (!FoodContractRecheck.CatalogueCurrent(image, catalogue)) { RefuseStructural(key, r, "catalogue"); return false; }
-                contracts.Rebase(key, catalogue.Revision);
+                if (!FoodContractRecheck.CatalogueCurrent(image, catalogue)) { if (!statusReadOnly) RefuseStructural(key, r, "catalogue"); return false; }
+                if (!statusReadOnly) contracts.Rebase(key, catalogue.Revision);
             }
             return true;
         }

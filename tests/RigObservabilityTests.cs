@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Numerics;
+using System.Text;
 using System.Text.RegularExpressions;
 using PersistentCity.Core;
 using Xunit;
@@ -36,16 +37,46 @@ public sealed class RigObservabilityTests
     {
         var view = Sample(); var lines = EconomyPanelLines.Rival(view);
         string shown = string.Concat(new[] { lines.Summary }.Concat(lines.Days).Select(l => l + Environment.NewLine));
-        Assert.Equal(EconomyPanelLines.RivalBlock(view), shown);
-        Assert.Equal(EconomyPanelLines.RivalBlock(null), EconomyPanelLines.Rival(null).Summary);
+        Assert.Equal(shown + Environment.NewLine, Block(view));
+        Assert.Equal(Block(null), EconomyPanelLines.Rival(null).Summary + Environment.NewLine);
         Assert.Empty(EconomyPanelLines.Rival(null).Days);
+    }
+
+    static string Block(RivalOutflowView? view)
+    {
+        var text = new StringBuilder(); EconomyPanelLines.AppendRivalBlock(text, view); return text.ToString();
     }
 
     [Fact]
     public void ShopStatusLineIsEmptyForManagedShopsAndNamesThePauseOtherwise()
     {
+        foreach (string status in new[] { "", "Waiting for business ownership" })
+        {
+            var text = new StringBuilder(); EconomyPanelLines.AppendShopPaused(text, status);
+            Assert.Equal(status.Length == 0 ? "" : EconomyPanelLines.ShopPaused(status) + Environment.NewLine, text.ToString());
+        }
         Assert.Equal("", EconomyPanelLines.ShopPaused(""));
         Assert.Equal("Waiting for business ownership. Resident sales are paused for this shop.", EconomyPanelLines.ShopPaused("Waiting for business ownership"));
+    }
+
+    [Fact]
+    public void EconomyDiagnosticsReadShopStatusWithoutContractOrOwnershipEffects()
+    {
+        string root = CapabilityReportTests.Root();
+        string panel = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Runtime", "FoodEconomyPanel.cs"));
+        int start = panel.IndexOf("public object EconomyPanelDiagnostics", StringComparison.Ordinal);
+        int end = panel.IndexOf("private string BuildEconomyText()", start, StringComparison.Ordinal);
+        string getter = panel.Substring(start, end - start);
+        Assert.Contains("QuietScopeStatus(", getter); Assert.Contains("QuietUnmanagedShopStatuses()", getter);
+        Assert.DoesNotContain(".ScopeStatus(", getter); Assert.DoesNotContain(".UnmanagedShopStatuses()", getter);
+        string market = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Runtime", "NativeFoodMarket.cs"))
+            + System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Runtime", "FoodContractDiagnostics.cs"));
+        Assert.Contains("if (!statusReadOnly) RefuseStructural(key, r, \"stamp\")", market);
+        Assert.Contains("if (!statusReadOnly) RefuseStructural(key, r, \"catalogue\")", market);
+        Assert.Contains("if (!statusReadOnly) contracts.Rebase(key, catalogue.Revision)", market);
+        Assert.Contains("if (!statusReadOnly) RefuseRemovedProduct(r)", market);
+        Assert.Contains("statusReadOnly ? NativeFoodOwnership.Peek(r) : NativeFoodOwnership.Find(r)", market);
+        Assert.Contains("statusReadOnly ? (cachedBags ??= authoredBagPolicies.Cached)", market);
     }
 
     static CalendarHoldFacts Facts(bool retime = false, bool rebuild = false, int rebuilt = 0, bool ready = true, double lag = 0,
@@ -75,6 +106,15 @@ public sealed class RigObservabilityTests
         "rebuild" => Facts(rebuild: true, rebuilt: 37),
         _ => Facts(ready: false),
     };
+
+    [Fact]
+    public void DiagnosticHeldLineIsEmptyOnceTheWaitEnds()
+    {
+        Assert.Equal(CalendarHold.Line(Facts(due: 412, planning: true)), CalendarHold.ActiveLine(Facts(due: 412, planning: true)));
+        Assert.Equal("", CalendarHold.ActiveLine(Facts(due: 412, planning: true, waiting: 0)));
+        Assert.Equal("", CalendarHold.ActiveLine(Facts(waiting: double.NaN)));
+        Assert.StartsWith("Persistent City: calendar held 0 s while", CalendarHold.Line(Facts(waiting: 0)));
+    }
 
     [Theory, MemberData(nameof(Holds))]
     public void HeldLineNamesCauseAndProgress(string name, string expected)
