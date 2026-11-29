@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 
 namespace PersistentCity.Core
@@ -39,6 +40,13 @@ namespace PersistentCity.Core
         public static bool SupportedBusiness(in FoodShopFacts facts)
             => facts.RentedByPlayer && facts.Established && !facts.AvailableForRent
                 && facts.TypeKnown && facts.FullService && !facts.EntranceFee && facts.Bags == FoodBagPolicy.PaperBags;
+
+        public static bool AdmitsBusiness<T>(FoodShopFacts facts, T shop, Func<T, FoodBagPolicy> readBagsOnFirstSight)
+        {
+            if (!facts.RentedByPlayer || !facts.Established || facts.AvailableForRent || !facts.TypeKnown) return false;
+            if (facts.Bags == FoodBagPolicy.Unknown) facts.Bags = readBagsOnFirstSight(shop);
+            return SupportedBusiness(facts);
+        }
 
         public static string Explain(in FoodShopFacts facts)
         {

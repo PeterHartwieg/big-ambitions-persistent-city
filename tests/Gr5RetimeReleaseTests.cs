@@ -154,6 +154,30 @@ public sealed class Gr5RetimeReleaseTests
     }
 
     [Fact]
+    public void AnInteriorSaveWithNoBodiesStillRefreshesOptionalStops()
+    {
+        var (bodies, pool, city, _) = WalkerCity(24);
+        using (bodies)
+        {
+            try
+            {
+                NativeTravelPace.HiddenTravel = true;
+                bodies.BeforeAdvance(); bodies.Update();
+                Assert.False(bodies.HasBodies);
+                Assert.Empty(pool.Active);
+                NativeInteriorCityView.Configured = true; BuildingManager.IsInsideBuilding = true;
+                long refreshes = city.OptionalStopRefreshes;
+                bodies.BeforeAdvance();
+                Assert.Equal(refreshes, city.OptionalStopRefreshes);
+                bodies.BeforeSave();
+                Assert.Equal(refreshes + 1, city.OptionalStopRefreshes);
+                Assert.False(bodies.HasBodies);
+            }
+            finally { NativeTravelPace.HiddenTravel = false; NativeInteriorCityView.Configured = false; BuildingManager.IsInsideBuilding = false; }
+        }
+    }
+
+    [Fact]
     public void AnUnboundedSliceReleasesEveryBodyLikeSuspend()
     {
         var (sliced, pool) = Walkers(24);

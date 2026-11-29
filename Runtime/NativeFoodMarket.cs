@@ -241,16 +241,27 @@ namespace PersistentCity.Runtime
             if (LiveMenu(r) != FoodLiveMenuRefusal.None) return false;
             var type = BusinessTypeHelper.GetData(r.businessTypeName);
             if (type == null) return false;
-            if (!authoredBagPolicies.TryGetValue(type, out _)) CacheBagPolicy(r);
-            return type.simulator?.GetType() == typeof(FullServiceBusinessSimulator) && !type.hasEntranceFee
-                && authoredBagPolicies.TryGetValue(type, out var bags) && bags.Bags;
+            var facts = new FoodShopFacts
+            {
+                RentedByPlayer = true, Established = true, TypeKnown = true,
+                FullService = type.simulator?.GetType() == typeof(FullServiceBusinessSimulator), EntranceFee = type.hasEntranceFee, Bags = CachedBags(type)
+            };
+            return FoodShopStatus.AdmitsBusiness(facts, r, firstSightBags ??= FirstSightBags);
         }
+        private Func<BuildingRegistration, FoodBagPolicy>? firstSightBags;
+        private FoodBagPolicy FirstSightBags(BuildingRegistration r)
+        {
+            CacheBagPolicy(r);
+            var type = BusinessTypeHelper.GetData(r.businessTypeName);
+            return type == null ? FoodBagPolicy.Unknown : CachedBags(type);
+        }
+        private FoodBagPolicy CachedBags(object type)
+            => authoredBagPolicies.TryGetValue(type, out var cached) && cached != null
+                ? cached.Bags ? FoodBagPolicy.PaperBags : FoodBagPolicy.NoPaperBags : FoodBagPolicy.Unknown;
         private FoodShopFacts ShopFacts(BuildingRegistration r)
         {
             var type = string.IsNullOrWhiteSpace(r.businessTypeName) ? null : BusinessTypeHelper.GetData(r.businessTypeName);
-            var bags = FoodBagPolicy.Unknown;
-            if (type != null && authoredBagPolicies.TryGetValue(type, out var cached) && cached != null)
-                bags = cached.Bags ? FoodBagPolicy.PaperBags : FoodBagPolicy.NoPaperBags;
+            var bags = type == null ? FoodBagPolicy.Unknown : CachedBags(type);
             var facts = new FoodShopFacts
             {
                 CheckoutEligible = checkout.Eligible, ContractRefused = refusedContracts.TryGetValue(r, out _),

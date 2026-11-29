@@ -8,6 +8,7 @@ public sealed class HudLayoutTests
 {
     public static IEnumerable<object[]> Screens()
     {
+        yield return new object[] { 1024f, 768f };
         yield return new object[] { 1280f, 720f };
         yield return new object[] { 1366f, 768f };
         yield return new object[] { 1600f, 900f };
@@ -62,11 +63,24 @@ public sealed class HudLayoutTests
         Assert.True(panel.Inside(new HudRect(0, 0, width, height)));
         Assert.False(panel.Intersects(HudLayout.DialogColumn(width, height)), "panel covers native confirmations at " + width + "x" + height);
         Assert.False(panel.Intersects(HudLayout.ReservedBottomLeft(width, height)));
-        Assert.True(panel.Width >= HudLayout.PanelMinimumWidth);
+        Assert.True(panel.Right <= HudLayout.DialogColumn(width, height).X, "panel reaches the reserved dialog column at " + width + "x" + height);
         Assert.True(close.Inside(panel)); Assert.True(research.Inside(panel));
         Assert.False(close.Intersects(research));
+        Assert.True(close.Width > 0 && research.Width > 0);
         Assert.True(close.Contains(close.X + close.Width / 2, close.Y + close.Height / 2));
-        Assert.True(close.Bottom <= panel.Y + HudLayout.HeaderHeight);
+        Assert.True(close.Bottom <= panel.Y + HudLayout.HeaderHeight(panel));
+        Assert.True(research.Bottom <= panel.Y + HudLayout.HeaderHeight(panel));
+        Assert.True(HudLayout.TitleWidth(panel) >= 0);
+        Assert.True(panel.X + 8 + HudLayout.TitleWidth(panel) <= (HudLayout.StackedHeader(panel) ? close.X : research.X));
+    }
+
+    [Fact]
+    public void ASmallWindowStacksThePanelHeaderInsideTheLeftColumn()
+    {
+        var panel = HudLayout.EconomyPanel(1024, 768);
+        Assert.True(HudLayout.StackedHeader(panel));
+        Assert.Equal(HudLayout.LeftColumnWidth(1024, 768), panel.Width, 3);
+        Assert.False(HudLayout.StackedHeader(HudLayout.EconomyPanel(1280, 720)));
     }
 
     [Fact]
@@ -91,23 +105,55 @@ public sealed class InspectorPointerGateTests
     }
 
     [Fact]
-    public void APausedClickOpensTheRecordWhenTheNativeMouseDidNotRunThisFrame()
+    public void AFallbackOpenClaimsThePressWhenTheNativeMouseRunsLaterInTheFrame()
     {
-        Assert.True(InspectorPointerGate.OpensOnPress(guardInstalled: true, guardDecidedThisFrame: false, guardOwnedThisPress: false, normalView: true, nativeUiUnderPointer: false));
-        Assert.False(InspectorPointerGate.OpensOnPress(true, false, false, normalView: true, nativeUiUnderPointer: true));
-        Assert.False(InspectorPointerGate.OpensOnPress(true, false, false, normalView: false, nativeUiUnderPointer: false));
-        Assert.True(InspectorPointerGate.OpensOnPress(true, true, guardOwnedThisPress: true, normalView: false, nativeUiUnderPointer: true));
-        Assert.False(InspectorPointerGate.OpensOnPress(true, true, guardOwnedThisPress: false, normalView: true, nativeUiUnderPointer: false));
-        Assert.True(InspectorPointerGate.OpensOnPress(false, false, false, true, false));
+        var press = new InspectorPressClaim();
+        Assert.True(press.OpensOnPress(frame: 5, guardInstalled: true, normalView: true, nativeUiUnderPointer: false));
+        Assert.True(press.AlreadyDecided(5, out bool suppress));
+        Assert.True(suppress, "the native mouse must not act on the press that opened the record");
+        Assert.True(press.Owned);
+        Assert.Equal(NativeMouseAction.Suppress, press.Decide(6, pressed: false, released: false, anyButtonDown: true, nativeHoldActive: false, pointerOnInspector: false));
+        Assert.Equal(NativeMouseAction.SuppressAndReleaseHolds, press.Decide(7, false, released: true, anyButtonDown: false, false, false));
+        Assert.Equal(NativeMouseAction.Allow, press.Decide(8, pressed: true, released: false, anyButtonDown: true, nativeHoldActive: false, pointerOnInspector: false));
     }
 
     [Fact]
-    public void ThePanelOwnsPressesOnlyWhileItIsOpenAndFresh()
+    public void ANativeMouseDecisionEarlierInTheFrameDecidesWhetherTheRecordOpens()
     {
-        Assert.True(InspectorPointerGate.OnPanel(fresh: true, panelWidth: 600, panelContainsPointer: true));
-        Assert.False(InspectorPointerGate.OnPanel(fresh: true, panelWidth: 0, panelContainsPointer: true));
-        Assert.False(InspectorPointerGate.OnPanel(fresh: false, panelWidth: 600, panelContainsPointer: true));
-        Assert.False(InspectorPointerGate.OnPanel(fresh: true, panelWidth: 600, panelContainsPointer: false));
+        var press = new InspectorPressClaim();
+        Assert.Equal(NativeMouseAction.Suppress, press.Decide(5, pressed: true, released: false, anyButtonDown: true, nativeHoldActive: false, pointerOnInspector: true));
+        Assert.True(press.OpensOnPress(5, guardInstalled: true, normalView: false, nativeUiUnderPointer: true));
+        press.Reset();
+        Assert.Equal(NativeMouseAction.Allow, press.Decide(9, pressed: true, released: false, anyButtonDown: true, nativeHoldActive: true, pointerOnInspector: true));
+        Assert.False(press.OpensOnPress(9, guardInstalled: true, normalView: true, nativeUiUnderPointer: false));
+        Assert.True(press.AlreadyDecided(9, out bool suppress));
+        Assert.False(suppress);
+    }
+
+    [Fact]
+    public void AFallbackPressIsRefusedOutsideTheNormalViewAndUnclaimedWithoutAGuard()
+    {
+        var press = new InspectorPressClaim();
+        Assert.False(press.OpensOnPress(3, guardInstalled: true, normalView: true, nativeUiUnderPointer: true));
+        Assert.False(press.OpensOnPress(3, guardInstalled: true, normalView: false, nativeUiUnderPointer: false));
+        Assert.False(press.AlreadyDecided(3, out _));
+        Assert.True(press.OpensOnPress(4, guardInstalled: false, normalView: true, nativeUiUnderPointer: false));
+        Assert.False(press.Owned);
+    }
+
+    [Fact]
+    public void ThePanelOwnsPressesWhileOnGuiDrawsItWhateverTheInspectorDoes()
+    {
+        var guard = new InspectorPanelGuard();
+        Assert.False(guard.Contains(50, 50, 1));
+        guard.Drawn(new HudRect(20, 20, 600, 400), frame: 10);
+        Assert.True(guard.Contains(50, 50, 10));
+        Assert.True(guard.Contains(50, 50, 11), "the next frame's native mouse still sees the panel drawn last frame");
+        Assert.False(guard.Contains(700, 50, 11));
+        Assert.False(guard.Contains(50, 50, 12), "a panel no longer drawn stops owning presses");
+        guard.Drawn(new HudRect(20, 20, 600, 400), 12);
+        guard.Drawn(default, 12);
+        Assert.False(guard.Contains(50, 50, 13), "a closed panel stops owning presses");
         var gesture = new InspectorPointerGesture();
         Assert.Equal(NativeMouseAction.Suppress, gesture.Decide(pressed: true, released: false, anyButtonDown: true, nativeHoldActive: false, pointerOnInspector: true));
         Assert.Equal(NativeMouseAction.SuppressAndReleaseHolds, gesture.Decide(false, released: true, anyButtonDown: false, false, false));

@@ -23,7 +23,7 @@ namespace PersistentCity.Core
         public const float StripPadding = 8, BoxPadding = 10;
         public const float ReservedBottomLeftWidth = 480, ReservedBottomLeftHeight = 380;
         public const float DialogHalfWidth = 330;
-        public const float PanelMaximumWidth = 760, PanelMaximumHeight = 620, PanelMinimumWidth = 320;
+        public const float PanelMaximumWidth = 760, PanelMaximumHeight = 620;
         public const float CloseWidth = 140, CloseHeight = 26, ClosePadding = 6;
 
         public static float Scale(float screenWidth, float screenHeight)
@@ -65,18 +65,33 @@ namespace PersistentCity.Core
 
         public static HudRect EconomyPanel(float screenWidth, float screenHeight)
         {
-            float width = Math.Min(PanelMaximumWidth, Math.Max(Math.Min(PanelMinimumWidth, screenWidth - 2 * Margin), LeftColumnWidth(screenWidth, screenHeight)));
+            float width = Math.Min(PanelMaximumWidth, LeftColumnWidth(screenWidth, screenHeight));
             float bottom = ReservedBottomLeft(screenWidth, screenHeight).Y - Gap;
             float height = Math.Min(PanelMaximumHeight, Math.Max(CloseHeight * 4, bottom - Margin));
             return new HudRect(Margin, Margin, width, height);
         }
 
+        public static bool StackedHeader(HudRect panel) => panel.Width < 2 * (CloseWidth + ClosePadding) + ClosePadding;
+
+        private static float ButtonWidth(HudRect panel) => Math.Max(0, Math.Min(CloseWidth, panel.Width - 2 * ClosePadding));
+
         public static HudRect CloseButton(HudRect panel)
-            => new HudRect(panel.Right - ClosePadding - CloseWidth, panel.Y + ClosePadding, CloseWidth, CloseHeight);
+        {
+            float width = ButtonWidth(panel);
+            return new HudRect(panel.Right - ClosePadding - width, panel.Y + ClosePadding, width, CloseHeight);
+        }
 
         public static HudRect ResearchButton(HudRect panel)
-            => new HudRect(panel.Right - 2 * (ClosePadding + CloseWidth), panel.Y + ClosePadding, CloseWidth, CloseHeight);
+        {
+            float width = ButtonWidth(panel);
+            return StackedHeader(panel)
+                ? new HudRect(panel.Right - ClosePadding - width, panel.Y + 2 * ClosePadding + CloseHeight, width, CloseHeight)
+                : new HudRect(panel.Right - 2 * (ClosePadding + CloseWidth), panel.Y + ClosePadding, CloseWidth, CloseHeight);
+        }
 
-        public static float HeaderHeight => CloseHeight + 2 * ClosePadding;
+        public static float TitleWidth(HudRect panel)
+            => Math.Max(0, (StackedHeader(panel) ? CloseButton(panel).X : ResearchButton(panel).X) - panel.X - 12);
+
+        public static float HeaderHeight(HudRect panel) => (StackedHeader(panel) ? 2 : 1) * (CloseHeight + ClosePadding) + ClosePadding;
     }
 }

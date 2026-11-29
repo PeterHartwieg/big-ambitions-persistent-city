@@ -82,6 +82,7 @@ namespace PersistentCity.Runtime
             if (input.type == EventType.KeyDown && input.control && input.keyCode == KeyCode.F8)
             { showEconomy = !showEconomy; economyRefresh.Invalidate(); input.Use(); }
             if (showEconomy) DrawEconomy(); else economyRect = default;
+            inspector.PanelDrawn(economyRect);
             if (researchWindow.Open) researchWindow.Draw(ResearchLedgerNow, researchNames ??= ResearchBusinessName);
             if (!inspectorFailed) inspector.Draw();
         }
@@ -141,10 +142,11 @@ namespace PersistentCity.Runtime
             GUI.color = new Color(.075f, .085f, .105f, 1);
             GUI.DrawTexture(panel, Texture2D.whiteTexture);
             GUI.color = previousColor;
-            GUI.Label(new Rect(panel.x + 8, panel.y + HudLayout.ClosePadding, Math.Max(0, research.x - panel.x - 12), HudLayout.CloseHeight), "PERSISTENT CITY · FOOD BUSINESSES");
+            GUI.Label(new Rect(panel.x + 8, panel.y + HudLayout.ClosePadding, HudLayout.TitleWidth(layout), HudLayout.CloseHeight), "PERSISTENT CITY · FOOD BUSINESSES");
             GUI.Button(research, "Research reports");
             GUI.Button(close, "Close · Ctrl+F8");
-            GUILayout.BeginArea(new Rect(panel.x, panel.y + HudLayout.HeaderHeight, panel.width, panel.height - HudLayout.HeaderHeight), GUI.skin.box);
+            float header = HudLayout.HeaderHeight(layout);
+            GUILayout.BeginArea(new Rect(panel.x, panel.y + header, panel.width, panel.height - header), GUI.skin.box);
             economyLabel ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
             var food = simulation!.View.Food;
             if (food == null)

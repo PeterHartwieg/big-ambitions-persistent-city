@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using PersistentCity.Core;
 using Xunit;
 
@@ -38,6 +39,39 @@ public sealed class FoodShopStatusTests
         Assert.Equal(FoodShopStatus.ContractRefused, FoodShopStatus.Explain(shop));
         shop = OpenOwnerStaffedBurgerShop(); shop.Contract = FoodContractImageState.Failed; shop.ContractFailure = "CargoShape";
         Assert.Equal("Excluded: food contract refused (CargoShape); waiting for a recovery boundary", FoodShopStatus.Explain(shop));
+    }
+
+    [Fact]
+    public void AFreshBurgerRegistrationReadsItsBagPolicyOnFirstSightAndIsAdmitted()
+    {
+        var shop = OpenOwnerStaffedBurgerShop(); shop.Bags = FoodBagPolicy.Unknown;
+        var reads = new List<string>();
+        Assert.True(FoodShopStatus.AdmitsBusiness(shop, "burger", id => { reads.Add(id); return FoodBagPolicy.PaperBags; }));
+        Assert.Equal(new[] { "burger" }, reads);
+        shop.Bags = FoodBagPolicy.PaperBags;
+        Assert.True(FoodShopStatus.AdmitsBusiness(shop, "burger", id => { reads.Add(id); return FoodBagPolicy.Unknown; }));
+        Assert.Single(reads);
+    }
+
+    [Theory]
+    [InlineData("no paper bags")]
+    [InlineData("entrance fee")]
+    [InlineData("self service")]
+    [InlineData("unread policy")]
+    public void AFreshUnsupportedRegistrationIsRefusedAndKeepsItsExclusion(string variant)
+    {
+        var shop = OpenOwnerStaffedBurgerShop(); shop.Bags = FoodBagPolicy.Unknown;
+        var read = FoodBagPolicy.PaperBags;
+        switch (variant)
+        {
+            case "no paper bags": read = FoodBagPolicy.NoPaperBags; break;
+            case "entrance fee": shop.EntranceFee = true; break;
+            case "self service": shop.FullService = false; break;
+            default: read = FoodBagPolicy.Unknown; break;
+        }
+        Assert.False(FoodShopStatus.AdmitsBusiness(shop, 0, _ => read));
+        shop.Bags = read;
+        Assert.Equal(variant == "unread policy" ? FoodShopStatus.BagPolicyPending : FoodShopStatus.Unsupported, FoodShopStatus.Explain(shop));
     }
 
     [Theory]
