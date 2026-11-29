@@ -469,16 +469,17 @@ def save_checkpoint(f, c, name, minute):
 
 SAVE_BOUNDARY_RULE = ('the cold-load extraction boundary, in the sequence of the Rig cold-load template: ft.load the '
                       'copy by name and pause it with a separate ft.time call as the next step; read the FT clock and '
-                      'the live native clock (pcstate keys), whose day and hour must equal the FT clock and whose '
-                      'fractional minute must lie inside that FT minute; let the load-time Clock retime commit at most '
+                      'the live native clock (pcstate keys); extract the copy file\'s native day, hour and fractional '
+                      'minute with pcsave while the copy is loaded and paused, which must lie inside the FT minute and '
+                      'which the live native clock must equal exactly; let the load-time Clock retime commit at most '
                       'once and write its report while readiness is awaited; then verify the configured '
                       'GameClockFactor with a pcstate read of AccountingDiagnostics; then read both clocks again right '
                       'before the save, with no later retime commit or restart, where the native clock must equal the '
-                      'load read exactly; save the first checkpoint and extract its native day, hour and fractional '
-                      'minute with pcsave while the city is still loaded, which must equal the save-boundary native '
-                      'clock exactly; pcsave needs a loaded city, so nothing is extracted before the load; the FT clock '
-                      'reads whole minutes, the native clock catches drift inside 06:00, and the PC cold-load digest '
-                      'of the reloaded first checkpoint must equal the one the receipts pinned')
+                      'copy extraction exactly; save the first checkpoint and extract its native day, hour and '
+                      'fractional minute with pcsave while the city is still loaded, which must equal the copy '
+                      'extraction exactly; pcsave needs a loaded city, so nothing is extracted before the load; the FT '
+                      'clock reads whole minutes, the native clock catches drift inside 06:00, and the PC cold-load '
+                      'digest of the reloaded first checkpoint must equal the one the receipts pinned')
 
 EXTRACTION_OUTPUT = ('the flow runner pcsave summary (pcsave/<label>.summary.json): the native clock is its top-level '
                      'native; the raw RIG-PCSAVE take reply carries the same object at after.summary.native')
@@ -526,20 +527,24 @@ def outside_ft_minute(state_at, native):
     return day != int(d) or hour != h or not m <= minute < m + 1
 
 
-def save_boundary_failures(state_at, factor, extraction, load_state, load_native, diagnostics, readiness_lines,
-                           later_lines, boundary_state, boundary_native):
+def save_boundary_failures(state_at, factor, source, extraction, load_state, load_native, diagnostics,
+                           readiness_lines, later_lines, boundary_state, boundary_native):
     out = []
     load_read, boundary_read = ft_clock(load_state), ft_clock(boundary_state)
-    loaded = native_clock(load_native)
+    pinned = extraction_clock(source)
     checkpoint = extraction_clock(extraction)
+    if None in pinned:
+        out.append('the copy extraction has no native day, hour and minute')
+    elif outside_ft_minute(state_at, pinned):
+        out.append('the copy extraction is outside the pinned FT minute')
     if None in checkpoint:
         out.append('the extraction has no native day, hour and minute')
     if not load_read.get('paused'):
         out.append('the clock was not paused at the first read after the load')
     if f"day {load_read.get('day')} {load_read.get('time')}" != state_at:
         out.append('the clock moved between the load and the first read')
-    if outside_ft_minute(state_at, loaded):
-        out.append('the native clock after the load is outside the pinned FT minute')
+    if native_clock(load_native) != pinned:
+        out.append('the native clock moved between the load and the pause')
     configured = ((diagnostics or {}).get('value') or {}).get('configuredCalendarFactor')
     if not isinstance(configured, (int, float)) or abs(configured - factor) > 1e-9:
         out.append('the configured GameClockFactor is not the declared one')
@@ -555,10 +560,10 @@ def save_boundary_failures(state_at, factor, extraction, load_state, load_native
         out.append('a Clock retime committed or restarted after readiness')
     if any(boundary_read.get(k) != load_read.get(k) for k in ('day', 'time', 'paused', 'speed')):
         out.append('the clock was unpaused, moved or changed speed before the save')
-    if native_clock(boundary_native) != loaded:
+    if native_clock(boundary_native) != pinned:
         out.append('the native clock moved before the save')
-    if None not in checkpoint and checkpoint != native_clock(boundary_native):
-        out.append('the checkpoint extraction does not equal the native clock at the save')
+    if None not in checkpoint and checkpoint != pinned:
+        out.append('the checkpoint extraction does not equal the copy extraction')
     return out
 
 
@@ -591,9 +596,20 @@ def prepare_existing(f, name, spec):
                                                   'run the on_stop steps'), 'candidate')
     load_native = f.add('pc.state', c, dict(
         action='keys', record='load native clock: the reply native (day, hour, minute)',
-        expect=f"native day and hour equal to step {clock['id']}'s expected FT clock ({ex['state_at']}), and the "
-               'fractional minute at least that FT minute and below the next one (the FT clock truncates the minute)',
         boundary_of=clock['id'], rule=SAVE_BOUNDARY_RULE,
+        on_mismatch='stop the chunk before any timing and publish no fixtures record; run the on_stop steps'),
+        'candidate')
+    source = f.add('pc.save_extract', c, dict(
+        save=copy, consumes=EXTRACTION_OUTPUT, after_load_of=copy,
+        record='copy native clock: native day, hour and minute (fractional) as serialized in the loaded copy file',
+        expect=f"native day and hour equal to step {clock['id']}'s expected FT clock ({ex['state_at']}), the "
+               'fractional minute at least that FT minute and below the next one (the FT clock truncates the '
+               f"minute), and step {load_native['id']}'s reply native equal to it, compared exactly, fractional "
+               'minute included',
+        boundary_of=load_native['id'], rule=SAVE_BOUNDARY_RULE,
+        requires='a loaded city: pcsave is refused at the main menu (ops_city_required), so it runs after the load '
+                 'and pause; the copy file is not written before the checkpoint save, which uses its own name',
+        read_only='pcsave copies the file before it deserializes it',
         on_mismatch='stop the chunk before any timing and publish no fixtures record; run the on_stop steps'),
         'candidate')
     readiness = f.add('pc.readiness', c, dict(
@@ -647,9 +663,9 @@ def prepare_existing(f, name, spec):
                                           'on_stop steps'), 'candidate')
     boundary_native = f.add('pc.state', c, dict(
         action='keys', record='save boundary native clock: the reply native (day, hour, minute)',
-        expect=f"native day, hour and minute equal to step {load_native['id']}'s reply native, compared exactly, "
-               'fractional minute included',
-        boundary_of=load_native['id'], rule=SAVE_BOUNDARY_RULE,
+        expect=f"native day, hour and minute equal to step {source['id']}'s native in its pcsave summary, "
+               'compared exactly, fractional minute included',
+        boundary_of=source['id'], rule=SAVE_BOUNDARY_RULE,
         on_mismatch='stop the chunk before the save and publish no fixtures record; run the on_stop steps'),
         'candidate')
     save_checkpoint(f, c, name, start)
@@ -658,8 +674,8 @@ def prepare_existing(f, name, spec):
     f.add('pc.save_extract', c, dict(
         save=first, consumes=EXTRACTION_OUTPUT, after_load_of=copy,
         record='first checkpoint native clock: native day, hour and minute (fractional) as serialized',
-        expect=f"native day, hour and minute equal to step {boundary_native['id']}'s reply native, compared exactly, "
-               'fractional minute included',
+        expect=f"native day, hour and minute equal to step {source['id']}'s native in its pcsave summary, "
+               'compared exactly, fractional minute included',
         boundary_of=boundary_native['id'], rule=SAVE_BOUNDARY_RULE,
         requires='a loaded city: pcsave is refused at the main menu (ops_city_required), so it runs in this process '
                  'right after the checkpoint save, as the Rig cold-load template does',
