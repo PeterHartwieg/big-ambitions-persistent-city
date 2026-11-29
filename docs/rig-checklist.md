@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **29 November, Mac (rig 29d), build `3e8e9114`**. PR #398 recorded 1 PASS / 0 PARTIAL / 2 FAIL / 1 NOT RUN. The opening hold had one hidden pre-attachment sample in each arm. Burger admission stayed refused. Native FastForward, confirmed morning catch-up and street met the mod-work p95 gate. [29d results](#rig-results---29-november-2026-mac-rig-29d-pr-398-checks-9a-5-and-6-at-3e8e9114).
 - **29 November, Mac (rig 29c), build `330171ae`**. PR #398 checks 8 and 9a via #400 recorded 1 PASS / 0 PARTIAL / 1 FAIL / 3 NOT RUN. Rival currency and shop status passed. The 08:00 hold line was hidden during the first 24 positive-wait samples. It was still visible 11.052 s after the first zero-wait sample; 39 intervening held ticks prevented verifying the grace period after the last one. [29c results](#rig-results---29-november-2026-mac-rig-29c-pr-398-checks-8-and-9a-at-330171ae).
 - **29 November, Mac (rig 29b), build `4047fff0`**. PR #398 recorded 0 PASS / 2 PARTIAL / 0 FAIL / 2 NOT RUN. The 60× and 1× street windows passed at 4.0520 and 3.6359 ms recorder-off mod-work p95 (provisional), with zero spikes ≥30 ms. [29b results](#rig-results---29-november-2026-mac-rig-29b-pr-398-checks-at-4047fff0).
 - **29 November, Mac (rig 29a), build `55bc66ea`**. PR #396 checks recorded 2 PASS / 1 PARTIAL / 0 FAIL / 1 NOT RUN. Same-process reload and cold startup passed. Recorder-off mod-work p95 was 2.5828 ms (provisional). [29a results](#rig-results---29-november-2026-mac-rig-29a-pr-396-checks-at-55bc66ea).
@@ -28743,3 +28744,125 @@ The original receipt, isolated preferences, SaveGames directory inventory, all 2
 The full log and strict post-quit gates both passed. The bridge quit marker was present, and the post-quit log contained no RLO `ArgumentNullException` through `CustomerDraw` and `PopulationDirector.OnDestroy`. Raw evidence is in the local run directory `persistent-city-rig-2026-11-29c-mac`.
 
 Refs #398 #400
+
+## Rig results - 29 November 2026 (Mac, rig 29d): PR #398 checks 9a, 5 and 6 at 3e8e9114
+
+**1 PASS / 0 PARTIAL / 2 FAIL / 1 NOT RUN.** The count includes the optional #396 latch check. The pointer, hover and visual checks #398 1, 2, 3, 4, 7 and 9b stay in Peter's playtest.
+
+| Check | Verdict | Evidence |
+| --- | --- | --- |
+| #398 9a, first-morning hold | FAIL | At 18:52:21.068 CET the clock waited for 0.4259203 s with `heldLine: ""` and `heldLineVisible: false` before simulation attachment. The confirmed 07:59 arm repeated it at 18:56:18.234 CET. The line appeared after attachment and was hidden on the first zero-wait read in each arm. |
+| #398 5, Burger shop | FAIL | At 19:03:20 CET the open economy panel projection showed `Excluded: food contract refused; waiting for a recovery boundary` for the confirmed owner-staffed Burger shop. The matching image passed with one offer, while the boundary projection showed `phase: Refused`, `desired: false` and zero recoveries pending. |
+| #398 6, native FastForward and rest | PASS | Native FastForward, confirmed 08:00 catch-up and normal street measured 3.1777, 0.6995 and 2.2557 ms mod-work p95 respectively, with zero spikes ≥30 ms. The long sleep hit the rig's wake-confirmation timeout. A shorter native sleep confirmed the morning wake. |
+| #396 4, Living Population Unknown latch | NOT RUN | `rlo_option` is Boolean-only and needs to force the in-city Living Population read to Unknown. |
+
+The fetched product tip was `3e8e9114146a1ad960be4a8c025cebfcefc9dc09`. The package built against the isolated player's Managed assemblies. The first launch used the package's default crowd caps and was stopped. The evidence runs loaded the same rebuilt DLL with the specified 256 pedestrians, 64 vehicles and 120 m. The build uses schema 1 and FoodChoicePriceWeight 1.2. Game build 3682 ran with Agent Rig #142. The Burger panel replay and performance used the windowed isolated launch.
+
+| Input | SHA-256 |
+| --- | --- |
+| Rebuilt and live `PersistentCity.dll` | `0859df5c2968b1c6ca85fa61b7c9eec51fc92ef6c0df441668780b2cf845d5c7` |
+| Previously staged and restored `PersistentCity.dll` | `ecc28228b99bc53ff0185d7b911c641a61f07912de052e56bcab46595a283bae` |
+| 29c candidate `PersistentCity.dll` | `6180770c14c1448a1fb8f4cbebe298302dbdd571fbfaa4352630459e62002b94` |
+| Live `AgentRigOps.dll`, checkout `318c55a1cc6b26aec3f219b9032e9f0596bc9639` | `1a5a1f07473177823277b5ec2f0a50a8a623537da9516b634997bf2550730591` |
+| RLO 1.0.35 `RealLifeOverhaul.dll` | `626e9f8e4f4f95d735711635b9c269f33ad356897d3d943af929a7d965ba97ba` |
+| Street Food 0.10.12 `FoodTrucks.dll` | `7771637dcfcc254544548c72d8a84de56acb6f4863a4c47111f0376c3494c0f4` |
+| Sealed `FT GR5 13f Timing v1` | `2c7049452e843925399c5d8e7cb3460cf7304d6ecb9439258881d437b79fe6c4` |
+| Sealed `FT playtest a13 d41 bed` | `e8b024f2881fbc095110acd78443b20f5c02b916e844acbfab1036a1e496d075` |
+| Sealed `FT Destination Home Indoor 20261022` | `1d32eca0d0732c0cab2c3f381cd3d85a9e818233f19d20a96e6d78ace63dd60c` |
+| Sealed `FT Modpack120 Rerun Paid Rent Proof` | `303427a2e72715e2631f3429ade6c6bdda3de53bec70db90f841ec3a788547cf` |
+
+`install-mac.py --stage-mod PersistentCity` retained receipt backups `20261129T174845Z` and `20261129T175108Z`. The original package and receipt were backed up in the first of those. The live staged-mod line matched the rebuilt hash on each launch.
+
+### Check 9a. First-morning hold
+
+The main run used the 256 pedestrians, 64 vehicles and 120 m gate profile. The first call to `clock arm_new_game_start` immediately after the gate-profile launch returned `{"error":"ops_hook_not_ready"}`. The plain Normal new city, `FT RIGTMP-29d-Dawn`, first reported day 1 at 08:00 at 18:52:14.388 CET. After returning to the initialized menu, the same player confirmed `new_game.live.verified: true` for `FT RIGTMP-29d-PreEight`, paused at day 1 07:59 at 18:56:17.000 CET. The panel stayed closed for both runs. Accounting samples followed a one-second schedule from the first city read through 15 seconds past 08:00.
+
+| Arm | CET | Sample | `waitingSeconds` | `heldLineVisible` | `heldLine` |
+| --- | --- | --- | ---: | --- | --- |
+| 08:00 | 18:52:21.068 | First road-prep sample and failure | 0.4259203 | false | `""` |
+| 08:00 | 18:52:22.287 | First visible road-prep line | 1.6848826 | true | Persistent City: calendar held 1 s while the road network is prepared. Ctrl+F8: details. |
+| 08:00 | 18:53:16.087 | Middle | 55.5111425 | true | Persistent City: calendar held 55 s while 1506 residents start the 08:00 plans; routes are being planned. Ctrl+F8: details. |
+| 08:00 | 18:54:09.071 | Last non-empty line of the opening hold | 108.3983383 | true | Persistent City: calendar held 108 s while the 08:00 city events finish. Ctrl+F8: details. |
+| 08:00 | 18:54:09.951 | First empty line at release | 0 | false | `""` |
+| 08:00 | 18:54:19.969 | Last non-empty line in the trace, a brief later hold | 0.4283341 | true | Persistent City: calendar held 0 s while residents catch up (0.0 game min behind). Ctrl+F8: details. |
+| 07:59 | 18:56:18.234 | First road-prep sample and failure | 0.4196762 | false | `""` |
+| 07:59 | 18:56:19.226 | First visible road-prep line | 1.4291455 | true | Persistent City: calendar held 1 s while the road network is prepared. Ctrl+F8: details. |
+| 07:59 | 18:57:11.111 | Middle | 53.3807997 | true | Persistent City: calendar held 53 s while 1292 residents start the 07:59 plans; routes are being planned. Ctrl+F8: details. |
+| 07:59 | 18:58:00.131 | Last non-empty line of the opening hold | 102.4033522 | true | Persistent City: calendar held 102 s while the 07:59 city events finish. Ctrl+F8: details. |
+| 07:59 | 18:58:01.141 | First empty line at release | 0 | false | `""` |
+| 07:59 | 18:58:12.132 | Last non-empty line, at 08:02 on a brief later hold | 0.6890706 | true | Persistent City: calendar held 0 s while residents catch up (0.0 game min behind). Ctrl+F8: details. |
+
+At the first positive wait in each city, `logicalMinute` was null and `accountingDetail` was “Calendar held now for 0.4 s while the road network is prepared. Longest recovery 0.0 s.” The shared HUD decision still requires an attached city for the line. From attachment onwards, 16/16 road-prep samples in the 08:00 arm and 18/18 in the 07:59 arm were visible. Both traces had zero occurrences of `0.00 lag`. The 08:00 arm sampled 130 times (110 positive), and the 07:59 arm sampled 126 times (106 positive).
+
+During the 08:00 hold at 18:53:16.087 CET, `accountingDetail` was “Calendar held now for 55.5 s while 1506 residents start the 08:00 plans; routes are being planned. Longest recovery 0.0 s.” At release and 15.114 s later it read “Calendar held now for 0.0 s while residents catch up (0.0 game min behind). Longest recovery 108.5 s.” The 07:59 arm's release and final read used the same wording with 102.7 s. Both traces kept `heldLineVisible: false` whenever the line was empty, including every zero-wait read after release.
+
+`maxRecoverySeconds` was 108.5072397 s at 08:00 and 102.7373637 s in the pre-08:00 arm. The fresh city armed for 07:59 did its main startup planning at 07:59 and crossed 08:00 with only brief holds. Rig 29c recorded 148.84 s, 24 hidden road-prep samples and a visible empty line at +11.052 s. Rig 29d observed one hidden road-prep sample in each arm and cleared the line on the first zero-wait sample.
+
+### Check 5. Owner-staffed Burger shop
+
+In `FT RIGTMP-29d-PreEight` at 36 3rd Street, and again in the windowed disposable `FT RIGTMP-29d-Shop` at 32 3rd Street, the fixture established a fast-food restaurant without a reload between creation and the checks. In both, the industrial grill changed from `ba:itemname_undefined` to `ba:itemname_burger` with `confirmed: true`. The shop listed Burger as its only available product and held 80 Burgers and 160 paper bags. `shop_edit start_register_shift` confirmed `WorkActivity`, `working_in_player_building: true` and `job_instance: null`. Clock readback showed the activity `Running`.
+
+At 19:03:20 CET on day 2 at 15:01, Ctrl+F8 opened the panel and `EconomyPanelDiagnostics` returned `shops: []` and:
+
+> FT RIGTMP-29d Burger · 32 3rd Street: Excluded: food contract refused; waiting for a recovery boundary
+
+Ctrl+F8 closed it on the next read. The windowed panel followed `false → true → false` and the same line persisted. At 36 3rd Street it was still present on day 1 at 09:01, after the 09:00 boundary, with the owner's `WorkActivity` still running. Both `FoodDiagnostics` reads showed an active food market. The old string `Excluded: unsupported menu or business type` never appeared for either Burger shop.
+
+The 32 3rd Street stamp read reported one offer, `refusal: None` and `matches: true`. The boundary read reported `phase: Refused`, `passed: true`, `desired: false`, `managed: false`, `nextBoundary: native` and zero pending recoveries. The shop was excluded from Persistent City despite the confirmed menu and owner shift and matching eligibility image. The optional no-paper-bag control was skipped.
+
+### Check 6. Native FastForward, rest and street timing
+
+The FastForward arm used `FT RIGTMP-29d-Shop` reloaded from its pre-shop checkpoint, outdoors at (215, 0), with 1,000 residents and 2,000 visitors. `clock set mode fast_forward` and `clock read` confirmed `native_speed: FastForward`, `is_fast_forwarding: true`, time scale 6 and the bridge minutes multiplier at 1×. The recorder ran through the transition and 60 seconds after confirmation, from day 2 15:13 to 16:33 in FastForward. Native Normal was confirmed after the window.
+
+Rig 29b measured 4.052 ms p95 and 17.127 ms max on the Mac with the bridge at 60×. That window averaged 25.68 FPS. The 29d native FastForward window measured 3.178 ms p95 and 16.962 ms max, with a whole-frame average of 37.61 FPS. The speed modes and launch conditions differ. Playtest 29b on Windows reported 3–5 FPS at startup and 4 FPS after rest. These Mac results are provisional on a shared host.
+
+The rest arm used the disposable copy `FT RIGTMP-29d-RestRent` of `FT Modpack120 Rerun Paid Rent Proof`. The rented home was 34 3rd Street. A native `getitem` fixture command supplied a paid Modern Single Bed, and bridge `place` placed it on the verified floor square. The rig read the bed as residential, player-owned and free. Persistent City was active and the normal clock had settled before the window.
+
+- The first candidate, `FT playtest a13 d41 bed`, had a live residential bed. Persistent City stopped on the older development save format. In the second candidate, `FT Destination Home Indoor 20261022`, the disposable did not have a rented bed and `rest start` returned `ops_rest_no_bed`.
+- At 19:16:07 CET in the compatible fixture, the 377-minute `rest start` targeted day 2 07:00 from 00:42. The request returned `ops_rest_timeout` at 19:17:58. The later `rest read` at native 07:03 showed `resting: false`, `time_machine_running: false`, `slept: true`, `time_machine_seen: true` and `job.state: failed` with `woke_at: null`. The in-rig deadline is 110 real seconds. `rest start` needs to keep the wake observation open for a longer native sleep to cover this full arm. The truncated sample is included as timing evidence.
+- A follow-up sample started after that observed wake. It recorded 1,126 frames over 19.266 s, with 0.7577 ms mod-work p95 and 18.0158 ms max, zero ≥30 ms mod spikes and whole-frame p95/max 23.326/429.932 ms, or 58.44 FPS average. Host load was not sampled at both ends of this follow-up.
+- The shorter retry began at native 07:13 and targeted 08:00. At 19:19:06.726 CET, `rest start` returned `confirmed: true` and `rest read` reported `job.state: done`, `phase: awake`, `time_machine_seen: true` and `woke_at: 08:00`. The window continued for 34 s after confirmation. At 08:00 and after, the 2,103 recorded frames had mod-work p95 of 0.6995 ms. The 71 preceding 07:00-hour frames had p95 of 5.4307 ms.
+
+#### Mod work
+
+| Window | CET time | Seconds / frames | p95 / max ms | Spikes ≥30 ms | Mac load at start → end |
+| --- | --- | ---: | ---: | ---: | --- |
+| Native FastForward | 19:06:16.010 to 19:07:18.473 | 62.463 / 2349 | 3.1777 / 16.9618 | 0/0 | 6.29/5.43/4.56 → 5.62/5.43/4.62 |
+| Long native rest, truncated by rig timeout | 19:16:07.157 to 19:17:58.883 | 111.725 / 392 | 11.3815 / 18.0307 | 0/0 | 4.58/4.70/4.56 → 3.65/4.36/4.44 |
+| Confirmed native rest and catch-up | 19:18:47.087 to 19:19:40.932 | 53.845 / 2174 | 1.2493 / 25.9805 | 0/0 | 4.58/4.52/4.49 → 5.23/4.69/4.56 |
+| Return to street at 1× | 19:20:09.806 to 19:22:10.725 | 120.919 / 4814 | 2.2557 / 20.5639 | 0/0 | 4.74/4.62/4.53 → 5.96/5.23/4.79 |
+
+- Native FastForward had coverage `complete: true`, validity `valid: true`, and save counters `0 attempted / 0 allowed / 0 refused`.
+  - Zero mod-work spikes ≥30 ms.
+- Long native rest, truncated by rig timeout had coverage `complete: true`, validity `valid: true`, and save counters `115 attempted / 0 allowed / 115 refused`.
+  - Zero mod-work spikes ≥30 ms.
+- Confirmed native rest and catch-up had coverage `complete: true`, validity `valid: true`, and save counters `2230 attempted / 0 allowed / 2230 refused`.
+  - Zero mod-work spikes ≥30 ms.
+- Return to street at 1× had coverage `complete: true`, validity `valid: true`, and save counters `4840 attempted / 0 allowed / 4840 refused`.
+  - Zero mod-work spikes ≥30 ms.
+
+#### Whole-frame timing
+
+| Window | p95 / max ms | Average FPS |
+| --- | ---: | ---: |
+| Native FastForward | 31.8381 / 1328.4406 | 37.61 |
+| Long native rest, truncated by rig timeout | 345.0533 / 609.7191 | 3.51 |
+| Confirmed native rest and catch-up | 23.7694 / 608.8852 | 40.38 |
+| Return to street at 1× | 34.3424 / 642.5638 | 39.81 |
+
+The player walked out of the apartment to the street at day 2 08:17. The clock read native Normal at the 1× multiplier from the start of the street window through the final 08:56 read. The street averaged 39.81 FPS after the verified wake. The long sleep's observed 3.51 FPS was during the native time skip. Playtest 29b's 4 FPS was observed after rest on Windows.
+
+The test profile's native save preferences read 5 minutes, 3 saves and `prevent_autosave: false`. The `--rig-test` guard suppressed actual autosaves after each load and before and after each window. No save entered native work in the windows. A small rig follow-up is to expose native autosave scheduling control for measured runs. The guard intercepted 4,840 save requests in 4,814 street frames.
+
+### Restore and log gate
+
+The native clock was confirmed Normal at 1× and the new-game start was disarmed and unpatched before quit. The original 5-minute and 3-save preferences matched. The rig deleted all seven named disposable saves and native sidecars, removed the new character and shop sign directories, and removed two portraits generated while loading sealed fixtures that had no corresponding portrait in the baseline. The original receipt, 98 SaveGames directories and all 2,424 SaveGames and ModsLocal file hashes matched. Sealed fixture hashes, AgentRigOps and the original Persistent City DLL matched their pre-run values. All three isolated PIDs quit via the bridge. Final player status was stopped and the lease reported `held: false, pending: 0`.
+
+The full and post-quit rig log checker returned exit 0 for all three sessions, with a quit marker for each. The strict post-quit Unity-exception scan **failed for PID 86763**, during the shutdown that completed at 19:01:30 CET, and passed for PIDs 85856 and 89329. The standard checker counted zero Food Trucks exceptions. The exception scan found these two unallowed teardown errors in PID 86763.
+
+- `NullReferenceException: Object reference not set to an instance of an object` in native `Employee.RevertAgentProperties` from `FullServiceEmployee.OnDestroy`.
+- `ArgumentNullException: Value cannot be null.` (`Parameter name: key`) in `CustomerEntriesHelper.GetBusinessCustomerEntries`, through RLO `CustomerDraw` and `PopulationDirector.OnDestroy`.
+
+Raw replies, logs and restore manifests are in the local `persistent-city-rig-2026-11-29d-mac` run directory.
+
+Refs #398 #402
