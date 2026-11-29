@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace PersistentCity.Core
 {
@@ -23,6 +25,44 @@ namespace PersistentCity.Core
         public FoodContractImageState Contract;
         public string ContractFailure;
         public bool CanServe;
+    }
+
+    public sealed class AuthoredBagPolicyCache
+    {
+        public const string PaperBagTag = "ba:businesstag_customersneedpaperbags";
+        public const int MaximumTags = 128;
+        private sealed class Entry { internal Entry(bool bags) { Bags = bags; } internal readonly bool Bags; }
+        private readonly Func<object, IReadOnlyList<string>?> readTags;
+        private ConditionalWeakTable<object, Entry> policies = new ConditionalWeakTable<object, Entry>();
+
+        public AuthoredBagPolicyCache(Func<object, IReadOnlyList<string>?> readTags)
+            => this.readTags = readTags ?? throw new ArgumentNullException(nameof(readTags));
+
+        public long Reads { get; private set; }
+
+        public FoodBagPolicy Cached(object? type)
+            => type != null && policies.TryGetValue(type, out var known) ? known.Bags ? FoodBagPolicy.PaperBags : FoodBagPolicy.NoPaperBags : FoodBagPolicy.Unknown;
+
+        public FoodBagPolicy FirstSight(object? type)
+        {
+            if (type == null) return FoodBagPolicy.Unknown;
+            if (policies.TryGetValue(type, out _)) return Cached(type);
+            Reads++;
+            var tags = readTags(type);
+            bool bags = false;
+            if (tags != null && tags.Count <= MaximumTags)
+            {
+                bool valid = true;
+                for (int i = 0; i < tags.Count && valid; i++) valid = !string.IsNullOrWhiteSpace(tags[i]);
+                if (valid) for (int i = 0; i < tags.Count && !bags; i++) bags = tags[i] == PaperBagTag;
+            }
+            policies.Add(type, new Entry(bags));
+            return Cached(type);
+        }
+
+        public void Forget(object? type) { if (type != null) policies.Remove(type); }
+
+        public void Clear() => policies = new ConditionalWeakTable<object, Entry>();
     }
 
     public static class FoodShopStatus

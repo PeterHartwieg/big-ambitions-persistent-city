@@ -87,22 +87,32 @@ namespace PersistentCity.Core
 
     public sealed class InspectorPanelGuard
     {
-        private HudRect panel;
-        private int drawnFrame = -10;
+        private HudRect panel, closing;
+        private int drawnFrame = -10, closingFrame = -10;
 
-        public void Drawn(HudRect area, int frame) { panel = area; drawnFrame = frame; }
+        public void Drawn(HudRect area, int frame)
+        {
+            if (area.Width <= 0 && panel.Width > 0 && frame - drawnFrame <= 1 && frame >= drawnFrame) { closing = panel; closingFrame = frame; }
+            panel = area; drawnFrame = frame;
+        }
 
         public bool Contains(float x, float y, int frame)
-            => frame - drawnFrame <= 1 && frame >= drawnFrame && panel.Width > 0 && panel.Contains(x, y);
+            => frame - drawnFrame <= 1 && frame >= drawnFrame && panel.Width > 0 && panel.Contains(x, y)
+                || frame == closingFrame && closing.Width > 0 && closing.Contains(x, y);
     }
 
     public sealed class InspectorPressClaim
     {
         private readonly InspectorPointerGesture gesture = new InspectorPointerGesture();
-        private int decidedFrame = -1, ownedFrame = -1;
+        private int decidedFrame = -1, ownedFrame = -1, claimedFrame = -1;
         private bool suppress;
 
         public bool Owned => gesture.Owned;
+
+        public void ExpireStale(int frame, bool pressed)
+        {
+            if (pressed && gesture.Owned && frame != claimedFrame) gesture.Reset();
+        }
 
         public bool AlreadyDecided(int frame, out bool suppressNative)
         {
@@ -113,7 +123,9 @@ namespace PersistentCity.Core
         public NativeMouseAction Decide(int frame, bool pressed, bool released, bool anyButtonDown, bool nativeHoldActive, bool pointerOnInspector)
         {
             decidedFrame = frame;
+            ExpireStale(frame, pressed);
             var action = gesture.Decide(pressed, released, anyButtonDown, nativeHoldActive, pointerOnInspector);
+            if (pressed && gesture.Owned) claimedFrame = frame;
             if (pointerOnInspector && action != NativeMouseAction.Allow) ownedFrame = frame;
             suppress = action != NativeMouseAction.Allow;
             return action;
@@ -123,11 +135,11 @@ namespace PersistentCity.Core
         {
             if (guardInstalled && decidedFrame == frame) return ownedFrame == frame;
             if (!normalView || nativeUiUnderPointer) return false;
-            if (guardInstalled) { gesture.Claim(); decidedFrame = ownedFrame = frame; suppress = true; }
+            if (guardInstalled) { gesture.Claim(); decidedFrame = ownedFrame = claimedFrame = frame; suppress = true; }
             return true;
         }
 
-        public void Reset() { gesture.Reset(); decidedFrame = ownedFrame = -1; suppress = false; }
+        public void Reset() { gesture.Reset(); decidedFrame = ownedFrame = claimedFrame = -1; suppress = false; }
     }
 
     public sealed class InspectorPointerGesture

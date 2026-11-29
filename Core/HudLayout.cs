@@ -89,6 +89,10 @@ namespace PersistentCity.Core
                 : new HudRect(panel.Right - 2 * (ClosePadding + CloseWidth), panel.Y + ClosePadding, CloseWidth, CloseHeight);
         }
 
+        public const string FullTitle = "PERSISTENT CITY · FOOD BUSINESSES", ShortTitle = "PERSISTENT CITY";
+
+        public static string Title(HudRect panel) => StackedHeader(panel) ? ShortTitle : FullTitle;
+
         public static float TitleWidth(HudRect panel)
             => Math.Max(0, (StackedHeader(panel) ? CloseButton(panel).X : ResearchButton(panel).X) - panel.X - 12);
 

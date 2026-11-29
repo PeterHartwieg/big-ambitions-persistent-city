@@ -169,6 +169,7 @@ namespace PersistentCity.Runtime
             int frame = Time.frameCount;
             if (press.AlreadyDecided(frame, out bool decided)) return decided;
             bool pressed = Input.GetMouseButtonDown(0);
+            press.ExpireStale(frame, pressed);
             bool released = Input.GetMouseButtonUp(0);
             bool anyDown = Input.GetMouseButton(0);
             bool hold = !press.Owned && pressed && ((bool)leftHeld!.GetValue(null) || (bool)rightHeld!.GetValue(null));

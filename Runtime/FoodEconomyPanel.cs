@@ -142,7 +142,7 @@ namespace PersistentCity.Runtime
             GUI.color = new Color(.075f, .085f, .105f, 1);
             GUI.DrawTexture(panel, Texture2D.whiteTexture);
             GUI.color = previousColor;
-            GUI.Label(new Rect(panel.x + 8, panel.y + HudLayout.ClosePadding, HudLayout.TitleWidth(layout), HudLayout.CloseHeight), "PERSISTENT CITY · FOOD BUSINESSES");
+            GUI.Label(new Rect(panel.x + 8, panel.y + HudLayout.ClosePadding, HudLayout.TitleWidth(layout), HudLayout.CloseHeight), HudLayout.Title(layout));
             GUI.Button(research, "Research reports");
             GUI.Button(close, "Close · Ctrl+F8");
             float header = HudLayout.HeaderHeight(layout);
