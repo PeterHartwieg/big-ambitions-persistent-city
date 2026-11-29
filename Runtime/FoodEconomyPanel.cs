@@ -62,21 +62,23 @@ namespace PersistentCity.Runtime
         private void OnGUI()
         {
             bool preparing = HudPreparing();
+            double waiting = NativeCityClock.WaitingSeconds;
+            var hud = HudStatusNow(preparing, waiting);
             if (failed || preparing)
             {
+                if (hud == HudStatus.Held) { DrawStatusLine(HeldLine(waiting)); return; }
                 if (failed && !ReferenceEquals(pausedFor, status)) { pausedFor = status; pausedText = "Persistent City is paused. " + status; }
                 string message = failed ? pausedText!
-                    : simulation != null && ReferenceEquals(saveIdentity, SaveGameManager.Current)
-                        ? PreparingAccountingText
-                        : NativeCityClock.Active ? PreparingAccountingText : "Persistent City: " + (status.Length == 0 ? "Preparing the city." : status);
+                    : HudCityOurs() || NativeCityClock.Active ? PreparingAccountingText
+                    : "Persistent City: " + (status.Length == 0 ? "Preparing the city." : status);
                 DrawStatusBox(message);
                 return;
             }
-            if (simulation == null || !ReferenceEquals(saveIdentity, SaveGameManager.Current)) return;
+            if (!HudCityOurs()) return;
             GUI.depth = -10000;
-            if (NativeCityClock.Refused && !showEconomy) DrawStatusBox(RefusedAccountingText);
-            else if (HeldLineDue() && !showEconomy) DrawStatusLine(HeldLine());
-            else if (NativeCityClock.BoundaryClips > 0 && !showEconomy) DrawStatusLine(BoundaryAccountingText);
+            if (hud == HudStatus.Refused) DrawStatusBox(RefusedAccountingText);
+            else if (hud == HudStatus.Held) DrawStatusLine(HeldLine(waiting));
+            else if (hud == HudStatus.Boundary) DrawStatusLine(BoundaryAccountingText);
             var input = Event.current;
             if (input.type == EventType.MouseUp && input.button == 0) inspector.GuiReleased();
             if (input.type == EventType.KeyDown && input.control && input.keyCode == KeyCode.F8)
@@ -203,7 +205,7 @@ namespace PersistentCity.Runtime
                 var rival = EconomyPanelLines.Rival(simulation.FreeRivalOutflow());
                 var scopes = food.ScopeList;
                 var places = new Dictionary<string, IPlaceView>(StringComparer.Ordinal);
-                foreach (var p in simulation.View.PlaceList) if (!places.ContainsKey(p.Id)) places.Add(p.Id, p);
+                if (scopes.Count > 0) foreach (var p in simulation.View.PlaceList) if (!places.ContainsKey(p.Id)) places.Add(p.Id, p);
                 int pages = Math.Max(1, (scopes.Count + FoodFeedbackV2.ShopsPerPage - 1) / FoodFeedbackV2.ShopsPerPage);
                 return new {
                     active = true, panelOpen = showEconomy, shopPage = Math.Min(economyShopPage, pages - 1) + 1, shopPages = pages,

@@ -186,4 +186,107 @@ public sealed class RigObservabilityTests
         Assert.Contains(CalendarHold.Cause(facts), CalendarHold.Detail(facts));
         Assert.StartsWith("Calendar held now for 150.4 s while ", CalendarHold.Detail(facts));
     }
+
+    static HudStatus Hud(bool failed = false, bool preparing = false, bool ours = true, bool refused = false, double waiting = 0,
+        bool clipped = false, bool panel = false)
+        => CalendarHold.Hud(failed, preparing, ours, refused, waiting, clipped, panel);
+
+    [Fact]
+    public void RoadPreparationHoldOnOurCityShowsTheRoadNetworkLine()
+    {
+        Assert.Equal(HudStatus.Held, Hud(preparing: true, waiting: .29));
+        Assert.Equal(HudStatus.Held, Hud(preparing: true, waiting: .1));
+        Assert.Equal("Persistent City: calendar held 0 s while the road network is prepared. Ctrl+F8: details.",
+            CalendarHold.ActiveLine(Facts(ready: false, waiting: .1)));
+        Assert.Equal("Persistent City: calendar held 24 s while the road network is prepared. Ctrl+F8: details.",
+            CalendarHold.ActiveLine(Facts(ready: false, waiting: 24.6)));
+        Assert.Equal(HudStatus.Preparing, Hud(preparing: true, ours: false, waiting: 24));
+        Assert.Equal(HudStatus.Preparing, Hud(preparing: true, waiting: 0));
+        Assert.Equal(HudStatus.Preparing, Hud(preparing: true, refused: true, waiting: 24));
+        Assert.Equal(HudStatus.Paused, Hud(failed: true, preparing: true, waiting: 24));
+    }
+
+    [Fact]
+    public void ResidentPlanHoldShowsTheResidentsAndRoutesLine()
+    {
+        Assert.Equal(HudStatus.Held, Hud(waiting: 95, clipped: true));
+        Assert.Equal(HudStatus.Held, Hud(waiting: .1));
+        Assert.Equal("Persistent City: calendar held 0 s while 1452 residents start the 08:00 plans; routes are being planned. Ctrl+F8: details.",
+            CalendarHold.ActiveLine(Facts(due: 1452, planning: true, waiting: .1)));
+        Assert.Equal("Persistent City: calendar held 95 s while 1452 residents start the 08:00 plans; routes are being planned. Ctrl+F8: details.",
+            CalendarHold.ActiveLine(Facts(due: 1452, planning: true, waiting: 95.3)));
+    }
+
+    [Fact]
+    public void ReleasedHoldDrawsNoStaleHeldLine()
+    {
+        Assert.Equal(HudStatus.None, Hud(waiting: 0));
+        Assert.Equal(HudStatus.Boundary, Hud(waiting: 0, clipped: true));
+        Assert.Equal(HudStatus.None, Hud(waiting: double.NaN));
+        Assert.Equal("", CalendarHold.ActiveLine(Facts(waiting: 0)));
+    }
+
+    [Fact]
+    public void RefusedCityKeepsTheRefusedBox()
+    {
+        Assert.Equal(HudStatus.Refused, Hud(refused: true));
+        Assert.Equal(HudStatus.Refused, Hud(refused: true, waiting: 148, clipped: true));
+        Assert.False(CalendarHold.Shown(true, 148));
+        Assert.Equal(HudStatus.None, Hud(refused: true, panel: true));
+    }
+
+    [Fact]
+    public void OpenEconomyPanelHidesTheHeldLine()
+    {
+        Assert.Equal(HudStatus.None, Hud(waiting: 95, panel: true));
+        Assert.Equal(HudStatus.None, Hud(waiting: .1, panel: true));
+        Assert.Equal(HudStatus.Preparing, Hud(preparing: true, waiting: 24, panel: true));
+        Assert.Equal(HudStatus.Preparing, Hud(preparing: true, waiting: .1, panel: true));
+        Assert.Equal(HudStatus.None, Hud(waiting: 0, clipped: true, panel: true));
+        Assert.Equal(HudStatus.None, Hud(ours: false, waiting: 95));
+    }
+
+    [Fact]
+    public void HudAndDiagnosticsShareOneHeldLineDecision()
+    {
+        string root = CapabilityReportTests.Root();
+        string panel = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Runtime", "FoodEconomyPanel.cs"));
+        string status = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Runtime", "AccountingStatus.cs"));
+        int gui = panel.IndexOf("private void OnGUI()", StringComparison.Ordinal);
+        string draw = panel.Substring(gui, panel.IndexOf("var input = Event.current;", gui, StringComparison.Ordinal) - gui);
+        Assert.Contains("double waiting = NativeCityClock.WaitingSeconds;\n            var hud = HudStatusNow(preparing, waiting);", draw);
+        Assert.Equal(2, Regex.Matches(draw, Regex.Escape("DrawStatusLine(HeldLine(waiting))")).Count);
+        Assert.Equal(2, Regex.Matches(draw, Regex.Escape("hud == HudStatus.Held")).Count);
+        Assert.DoesNotContain("PacingAffected", draw);
+        Assert.Contains("double waiting = NativeCityClock.WaitingSeconds;\n                string drawnHeld = HudStatusNow(HudPreparing(), waiting) == HudStatus.Held ? HeldLine(waiting) : \"\";", status);
+        Assert.Contains("waitingSeconds = waiting,", status);
+        Assert.Contains("heldLine = drawnHeld, heldLineVisible = drawnHeld.Length > 0,", status);
+    }
+
+    [Fact]
+    public void HeldTextKeepsItsRefreshCadenceAcrossBriefHolds()
+    {
+        double step = CalendarHold.TextRefreshSeconds;
+        var plans = CalendarHold.Phase(false, false, true);
+        Assert.False(CalendarHold.RefreshText(10, 10 + step / 2, .02, .03, plans, plans));
+        Assert.False(CalendarHold.RefreshText(10, 10 + step / 2, .05, .02, plans, plans));
+        Assert.True(CalendarHold.RefreshText(10 + step, 10 + step, .02, .03, plans, plans));
+        Assert.True(CalendarHold.RefreshText(10, 10 + step / 2, .02, 148, plans, plans));
+        Assert.True(CalendarHold.RefreshText(10, 10 + step / 2, .02, step, plans, plans));
+    }
+
+    [Fact]
+    public void NewHoldPhaseRefreshesTheHeldTextBeforeTheDeadline()
+    {
+        double step = CalendarHold.TextRefreshSeconds;
+        var roads = CalendarHold.Phase(false, false, false);
+        var plans = CalendarHold.Phase(false, false, true);
+        Assert.Equal(CalendarHold.Classify(Facts(ready: false)), roads);
+        Assert.Equal(CalendarHold.Classify(Facts(due: 412, planning: true)), plans);
+        Assert.True(CalendarHold.RefreshText(10, 10 + step / 2, .27, .40, plans, roads));
+        Assert.True(CalendarHold.RefreshText(10, 10 + step / 2, .45, .40, plans, roads));
+        Assert.True(CalendarHold.RefreshText(10, 10 + step / 2, .1, .05, roads, plans));
+        Assert.Equal(CalendarHold.Classify(Facts(retime: true, ready: false)), CalendarHold.Phase(true, false, false));
+        Assert.Equal(CalendarHold.Classify(Facts(rebuild: true)), CalendarHold.Phase(false, true, true));
+    }
 }
