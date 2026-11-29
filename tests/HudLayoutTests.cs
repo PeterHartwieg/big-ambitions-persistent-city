@@ -314,6 +314,7 @@ public sealed class InspectorPointerGateTests
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
+    [InlineData(3)]
     public void AfterAGuiFirstCloseTheGuiReleaseLetsTheNextFreshClickReachTheGame(int nextFrameCase)
     {
         var press = new InspectorPressClaim();
@@ -333,9 +334,15 @@ public sealed class InspectorPointerGateTests
             Assert.Equal(NativeMouseAction.Allow, press.Decide(11, pressed: true, released: false, anyButtonDown: true, nativeHoldActive: false, pointerOnInspector: false));
             Assert.False(press.Owned, "a fresh street click after the Close release goes to the game");
         }
-        else
+        else if (nextFrameCase == 2)
         {
             Assert.Equal(NativeMouseAction.SuppressAndReleaseHolds, press.Decide(11, pressed: true, released: true, anyButtonDown: false, nativeHoldActive: false, pointerOnInspector: false));
+        }
+        else
+        {
+            Assert.Equal(NativeMouseAction.Allow, press.Decide(11, pressed: true, released: true, anyButtonDown: true, nativeHoldActive: false, pointerOnInspector: false));
+            Assert.False(press.Owned, "a held street press batched with the Close release goes to the game");
+            Assert.Equal(NativeMouseAction.Allow, press.Decide(12, pressed: false, released: true, anyButtonDown: false, nativeHoldActive: false, pointerOnInspector: false));
         }
         Assert.Equal(NativeMouseAction.Allow, press.Decide(13, true, false, true, false, false));
     }

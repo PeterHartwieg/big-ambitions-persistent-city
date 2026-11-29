@@ -181,8 +181,8 @@ namespace PersistentCity.Runtime
             if (press.AlreadyDecided(frame, out bool decided)) return decided;
             bool pressed = Input.GetMouseButtonDown(0);
             bool released = Input.GetMouseButtonUp(0);
-            press.ExpireStale(frame, pressed, released);
             bool anyDown = Input.GetMouseButton(0);
+            press.ExpireStale(frame, pressed, released, anyDown);
             bool hold = !press.Owned && pressed && ((bool)leftHeld!.GetValue(null) || (bool)rightHeld!.GetValue(null));
             bool onPanel = !press.Owned && pressed && PointerOnPanel(CurrentMouse());
             bool onInspector = onPanel || !press.Owned && pressed && !hold && PointerOnInspector(CurrentMouse());

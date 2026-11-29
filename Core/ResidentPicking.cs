@@ -113,9 +113,9 @@ namespace PersistentCity.Core
 
         public bool Owned => gesture.Owned;
 
-        public void ExpireStale(int frame, bool pressed, bool released = false)
+        public void ExpireStale(int frame, bool pressed, bool released = false, bool anyButtonDown = false)
         {
-            bool lateClose = frame == lateCloseFrame && (!lateCloseReleased || released);
+            bool lateClose = frame == lateCloseFrame && (!lateCloseReleased || released && !anyButtonDown);
             if (pressed && gesture.Owned && frame != claimedFrame && !lateClose) gesture.Reset();
         }
 
@@ -133,7 +133,7 @@ namespace PersistentCity.Core
         public NativeMouseAction Decide(int frame, bool pressed, bool released, bool anyButtonDown, bool nativeHoldActive, bool pointerOnInspector)
         {
             decidedFrame = frame; decidedPress = pressed;
-            ExpireStale(frame, pressed, released);
+            ExpireStale(frame, pressed, released, anyButtonDown);
             var action = gesture.Decide(pressed, released, anyButtonDown, nativeHoldActive, pointerOnInspector);
             if (pressed && gesture.Owned) claimedFrame = frame;
             if (pointerOnInspector && action != NativeMouseAction.Allow) ownedFrame = frame;
