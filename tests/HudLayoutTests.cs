@@ -218,7 +218,7 @@ public sealed class InspectorPointerGateTests
         var press = new InspectorPressClaim();
         guard.Drawn(previous, 9);
         Assert.False(guard.Contains(580, 30, 10), "after a resize the Close button lies outside the previous bounds");
-        guard.Closed(resized, 10); press.ClaimPanelClose(10, guardInstalled: true);
+        guard.Closed(resized, 10); press.ClaimPanelClose(10, guardInstalled: true, inputPressedThisFrame: !nextFrame);
         guard.Drawn(default, 10);
         Assert.True(guard.Contains(580, 30, 10), "raycasts in the close frame still see the panel OnGUI drew");
         int nativeFrame = nextFrame ? 11 : 10;
@@ -233,7 +233,7 @@ public sealed class InspectorPointerGateTests
         Assert.Equal(NativeMouseAction.SuppressAndReleaseHolds, press.Decide(12, false, true, false, false, false));
         Assert.Equal(NativeMouseAction.Allow, press.Decide(13, true, false, true, false, guard.Contains(900, 700, 13)));
         var unguarded = new InspectorPressClaim();
-        unguarded.ClaimPanelClose(10, guardInstalled: false);
+        unguarded.ClaimPanelClose(10, guardInstalled: false, inputPressedThisFrame: true);
         Assert.False(unguarded.Owned);
     }
 
@@ -257,5 +257,56 @@ public sealed class InspectorPointerGateTests
         var direct = new InspectorPressClaim();
         Assert.True(direct.OpensOnPress(5, true, true, false));
         Assert.Equal(NativeMouseAction.Allow, direct.Decide(30, pressed: true, released: false, anyButtonDown: true, nativeHoldActive: false, pointerOnInspector: false));
+    }
+
+    [Fact]
+    public void AfterAResizeTheNativePollFirstInTheFrameSeesTheCurrentPanelAndOnGuiOnlyClosesASuppressedPress()
+    {
+        var previous = new HudRect(20, 20, 300, 400);
+        var current = new HudRect(20, 20, 600, 400);
+        var guard = new InspectorPanelGuard();
+        var press = new InspectorPressClaim();
+        guard.Drawn(previous, 9);
+        Assert.False(guard.Contains(580, 30, 10));
+        Assert.True(guard.Contains(580, 30, 10, current), "the native hit test uses the panel's current bounds");
+        Assert.Equal(NativeMouseAction.Suppress, press.Decide(10, true, false, true, false, guard.Contains(580, 30, 10, current)));
+        Assert.True(press.AcceptsPanelPress(10, guardInstalled: true));
+        press.ClaimPanelClose(10, guardInstalled: true, inputPressedThisFrame: true);
+        Assert.True(press.AlreadyDecided(10, out bool suppressed));
+        Assert.True(suppressed);
+        Assert.False(guard.Contains(580, 30, 30, current), "a panel no longer drawn does not own presses at its current bounds");
+
+        var allowed = new InspectorPressClaim();
+        Assert.Equal(NativeMouseAction.Allow, allowed.Decide(10, true, false, true, false, pointerOnInspector: false));
+        Assert.False(allowed.AcceptsPanelPress(10, guardInstalled: true), "OnGUI must not close on a press the game already acted on");
+        Assert.True(allowed.AcceptsPanelPress(10, guardInstalled: false));
+        Assert.True(allowed.AcceptsPanelPress(11, guardInstalled: true));
+        var idle = new InspectorPressClaim();
+        Assert.Equal(NativeMouseAction.Allow, idle.Decide(10, false, false, false, false, false));
+        Assert.True(idle.AcceptsPanelPress(10, guardInstalled: true), "a poll that saw no press yet does not veto a Close OnGUI receives first");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheFrameAfterCloseAFreshClickReachesTheGameAndTheHeldCloseButtonStaysOwned(bool freshClick)
+    {
+        var press = new InspectorPressClaim();
+        press.ClaimPanelClose(10, guardInstalled: true, inputPressedThisFrame: true);
+        Assert.True(press.AlreadyDecided(10, out bool suppressed));
+        Assert.True(suppressed);
+        if (freshClick)
+        {
+            Assert.Equal(NativeMouseAction.SuppressAndReleaseHolds, press.Decide(10, false, released: true, anyButtonDown: false, false, false));
+            Assert.Equal(NativeMouseAction.Allow, press.Decide(11, pressed: true, released: false, anyButtonDown: true, nativeHoldActive: false, pointerOnInspector: false));
+        }
+        else
+        {
+            Assert.Equal(NativeMouseAction.Suppress, press.Decide(11, pressed: false, released: false, anyButtonDown: true, nativeHoldActive: false, pointerOnInspector: false));
+            Assert.Equal(NativeMouseAction.SuppressAndReleaseHolds, press.Decide(12, false, released: true, anyButtonDown: false, false, false));
+        }
+        var skipped = new InspectorPressClaim();
+        skipped.ClaimPanelClose(10, guardInstalled: true, inputPressedThisFrame: true);
+        Assert.Equal(NativeMouseAction.Allow, skipped.Decide(11, pressed: true, released: false, anyButtonDown: true, nativeHoldActive: false, pointerOnInspector: false));
     }
 }

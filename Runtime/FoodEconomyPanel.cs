@@ -142,7 +142,7 @@ namespace PersistentCity.Runtime
             var input = Event.current;
             if (input.type == EventType.MouseDown && input.button == 0)
             {
-                if (close.Contains(input.mousePosition)) { inspector.PanelClosed(panel); showEconomy = false; economyRect = default; input.Use(); return; }
+                if (close.Contains(input.mousePosition) && inspector.AcceptsPanelPress()) { inspector.PanelClosed(panel); showEconomy = false; economyRect = default; input.Use(); return; }
                 if (research.Contains(input.mousePosition)) { researchWindow.Toggle(); input.Use(); }
             }
             var previousColor = GUI.color;

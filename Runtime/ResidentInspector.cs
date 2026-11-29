@@ -147,7 +147,9 @@ namespace PersistentCity.Runtime
 
         private bool PointerOnPopupNow() => visible && Fresh && selectedId != null && popup.Contains(CurrentMouse()) && NormalView() || PointerOnPanel(CurrentMouse());
 
-        private bool PointerOnPanel(Vector2 at) => panelGuard.Contains(at.x, at.y, Time.frameCount);
+        private bool PointerOnPanel(Vector2 at) => panelGuard.Contains(at.x, at.y, Time.frameCount, HudLayout.EconomyPanel(Screen.width, Screen.height));
+
+        public bool AcceptsPanelPress() => press.AcceptsPanelPress(Time.frameCount, clickGuard != null && !guardFailed);
 
         public void PanelDrawn(Rect area) => panelGuard.Drawn(new HudRect(area.x, area.y, area.width, area.height), Time.frameCount);
 
@@ -155,7 +157,7 @@ namespace PersistentCity.Runtime
         {
             int frame = Time.frameCount;
             panelGuard.Closed(new HudRect(area.x, area.y, area.width, area.height), frame);
-            press.ClaimPanelClose(frame, clickGuard != null && !guardFailed);
+            press.ClaimPanelClose(frame, clickGuard != null && !guardFailed, Input.GetMouseButtonDown(0));
         }
 
         private static bool MouseRunPrefix()

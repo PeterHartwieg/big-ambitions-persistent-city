@@ -98,22 +98,24 @@ namespace PersistentCity.Core
 
         public void Closed(HudRect area, int frame) { closing = area; closingFrame = frame; }
 
-        public bool Contains(float x, float y, int frame)
-            => frame - drawnFrame <= 1 && frame >= drawnFrame && panel.Width > 0 && panel.Contains(x, y)
+        public bool Contains(float x, float y, int frame) => Contains(x, y, frame, default);
+
+        public bool Contains(float x, float y, int frame, HudRect current)
+            => frame - drawnFrame <= 1 && frame >= drawnFrame && panel.Width > 0 && (panel.Contains(x, y) || current.Width > 0 && current.Contains(x, y))
                 || frame == closingFrame && closing.Width > 0 && closing.Contains(x, y);
     }
 
     public sealed class InspectorPressClaim
     {
         private readonly InspectorPointerGesture gesture = new InspectorPointerGesture();
-        private int decidedFrame = -1, ownedFrame = -1, claimedFrame = -1, closeFrame = -10;
-        private bool suppress;
+        private int decidedFrame = -1, ownedFrame = -1, claimedFrame = -1, lateCloseFrame = -10;
+        private bool suppress, decidedPress;
 
         public bool Owned => gesture.Owned;
 
         public void ExpireStale(int frame, bool pressed)
         {
-            if (pressed && gesture.Owned && frame != claimedFrame && frame != closeFrame + 1) gesture.Reset();
+            if (pressed && gesture.Owned && frame != claimedFrame && frame != lateCloseFrame) gesture.Reset();
         }
 
         public bool AlreadyDecided(int frame, out bool suppressNative)
@@ -124,7 +126,7 @@ namespace PersistentCity.Core
 
         public NativeMouseAction Decide(int frame, bool pressed, bool released, bool anyButtonDown, bool nativeHoldActive, bool pointerOnInspector)
         {
-            decidedFrame = frame;
+            decidedFrame = frame; decidedPress = pressed;
             ExpireStale(frame, pressed);
             var action = gesture.Decide(pressed, released, anyButtonDown, nativeHoldActive, pointerOnInspector);
             if (pressed && gesture.Owned) claimedFrame = frame;
@@ -137,18 +139,22 @@ namespace PersistentCity.Core
         {
             if (guardInstalled && decidedFrame == frame) return ownedFrame == frame;
             if (!normalView || nativeUiUnderPointer) return false;
-            if (guardInstalled) { gesture.Claim(); decidedFrame = ownedFrame = claimedFrame = frame; suppress = true; }
+            if (guardInstalled) { gesture.Claim(); decidedFrame = ownedFrame = claimedFrame = frame; suppress = decidedPress = true; }
             return true;
         }
 
-        public void ClaimPanelClose(int frame, bool guardInstalled)
+        public bool AcceptsPanelPress(int frame, bool guardInstalled)
+            => !guardInstalled || decidedFrame != frame || !decidedPress || suppress;
+
+        public void ClaimPanelClose(int frame, bool guardInstalled, bool inputPressedThisFrame)
         {
             if (!guardInstalled) return;
-            gesture.Claim(); claimedFrame = closeFrame = frame;
-            if (decidedFrame != frame) { decidedFrame = frame; suppress = true; }
+            gesture.Claim(); claimedFrame = frame;
+            lateCloseFrame = inputPressedThisFrame ? -10 : frame + 1;
+            if (decidedFrame != frame) { decidedFrame = frame; suppress = decidedPress = true; }
         }
 
-        public void Reset() { gesture.Reset(); decidedFrame = ownedFrame = claimedFrame = -1; closeFrame = -10; suppress = false; }
+        public void Reset() { gesture.Reset(); decidedFrame = ownedFrame = claimedFrame = -1; lateCloseFrame = -10; suppress = decidedPress = false; }
     }
 
     public sealed class InspectorPointerGesture
