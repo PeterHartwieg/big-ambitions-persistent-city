@@ -343,8 +343,12 @@ namespace PersistentCity.Core
             internal Entry(string key) { Key = key; }
             internal readonly string Key;
             internal FoodContractImage? Image;
-            internal bool Invalidated, Preparing, PrepareQueued, RecoveryQueued;
-            internal long RefusedHour = -1, LastRecoveryHour = -1;
+            internal bool Invalidated, Preparing, PrepareQueued, RecoveryQueued, RefusedOwned;
+            internal long RefusedHour = -1, LastRecoveryHour = -1, RefusedSequence = -1, ImageSequence = -1;
+            internal FoodRecoveryRefusal LastRecoveryRefusal = FoodRecoveryRefusal.None;
+            internal bool FreshSinceRefusal
+                => Image != null && Image.Passed && !Invalidated
+                   && (Image.BuiltHour > RefusedHour || !RefusedOwned && ImageSequence > RefusedSequence);
             internal FoodContractReadiness LastReadiness = FoodContractReadiness.NoImage;
             internal long LastBoundary = -1;
             internal long VerifiedCatalogue = -1;
@@ -382,13 +386,21 @@ namespace PersistentCity.Core
             if (!entries.TryGetValue(key, out var e)) return FoodContractPhase.Clean;
             var image = e.Image;
             if (e.RefusedHour >= 0)
-                return image != null && image.Passed && image.BuiltHour > e.RefusedHour ? FoodContractPhase.Recovering : FoodContractPhase.Refused;
+                return e.FreshSinceRefusal ? FoodContractPhase.Recovering : FoodContractPhase.Refused;
             if (image == null) return e.Invalidated || e.Preparing ? FoodContractPhase.Dirty : FoodContractPhase.Clean;
             if (!image.Passed) return FoodContractPhase.Refused;
             return e.Preparing ? FoodContractPhase.Rebuilding : FoodContractPhase.Published;
         }
         public FoodContractImage? Image(string key) => entries.TryGetValue(key, out var e) ? e.Image : null;
         public long RefusedHour(string key) => entries.TryGetValue(key, out var e) ? e.RefusedHour : -1;
+        public bool RefusedOwned(string key) => entries.TryGetValue(key, out var e) && e.RefusedHour >= 0 && e.RefusedOwned;
+        public FoodRecoveryRefusal LastRecoveryRefusal(string key)
+            => entries.TryGetValue(key, out var e) && e.RefusedHour >= 0 ? e.LastRecoveryRefusal : FoodRecoveryRefusal.None;
+        public FoodRecoveryRefusal RecoveryStatus(string key, long hour)
+        {
+            if (!entries.TryGetValue(key, out var e) || e.RefusedHour < 0) return FoodRecoveryRefusal.NotRefused;
+            return e.RefusedOwned && hour <= e.RefusedHour ? FoodRecoveryRefusal.SameHour : e.LastRecoveryRefusal;
+        }
         public FoodContractReadiness LastReadiness(string key, out long boundary)
         {
             boundary = -1;
@@ -437,9 +449,13 @@ namespace PersistentCity.Core
             var e = Track(image.Key);
             if (e == null) return FoodContractPhase.Clean;
             e.Image = image; e.Invalidated = false; e.Preparing = false; e.VerifiedCatalogue = image.CatalogueRevision; Publishes++;
+            e.ImageSequence = Publishes;
             e.Watched = image.Passed ? Copy(image.Definitions) : Union(image.Definitions, e.Watched);
-            if (e.RefusedHour >= 0 && image.Passed && image.BuiltHour > e.RefusedHour && !e.RecoveryQueued)
-            { e.RecoveryQueued = true; recovery.Enqueue(e); }
+            if (e.RefusedHour >= 0 && e.FreshSinceRefusal)
+            {
+                if (!e.RefusedOwned) e.LastRecoveryHour = -1;
+                if (!e.RecoveryQueued) { e.RecoveryQueued = true; recovery.Enqueue(e); }
+            }
             return Phase(image.Key);
         }
         private static FoodDefinitionDependency[] Copy(IReadOnlyList<FoodDefinitionDependency> source)
@@ -467,23 +483,29 @@ namespace PersistentCity.Core
             if (!entries.TryGetValue(current.Key, out var e) || !ReferenceEquals(e.Image, current) || next.Key != current.Key) return false;
             e.Image = next; return true;
         }
-        public void Refuse(string key, long hour)
+        public void Refuse(string key, long hour) => Refuse(key, hour, true);
+        public void Refuse(string key, long hour, bool everOwned)
         {
             var e = Track(key);
             if (e == null) return;
             Refusals++;
-            if (e.RefusedHour < 0) e.RefusedHour = hour;
+            if (e.RefusedHour < 0) { e.RefusedHour = hour; e.RefusedOwned = everOwned; e.LastRecoveryRefusal = FoodRecoveryRefusal.None; }
+            else e.RefusedOwned |= everOwned;
+            e.RefusedSequence = Publishes;
         }
 
         public FoodRecoveryRefusal RecoveryGate(string key, long hour, bool handoffComplete, bool liveNativeCustomers)
         {
             if (!entries.TryGetValue(key, out var e) || e.RefusedHour < 0) return FoodRecoveryRefusal.NotRefused;
-            if (hour <= e.RefusedHour) return FoodRecoveryRefusal.SameHour;
-            var image = e.Image;
-            if (image == null || !image.Passed || e.Invalidated || image.BuiltHour <= e.RefusedHour || image.BuiltHour < hour - 1)
+            return e.LastRecoveryRefusal = Gate(e, hour, handoffComplete, liveNativeCustomers);
+        }
+        private static FoodRecoveryRefusal Gate(Entry e, long hour, bool handoffComplete, bool liveNativeCustomers)
+        {
+            if (e.RefusedOwned && hour <= e.RefusedHour) return FoodRecoveryRefusal.SameHour;
+            if (hour < e.RefusedHour || !e.FreshSinceRefusal || e.Image!.BuiltHour < hour - 1)
                 return FoodRecoveryRefusal.NoFreshImage;
             if (!handoffComplete) return FoodRecoveryRefusal.HandoffPending;
-            if (liveNativeCustomers) return FoodRecoveryRefusal.LiveNativeCustomers;
+            if (e.RefusedOwned && liveNativeCustomers) return FoodRecoveryRefusal.LiveNativeCustomers;
             return FoodRecoveryRefusal.None;
         }
         public int TakeRecoveries(long hour, List<string> into, int maximum = RecoveriesPerFrame)
@@ -506,8 +528,7 @@ namespace PersistentCity.Core
         }
         public bool RequeueRecovery(string key)
         {
-            if (!entries.TryGetValue(key, out var e) || e.RefusedHour < 0 || e.RecoveryQueued || e.Image == null || !e.Image.Passed
-                || e.Image.BuiltHour <= e.RefusedHour) return false;
+            if (!entries.TryGetValue(key, out var e) || e.RefusedHour < 0 || e.RecoveryQueued || !e.FreshSinceRefusal) return false;
             e.RecoveryQueued = true; recovery.Enqueue(e); return true;
         }
         public void Recovered(string key)

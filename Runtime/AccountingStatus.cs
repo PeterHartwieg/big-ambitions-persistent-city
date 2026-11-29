@@ -40,7 +40,7 @@ namespace PersistentCity.Runtime
             || !ReferenceEquals(saveIdentity, SaveGameManager.Current) || routes == null || !routes.ReadyForPopulation);
         private bool HudCityOurs() => simulation != null && ReferenceEquals(saveIdentity, SaveGameManager.Current);
         private HudStatus HudStatusNow(bool preparing, double waiting)
-            => CalendarHold.Hud(failed, preparing, HudCityOurs(), NativeCityClock.Refused, waiting,
+            => CalendarHold.Hud(failed, preparing, CalendarHold.HoldOwner(HudCityOurs(), NativeCityClock.Active), NativeCityClock.Refused, waiting,
                 NativeCityClock.BoundaryClips > 0, showEconomy);
         private string AccountingDetailLine(bool fresh)
             => NativeCityClock.Refused ? RefusedAccountingText

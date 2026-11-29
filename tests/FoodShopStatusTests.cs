@@ -138,4 +138,18 @@ public sealed class FoodShopStatusTests
         shop = OpenOwnerStaffedBurgerShop(); shop.CheckoutEligible = false;
         Assert.Equal(FoodShopStatus.CheckoutUnavailable, FoodShopStatus.Explain(shop));
     }
+    [Fact]
+    public void ARefusedShopSaysWhatItsRecoveryWaitsFor()
+    {
+        var shop = OpenOwnerStaffedBurgerShop(); shop.CanServe = false; shop.ContractRefused = true;
+        Assert.Equal(FoodShopStatus.ContractRefused, FoodShopStatus.Explain(shop));
+        shop.Recovery = FoodRecoveryRefusal.SameHour;
+        Assert.Equal("Excluded: food contract refused this hour; checked again at the next hour boundary", FoodShopStatus.Explain(shop));
+        shop.Recovery = FoodRecoveryRefusal.LiveNativeCustomers;
+        Assert.Contains("no native customers inside", FoodShopStatus.Explain(shop));
+        shop.Recovery = FoodRecoveryRefusal.HandoffPending;
+        Assert.Contains("hand-back", FoodShopStatus.Explain(shop));
+        shop.Recovery = FoodRecoveryRefusal.NoFreshImage; shop.Contract = FoodContractImageState.Failed; shop.ContractFailure = "Stock";
+        Assert.Equal("Excluded: food contract refused (Stock); waiting for a recovery boundary", FoodShopStatus.Explain(shop));
+    }
 }

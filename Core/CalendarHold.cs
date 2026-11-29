@@ -44,6 +44,8 @@ namespace PersistentCity.Core
             => now >= nextRefresh || phase != cachedPhase
                 || waitingSeconds < cachedWaitingSeconds && cachedWaitingSeconds >= TextRefreshSeconds;
 
+        public static bool HoldOwner(bool cityAttached, bool clockBoundToSave) => cityAttached || clockBoundToSave;
+
         public static HudStatus Hud(bool failed, bool preparing, bool ours, bool refused, double waitingSeconds, bool boundaryClipped, bool economyOpen)
         {
             if (failed) return HudStatus.Paused;

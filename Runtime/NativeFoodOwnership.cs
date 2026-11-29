@@ -261,9 +261,12 @@ namespace PersistentCity.Runtime
             bool own = NativeFoodMarket.IsBuying(reg) || NativeSaleProbe.IsProbing(reg);
             return own || RloOverrule.AdmitsNative(NativeShopPath.Process, Suppress(reg, BatchHour(__instance)));
         }
-        private static bool GenerateCustomers(BuildingRegistration registration) => RloOverrule.AdmitsNative(NativeShopPath.Generation, Suppress(registration, Hour));
+        private static bool GenerateCustomers(BuildingRegistration registration)
+            => FoodHookTeardown.LeaveToNative(registration, SaveGameManager.Current, SaveGameManager.Current?.modData)
+               || RloOverrule.AdmitsNative(NativeShopPath.Generation, Suppress(registration, Hour));
         private static bool CustomerDraw(Address address, ref List<CustomerEntry> __result)
         {
+            if (FoodHookTeardown.LeaveToNative(address, SaveGameManager.Current, SaveGameManager.Current?.modData)) return true;
             EnsureSave();
             if (!addresses.TryGetValue(address, out var reg) || RloOverrule.AdmitsNative(NativeShopPath.Draw, Suppress(reg, Hour))) return true;
             SuppressedDraws++; __result = new List<CustomerEntry>(); return false;
