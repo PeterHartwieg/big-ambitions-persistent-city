@@ -146,7 +146,7 @@ namespace PersistentCity.Runtime
             return type.Length <= BusinessTypes.MaximumNameLength ? type : BusinessTypes.None;
         }
 
-        public static Dictionary<string, string> ReadBusinessTypes(Dictionary<string, string>? reuse = null)
+        public static Dictionary<string, string> ReadBusinessTypes(Dictionary<string, string>? reuse = null, AddressKeyCache? keys = null)
         {
             var types = reuse ?? new Dictionary<string, string>(StringComparer.Ordinal);
             types.Clear();
@@ -159,7 +159,8 @@ namespace PersistentCity.Runtime
                 if (registration == null || controller.building.BuildingType == "ba:buildingtype_residential") continue;
                 string type = EstablishedType(registration);
                 if (type.Length == 0 || string.IsNullOrWhiteSpace(registration.StreetName)) continue;
-                types["address:" + Uri.EscapeDataString(registration.StreetName) + ":" + registration.StreetNumber.ToString(CultureInfo.InvariantCulture)] = type;
+                types[keys != null ? keys.BuildingKey(controller, registration.StreetName, registration.StreetNumber)
+                    : AddressKeyCache.BuildingKey(registration.StreetName, registration.StreetNumber)] = type;
             }
             return types;
         }

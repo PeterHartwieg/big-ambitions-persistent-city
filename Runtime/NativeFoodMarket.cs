@@ -31,8 +31,8 @@ namespace PersistentCity.Runtime
         private readonly Dictionary<string, CityBuildingController> shopControllers = new Dictionary<string, CityBuildingController>(StringComparer.Ordinal);
         private long lastOwnershipRefresh = -1;
         private readonly Dictionary<string, string> supplyExclusions = new Dictionary<string, string>(StringComparer.Ordinal);
-        private sealed class BagPolicy { internal BagPolicy(bool bags) { Bags = bags; } internal readonly bool Bags; }
-        private ConditionalWeakTable<object, BagPolicy> authoredBagPolicies = new ConditionalWeakTable<object, BagPolicy>();
+        private AuthoredBagPolicyCache? bagPolicyCache;
+        private AuthoredBagPolicyCache authoredBagPolicies => bagPolicyCache ??= new AuthoredBagPolicyCache(AuthoredTags);
         private readonly Dictionary<Type, FieldInfo?> authoredTagFields = new Dictionary<Type, FieldInfo?>();
         private sealed class ContractRefusal { internal ContractRefusal(long hour) { Hour = hour; } internal readonly long Hour; }
         private ConditionalWeakTable<BuildingRegistration, ContractRefusal> refusedContracts = new ConditionalWeakTable<BuildingRegistration, ContractRefusal>();
@@ -158,9 +158,10 @@ namespace PersistentCity.Runtime
         {
             if (!registration.RentedByPlayer || !registration.HasEstablishedBusiness || registration.AvailableForRent
                 || string.IsNullOrWhiteSpace(registration.businessTypeName)) return;
-            var type = BusinessTypeHelper.GetData(registration.businessTypeName);
-            if (type == null || authoredBagPolicies.TryGetValue(type, out _)) return;
-            bool bags = false;
+            authoredBagPolicies.FirstSight(BusinessTypeHelper.GetData(registration.businessTypeName));
+        }
+        private IReadOnlyList<string>? AuthoredTags(object type)
+        {
             if (!authoredTagFields.TryGetValue(type.GetType(), out var field))
             {
                 for (Type? t = type.GetType(); t != null; t = t.BaseType)
@@ -170,10 +171,7 @@ namespace PersistentCity.Runtime
                 }
                 authoredTagFields.Add(type.GetType(), field);
             }
-            if (field?.FieldType == typeof(List<string>) && field.GetValue(type) is List<string> tags && tags.Count <= 128
-                && tags.All(tag => !string.IsNullOrWhiteSpace(tag)))
-                bags = tags.Contains("ba:businesstag_customersneedpaperbags");
-            authoredBagPolicies.Add(type, new BagPolicy(bags));
+            return field?.FieldType == typeof(List<string>) ? field.GetValue(type) as List<string> : null;
         }
         private bool SupportedMenu(BuildingRegistration r)
         {
@@ -223,7 +221,7 @@ namespace PersistentCity.Runtime
         private bool CurrentAuthoredBagPolicy(BuildingRegistration r)
         {
             var type = BusinessTypeHelper.GetData(r.businessTypeName);
-            if (type == null || !authoredBagPolicies.TryGetValue(type, out var cached) || !cached.Bags
+            if (type == null || authoredBagPolicies.Cached(type) != FoodBagPolicy.PaperBags
                 || !authoredTagFields.TryGetValue(type.GetType(), out var field)
                 || !(field?.GetValue(type) is List<string> tags) || tags.Count > 128) return false;
             bool bags = false;
@@ -240,8 +238,47 @@ namespace PersistentCity.Runtime
             if (!r.RentedByPlayer || !r.HasEstablishedBusiness || r.AvailableForRent) return false;
             if (LiveMenu(r) != FoodLiveMenuRefusal.None) return false;
             var type = BusinessTypeHelper.GetData(r.businessTypeName);
-            return type?.simulator?.GetType() == typeof(FullServiceBusinessSimulator) && !type.hasEntranceFee
-                && authoredBagPolicies.TryGetValue(type, out var bags) && bags.Bags;
+            if (type == null) return false;
+            var facts = new FoodShopFacts
+            {
+                RentedByPlayer = true, Established = true, TypeKnown = true,
+                FullService = type.simulator?.GetType() == typeof(FullServiceBusinessSimulator), EntranceFee = type.hasEntranceFee, Bags = authoredBagPolicies.Cached(type)
+            };
+            return FoodShopStatus.AdmitsBusiness<object>(facts, type, firstSightBags ??= authoredBagPolicies.FirstSight);
+        }
+        private Func<object, FoodBagPolicy>? firstSightBags;
+        private FoodShopFacts ShopFacts(BuildingRegistration r)
+        {
+            var type = string.IsNullOrWhiteSpace(r.businessTypeName) ? null : BusinessTypeHelper.GetData(r.businessTypeName);
+            var bags = authoredBagPolicies.Cached(type);
+            var facts = new FoodShopFacts
+            {
+                CheckoutEligible = checkout.Eligible, ContractRefused = refusedContracts.TryGetValue(r, out _),
+                RentedByPlayer = r.RentedByPlayer, Established = r.HasEstablishedBusiness, AvailableForRent = r.AvailableForRent,
+                TypeKnown = type != null, FullService = type != null && type.simulator != null && type.simulator.GetType() == typeof(FullServiceBusinessSimulator),
+                EntranceFee = type != null && type.hasEntranceFee, Bags = bags,
+                MenuCount = r.cachedAvailableProducts == null ? 0 : r.cachedAvailableProducts.Count, MenuLimit = menuLimit,
+                Contract = FoodContractImageState.NotRequired, ContractFailure = "",
+                CanServe = NativeFoodOwnership.Find(r)?.CanServe == true
+            };
+            if (contractMode != ContractMode.Active) return facts;
+            if (!contractKeys.TryGetValue(r, out var key) || !registrations.TryGetValue(key, out var current) || !ReferenceEquals(current, r))
+            { facts.Contract = FoodContractImageState.Pending; return facts; }
+            var image = contracts.Image(key);
+            if (contracts.Serving(key) != null) facts.Contract = FoodContractImageState.Serving;
+            else if (image != null && !image.Passed)
+            {
+                facts.Contract = FoodContractImageState.Failed;
+                facts.ContractFailure = image.Eligibility.Refusal != FoodEligibilityRefusal.None ? image.Eligibility.Refusal.ToString()
+                    : image.Admission != CompleteFoodMenuRefusal.None ? image.Admission.ToString() : "no stock holder";
+            }
+            else facts.Contract = FoodContractImageState.Pending;
+            return facts;
+        }
+        private string ExclusionReason(BuildingRegistration r)
+        {
+            string reason = FoodShopStatus.Explain(ShopFacts(r));
+            return reason.Length == 0 || reason == FoodShopStatus.AccountingBoundary ? FoodShopStatus.Unsupported : reason;
         }
         public string ScopeStatus(string placeId)
         {
@@ -261,7 +298,8 @@ namespace PersistentCity.Runtime
                         : DynamicIntegrationRefusal + ": " + DynamicRefusalReason;
                 if (menu != FoodLiveMenuRefusal.None) return "Excluded: " + MenuRefusalText(menu);
             }
-            if (!registrations.TryGetValue(placeId, out var reg) || !SupportedMenu(reg)) return "Excluded: unsupported menu or business type";
+            if (!registrations.TryGetValue(placeId, out var reg)) return FoodShopStatus.NotObserved;
+            if (!SupportedMenu(reg)) return ExclusionReason(reg);
             var authority = NativeFoodOwnership.Find(reg);
             if (authority == null || !authority.CanServe) return "Waiting for a safe native accounting boundary";
             return "";
@@ -621,7 +659,7 @@ namespace PersistentCity.Runtime
             ((object)this as IRivalFoodMarket)?.CloseRivals();
             patches.UnpatchAll(PatchId);
             NativeFoodOwnership.Detach(this);
-            authoredBagPolicies = new ConditionalWeakTable<object, BagPolicy>(); authoredTagFields.Clear();
+            authoredBagPolicies.Clear(); authoredTagFields.Clear();
             refusedContracts = new ConditionalWeakTable<BuildingRegistration, ContractRefusal>();
             if (ReferenceEquals(active, this)) active = null;
         }

@@ -105,17 +105,17 @@ namespace PersistentCity.Runtime
     {
         internal static UnityEngine.AI.NavMeshQueryFilter DryFilter => default;
     }
-    internal static class BuildingManager { internal static bool IsInsideBuilding => false; }
+    internal static class BuildingManager { internal static bool IsInsideBuilding { get; set; } }
     internal static class RainHelper { internal static bool isRaining => false; }
     internal static class NativeTravelPace
     {
-        internal static bool HiddenTravel => false;
+        internal static bool HiddenTravel { get; set; }
         internal static Position Focus = new(100, 0, 0);
         internal static double WalkingMetresPerSecond => 1.4;
     }
     internal static class NativeInteriorCityView
     {
-        internal static bool Configured => false;
+        internal static bool Configured { get; set; }
         internal static readonly InteriorViewState State = new();
         internal static double AdmissionRadius(double r) => r;
         internal static double ReleaseRadius(double r) => r * 1.2;

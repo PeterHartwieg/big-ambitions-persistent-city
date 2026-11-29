@@ -325,12 +325,13 @@ namespace PersistentCity.Runtime
         private void RefreshBagPolicy(BuildingRegistration reg)
         {
             var type = BusinessTypeHelper.GetData(reg.businessTypeName);
-            if (type == null || !authoredBagPolicies.TryGetValue(type, out var cached)) return;
+            var cached = authoredBagPolicies.Cached(type);
+            if (type == null || cached == FoodBagPolicy.Unknown) return;
             var tags = LoadedCatalogueEligibilityReader.RawTags(type);
             bool live = tags != null && tags.Count <= LoadedStockLimits.Rows;
             if (live) { bool bags = false; foreach (var tag in tags!) { if (string.IsNullOrWhiteSpace(tag)) { live = false; break; } bags |= tag == "ba:businesstag_customersneedpaperbags"; } live &= bags; }
-            if (live == cached.Bags) return;
-            authoredBagPolicies.Remove(type); CacheBagPolicy(reg); contractBusinessRecopies++;
+            if (live == (cached == FoodBagPolicy.PaperBags)) return;
+            authoredBagPolicies.Forget(type); CacheBagPolicy(reg); contractBusinessRecopies++;
         }
 
         private CompleteFoodMenuRefusal Admission(string key, BuildingRegistration reg, FoodEligibilityImage eligibility, bool currentRevision)
@@ -369,7 +370,7 @@ namespace PersistentCity.Runtime
             if (refusal == FoodContractRecheckRefusal.BusinessType)
             {
                 var type = BusinessTypeHelper.GetData(reg.businessTypeName);
-                if (type != null) { authoredBagPolicies.Remove(type); CacheBagPolicy(reg); }
+                if (type != null) { authoredBagPolicies.Forget(type); CacheBagPolicy(reg); }
                 contractBusinessRecopies++; reader.RequeueAllShops();
             }
         }

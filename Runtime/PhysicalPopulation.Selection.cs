@@ -24,9 +24,19 @@ namespace PersistentCity.Runtime
             vehicles.AssertHealthy();
             if (NativeTravelPace.HiddenTravel) SuspendBeforeNativeFastForward();
         }
-        private void SuspendBeforeNativeFastForward()
+        internal long HiddenTravelSuspends { get; private set; }
+        internal long HiddenTravelIdleFrames { get; private set; }
+        private void SuspendBeforeNativeFastForward(bool saving = false)
         {
             if (!active || disposed) return;
+            if (bindings.Count == 0 && leaving.Count == 0)
+            {
+                HiddenTravelIdleFrames++;
+                try { if (saving) ObserveForSave(); }
+                finally { if (NativeInteriorCityView.Configured) NativeInteriorCityView.Suspend(); }
+                return;
+            }
+            HiddenTravelSuspends++;
             try { ObserveForSave(); }
             finally
             {
@@ -36,7 +46,7 @@ namespace PersistentCity.Runtime
         }
         public void BeforeSave()
         {
-            if (NativeInteriorCityView.Configured && BuildingManager.IsInsideBuilding) SuspendBeforeNativeFastForward();
+            if (NativeInteriorCityView.Configured && BuildingManager.IsInsideBuilding) SuspendBeforeNativeFastForward(saving: true);
             else ObserveForSave();
         }
         public void RestoreInterior() { if (bindings.Count != 0) SuspendBeforeNativeFastForward(); }

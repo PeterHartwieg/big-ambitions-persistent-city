@@ -134,8 +134,10 @@ namespace PersistentCity.Core
         public OptionalStopAvailability OptionalStopStatus(OptionalStopState stop)
             => stopEnvironment?.Available(stop) ?? OptionalStopAvailability.Ready;
 
+        public long OptionalStopRefreshes { get; private set; }
         public void RefreshOptionalStops()
         {
+            OptionalStopRefreshes++;
             if (stopEnvironment == null) return;
             PruneActiveStops();
             stopScratch.Clear(); foreach (var active in activeStops) stopScratch.Add(active);

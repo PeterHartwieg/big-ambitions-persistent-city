@@ -79,6 +79,90 @@ namespace PersistentCity.Core
 
     public enum NativeMouseAction { Allow, Suppress, SuppressAndReleaseHolds }
 
+    public static class InspectorPointerGate
+    {
+        public static bool DrawsHover(bool visible, bool fresh, bool hovered, bool hoveredIsSelected)
+            => visible && fresh && hovered && !hoveredIsSelected;
+    }
+
+    public sealed class InspectorPanelGuard
+    {
+        private HudRect panel, closing;
+        private int drawnFrame = -10, closingFrame = -10;
+
+        public void Drawn(HudRect area, int frame)
+        {
+            if (area.Width <= 0 && panel.Width > 0 && frame - drawnFrame <= 1 && frame >= drawnFrame && closingFrame != frame) { closing = panel; closingFrame = frame; }
+            panel = area; drawnFrame = frame;
+        }
+
+        public void Closed(HudRect area, int frame) { closing = area; closingFrame = frame; }
+
+        public bool Contains(float x, float y, int frame) => Contains(x, y, frame, default);
+
+        public bool Contains(float x, float y, int frame, HudRect current)
+            => frame - drawnFrame <= 1 && frame >= drawnFrame && panel.Width > 0 && (panel.Contains(x, y) || current.Width > 0 && current.Contains(x, y))
+                || frame == closingFrame && closing.Width > 0 && closing.Contains(x, y);
+    }
+
+    public sealed class InspectorPressClaim
+    {
+        private readonly InspectorPointerGesture gesture = new InspectorPointerGesture();
+        private int decidedFrame = -1, ownedFrame = -1, claimedFrame = -1, lateCloseFrame = -10;
+        private bool suppress, decidedPress, lateCloseReleased;
+
+        public bool Owned => gesture.Owned;
+
+        public void ExpireStale(int frame, bool pressed, bool released = false, bool anyButtonDown = false)
+        {
+            bool lateClose = frame == lateCloseFrame && (!lateCloseReleased || released && !anyButtonDown);
+            if (pressed && gesture.Owned && frame != claimedFrame && !lateClose) gesture.Reset();
+        }
+
+        public void GuiReleased(int frame)
+        {
+            if (frame <= lateCloseFrame) lateCloseReleased = true;
+        }
+
+        public bool AlreadyDecided(int frame, out bool suppressNative)
+        {
+            suppressNative = suppress;
+            return frame == decidedFrame;
+        }
+
+        public NativeMouseAction Decide(int frame, bool pressed, bool released, bool anyButtonDown, bool nativeHoldActive, bool pointerOnInspector)
+        {
+            decidedFrame = frame; decidedPress = pressed;
+            ExpireStale(frame, pressed, released, anyButtonDown);
+            var action = gesture.Decide(pressed, released, anyButtonDown, nativeHoldActive, pointerOnInspector);
+            if (pressed && gesture.Owned) claimedFrame = frame;
+            if (pointerOnInspector && action != NativeMouseAction.Allow) ownedFrame = frame;
+            suppress = action != NativeMouseAction.Allow;
+            return action;
+        }
+
+        public bool OpensOnPress(int frame, bool guardInstalled, bool normalView, bool nativeUiUnderPointer)
+        {
+            if (guardInstalled && decidedFrame == frame) return ownedFrame == frame;
+            if (!normalView || nativeUiUnderPointer) return false;
+            if (guardInstalled) { gesture.Claim(); decidedFrame = ownedFrame = claimedFrame = frame; suppress = decidedPress = true; }
+            return true;
+        }
+
+        public bool AcceptsPanelPress(int frame, bool guardInstalled)
+            => !guardInstalled || decidedFrame != frame || !decidedPress || suppress;
+
+        public void ClaimPanelClose(int frame, bool guardInstalled, bool inputPressedThisFrame)
+        {
+            if (!guardInstalled) return;
+            gesture.Claim(); claimedFrame = frame;
+            lateCloseFrame = inputPressedThisFrame ? -10 : frame + 1; lateCloseReleased = false;
+            if (decidedFrame != frame) { decidedFrame = frame; suppress = decidedPress = true; }
+        }
+
+        public void Reset() { gesture.Reset(); decidedFrame = ownedFrame = claimedFrame = -1; lateCloseFrame = -10; suppress = decidedPress = lateCloseReleased = false; }
+    }
+
     public sealed class InspectorPointerGesture
     {
         public bool Owned { get; private set; }
@@ -94,6 +178,8 @@ namespace PersistentCity.Core
             Owned = !released && anyButtonDown;
             return NativeMouseAction.Suppress;
         }
+
+        public void Claim() => Owned = true;
 
         public void Reset() => Owned = false;
     }

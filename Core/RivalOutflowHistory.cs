@@ -171,12 +171,7 @@ namespace PersistentCity.Core
             }
             return this.text = text.ToString();
         }
-        private static string Amount(BigInteger units)
-        {
-            var whole = BigInteger.DivRem(units, Money.UnitsPerDollar, out var remainder);
-            string fraction = (remainder * BigInteger.Pow(5, 28)).ToString(CultureInfo.InvariantCulture).PadLeft(30, '0').TrimEnd('0');
-            return "$" + whole.ToString(CultureInfo.InvariantCulture) + (fraction.Length == 0 ? "" : "." + fraction);
-        }
+        private static string Amount(BigInteger units) => Money.DollarsText(units);
     }
     public sealed partial class CitySimulator
     {

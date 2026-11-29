@@ -52,8 +52,8 @@ namespace PersistentCity.Runtime
         private static string Amount(System.Numerics.BigInteger units)
             => ((decimal)units / Money.UnitsPerDollar).ToString("C0", CultureInfo.GetCultureInfo("en-US"));
         private static string Dollars(float amount) => amount.ToString("C0", CultureInfo.GetCultureInfo("en-US"));
-        private const float StatusMargin = 20, StatusBottom = 24, StatusPadding = 10;
-        private GUIStyle? statusLine;
+        private GUIStyle? statusLine, statusBox;
+        private float measuredLineInner = -1, measuredLineHeight;
         private readonly GUIContent statusContent = new GUIContent(), lineContent = new GUIContent();
         private string? measuredLine;
         private float measuredLineWidth;
@@ -76,39 +76,46 @@ namespace PersistentCity.Runtime
             if (simulation == null || !ReferenceEquals(saveIdentity, SaveGameManager.Current)) return;
             GUI.depth = -10000;
             if (NativeCityClock.Refused && !showEconomy) DrawStatusBox(RefusedAccountingText);
-            else if (NativeCityClock.PacingAffected && !showEconomy) DrawStatusLine(HeldAccountingText);
+            else if (NativeCityClock.PacingAffected && !showEconomy) DrawStatusLine(HeldLine());
             else if (NativeCityClock.BoundaryClips > 0 && !showEconomy) DrawStatusLine(BoundaryAccountingText);
             var input = Event.current;
+            if (input.type == EventType.MouseUp && input.button == 0) inspector.GuiReleased();
             if (input.type == EventType.KeyDown && input.control && input.keyCode == KeyCode.F8)
             { showEconomy = !showEconomy; economyRefresh.Invalidate(); input.Use(); }
             if (showEconomy) DrawEconomy(); else economyRect = default;
+            inspector.PanelDrawn(economyRect);
             if (researchWindow.Open) researchWindow.Draw(ResearchLedgerNow, researchNames ??= ResearchBusinessName);
             if (!inspectorFailed) inspector.Draw();
         }
-        private static float StatusWidth => Math.Max(240, Math.Min(680, Screen.width * .42f));
+        private static Rect ToRect(HudRect r) => new Rect(r.X, r.Y, r.Width, r.Height);
         private void DrawStatusBox(string message)
         {
             economyLabel ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
-            float width = Math.Min(StatusWidth, Screen.width - 2 * StatusMargin), inner = width - 2 * StatusPadding;
+            statusBox ??= new GUIStyle(economyLabel) { clipping = TextClipping.Overflow };
+            float width = HudLayout.StatusBoxWidth(Screen.width, Screen.height), inner = width - 2 * HudLayout.BoxPadding;
             if (!string.Equals(measuredStatus, message, StringComparison.Ordinal) || measuredWidth != inner)
             {
                 statusContent.text = message; measuredStatus = message; measuredWidth = inner;
-                measuredHeight = economyLabel.CalcHeight(statusContent, inner);
+                measuredHeight = statusBox.CalcHeight(statusContent, inner);
             }
-            float height = Math.Min(measuredHeight + 2 * StatusPadding, Screen.height - 2 * StatusMargin);
-            var statusRect = new Rect(StatusMargin, Math.Max(StatusMargin, Screen.height - StatusBottom - height), width, height);
+            var statusRect = ToRect(HudLayout.StatusBox(Screen.width, Screen.height, width, measuredHeight));
             DrawPanelBackground(statusRect);
-            GUI.Label(new Rect(statusRect.x + StatusPadding, statusRect.y + StatusPadding, inner, height - 2 * StatusPadding), message, economyLabel);
+            GUI.Label(new Rect(statusRect.x + HudLayout.BoxPadding, statusRect.y + HudLayout.BoxPadding, inner, measuredHeight), message, statusBox);
         }
         private void DrawStatusLine(string message)
         {
-            statusLine ??= new GUIStyle(GUI.skin.label) { wordWrap = false, fontSize = 14 };
+            statusLine ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 14, clipping = TextClipping.Overflow };
             if (!string.Equals(measuredLine, message, StringComparison.Ordinal))
-            { lineContent.text = message; measuredLine = message; measuredLineWidth = statusLine.CalcSize(lineContent).x + 16; }
-            float width = Math.Min(Math.Max(StatusWidth, measuredLineWidth), Screen.width - 2 * StatusMargin), height = statusLine.lineHeight + 8;
-            var statusRect = new Rect(StatusMargin, Screen.height - StatusBottom - height, width, height);
+            {
+                lineContent.text = message; measuredLine = message;
+                statusLine.wordWrap = false; measuredLineWidth = statusLine.CalcSize(lineContent).x; statusLine.wordWrap = true;
+                measuredLineInner = -1;
+            }
+            float width = HudLayout.StripWidth(Screen.width, Screen.height, measuredLineWidth), inner = width - 2 * HudLayout.StripPadding;
+            if (inner != measuredLineInner) { measuredLineInner = inner; measuredLineHeight = statusLine.CalcHeight(lineContent, inner); }
+            var statusRect = ToRect(HudLayout.Strip(Screen.width, Screen.height, width, measuredLineHeight));
             DrawPanelBackground(statusRect);
-            GUI.Label(new Rect(statusRect.x + 8, statusRect.y + 4, width - 16, height - 8), message, statusLine);
+            GUI.Label(new Rect(statusRect.x + HudLayout.StripPadding, statusRect.y + HudLayout.StripPadding, inner, measuredLineHeight), message, statusLine);
         }
         private static void DrawPanelBackground(Rect area)
         {
@@ -117,26 +124,43 @@ namespace PersistentCity.Runtime
             GUI.DrawTexture(area, Texture2D.whiteTexture);
             GUI.color = previousColor;
         }
+        private readonly GUIContent economyContent = new GUIContent();
+        private string? economyMeasuredText;
+        private float economyMeasuredWidth = -1, economyMeasuredHeight;
+        private float fullTitleWidth = -1, shortTitleWidth;
         private void DrawEconomy()
         {
-            float width = Math.Min(760, Screen.width - 40), height = Math.Min(620, Screen.height - 40);
-            var panel = new Rect(20, 20, width, height);
+            var layout = HudLayout.EconomyPanel(Screen.width, Screen.height);
+            var panel = ToRect(layout);
+            if (fullTitleWidth < 0)
+            {
+                fullTitleWidth = GUI.skin.label.CalcSize(new GUIContent(HudLayout.FullTitle)).x;
+                shortTitleWidth = GUI.skin.label.CalcSize(new GUIContent(HudLayout.ShortTitle)).x;
+            }
+            var heading = HudLayout.Header(layout, fullTitleWidth, shortTitleWidth);
+            var close = ToRect(heading.Close); var research = ToRect(heading.Research);
             economyRect = panel;
+            var input = Event.current;
+            if (input.type == EventType.MouseDown && input.button == 0)
+            {
+                if (close.Contains(input.mousePosition) && inspector.AcceptsPanelPress()) { inspector.PanelClosed(panel); showEconomy = false; economyRect = default; input.Use(); return; }
+                if (research.Contains(input.mousePosition)) { researchWindow.Toggle(); input.Use(); }
+            }
             var previousColor = GUI.color;
             GUI.color = new Color(.075f, .085f, .105f, 1);
             GUI.DrawTexture(panel, Texture2D.whiteTexture);
             GUI.color = previousColor;
-            GUILayout.BeginArea(panel, GUI.skin.box);
-            GUILayout.BeginHorizontal(); GUILayout.Label("PERSISTENT CITY · FOOD BUSINESSES");
-            if (GUILayout.Button("Research reports", GUILayout.Width(140))) researchWindow.Toggle();
-            if (GUILayout.Button("Close · Ctrl+F8", GUILayout.Width(140))) showEconomy = false;
-            GUILayout.EndHorizontal();
+            GUI.Label(ToRect(heading.TitleArea), heading.Title);
+            GUI.Button(research, "Research reports");
+            GUI.Button(close, "Close · Ctrl+F8");
+            float header = heading.Height;
+            GUILayout.BeginArea(new Rect(panel.x, panel.y + header, panel.width, panel.height - header), GUI.skin.box);
             economyLabel ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
             var food = simulation!.View.Food;
             if (food == null)
             {
                 GUILayout.Label("Preparing resident food demand. Eligible player businesses are managed automatically once the city is ready.", economyLabel);
-                GUILayout.EndArea(); return;
+                GUILayout.EndArea(); ConsumePanelPointer(input, panel); return;
             }
             int pages = Math.Max(1, (food.ScopeList.Count + FoodFeedbackV2.ShopsPerPage - 1) / FoodFeedbackV2.ShopsPerPage);
             economyShopPage = Math.Min(economyShopPage, pages - 1);
@@ -150,9 +174,23 @@ namespace PersistentCity.Runtime
             }
             economyBuilder ??= BuildEconomyText;
             economyRefresh.Update(showEconomy, Time.unscaledTime, economyBuilder);
+            string text = economyRefresh.Text;
+            float textWidth = Math.Max(40, panel.width - 40);
+            if (!ReferenceEquals(economyMeasuredText, text) || economyMeasuredWidth != textWidth)
+            {
+                economyContent.text = text; economyMeasuredText = text; economyMeasuredWidth = textWidth;
+                economyMeasuredHeight = economyLabel.CalcHeight(economyContent, textWidth);
+            }
             economyScroll = GUILayout.BeginScrollView(economyScroll);
-            GUILayout.Label(economyRefresh.Text, economyLabel);
+            var textRect = GUILayoutUtility.GetRect(textWidth, economyMeasuredHeight, GUILayout.Width(textWidth), GUILayout.Height(economyMeasuredHeight));
+            GUI.Label(textRect, text, economyLabel);
             GUILayout.EndScrollView(); GUILayout.EndArea();
+            ConsumePanelPointer(input, panel);
+        }
+        private void ConsumePanelPointer(Event input, Rect panel)
+        {
+            if (!researchWindow.Open && (input.type == EventType.MouseDown || input.type == EventType.MouseUp || input.type == EventType.MouseDrag
+                || input.type == EventType.ScrollWheel) && panel.Contains(input.mousePosition)) input.Use();
         }
         private string BuildEconomyText()
         {

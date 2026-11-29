@@ -66,8 +66,41 @@ public sealed class RivalOutflowHistoryTests
         Assert.True(zero.Known); Assert.False(zero.Partial); Assert.Equal(BigInteger.Zero, zero.Count);
         Assert.Contains("unknown (history not recorded)", view.Text());
         Assert.Contains("partial day", view.Text());
-        Assert.Contains("Day 11: $0 · 0 purchases", view.Text());
-        Assert.Contains("$1.23450005054473876953125", view.Text());
+        Assert.Contains("Day 11: $0.00 · 0 purchases", view.Text());
+        Assert.Contains("Day 10: $1.23 · 1 purchases", view.Text());
+        Assert.Equal((BigInteger)Money.FromNative(1.2345f).Units, view.Units);
+        Assert.Equal("123.450005054473876953125", Money.CentsText(view.Units));
+    }
+    [Fact]
+    public void SummaryAndDailyRowShowTwoDecimalDollarsForRecurringFloats()
+    {
+        var meal = Meal(); meal.Price = Money.FromNative(48.57f);
+        var food = new FoodCommerceState(); food.Residents.Add(meal);
+        food.Outflow = RivalOutflowHistory.Begin(food, 10 * 1440);
+        Assert.True(ExternalFoodSettlement.TryPay(meal, food.Outflow, 10 * 1440 + 20));
+        string text = food.Outflow.Capture(10).Text();
+        Assert.Contains("last 14 days including today: $48.57 in 1 recorded purchases", text);
+        Assert.Contains("Day 10: $48.57 · 1 purchases", text);
+        Assert.Contains("Day 9: unknown (history not recorded)", text);
+        foreach (System.Text.RegularExpressions.Match amount in System.Text.RegularExpressions.Regex.Matches(text, @"\$[0-9.]+"))
+            Assert.Matches(@"^\$\d+\.\d{2}$", amount.Value);
+    }
+    [Theory]
+    [InlineData(0L, "$0.00")]
+    [InlineData(4857L, "$48.57")]
+    [InlineData(-310L, "-$3.10")]
+    [InlineData(100000L, "$1000.00")]
+    public void DollarsTextRoundsToCents(long cents, string expected)
+        => Assert.Equal(expected, Money.DollarsText(Money.FromCents(cents).Units));
+    [Fact]
+    public void DollarsTextRoundsHalfCentsAwayFromZeroAndNeverShowsNegativeZero()
+    {
+        Assert.Equal("$48.57", Money.DollarsText(Money.FromNative(48.57f).Units));
+        Assert.Equal("$0.01", Money.DollarsText(Money.UnitsPerCent / 2));
+        Assert.Equal("$0.00", Money.DollarsText(Money.UnitsPerCent / 2 - 1));
+        Assert.Equal("-$0.01", Money.DollarsText(-Money.UnitsPerCent / 2));
+        Assert.Equal("$0.00", Money.DollarsText(-(Money.UnitsPerCent / 2 - 1)));
+        Assert.Equal("$12.35", Money.DollarsText(Money.FromNative(12.345f).Units));
     }
     [Fact]
     public void FreeProjectionCannotContainANamedAggregateOrMarketShare()
