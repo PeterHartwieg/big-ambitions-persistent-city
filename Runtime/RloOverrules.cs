@@ -53,6 +53,12 @@ namespace PersistentCity.Runtime
             return tracker.Current;
         }
 
+        internal static void ForgetCity()
+        {
+            living = null;
+            nextSceneHold = 0;
+        }
+
         internal static void Poll(float realSeconds, IModLogger? log)
         {
             if (trafficHeld && realSeconds >= nextSceneHold) { nextSceneHold = realSeconds + (float)RloLivingTracker.PollSeconds; Scenes.Hold(); }

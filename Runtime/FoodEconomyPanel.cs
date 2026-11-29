@@ -54,7 +54,9 @@ namespace PersistentCity.Runtime
         private static string Dollars(float amount) => amount.ToString("C0", CultureInfo.GetCultureInfo("en-US"));
         private const float StatusMargin = 20, StatusBottom = 24, StatusPadding = 10;
         private GUIStyle? statusLine;
-        private readonly GUIContent statusContent = new GUIContent();
+        private readonly GUIContent statusContent = new GUIContent(), lineContent = new GUIContent();
+        private string? measuredLine;
+        private float measuredLineWidth;
         private string? measuredStatus, pausedFor, pausedText;
         private float measuredWidth, measuredHeight;
         private void OnGUI()
@@ -101,7 +103,9 @@ namespace PersistentCity.Runtime
         private void DrawStatusLine(string message)
         {
             statusLine ??= new GUIStyle(GUI.skin.label) { wordWrap = false, fontSize = 14 };
-            float width = Math.Min(StatusWidth, Screen.width - 2 * StatusMargin), height = statusLine.lineHeight + 8;
+            if (!string.Equals(measuredLine, message, StringComparison.Ordinal))
+            { lineContent.text = message; measuredLine = message; measuredLineWidth = statusLine.CalcSize(lineContent).x + 16; }
+            float width = Math.Min(Math.Max(StatusWidth, measuredLineWidth), Screen.width - 2 * StatusMargin), height = statusLine.lineHeight + 8;
             var statusRect = new Rect(StatusMargin, Screen.height - StatusBottom - height, width, height);
             DrawPanelBackground(statusRect);
             GUI.Label(new Rect(statusRect.x + 8, statusRect.y + 4, width - 16, height - 8), message, statusLine);

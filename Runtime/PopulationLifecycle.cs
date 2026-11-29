@@ -23,7 +23,7 @@ namespace PersistentCity.Runtime
             initialization = null; initializingSave = null; initializingPayload = null; initializingHadPayload = false;
             startupHold.Reset(); keyRetry.Reset();
             simulation = null; saveSession = null; stopEnvironment = null; retimeDriver.Cancel(); retimeAllocation.Reset(); retimeFrames.Reset(); retimedRoutes = null; routeRebuild = null; retimeReport = null;
-            routes = null; clockRetimingRoutes = false; saveIdentity = null; RoadRoutes.ForgetSnapshot();
+            routes = null; clockRetimingRoutes = false; saveIdentity = null; RoadRoutes.ForgetSnapshot(); RloOverrules.ForgetCity();
             accountingText = ""; nextAccountingText = 0;
             economyRefresh.Reset();
         }

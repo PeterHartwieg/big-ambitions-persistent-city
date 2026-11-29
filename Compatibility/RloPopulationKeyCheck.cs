@@ -27,7 +27,8 @@ namespace PersistentCity.Compatibility
             if (live == null) throw new ArgumentNullException(nameof(live));
             terminal = refusal = "";
             var expected = retry.Expected;
-            var decision = retry.Decide(current, live.Status == RloReadStatus.Ready ? live.PopulationKey : null, now);
+            var decision = retry.Decide(current, live.Status == RloReadStatus.Ready ? live.PopulationKey : null, now,
+                live.Status == RloReadStatus.NotReady && DonorReads.Transient(live.Reason));
             if (decision != PopulationKeyRetryDecision.Refuse) return decision;
             string continuity = expected == null ? "none" : live.Continuity(expected).ToString();
             terminal = TryDescribe("deadline-" + continuity, expected, live, readiness);

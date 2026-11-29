@@ -179,7 +179,7 @@ public sealed partial class FoodCommerceTests
     public void ReleasedStartupHoldStillRefusesALoadThatCrossedAMinute()
     {
         var (_, _, _, loaded, routes) = FreshCityFirstSave(Native(2100, 1.9687246f));
-        int waiting = (int)(StartupClockHold.MaximumWaitSeconds * 30) + 2;
+        int waiting = (int)(StartupClockHold.MaximumWaitSeconds * 30) + 3;
         var load = new NativeLoad(loaded.Minute);
         double native = load.Run(HoldFrom.CityLoadCallback, 3, waiting);
         Assert.True(load.ReleasedAtEnd);
@@ -349,6 +349,45 @@ public sealed class StartupClockHoldTests
     }
 
     [Theory]
+    [InlineData(DonorReadReason.Off, false)]
+    [InlineData(DonorReadReason.NotYet, false)]
+    [InlineData(DonorReadReason.Refreshing, false)]
+    [InlineData(DonorReadReason.Missing, true)]
+    [InlineData(DonorReadReason.Ready, true)]
+    public void TheFirstPollRunsBeforeAReleaseThatFallsDueOnTheSameUpdate(DonorReadReason first, bool releases)
+    {
+        var hold = new StartupClockHold();
+        Assert.True(hold.Begin());
+        int polls = 0;
+        bool released = hold.Update(false, StartupClockHold.MaximumWaitSeconds + 1, pollDue: false, () => { polls++; hold.ObserveDependency(first); });
+        Assert.Equal(1, polls);
+        Assert.Equal(releases, released);
+        Assert.Equal(!releases, hold.Holding);
+        Assert.Equal(first, hold.Dependency);
+        Assert.False(hold.DependencyGaveUp);
+        if (releases) return;
+        Assert.False(hold.Update(false, 1, pollDue: false, () => polls++));
+        Assert.Equal(1, polls);
+        Assert.True(hold.Update(false, StartupClockHold.DependencyWaitSeconds, pollDue: false, () => polls++));
+        Assert.Equal(2, polls);
+        Assert.True(hold.DependencyGaveUp);
+        Assert.Equal(first, hold.Dependency);
+    }
+
+    [Fact]
+    public void TheFirstFrameAfterTheLoadingScreenIsNotCharged()
+    {
+        var hold = new StartupClockHold();
+        Assert.True(hold.Begin());
+        Assert.False(hold.Update(true, 1, pollDue: true, () => { }));
+        Assert.False(hold.Update(false, StartupClockHold.DependencyWaitSeconds * 2, pollDue: false, () => throw new Exception("polled")));
+        Assert.True(hold.Holding);
+        Assert.Equal(0.0, hold.WaitedSeconds);
+        Assert.False(hold.Update(false, StartupClockHold.MaximumWaitSeconds - 1, pollDue: false, () => { }));
+        Assert.True(hold.Update(false, 1, pollDue: false, () => { }));
+    }
+
+    [Theory]
     [InlineData(DonorReadReason.Off)]
     [InlineData(DonorReadReason.NotYet)]
     [InlineData(DonorReadReason.Refreshing)]
@@ -357,6 +396,8 @@ public sealed class StartupClockHoldTests
         string off = PersistentCity.Compatibility.RloBridge.Describe(PersistentCity.Compatibility.RloBridge.Status.Off);
         string waiting = StartupDependencyStatus.Text(reason, off, gaveUp: false);
         Assert.Equal(StartupDependencyStatus.Waiting, waiting);
+        Assert.DoesNotContain("no setting needs changing", waiting);
+        Assert.Contains(StartupClockHold.DependencyWaitSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) + " seconds", waiting);
         Assert.DoesNotContain("Social Media", waiting);
         Assert.DoesNotContain("enable", waiting, StringComparison.OrdinalIgnoreCase);
         string confirmed = StartupDependencyStatus.Text(reason, off, gaveUp: true);
