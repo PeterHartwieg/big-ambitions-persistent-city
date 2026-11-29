@@ -158,19 +158,23 @@ namespace PersistentCity.Core
         public string Text()
         {
             if (this.text != null) return this.text;
-            var text = new StringBuilder("Rival food outflow · last 14 days including today: ");
-            text.Append(Amount(Units)).Append(" in ").Append(Count.ToString(CultureInfo.InvariantCulture))
-                .AppendLine(" recorded purchases (available history only; unknown days excluded). Residents spent this at rivals rather than player shops; this is modeled spending, not native rival sales or proven lost player sales. Availability estimated from advertised price/hours; native stock and capacity unknown.");
-            foreach (var day in Days)
-            {
-                if (day.Day < 0) continue;
-                text.Append("Day ").Append(day.Day.ToString(CultureInfo.InvariantCulture)).Append(": ");
-                if (!day.Known) text.AppendLine("unknown (history not recorded)");
-                else text.Append(Amount(day.Units)).Append(" · ").Append(day.Count.ToString(CultureInfo.InvariantCulture))
-                    .Append(" purchases").AppendLine(day.Partial ? " (partial day; earlier spending unknown)" : "");
-            }
+            var text = new StringBuilder().AppendLine(SummaryLine());
+            foreach (var row in DayRows()) text.AppendLine(row);
             return this.text = text.ToString();
         }
+        public string SummaryLine()
+            => "Rival food outflow · last 14 days including today: " + Amount(Units) + " in " + Count.ToString(CultureInfo.InvariantCulture)
+                + " recorded purchases (available history only; unknown days excluded). Residents spent this at rivals rather than player shops; this is modeled spending, not native rival sales or proven lost player sales. Availability estimated from advertised price/hours; native stock and capacity unknown.";
+        public string[] DayRows()
+        {
+            var rows = new List<string>(Days.Count);
+            foreach (var day in Days)
+                if (day.Day >= 0) rows.Add(DayRow(day));
+            return rows.ToArray();
+        }
+        public static string DayRow(RivalOutflowDay day)
+            => "Day " + day.Day.ToString(CultureInfo.InvariantCulture) + ": " + (!day.Known ? "unknown (history not recorded)"
+                : Amount(day.Units) + " · " + day.Count.ToString(CultureInfo.InvariantCulture) + " purchases" + (day.Partial ? " (partial day; earlier spending unknown)" : ""));
         private static string Amount(BigInteger units) => Money.DollarsText(units);
     }
     public sealed partial class CitySimulator
