@@ -1204,7 +1204,7 @@ namespace PersistentCity.Runtime
                 + (provisional ? " seconds before refusing. Nothing is saved until it attaches." : " seconds before refusing. Original payload retained."));
 
         private void SayDependencyWait(bool provisional)
-            => Say("RLO is still refreshing its population; waiting for it to finish before "
+            => Say("RLO is still starting or refreshing its population; waiting for it to finish before "
                 + (provisional ? "building the new city. Nothing is saved until it attaches." : "checking the saved city. Original payload retained."));
 
         private string KeyReadiness(bool deadline = false)
