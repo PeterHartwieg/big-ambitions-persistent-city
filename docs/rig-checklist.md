@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **29 November, Mac (rig 29b), build `4047fff0`**. PR #398 recorded 0 PASS / 2 PARTIAL / 0 FAIL / 2 NOT RUN. The 60× and 1× street windows passed at 4.0520 and 3.6359 ms recorder-off mod-work p95 (provisional), with zero spikes ≥30 ms. [29b results](#rig-results---29-november-2026-mac-rig-29b-pr-398-checks-at-4047fff0).
 - **29 November, Mac (rig 29a), build `55bc66ea`**. PR #396 checks recorded 2 PASS / 1 PARTIAL / 0 FAIL / 1 NOT RUN. Same-process reload and cold startup passed. Recorder-off mod-work p95 was 2.5828 ms (provisional). [29a results](#rig-results---29-november-2026-mac-rig-29a-pr-396-checks-at-55bc66ea).
 - **29 November p, PC (rig persistent-city-rig-2026-11-29p-pc), build `c4572d88`**. F4f fixtures chunk FAIL in preflight. The rig requires a loaded FT city for the pre-load `pcsave` extraction. 0/6 checkpoints verified. [29p results](#rig-results---29-november-2026-pc-rig-persistent-city-rig-2026-11-29p-pc-f4f-gate-chunk-fixtures-at-c4572d88).
 - **26 November, Mac (rig 17z), build `566c14e4`**. E6 check 13 re-check after #380. 3 PASS / 0 PARTIAL / 0 FAIL / 0 NOT RUN across three required windows. Highest required mod-work p95 was 3.2598 ms. [17z results](#rig-results---26-november-2026-mac-rig-17z-e6-check-13-re-check-after-380-at-566c14e4).
@@ -28579,3 +28580,58 @@ Native autosave preferences read 5 minutes, 3 saves and `prevent_autosave: false
 The rig deleted both disposables with `after.exists: false` and no remaining sidecars. It stopped both player sessions through the bridge and verified both PIDs had exited. The original receipt, isolated preferences, all 2,146 SaveGames file hashes and all 278 ModsLocal file hashes matched the baseline. The previous Persistent City DLL and live AgentRigOps DLL matched their original hashes. The receipt backup was retained and the lease ended at `held: false, pending: 0`.
 
 Both full and strict post-quit log checks exited 0 on the built-in always-on rules. Quit markers were at 10:37:10 and 10:51:21 CET. The RLO `ArgumentNullException` through `CustomerDraw` and `PopulationDirector.OnDestroy` from the playtest was absent from both post-quit logs. Raw evidence is in the run directory `persistent-city-rig-2026-11-29a-mac`.
+
+## Rig results - 29 November 2026 (Mac, rig 29b): PR #398 checks at 4047fff0
+
+**0 PASS / 2 PARTIAL / 0 FAIL / 2 NOT RUN** across the four in-scope PR #398 checks. Both measured windows passed the mod-work p95 gate.
+
+The Mac rig tested commit `4047fff0e892914c5024b11f9f58470ca722be70` on game build 3682, using the isolated player, the agentmac lease and bridge/ops input. The candidate used save schema 1 and FoodChoicePriceWeight 1.2. Checks 1, 2, 3, 4, 7 and 9b were NOT RUN by design for Peter's playtest and are outside the counts. [PR #398](https://github.com/PeterHartwieg/big-ambitions-persistent-city/pull/398)
+
+| Input | SHA-256 |
+| --- | --- |
+| Rebuilt `PersistentCity.dll` | `c96bd15698ae3da97ae9e1c85a737ff131bafe6dcc72b059721f57b6ac8b9c2c` |
+| Previously staged `PersistentCity.dll` | `ecc28228b99bc53ff0185d7b911c641a61f07912de052e56bcab46595a283bae` |
+| Live `AgentRigOps.dll` at checkout `a049a42f41a4aa2453d5b4d8f7df935261680dd2` | `274d2ed4a3ba083fbaea543b649020698e380f92189efbd802c254d0b76ef030` |
+| RLO 1.0.35 `RealLifeOverhaul.dll` | `626e9f8e4f4f95d735711635b9c269f33ad356897d3d943af929a7d965ba97ba` |
+| Street Food 0.10.12 `FoodTrucks.dll` | `7771637dcfcc254544548c72d8a84de56acb6f4863a4c47111f0376c3494c0f4` |
+| Sealed `FT GR5 13f Timing v1` | `2c7049452e843925399c5d8e7cb3460cf7304d6ecb9439258881d437b79fe6c4` |
+| Disposable `FT RIGTMP-29b-GR5` | `ef164a016f08cf64c03b12793c18e3fb76502fd1c35def533a5f6cde14c65f22` |
+| Disposable `FT RIGTMP-29b-Morning` | `fba887e4a293f74c73a855f66ec7e0622ec15be07762e32797384fe557c5cc33` |
+
+The older Managed shim lacked `mscorlib.dll`. The build used the installed isolated player's Managed references. The rig staged the candidate through `install-mac.py --stage-mod PersistentCity` and kept receipt backups `20261129T151344Z` and `20261129T151947Z`. Both player launches logged the candidate hash. The live rig overlay matched the checkout artifact.
+
+### In-game checks
+
+| Check | Verdict | Evidence or capability gap |
+| --- | --- | --- |
+| 5. Burger admission | NOT RUN | `shop_fixture` can hire employees, place equipment and stock paper bags. It needs actions to select Burger on the industrial grill and start the player's own shift at the register mid-session. `shop_edit` has neither action. The no-bag control was also skipped. |
+| 6. Fast-forward and rest | PARTIAL | Both recorder-off street windows passed the p95 gate. `call time` set the native minutes multiplier to its 60× maximum and returned it to 1×. It needs a selector and readback for the native FastForward mode to establish that visibility path. The rest arm was NOT RUN. The rig needs a rest/sleep action that starts the player's native rest at home and confirms the morning wake. `skiptime` advances the clock without starting home rest. |
+| 8. Rival currency | PARTIAL | Live `pcstate read RivalFoodDiagnostics` returned 280 recorded purchases and the summary/day amounts in raw units. The same staged DLL's formatter, replayed offline on that readback, returned summary `$3017.95`, Day 1 `$0.00`, and Day 2 `$3017.95`. All three amounts had two decimal places and none was negative zero. Live `pcstate` needs an economy-panel text projection for the Ctrl+F8 summary, daily rows and shop statuses. A probe for `EconomyPanelDiagnostics` returned `ops_pcstate_property_missing`. |
+| 9a. First-morning 08:00 hold text | NOT RUN | `call new_game` began at Day 1 08:00. No sealed Day 1 pre-08:00 fixture was identified. `new_game` needs a start-time option that places a fresh city before 08:00. `pcstate AccountingDiagnostics` also needs the live held line with its cause and progress. |
+
+Optional #396 check 4 latch half was NOT RUN (rig op missing). `rlo_option` takes Boolean values and needs an action that forces Persistent City's in-city Living Population read to Unknown.
+
+### Check 6 recorder-off performance
+
+Player PID 43676 used the verified 256-walker, 64-car, 120 m crowd, with 1,000 residents and 2,000 visitors. An earlier setup pass used the package defaults of 96/24/120. The table uses the rerun after the official crowd was staged and confirmed in the live log. Both windows had complete recorder coverage, valid samples, zero allowed saves and zero skipped Unity frames and no spike truncation. Times are CET. The host did not need a load wait. Numbers are provisional.
+
+| Street window | CET | Native clock, day 2 | Seconds / valid frames | Mod-work p95 / max (ms) | Mod spikes ≥30 ms | Whole-frame p95 / max (ms) | Mean FPS | Host load, start → end |
+| --- | --- | --- | ---: | ---: | --- | ---: | ---: | --- |
+| Bridge 60×, including retime | 16:21:14–16:22:15 | 15:00 → 17:22 | 60.555 / 1,555 | 4.0520 / 17.1268 | 0 | 60.2755 / 245.9468 | 25.68 | 3.80/3.35/2.91 → 4.18/3.57/3.02 |
+| Return to 1×, including retime | 16:22:17–16:24:18 | 17:22 → 17:51 | 120.686 / 3,335 | 3.6359 / 15.7594 | 0 | 38.5324 / 210.5229 | 27.63 | 4.18/3.57/3.02 → 2.55/3.09/2.90 |
+
+`PopulationRuntime.Update` had the largest mod self-time in both windows, with p95 3.9646 ms at 60× and 3.5559 ms on the 1× return. The PC playtest reported 3–5 FPS near startup and 4 FPS immediately after rest. The Mac FPS comparison is cross-machine and the 1× window followed a multiplier change.
+
+### First-morning observation
+
+On the same PID, the native main-menu op returned to the menu and `call new_game` opened a Normal disposable city. The first city read was Day 1 08:00 at 16:26:46.555 CET. The bridge logged `new game saved as 'FT RIGTMP-29b-Morning' (947253 bytes); paused.` at 16:26:49.971, and the 1× unpause reply still read 08:00 at 16:26:50.637. `AccountingDiagnostics` showed `nativeMinute: 1920.0`, `logicalMinute: 1920.0`, `waitingSeconds: 94.8974383` at 16:28:25.650. At 16:28:27.203 it showed `waitingSeconds: 0.0` and `maxRecoverySeconds: 95.1322771` with the native clock advancing. The 08:00 hold lasted 95.132 s. This is informational only and gives no verdict for check 9a. The clock reached 08:02 at 16:28:33.151. The log and status returned no player-facing held line to quote.
+
+### Restore and log gate
+
+The native autosave preferences read 5 minutes, 3 saves and `prevent_autosave: false` before and after. The `--rig-test` save guard confirmed suppression after each load and before and after both windows. Both disposable saves read `exists: false` with no sidecars after `disposable_save delete`. The new game's empty character directory was removed.
+
+The original receipt, isolated preferences, SaveGames directory inventory, all 2,146 SaveGames file hashes and all 278 ModsLocal file hashes matched the baseline. The previous Persistent City DLL and the live AgentRigOps DLL matched their original hashes. Both isolated player PIDs (42210 and 43676) quit through the bridge. The final lease read `held: false, pending: 0`.
+
+Full and strict post-quit log gates exited 0 for both sessions. Each log had a bridge quit marker, and neither post-quit log contained the RLO `ArgumentNullException` through `CustomerDraw` and `PopulationDirector.OnDestroy`. Raw evidence is retained in the local run directory `persistent-city-rig-2026-11-29b-mac`.
+
+Refs #398
