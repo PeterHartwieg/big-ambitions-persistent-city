@@ -10,6 +10,10 @@ One frozen, versioned gate (`perf-gate/v2`, which superseded `perf-gate/v1` on 2
 
 The standing per-slice rule does not change: **mod-work p95 < 5 ms, every mod-work spike ≥ 30 ms flagged, whole-frame timing reported separately** ([roadmap](../roadmap.md), AGENTS.md). F4 adds the experience gate on top of it. The [#128](https://github.com/PeterHartwieg/big-ambitions-persistent-city/issues/128) investigation stays separate; F4 supplies its attribution data (Decision 7).
 
+**Native time skip and sleep, pending Peter decision on gate scope.** Rig 29d (Mac, build `3e8e9114`, 29 November 2026) measured a 377-minute native sleep that the rig's 110 s rest timeout cut short. Over 392 frames, mod work was 11.3815 ms p95 and 18.0307 ms max, with zero spikes ≥ 30 ms. Whole frames ran at 345.05 ms p95 and 3.51 FPS, about 285 ms each on average. Mod work was about 4% of a skip frame at p95 and 0.9% on average (2.68 ms mean). The 71 frames in the 07:00 hour before the confirmed wake had 5.4307 ms p95.
+
+`PopulationRuntime.Update` was 1050 ms of that work, with 11.31 ms p95. The cost comes from the deliberate hidden-skip advance budget of 16 ms (`PopulationFrameBudget`, `Core/AccountingClock.cs`). In the matching population observation, route planning for events due in the skipped minutes took 392 of 420 ms. The accounting prefix was 0.016 ms p95. The budget and the 5 ms gate are unchanged. Persistent City reports these frames separately until Peter decides whether the 5 ms gate covers them. The ≥ 30 ms spike flag still applies.
+
 Out of scope: the #128 fix, movement authority (F2), save pause reduction (F7), native hook capability contracts (F8) and the offline acceptance entry point (F9).
 
 ## 2. Inventory snapshot at the plan's base (`c2fc1b0`)
