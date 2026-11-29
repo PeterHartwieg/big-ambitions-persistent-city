@@ -1116,8 +1116,9 @@ namespace PersistentCity.Runtime
                 bool provisional = !initializingHadPayload;
                 bool unsettled = source.Status == RloReadStatus.NotReady
                     || source.Status == RloReadStatus.Ready && (provisional || !string.Equals(source.PopulationKey, state.PopulationKey, StringComparison.Ordinal));
-                if (unsettled && keyRetry.Refused(save, state.PopulationKey, Time.unscaledTime, changed, state, provisional,
-                    source.Status == RloReadStatus.NotReady && StartupClockHold.DependencyStarting(source.Reason))) { SayKeyRecheck(provisional); return; }
+                bool dependencyStarting = source.Status == RloReadStatus.NotReady && StartupClockHold.DependencyStarting(source.Reason);
+                if (unsettled && keyRetry.Refused(save, state.PopulationKey, Time.unscaledTime, changed, state, provisional, dependencyStarting))
+                { if (dependencyStarting) SayDependencyWait(provisional); else SayKeyRecheck(provisional); return; }
                 Fail(changed + " Original payload retained."); return;
             }
             rloTransient = false;
@@ -1201,6 +1202,10 @@ namespace PersistentCity.Runtime
                     : "The live RLO population does not match the saved city yet; re-checking RLO for up to ")
                 + PopulationKeyRetry.WindowSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + (provisional ? " seconds before refusing. Nothing is saved until it attaches." : " seconds before refusing. Original payload retained."));
+
+        private void SayDependencyWait(bool provisional)
+            => Say("RLO is still refreshing its population; waiting for it to finish before "
+                + (provisional ? "building the new city. Nothing is saved until it attaches." : "checking the saved city. Original payload retained."));
 
         private string KeyReadiness(bool deadline = false)
             => keyRetry.AttemptField(deadline)
