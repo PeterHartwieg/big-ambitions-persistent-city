@@ -505,24 +505,73 @@ namespace PersistentCity.Runtime
             var authority = NativeFoodOwnership.Find(reg);
             bool handoff = authority != null && !authority.Managed && !authority.OwnsHour(hour);
             if (contracts.RecoveryGate(key, hour, handoff, NativeFoodOwnership.LiveNativeCustomers(reg)) != FoodRecoveryRefusal.None) return;
-            var image = contracts.Image(key)!;
-            if (!SupportedBusiness(reg) || reg.cachedAvailableProducts.Count > menuLimit || reg.temporarilyClosed
-                || !GamePlaces.BuildingAccessible(controller) || !CurrentAuthoredBagPolicy(reg)) return;
-            if (!(image.Stamp is ShopContractStamp stamp) || !LoadedCatalogueEligibilityReader.CurrentStamp(reg).Matches(stamp)) return;
-            contractEpoch.Begin(); contractLive.Bind(reg);
-            if (FoodContractRecheck.Structure(image, contractLive, contractEpoch) != FoodContractRecheckRefusal.None
-                || FoodContractRecheck.Prices(image, contractLive) == FoodPriceVerdict.Refused) return;
-            try
-            {
-                var products = reg.cachedAvailableProducts.ToArray();
-                var catalogue = FoodBusinessCatalogue.ReadCompleteMenus(new[] { key }, new[] { controller }, r => products);
-                if (catalogue.Businesses.Count != 1) return;
-                var supply = FoodSupplyReader.ReadMenu(reg, products, image);
-                foreach (var item in supply.Values) if (!item.Units.HasValue) return;
-            }
-            catch (Exception) { return; }
+            var stop = RecoveryBlock(key, reg, controller, out string detail);
+            if (stop != FoodRecoveryRefusal.None) { contracts.RecoveryStopped(key, stop, detail); return; }
             refusedContracts.Remove(reg); supplyExclusions.Remove(key); decisionSupply.Remove(key);
             contracts.Recovered(key);
+        }
+
+        private FoodRecoveryRefusal RecoveryBlock(string key, BuildingRegistration reg, CityBuildingController controller, out string detail)
+            => FoodRecoveryDecision.Run((recoveryProbe ??= new RecoveryProbe(this)).Bind(key, reg, controller), out detail);
+
+        private RecoveryProbe? recoveryProbe;
+        private sealed class RecoveryProbe : IFoodRecoveryProbe
+        {
+            private readonly NativeFoodMarket market;
+            private string key = "";
+            private BuildingRegistration reg = null!;
+            private CityBuildingController controller = null!;
+            private FoodContractImage image = null!;
+            private string[] products = Array.Empty<string>();
+            internal RecoveryProbe(NativeFoodMarket market) { this.market = market; }
+            internal RecoveryProbe Bind(string key, BuildingRegistration reg, CityBuildingController controller)
+            {
+                this.key = key; this.reg = reg; this.controller = controller; image = market.contracts.Image(key)!; products = Array.Empty<string>();
+                return this;
+            }
+            public bool SupportedBusiness() => market.SupportedBusiness(reg) && reg.cachedAvailableProducts.Count <= market.menuLimit;
+            public bool TemporarilyClosed() => reg.temporarilyClosed;
+            public bool Accessible() => GamePlaces.BuildingAccessible(controller);
+            public bool BagPolicyVerified() => market.CurrentAuthoredBagPolicy(reg);
+            public bool StampMatches() => image.Stamp is ShopContractStamp stamp && LoadedCatalogueEligibilityReader.CurrentStamp(reg).Matches(stamp);
+            public FoodContractRecheckRefusal Structure()
+            {
+                market.contractEpoch.Begin(); market.contractLive.Bind(reg);
+                return FoodContractRecheck.Structure(image, market.contractLive, market.contractEpoch);
+            }
+            public bool PricesRefused() => FoodContractRecheck.Prices(image, market.contractLive) == FoodPriceVerdict.Refused;
+            public bool CompleteMenuRead()
+            {
+                products = reg.cachedAvailableProducts.ToArray();
+                var menu = products;
+                return FoodBusinessCatalogue.ReadCompleteMenus(new[] { key }, new[] { controller }, r => menu).Businesses.Count == 1;
+            }
+            public FoodRecoverySupplyRead Supply()
+            {
+                long reconciliations = FoodSupplyReader.Reconciliations;
+                var supply = FoodSupplyReader.ReadMenu(reg, products, image);
+                foreach (var item in supply.Values)
+                {
+                    if (item.Units.HasValue) continue;
+                    if (FoodSupplyReader.Reconciliations == reconciliations)
+                        return new FoodRecoverySupplyRead(false, FoodReconciliationRefusal.None, null, null, item.Evidence);
+                    var omitted = OmittedHolder(reg, out var unmet);
+                    return new FoodRecoverySupplyRead(false, FoodSupplyReader.LastReconciliation, omitted, unmet, item.Evidence);
+                }
+                return FoodRecoverySupplyRead.Verified;
+            }
+        }
+
+        private static string? OmittedHolder(BuildingRegistration reg, out string[]? unmet)
+        {
+            unmet = null;
+            string id = FoodSupplyReader.LastOmittedHolder;
+            if (FoodSupplyReader.LastReconciliation != FoodReconciliationRefusal.OmittedPositiveHolder || id.Length == 0
+                || reg.itemInstances == null || !reg.itemInstances.TryGetValue(id, out var instance) || instance == null) return null;
+            var missing = ItemHelper.GetMissingRequirements(instance);
+            unmet = new string[missing.Count];
+            for (int i = 0; i < missing.Count; i++) unmet[i] = missing[i]?.GetType().Name ?? "unknown";
+            return instance.itemName;
         }
 
         internal object? ContractDiagnostics(string view)
@@ -613,7 +662,9 @@ namespace PersistentCity.Runtime
                             return new { place = key, phase = contracts.Phase(key).ToString(), preparedHour = image?.BuiltHour,
                                 passed = image?.Passed, refusal = image == null ? null : image.Passed ? null
                                     : image.Eligibility.Refusal != FoodEligibilityRefusal.None ? image.Eligibility.Refusal.ToString() : image.Admission.ToString(),
-                                refusedHour = contracts.RefusedHour(key), nextBoundary = readiness, deferred = row?.Deferred,
+                                refusedHour = contracts.RefusedHour(key), recovery = contracts.RefusedHour(key) < 0 ? null : contracts.LastRecoveryRefusal(key).ToString(),
+                                recoveryDetail = contracts.RefusedHour(key) < 0 ? null : contracts.RecoveryDetail(key),
+                                nextBoundary = readiness, deferred = row?.Deferred,
                                 desired = row?.Desired, requestedHour = row?.RequestedHour, managed = row?.Managed,
                                 lastBoundary = at < 0 ? (long?)null : at, lastReadiness = at < 0 ? null : last.ToString() };
                         }).ToArray() };

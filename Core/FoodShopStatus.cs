@@ -27,6 +27,7 @@ namespace PersistentCity.Core
         public FoodContractImageState Contract;
         public string ContractFailure;
         public FoodRecoveryRefusal Recovery;
+        public string RecoveryDetail;
         public bool CanServe;
     }
 
@@ -129,8 +130,28 @@ namespace PersistentCity.Core
                 case FoodRecoveryRefusal.LiveNativeCustomers:
                     return "Excluded: food contract refused" + why + "; recovery waits for an hour boundary with no native customers inside";
                 default:
+                    string? stopped = RecoveryStop(facts.Recovery);
+                    if (stopped != null)
+                        return "Excluded: food contract refused" + why + "; recovery stopped: " + stopped
+                            + (string.IsNullOrEmpty(facts.RecoveryDetail) ? "" : " (" + facts.RecoveryDetail + ")") + "; checked again at each hour boundary";
                     return why.Length == 0 ? ContractRefused : "Excluded: food contract refused" + why + "; waiting for a recovery boundary";
             }
         }
+
+        private static string? RecoveryStop(FoodRecoveryRefusal refusal) => refusal switch
+        {
+            FoodRecoveryRefusal.NativeSupply => "the game's own shop setup leaves out a stocked menu holder",
+            FoodRecoveryRefusal.NativeHolders => "the game's own shop holders differ from the contract image",
+            FoodRecoveryRefusal.SupplyUnverified => "the menu stock could not be verified",
+            FoodRecoveryRefusal.Unsupported => "the business is not a supported food business",
+            FoodRecoveryRefusal.Closed => "the business is temporarily closed",
+            FoodRecoveryRefusal.Inaccessible => "the building is not accessible",
+            FoodRecoveryRefusal.BagPolicy => "the business type's paper-bag policy is unverified",
+            FoodRecoveryRefusal.Stamp => "the shop changed after its contract image was built",
+            FoodRecoveryRefusal.Structure => "the live menu holders differ from the contract image",
+            FoodRecoveryRefusal.Price => "a menu price differs from the contract image",
+            FoodRecoveryRefusal.Catalogue => "the complete menu or its stock could not be read",
+            _ => null,
+        };
     }
 }

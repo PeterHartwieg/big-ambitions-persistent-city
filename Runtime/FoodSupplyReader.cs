@@ -39,6 +39,7 @@ namespace PersistentCity.Runtime
 
         public static long Reconciliations { get; private set; }
         public static FoodReconciliationRefusal LastReconciliation { get; private set; }
+        public static string LastOmittedHolder { get; private set; } = "";
         private static readonly List<FoodNativeHolder> NativeHolders = new List<FoodNativeHolder>();
         private static readonly Func<object, int> StockAmount = stock => ((CargoInstance)stock).amount;
 
@@ -92,11 +93,12 @@ namespace PersistentCity.Runtime
                         if (producers.TryGetValue(id, out var indexed))
                             foreach (var producer in indexed)
                                 NativeHolders.Add(new FoodNativeHolder(producer, id, (producer.ItemCached.type & ItemType.EmployeeWorkstation) != 0, false));
-                    var reconciliation = FoodHolderReconciliation.Check(contract, NativeHolders, ids, StockAmount);
+                    var reconciliation = FoodHolderReconciliation.Check(contract, NativeHolders, ids, StockAmount, out int omitted);
                     NativeHolders.Clear();
                     if (reconciliation != FoodReconciliationRefusal.None)
                     {
                         Reconciliations++; LastReconciliation = reconciliation;
+                        LastOmittedHolder = omitted >= 0 ? contract.Holders[omitted].HolderId : "";
                         Evidence("Native effective holders differ from the validated contract image (" + reconciliation + "); whole business withdrawn");
                         return result;
                     }
