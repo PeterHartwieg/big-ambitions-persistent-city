@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **29 November p, PC (rig persistent-city-rig-2026-11-29p-pc), build `c4572d88`**. F4f fixtures chunk FAIL in preflight. The rig requires a loaded FT city for the pre-load `pcsave` extraction. 0/6 checkpoints verified. [29p results](#rig-results---29-november-2026-pc-rig-persistent-city-rig-2026-11-29p-pc-f4f-gate-chunk-fixtures-at-c4572d88).
 - **26 November, Mac (rig 17z), build `566c14e4`**. E6 check 13 re-check after #380. 3 PASS / 0 PARTIAL / 0 FAIL / 0 NOT RUN across three required windows. Highest required mod-work p95 was 3.2598 ms. [17z results](#rig-results---26-november-2026-mac-rig-17z-e6-check-13-re-check-after-380-at-566c14e4).
 - **25 November h, Mac (rig 17y), build `821af7e2`**. E6 check 13 FAIL. 11 PASS / 0 PARTIAL / 2 FAIL / 0 NOT RUN across 13 windows. The highest valid mod-work p95 was 14.2590 ms. [25h results](#rig-results---25-november-2026-h-mac-rig-17y-e6-check-13-performance-window-at-821af7e2).
 - **25 November g, Mac (rig 17x), build `37f89b83`**. 2 PASS / 0 PARTIAL / 0 FAIL / 0 NOT RUN. The deferred stand survived reload and published after disarm. Provisional recorder-off mod-work p95 was 3.3083 ms with 0 spikes ≥30 ms. [25g results](#rig-results---25-november-2026-g-mac-rig-17x-e6-check-5-deferred-reload-after-agent-rig-131-at-37f89b83).
@@ -28485,3 +28486,48 @@ Raw evidence stays at `<home>/HART-Builds/persistent-city-rig-2026-11-28e-pc`. `
 | `<stage>/restore-verification.json` | `af59e844a5f5a88aeb205e394d1bc5eeb8a34b6b7a9a2488817de8d5e2ba7d1a` |
 
 Refs #383 #387 #388 #389
+
+## Rig results - 29 November 2026 (PC, rig persistent-city-rig-2026-11-29p-pc): F4f gate chunk fixtures at c4572d88
+
+**Verdict P ? FAIL at preflight.** 0 PASS / 0 PARTIAL / 1 FAIL for the chunk. All six checkpoint checks and the anchor survey were NOT RUN after the stop. Gate measurement windows and the analyzer report are outside chunk P by design.
+
+Step 0027 requires `RIG-PCSAVE extract` on the disposable source before its first load in step 0028. The installed overlay classifies `pcsave extract` as a mutation and returns `ops_city_required` at the menu. The held-owner CLI always loads and pauses the fixture before running the first declared step. Both observations are from the pinned sources. The preflight stopped before launching the player or dispatching the op. [Installed overlay save-op validation](https://github.com/PeterHartwieg/big-ambitions-agent-rig/blob/cb4871472ff601570bd8635d53152f681b22c0ff/rig-ops/Shared/SaveCampaign.cs#L57), [installed overlay city guard](https://github.com/PeterHartwieg/big-ambitions-agent-rig/blob/cb4871472ff601570bd8635d53152f681b22c0ff/rig-ops/Shared/Protocol.cs#L283), [held-owner runner lifecycle](https://github.com/PeterHartwieg/big-ambitions-agent-rig/blob/0756b69dd3d12e69ca87a4ec28b9c8891c9ee2e8/scripts/rig_flows.py#L1429).
+
+The rig's existing cold-load template pauses the loaded city, creates a checkpoint, then extracts the checkpoint. The Sunday flow adds a pre-load extraction that the template never performs. This is a sequencing finding for #392. The native fractional clock, paused FT clock, retime lines, configured factor, state digests and population manifest have no live readings from this run. [Cold-load template](https://github.com/PeterHartwieg/big-ambitions-agent-rig/blob/0756b69dd3d12e69ca87a4ec28b9c8891c9ee2e8/flows/fixtures/pc-cold-load.json).
+
+### Preflight header
+
+| Field | Observation |
+| --- | --- |
+| Contract and source | `perf-gate/v2`, `movement=F2e`, `c4572d88a4daf59ea7d76f01d7f90846e767614d`. Source contains #392 and the #393 W-idle drop. The generated fixtures chunk estimates 41.2 minutes and defines zero measurement windows. |
+| Built package | `PersistentCity.dll` SHA-256 `7ce69852cfe882684faac0cf23e9fc914be1faf066b8346adb10ddc375c86ce4`. `PerfUnionProbe.dll` SHA-256 `8c6f2d4891781bfa06606445f873fb475fdedb96ea4d155abfc8e194a1e6d5f9`. Scope check PASS, hash `4e2e1f1bdedf7f54b625c67d448979ddce92d609d5134c138ef190b59f84e55b`. Built offline for P. |
+| Rig commit and overlay | Agent1 on `0756b69dd3d12e69ca87a4ec28b9c8891c9ee2e8` (main, #139), overlay `cb48714`. `AgentRigOps.dll` SHA-256 `8d9d18ddcf3748302cb96b3ea75eee07e6b866b95f3b1d05f6c76ff54f8f7b8d`. |
+| Game build | `reviewed-live5-cb48714`, manifest SHA-256 `8c1652a740c8540d3891859b8cde82e089a9dc810515cfeeffd7e9ec579ca4b1`. Verified 1,517 files and excluded 78 indexed launch-generated paths. |
+| Installed mod pins | RLO 1.0.35 (`626e9f8e`), CampaignObjectives 1.3.0, CityPerformance 0.5.1, HARTModPack 1.2.0, HARTFreeCamera 1.1.1.0 and FoodTrucks 0.10.12 matched the reviewed 28 November baseline. Candidate set staging was NOT RUN. |
+| Machine | Intel Core i5-13600KF (14 cores, 20 threads), NVIDIA GeForce RTX 4070 (driver 32.0.16.1088), 63.84 GiB RAM, Windows 11 Pro 26300.9974, 60 Hz, Balanced. |
+| Rig capabilities | Held-owner lease runner and installed build proof available. PresentMon pin 2.6.0 and Performance Log Users membership verified. PresentMon was never started. Pre-load RIG-PCSAVE is blocked by the city guard. |
+| Declared settings and PC config | 1920x1080 Low, vsync off, cap 90. `GameClockFactor=0.3333333333333333 PhysicalEnabled=true MaximumPedestrians=256 MaximumVehicles=64 PhysicalRadiusMetres=120`. Live settings, startup and activation logs and capability console readbacks were NOT RUN. |
+| Source fixture | Unsealed `FT ft-f4-declared v1` (`ft-f4-declared@1`), 6,611,790 bytes, SHA-256 `08fd5d509974c0c0efa9a056e1a9ba05b762fadd494c4d657b730daaf5ceff43`. The installed save has no sealed `.fixture.json` manifest. The rig repo's fixture template is pending and has no save hash. |
+| Declared population, business load and pace | 1,000 residents, about 2,000 visitors, three owned food shops plus the native rivals. The flow declares about 3.3 real seconds per game minute at speed 1 and factor 1/3. Live readback was NOT RUN. |
+
+### Checkpoints and survey
+
+| Checkpoint or step | Result |
+| --- | --- |
+| `FT-F4-Declared@d3-0600` | NOT RUN |
+| Day 3 18:00 anchor survey | NOT RUN |
+| `FT-F4-Declared@d3-0630` | NOT RUN |
+| `FT-F4-Declared@d3-1000` | NOT RUN |
+| `FT-F4-Declared@d3-1115` | NOT RUN |
+| `FT-F4-Declared@d3-1715` | NOT RUN |
+| `FT-F4-Declared@d3-2300` | NOT RUN |
+| `FT-F4-Declared@d3-0230` | Not creatable from the 06:00 fixture. W-idle was dropped from the gate. |
+| Optional car | Owned car not added. |
+
+Zero performance windows were planned or recorded. Clean-frame count, duration, mod-work percentiles and spikes, presentation percentiles and stalls, density and game span have no samples.
+
+### Restore verification
+
+The player was stopped at entry and exit. Agent1 was free with pending 0 at both checks. No lease was acquired and no `on_stop` resource precondition was met. No mod or profile staging, setting changes, autosave changes, priority changes, sampler, trace, fixture copies or checkpoint saves occurred. The post-quit strict log check had no player session to inspect. The rig install receipt retained SHA-256 `0d9e8a6e23e08fa1c26a8a99b901858d45b86162095968dd2a2c4d91a19bdbc1`. The source save rehashed to its pinned digest. Neither Sunday fixtures record path contained a record. P published no fixtures record for later chunks.
+
+Refs #388 #390 #391
