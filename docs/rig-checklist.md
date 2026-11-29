@@ -17,7 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
-- **29 November, Mac (rig 29a), build `55bc66ea`**. PR #396 checks recorded 2 PASS / 1 PARTIAL / 0 FAIL / 1 NOT RUN. Same-process reload and cold startup passed. Recorder-off mod-work p95 was 2.5828 ms. [29a results](#rig-results---29-november-2026-mac-rig-29a-pr-396-checks-at-55bc66ea).
+- **29 November, Mac (rig 29a), build `55bc66ea`**. PR #396 checks recorded 2 PASS / 1 PARTIAL / 0 FAIL / 1 NOT RUN. Same-process reload and cold startup passed. Recorder-off mod-work p95 was 2.5828 ms (provisional). [29a results](#rig-results---29-november-2026-mac-rig-29a-pr-396-checks-at-55bc66ea).
 - **29 November p, PC (rig persistent-city-rig-2026-11-29p-pc), build `c4572d88`**. F4f fixtures chunk FAIL in preflight. The rig requires a loaded FT city for the pre-load `pcsave` extraction. 0/6 checkpoints verified. [29p results](#rig-results---29-november-2026-pc-rig-persistent-city-rig-2026-11-29p-pc-f4f-gate-chunk-fixtures-at-c4572d88).
 - **26 November, Mac (rig 17z), build `566c14e4`**. E6 check 13 re-check after #380. 3 PASS / 0 PARTIAL / 0 FAIL / 0 NOT RUN across three required windows. Highest required mod-work p95 was 3.2598 ms. [17z results](#rig-results---26-november-2026-mac-rig-17z-e6-check-13-re-check-after-380-at-566c14e4).
 - **25 November h, Mac (rig 17y), build `821af7e2`**. E6 check 13 FAIL. 11 PASS / 0 PARTIAL / 2 FAIL / 0 NOT RUN across 13 windows. The highest valid mod-work p95 was 14.2590 ms. [25h results](#rig-results---25-november-2026-h-mac-rig-17y-e6-check-13-performance-window-at-821af7e2).
