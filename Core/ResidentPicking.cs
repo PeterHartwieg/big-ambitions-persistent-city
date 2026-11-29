@@ -109,13 +109,19 @@ namespace PersistentCity.Core
     {
         private readonly InspectorPointerGesture gesture = new InspectorPointerGesture();
         private int decidedFrame = -1, ownedFrame = -1, claimedFrame = -1, lateCloseFrame = -10;
-        private bool suppress, decidedPress;
+        private bool suppress, decidedPress, lateCloseReleased;
 
         public bool Owned => gesture.Owned;
 
-        public void ExpireStale(int frame, bool pressed)
+        public void ExpireStale(int frame, bool pressed, bool released = false)
         {
-            if (pressed && gesture.Owned && frame != claimedFrame && frame != lateCloseFrame) gesture.Reset();
+            bool lateClose = frame == lateCloseFrame && (!lateCloseReleased || released);
+            if (pressed && gesture.Owned && frame != claimedFrame && !lateClose) gesture.Reset();
+        }
+
+        public void GuiReleased(int frame)
+        {
+            if (frame <= lateCloseFrame) lateCloseReleased = true;
         }
 
         public bool AlreadyDecided(int frame, out bool suppressNative)
@@ -127,7 +133,7 @@ namespace PersistentCity.Core
         public NativeMouseAction Decide(int frame, bool pressed, bool released, bool anyButtonDown, bool nativeHoldActive, bool pointerOnInspector)
         {
             decidedFrame = frame; decidedPress = pressed;
-            ExpireStale(frame, pressed);
+            ExpireStale(frame, pressed, released);
             var action = gesture.Decide(pressed, released, anyButtonDown, nativeHoldActive, pointerOnInspector);
             if (pressed && gesture.Owned) claimedFrame = frame;
             if (pointerOnInspector && action != NativeMouseAction.Allow) ownedFrame = frame;
@@ -150,11 +156,11 @@ namespace PersistentCity.Core
         {
             if (!guardInstalled) return;
             gesture.Claim(); claimedFrame = frame;
-            lateCloseFrame = inputPressedThisFrame ? -10 : frame + 1;
+            lateCloseFrame = inputPressedThisFrame ? -10 : frame + 1; lateCloseReleased = false;
             if (decidedFrame != frame) { decidedFrame = frame; suppress = decidedPress = true; }
         }
 
-        public void Reset() { gesture.Reset(); decidedFrame = ownedFrame = claimedFrame = -1; lateCloseFrame = -10; suppress = decidedPress = false; }
+        public void Reset() { gesture.Reset(); decidedFrame = ownedFrame = claimedFrame = -1; lateCloseFrame = -10; suppress = decidedPress = lateCloseReleased = false; }
     }
 
     public sealed class InspectorPointerGesture

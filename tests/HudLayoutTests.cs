@@ -309,4 +309,34 @@ public sealed class InspectorPointerGateTests
         skipped.ClaimPanelClose(10, guardInstalled: true, inputPressedThisFrame: true);
         Assert.Equal(NativeMouseAction.Allow, skipped.Decide(11, pressed: true, released: false, anyButtonDown: true, nativeHoldActive: false, pointerOnInspector: false));
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AfterAGuiFirstCloseTheGuiReleaseLetsTheNextFreshClickReachTheGame(int nextFrameCase)
+    {
+        var press = new InspectorPressClaim();
+        Assert.Equal(NativeMouseAction.Allow, press.Decide(10, false, false, false, false, false));
+        press.ClaimPanelClose(10, guardInstalled: true, inputPressedThisFrame: false);
+        if (nextFrameCase == 0)
+        {
+            press.ExpireStale(11, pressed: true, released: false);
+            Assert.True(press.Owned, "without a GUI release the button-down polled next frame is still the Close press");
+            Assert.Equal(NativeMouseAction.Suppress, press.Decide(11, true, false, true, false, false));
+            Assert.Equal(NativeMouseAction.SuppressAndReleaseHolds, press.Decide(12, false, true, false, false, false));
+            return;
+        }
+        press.GuiReleased(10);
+        if (nextFrameCase == 1)
+        {
+            Assert.Equal(NativeMouseAction.Allow, press.Decide(11, pressed: true, released: false, anyButtonDown: true, nativeHoldActive: false, pointerOnInspector: false));
+            Assert.False(press.Owned, "a fresh street click after the Close release goes to the game");
+        }
+        else
+        {
+            Assert.Equal(NativeMouseAction.SuppressAndReleaseHolds, press.Decide(11, pressed: true, released: true, anyButtonDown: false, nativeHoldActive: false, pointerOnInspector: false));
+        }
+        Assert.Equal(NativeMouseAction.Allow, press.Decide(13, true, false, true, false, false));
+    }
 }

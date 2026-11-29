@@ -79,6 +79,7 @@ namespace PersistentCity.Runtime
             else if (NativeCityClock.PacingAffected && !showEconomy) DrawStatusLine(HeldLine());
             else if (NativeCityClock.BoundaryClips > 0 && !showEconomy) DrawStatusLine(BoundaryAccountingText);
             var input = Event.current;
+            if (input.type == EventType.MouseUp && input.button == 0) inspector.GuiReleased();
             if (input.type == EventType.KeyDown && input.control && input.keyCode == KeyCode.F8)
             { showEconomy = !showEconomy; economyRefresh.Invalidate(); input.Use(); }
             if (showEconomy) DrawEconomy(); else economyRect = default;

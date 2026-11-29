@@ -151,6 +151,8 @@ namespace PersistentCity.Runtime
 
         public bool AcceptsPanelPress() => press.AcceptsPanelPress(Time.frameCount, clickGuard != null && !guardFailed);
 
+        public void GuiReleased() => press.GuiReleased(Time.frameCount);
+
         public void PanelDrawn(Rect area) => panelGuard.Drawn(new HudRect(area.x, area.y, area.width, area.height), Time.frameCount);
 
         public void PanelClosed(Rect area)
@@ -178,8 +180,8 @@ namespace PersistentCity.Runtime
             int frame = Time.frameCount;
             if (press.AlreadyDecided(frame, out bool decided)) return decided;
             bool pressed = Input.GetMouseButtonDown(0);
-            press.ExpireStale(frame, pressed);
             bool released = Input.GetMouseButtonUp(0);
+            press.ExpireStale(frame, pressed, released);
             bool anyDown = Input.GetMouseButton(0);
             bool hold = !press.Owned && pressed && ((bool)leftHeld!.GetValue(null) || (bool)rightHeld!.GetValue(null));
             bool onPanel = !press.Owned && pressed && PointerOnPanel(CurrentMouse());
