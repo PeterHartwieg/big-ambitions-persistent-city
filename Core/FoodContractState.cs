@@ -334,7 +334,7 @@ namespace PersistentCity.Core
         }
     }
 
-    public enum FoodContractReadiness { Ready, NoImage, Failed, Stale, Catalogue, Refused, Budget, Gate }
+    public enum FoodContractReadiness { Ready, NoImage, Failed, Stale, Catalogue, Refused, Budget, Gate, NativeCustomers }
 
     public enum FoodRecoveryRefusal
     {
@@ -663,7 +663,12 @@ namespace PersistentCity.Core
             bool marketReady, long catalogueRevision, Func<FoodAuthority, FoodContractImage, bool> gate)
         {
             var step = row.Pending(hour, true, liveNativeCustomers, marketReady);
-            if (step == FoodBoundaryStep.None) return Outcome.None;
+            if (step == FoodBoundaryStep.None)
+            {
+                if (coordinator != null && FoodBoundaryGate.BlockedByCustomers(row, hour, liveNativeCustomers, marketReady))
+                    coordinator.Record(row.PlaceId, hour, FoodContractReadiness.NativeCustomers);
+                return Outcome.None;
+            }
             bool ready = true, refused = false;
             if (step == FoodBoundaryStep.Acquire && coordinator != null)
             {
@@ -678,10 +683,70 @@ namespace PersistentCity.Core
                 return step == FoodBoundaryStep.Acquire ? Outcome.Acquired : Outcome.HandedBack;
             return refused ? Outcome.Refused : row.Deferred ? Outcome.Deferred : Outcome.None;
         }
+        public static bool RecordCustomers(FoodAuthority row, FoodContractCoordinator? coordinator, long hour)
+        {
+            if (coordinator == null || !FoodBoundaryGate.BlockedByCustomers(row, hour, true, true)) return false;
+            coordinator.Record(row.PlaceId, hour, FoodContractReadiness.NativeCustomers);
+            return true;
+        }
         public static int Order(FoodAuthority a, FoodAuthority b)
         {
             int c = a.RequestedHour.CompareTo(b.RequestedHour);
             return c != 0 ? c : string.CompareOrdinal(a.PlaceId, b.PlaceId);
+        }
+    }
+
+    public static class FoodBoundaryGate
+    {
+        public static bool WantsCustomerRead(FoodAuthority row, long hour)
+            => hour > row.RequestedHour && row.Desired && (!row.Managed || row.Suspended);
+
+        public static bool Due(FoodAuthority row, long hour, bool liveNativeCustomers)
+            => hour > row.RequestedHour && (row.Desired != row.Managed || row.Suspended) && (!row.Desired || !liveNativeCustomers);
+
+        public static bool BlockedByCustomers(FoodAuthority row, long hour, bool liveNativeCustomers, bool marketReady)
+            => liveNativeCustomers && row.Pending(hour, true, false, marketReady) == FoodBoundaryStep.Acquire;
+
+        public static bool CustomerBlocks(in FoodIndoorCustomer customer)
+            => !customer.IsPlayer && !(customer.Served && customer.OrderCompleted && customer.Entries > 0 && customer.SettledEntries == customer.Entries);
+
+        public static bool EntrySettled(bool processed, bool paid, bool paperBag) => processed || paid && paperBag;
+
+        public static bool Scan(IEnumerable<FoodAuthority> rows, long hour, Func<FoodAuthority, bool> liveNativeCustomers, Action<FoodAuthority> blocked)
+        {
+            foreach (var row in rows)
+            {
+                bool live = WantsCustomerRead(row, hour) && liveNativeCustomers(row);
+                if (Due(row, hour, live)) return true;
+                if (live) blocked(row);
+            }
+            return false;
+        }
+    }
+
+    public readonly struct FoodIndoorCustomer
+    {
+        public FoodIndoorCustomer(bool isPlayer, bool served, bool orderCompleted, int entries, int settledEntries)
+        {
+            IsPlayer = isPlayer; Served = served; OrderCompleted = orderCompleted; Entries = entries; SettledEntries = settledEntries;
+        }
+        public bool IsPlayer { get; }
+        public bool Served { get; }
+        public bool OrderCompleted { get; }
+        public int Entries { get; }
+        public int SettledEntries { get; }
+    }
+
+    public struct FoodBoundaryCensus
+    {
+        public int Players, ServedComplete, ServedOpenOrder, Unserved;
+        public bool Blocked => ServedOpenOrder + Unserved > 0;
+        public void Add(in FoodIndoorCustomer customer)
+        {
+            if (customer.IsPlayer) Players++;
+            else if (!FoodBoundaryGate.CustomerBlocks(customer)) ServedComplete++;
+            else if (customer.Served) ServedOpenOrder++;
+            else Unserved++;
         }
     }
 }

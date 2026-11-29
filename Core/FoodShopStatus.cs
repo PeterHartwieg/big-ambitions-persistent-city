@@ -82,6 +82,10 @@ namespace PersistentCity.Core
         public const string AccountingBoundary = "Waiting for a safe native accounting boundary";
         public const string NativeCustomersInside = "Waiting: native customers are inside; ownership moves at the first hour boundary without them";
 
+        public static string CustomersHeldBoundary(long boundaryHour)
+            => "Waiting: native customers were still being served at the "
+               + (boundaryHour % 24).ToString("00", CultureInfo.InvariantCulture) + ":00 boundary; ownership moves at the first hour boundary without them";
+
         public static bool SupportedBusiness(in FoodShopFacts facts)
             => facts.RentedByPlayer && facts.Established && !facts.AvailableForRent
                 && facts.TypeKnown && facts.FullService && !facts.EntranceFee && facts.Bags == FoodBagPolicy.PaperBags;

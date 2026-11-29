@@ -324,8 +324,12 @@ namespace PersistentCity.Runtime
             if (!SupportedMenu(reg)) return ExclusionReason(reg);
             var authority = Owner(reg);
             if (authority == null || !authority.CanServe)
-                return authority != null && authority.Desired && !authority.Managed && NativeFoodOwnership.LiveNativeCustomers(reg)
-                    ? FoodShopStatus.NativeCustomersInside : FoodShopStatus.AccountingBoundary;
+            {
+                if (authority == null || !authority.Desired || authority.Managed) return FoodShopStatus.AccountingBoundary;
+                if (NativeFoodOwnership.LiveNativeCustomers(reg)) return FoodShopStatus.NativeCustomersInside;
+                return contracts.LastReadiness(placeId, out long at) == FoodContractReadiness.NativeCustomers && at == NativeFoodOwnership.Hour
+                    ? FoodShopStatus.CustomersHeldBoundary(at) : FoodShopStatus.AccountingBoundary;
+            }
             return "";
         }
         public const string DynamicIntegrationRefusal = "E5b dynamic native acquisition off; original three only";

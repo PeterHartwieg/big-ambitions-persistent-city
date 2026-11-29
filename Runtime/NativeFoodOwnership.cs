@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using AI.Customers.CustomerEntries;
 using BAModAPI;
+using BigAmbitions.Items;
 using Buildings.Retail.Simulation;
 using Entities;
 using HarmonyLib;
@@ -72,13 +73,13 @@ namespace PersistentCity.Runtime
         internal static void Uninstall()
         {
             patches.UnpatchAll(PatchId); installed = false; market = null; save = null; StandDown = null;
-            records.Clear(); observed.Clear(); addresses.Clear(); payload = null; Error = ""; awaitingPopulation = false;
+            records.Clear(); observed.Clear(); addresses.Clear(); censuses.Clear(); payload = null; Error = ""; awaitingPopulation = false;
         }
         internal static void EnsureSave()
         {
             var current = SaveGameManager.Current;
             if (current == null || current.modData == null || ReferenceEquals(save, current)) return;
-            save = current; market = null; records.Clear(); observed.Clear(); addresses.Clear(); Error = ""; StandDown = null;
+            save = current; market = null; records.Clear(); observed.Clear(); addresses.Clear(); censuses.Clear(); Error = ""; StandDown = null;
             lastBoundaryHour = Hour; releaseWithoutMarket = false;
             if (current.BuildingRegistrations != null)
                 foreach (var reg in current.BuildingRegistrations) addresses[reg.Address] = reg;
@@ -279,8 +280,7 @@ namespace PersistentCity.Runtime
                 || market == null && !releaseWithoutMarket) return;
             market?.RefreshKnownOwnership();
             lastBoundaryHour = Hour;
-            if (records.Values.Any(row => Hour > row.RequestedHour && (row.Desired != row.Managed || row.Suspended)
-                && (!row.Desired || !HasNativeCustomers(row))))
+            if (FoodBoundaryGate.Scan(records.Values, Hour, hasNativeCustomers, recordCustomerBlock))
             {
                 boundary = true;
                 try
@@ -321,10 +321,56 @@ namespace PersistentCity.Runtime
             }
             finally { boundary = false; }
         }
-        private static bool HasNativeCustomers(FoodAuthority row) => observed.TryGetValue(row.PlaceId, out var reg)
-            && LiveNativeCustomers(reg);
-        internal static bool LiveNativeCustomers(BuildingRegistration reg) => BuildingManager.Instance != null
-            && ReferenceEquals(BuildingManager.Instance.buildingRegistration, reg) && IndoorCustomerSpawner.Customers.Count > 0;
+        private static readonly Func<FoodAuthority, bool> hasNativeCustomers = HasNativeCustomers;
+        private static readonly Action<FoodAuthority> recordCustomerBlock = row => market?.RecordCustomerBlock(row, Hour);
+        private static readonly Dictionary<string, (long Hour, FoodBoundaryCensus Census)> censuses = new Dictionary<string, (long, FoodBoundaryCensus)>(StringComparer.Ordinal);
+        private static bool HasNativeCustomers(FoodAuthority row)
+        {
+            if (!observed.TryGetValue(row.PlaceId, out var reg)) return false;
+            var census = Census(reg, true);
+            censuses[row.PlaceId] = (Hour, census);
+            return census.Blocked;
+        }
+        internal static bool LiveNativeCustomers(BuildingRegistration reg) => Census(reg, false).Blocked;
+        internal static FoodBoundaryCensus Census(BuildingRegistration reg, bool complete)
+        {
+            var census = new FoodBoundaryCensus();
+            if (BuildingManager.Instance == null || !ReferenceEquals(BuildingManager.Instance.buildingRegistration, reg)) return census;
+            var customers = IndoorCustomerSpawner.Customers;
+            if (customers == null) return census;
+            for (int i = 0; i < customers.Count; i++)
+            {
+                var customer = customers[i];
+                if (customer == null) continue;
+                census.Add(Indoor(customer));
+                if (!complete && census.Blocked) break;
+            }
+            return census;
+        }
+        private static FoodIndoorCustomer Indoor(Customer customer)
+        {
+            var order = customer.order;
+            var entries = order?.entries;
+            int count = entries?.Count ?? 0, settled = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var entry = entries![i];
+                if (entry != null && FoodBoundaryGate.EntrySettled(entry.processed, entry.paid, entry.paid && !entry.processed && PaperBag(entry.itemName))) settled++;
+            }
+            return new FoodIndoorCustomer(customer.isPlayer, customer.state == CustomerState.Served, order != null && order.completed, count, settled);
+        }
+        private static bool PaperBag(string? name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            var item = ItemsGetter.GetByName(name, true);
+            return item != null && LoadedCatalogueEligibilityReader.RawTags(item)?.Contains("ba:itemtag_isbag") == true;
+        }
+        internal static FoodBoundaryCensus? BoundaryCensus(string place, out long hour)
+        {
+            hour = -1;
+            if (!censuses.TryGetValue(place, out var entry)) return null;
+            hour = entry.Hour; return entry.Census;
+        }
         internal static FoodAuthority? Row(string place)
             => ReferenceEquals(save, SaveGameManager.Current) && records.TryGetValue(place, out var row) ? row : null;
         private static void ResetRegistration(BuildingRegistration __instance)

@@ -433,6 +433,10 @@ namespace PersistentCity.Runtime
             contracts.Replace(image, image.WithPrices(next));
         }
 
+        internal void RecordCustomerBlock(FoodAuthority row, long hour)
+        {
+            if (contractMode == ContractMode.Active) FoodContractBoundary.RecordCustomers(row, contracts, hour);
+        }
         internal void BeginContractCommit() { boundaryEpoch.Begin(); contractBoundaryCommitMs = 0; }
         internal FoodContractBoundary.Outcome CommitBoundary(FoodAuthority row, long hour, bool liveNativeCustomers)
         {
@@ -666,10 +670,18 @@ namespace PersistentCity.Runtime
                                 recoveryDetail = contracts.RefusedHour(key) < 0 ? null : contracts.RecoveryDetail(key),
                                 nextBoundary = readiness, deferred = row?.Deferred,
                                 desired = row?.Desired, requestedHour = row?.RequestedHour, managed = row?.Managed,
-                                lastBoundary = at < 0 ? (long?)null : at, lastReadiness = at < 0 ? null : last.ToString() };
+                                lastBoundary = at < 0 ? (long?)null : at, lastReadiness = at < 0 ? null : last.ToString(),
+                                customersAtBoundary = CensusRow(key) };
                         }).ToArray() };
                 default: return null;
             }
+        }
+        private static object? CensusRow(string key)
+        {
+            var census = NativeFoodOwnership.BoundaryCensus(key, out long hour);
+            if (census == null) return null;
+            var c = census.Value;
+            return new { hour, players = c.Players, servedComplete = c.ServedComplete, servedOpenOrder = c.ServedOpenOrder, unserved = c.Unserved, blocked = c.Blocked };
         }
         private double UnitP95()
         {
