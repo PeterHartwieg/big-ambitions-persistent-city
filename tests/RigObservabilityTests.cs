@@ -195,7 +195,9 @@ public sealed class RigObservabilityTests
     public void RoadPreparationHoldOnOurCityShowsTheRoadNetworkLine()
     {
         Assert.Equal(HudStatus.Held, Hud(preparing: true, waiting: .29));
-        Assert.Equal(HudStatus.Held, Hud(preparing: true, waiting: 24, panel: true));
+        Assert.Equal(HudStatus.Held, Hud(preparing: true, waiting: .1));
+        Assert.Equal("Persistent City: calendar held 0 s while the road network is prepared. Ctrl+F8: details.",
+            CalendarHold.ActiveLine(Facts(ready: false, waiting: .1)));
         Assert.Equal("Persistent City: calendar held 24 s while the road network is prepared. Ctrl+F8: details.",
             CalendarHold.ActiveLine(Facts(ready: false, waiting: 24.6)));
         Assert.Equal(HudStatus.Preparing, Hud(preparing: true, ours: false, waiting: 24));
@@ -208,6 +210,9 @@ public sealed class RigObservabilityTests
     public void ResidentPlanHoldShowsTheResidentsAndRoutesLine()
     {
         Assert.Equal(HudStatus.Held, Hud(waiting: 95, clipped: true));
+        Assert.Equal(HudStatus.Held, Hud(waiting: .1));
+        Assert.Equal("Persistent City: calendar held 0 s while 1452 residents start the 08:00 plans; routes are being planned. Ctrl+F8: details.",
+            CalendarHold.ActiveLine(Facts(due: 1452, planning: true, waiting: .1)));
         Assert.Equal("Persistent City: calendar held 95 s while 1452 residents start the 08:00 plans; routes are being planned. Ctrl+F8: details.",
             CalendarHold.ActiveLine(Facts(due: 1452, planning: true, waiting: 95.3)));
     }
@@ -217,7 +222,6 @@ public sealed class RigObservabilityTests
     {
         Assert.Equal(HudStatus.None, Hud(waiting: 0));
         Assert.Equal(HudStatus.Boundary, Hud(waiting: 0, clipped: true));
-        Assert.Equal(HudStatus.None, Hud(waiting: CalendarHold.ShownAfterSeconds / 2));
         Assert.Equal(HudStatus.None, Hud(waiting: double.NaN));
         Assert.Equal("", CalendarHold.ActiveLine(Facts(waiting: 0)));
     }
@@ -235,6 +239,9 @@ public sealed class RigObservabilityTests
     public void OpenEconomyPanelHidesTheHeldLine()
     {
         Assert.Equal(HudStatus.None, Hud(waiting: 95, panel: true));
+        Assert.Equal(HudStatus.None, Hud(waiting: .1, panel: true));
+        Assert.Equal(HudStatus.Preparing, Hud(preparing: true, waiting: 24, panel: true));
+        Assert.Equal(HudStatus.Preparing, Hud(preparing: true, waiting: .1, panel: true));
         Assert.Equal(HudStatus.None, Hud(waiting: 0, clipped: true, panel: true));
         Assert.Equal(HudStatus.None, Hud(ours: false, waiting: 95));
     }
@@ -247,10 +254,23 @@ public sealed class RigObservabilityTests
         string status = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Runtime", "AccountingStatus.cs"));
         int gui = panel.IndexOf("private void OnGUI()", StringComparison.Ordinal);
         string draw = panel.Substring(gui, panel.IndexOf("var input = Event.current;", gui, StringComparison.Ordinal) - gui);
-        Assert.Contains("var hud = HudStatusNow(preparing);", draw);
+        Assert.Contains("double waiting = NativeCityClock.WaitingSeconds;\n            var hud = HudStatusNow(preparing, waiting);", draw);
+        Assert.Equal(2, Regex.Matches(draw, Regex.Escape("DrawStatusLine(HeldLine(waiting))")).Count);
         Assert.Equal(2, Regex.Matches(draw, Regex.Escape("hud == HudStatus.Held")).Count);
         Assert.DoesNotContain("PacingAffected", draw);
-        Assert.Contains("string drawnHeld = HudStatusNow(HudPreparing()) == HudStatus.Held ? HeldLine() : \"\";", status);
+        Assert.Contains("double waiting = NativeCityClock.WaitingSeconds;\n                string drawnHeld = HudStatusNow(HudPreparing(), waiting) == HudStatus.Held ? HeldLine(waiting) : \"\";", status);
+        Assert.Contains("waitingSeconds = waiting,", status);
         Assert.Contains("heldLine = drawnHeld, heldLineVisible = drawnHeld.Length > 0,", status);
+    }
+
+    [Fact]
+    public void HeldTextKeepsItsRefreshCadenceAcrossBriefHolds()
+    {
+        double step = CalendarHold.TextRefreshSeconds;
+        Assert.False(CalendarHold.RefreshText(10, 10 + step / 2, .02, .03));
+        Assert.False(CalendarHold.RefreshText(10, 10 + step / 2, .05, .02));
+        Assert.True(CalendarHold.RefreshText(10 + step, 10 + step, .02, .03));
+        Assert.True(CalendarHold.RefreshText(10, 10 + step / 2, .02, 148));
+        Assert.True(CalendarHold.RefreshText(10, 10 + step / 2, .02, step));
     }
 }

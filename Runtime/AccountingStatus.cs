@@ -15,7 +15,8 @@ namespace PersistentCity.Runtime
         {
             get
             {
-                string drawnHeld = HudStatusNow(HudPreparing()) == HudStatus.Held ? HeldLine() : "";
+                double waiting = NativeCityClock.WaitingSeconds;
+                string drawnHeld = HudStatusNow(HudPreparing(), waiting) == HudStatus.Held ? HeldLine(waiting) : "";
                 return new {
                     policy = "minute-epoch-drain-v1", configuredCalendarFactor = NativeCityClock.Factor,
                     nativeMinute = SaveGameManager.Current == null ? 0 : Now(), logicalMinute = simulation?.View.Minute,
@@ -26,7 +27,7 @@ namespace PersistentCity.Runtime
                     supportedMaxLagMinutes = AccountingClock.MaximumLagMinutes,
                     heldOrdinaryTicks = NativeCityClock.HeldOrdinaryTicks, heldSkipTicks = NativeCityClock.HeldEconomySkipTicks,
                     boundaryClips = NativeCityClock.BoundaryClips, withheldGameMinutes = NativeCityClock.WithheldMinutes,
-                    waitingSeconds = NativeCityClock.WaitingSeconds, maxRecoverySeconds = NativeCityClock.MaximumRecoverySeconds,
+                    waitingSeconds = waiting, maxRecoverySeconds = NativeCityClock.MaximumRecoverySeconds,
                     refused = NativeCityClock.Refused, pacingAffected = NativeCityClock.PacingAffected,
                     stoppedAfterAccountingFailure = accountingStopped,
                     historicalClockMisses = simulation?.HistoricalClockMisses ?? 0,
@@ -38,8 +39,8 @@ namespace PersistentCity.Runtime
         private bool HudPreparing() => SaveGameManager.Current != null && (simulation == null
             || !ReferenceEquals(saveIdentity, SaveGameManager.Current) || routes == null || !routes.ReadyForPopulation);
         private bool HudCityOurs() => simulation != null && ReferenceEquals(saveIdentity, SaveGameManager.Current);
-        private HudStatus HudStatusNow(bool preparing)
-            => CalendarHold.Hud(failed, preparing, HudCityOurs(), NativeCityClock.Refused, NativeCityClock.WaitingSeconds,
+        private HudStatus HudStatusNow(bool preparing, double waiting)
+            => CalendarHold.Hud(failed, preparing, HudCityOurs(), NativeCityClock.Refused, waiting,
                 NativeCityClock.BoundaryClips > 0, showEconomy);
         private string AccountingDetailLine(bool fresh)
             => NativeCityClock.Refused ? RefusedAccountingText
@@ -49,22 +50,22 @@ namespace PersistentCity.Runtime
         private float nextHeldLine;
         private double heldLineWaiting;
         private string heldLine = HeldAccountingText;
-        private CalendarHoldFacts HoldFacts()
+        private CalendarHoldFacts HoldFacts() => HoldFacts(NativeCityClock.WaitingSeconds);
+        private CalendarHoldFacts HoldFacts(double waiting)
         {
             var city = simulation;
             double native = SaveGameManager.Current == null ? 0 : Now();
             double target = city == null || SaveGameManager.Current == null ? 0 : AccountingClock.Target(native);
             return new CalendarHoldFacts(retimeDriver.Holding, routeRebuild != null, routeRebuild?.Units ?? 0, routes?.ReadyForPopulation == true,
                 city == null ? 0 : System.Math.Max(0, target - city.View.Minute), city == null ? 0 : city.DueResidentsThrough(target),
-                city?.PlanningPending == true, native, NativeCityClock.WaitingSeconds);
+                city?.PlanningPending == true, native, waiting);
         }
-        private string HeldLine()
+        private string HeldLine(double waiting)
         {
-            double waiting = NativeCityClock.WaitingSeconds;
-            if (UnityEngine.Time.unscaledTime < nextHeldLine && waiting >= heldLineWaiting) return heldLine;
+            if (!CalendarHold.RefreshText(UnityEngine.Time.unscaledTime, nextHeldLine, waiting, heldLineWaiting)) return heldLine;
             nextHeldLine = UnityEngine.Time.unscaledTime + (float)CalendarHold.TextRefreshSeconds;
             heldLineWaiting = waiting;
-            heldLine = CalendarHold.Line(HoldFacts());
+            heldLine = CalendarHold.Line(HoldFacts(waiting));
             return heldLine;
         }
         private string AccountingDetailText()

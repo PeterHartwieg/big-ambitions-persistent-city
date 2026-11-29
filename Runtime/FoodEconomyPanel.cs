@@ -62,10 +62,11 @@ namespace PersistentCity.Runtime
         private void OnGUI()
         {
             bool preparing = HudPreparing();
-            var hud = HudStatusNow(preparing);
+            double waiting = NativeCityClock.WaitingSeconds;
+            var hud = HudStatusNow(preparing, waiting);
             if (failed || preparing)
             {
-                if (hud == HudStatus.Held) { DrawStatusLine(HeldLine()); return; }
+                if (hud == HudStatus.Held) { DrawStatusLine(HeldLine(waiting)); return; }
                 if (failed && !ReferenceEquals(pausedFor, status)) { pausedFor = status; pausedText = "Persistent City is paused. " + status; }
                 string message = failed ? pausedText!
                     : HudCityOurs() || NativeCityClock.Active ? PreparingAccountingText
@@ -76,7 +77,7 @@ namespace PersistentCity.Runtime
             if (!HudCityOurs()) return;
             GUI.depth = -10000;
             if (hud == HudStatus.Refused) DrawStatusBox(RefusedAccountingText);
-            else if (hud == HudStatus.Held) DrawStatusLine(HeldLine());
+            else if (hud == HudStatus.Held) DrawStatusLine(HeldLine(waiting));
             else if (hud == HudStatus.Boundary) DrawStatusLine(BoundaryAccountingText);
             var input = Event.current;
             if (input.type == EventType.MouseUp && input.button == 0) inspector.GuiReleased();

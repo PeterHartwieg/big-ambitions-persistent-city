@@ -31,15 +31,17 @@ namespace PersistentCity.Core
         public const int MaximumCountedResidents = 9999;
         public const double LagShownMinutes = .005;
         public const double TextRefreshSeconds = .5;
-        public const double ShownAfterSeconds = .25;
 
         public static bool Shown(bool refused, double waitingSeconds)
-            => !refused && Position.Finite(waitingSeconds) && waitingSeconds >= ShownAfterSeconds;
+            => !refused && Position.Finite(waitingSeconds) && waitingSeconds > 0;
+
+        public static bool RefreshText(double now, double nextRefresh, double waitingSeconds, double cachedWaitingSeconds)
+            => now >= nextRefresh || waitingSeconds < cachedWaitingSeconds && cachedWaitingSeconds >= TextRefreshSeconds;
 
         public static HudStatus Hud(bool failed, bool preparing, bool ours, bool refused, double waitingSeconds, bool boundaryClipped, bool economyOpen)
         {
             if (failed) return HudStatus.Paused;
-            if (preparing) return ours && Shown(refused, waitingSeconds) ? HudStatus.Held : HudStatus.Preparing;
+            if (preparing) return ours && !economyOpen && Shown(refused, waitingSeconds) ? HudStatus.Held : HudStatus.Preparing;
             if (!ours || economyOpen) return HudStatus.None;
             if (refused) return HudStatus.Refused;
             if (Shown(refused, waitingSeconds)) return HudStatus.Held;
