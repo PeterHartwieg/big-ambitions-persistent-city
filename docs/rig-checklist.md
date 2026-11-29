@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **29 November, Mac (rig 29g), build `36611487`**. PR #398 check 5 passed after #408. The Burger shop moved to Persistent City at the first clear boundary and stayed managed. The Burger strict scan flagged one RLO/native teardown exception. [29g results](#rig-results---29-november-2026-mac-rig-29g-pr-398-check-5-after-408-at-36611487).
 - **29 November, Mac (rig 29f), build `ef78ea05`**. PR #398 after #406 recorded 2 PASS / 0 PARTIAL / 1 FAIL / 1 NOT RUN. The grill refusal named the missing countertop attachment. After attachment the refusal cleared, but acquisition missed the expected boundary. Phase-armed street p95 was 2.2332 ms with zero spikes ≥30 ms. The strict scan failed on the Burger session. [29f results](#rig-results---29-november-2026-mac-rig-29f-pr-398-check-55b-and-street-spike-after-406-at-ef78ea05).
 - **29 November, Mac (rig 29e), build `d3d87a49`**. PR #398 after #404 recorded 2 PASS / 0 PARTIAL / 1 FAIL / 1 NOT RUN. The hold line appeared before attachment. Burger admission stayed excluded across two boundaries. FastForward, catch-up and street met the p95 gate, with one street spike. The strict scan failed on the Burger session. [29e results](#rig-results---29-november-2026-mac-rig-29e-pr-398-checks-5-9a-and-6-after-404-at-d3d87a49).
 - **29 November, Mac (rig 29d), build `3e8e9114`**. PR #398 recorded 1 PASS / 0 PARTIAL / 2 FAIL / 1 NOT RUN. The opening hold had one hidden pre-attachment sample in each arm. Burger admission stayed refused. Native FastForward, confirmed rest and catch-up and street met the mod-work p95 gate. The truncated long-rest window measured 11.3815 ms mod-work p95, over the 5 ms gate, and is flagged. [29d results](#rig-results---29-november-2026-mac-rig-29d-pr-398-checks-9a-5-and-6-at-3e8e9114).
@@ -29083,3 +29084,70 @@ Both sessions closed through the bridge after verifying Normal at 1× and the di
 Raw evidence is in the local `persistent-city-rig-2026-11-29f-mac` run directory.
 
 Refs #398 #406
+
+## Rig results - 29 November 2026 (Mac, rig 29g): PR #398 check 5 after #408 at 36611487
+
+**2 PASS / 0 PARTIAL / 0 FAIL / 1 NOT RUN** for gameplay and the latch check. The strict post-quit scan is reported per player session below.
+
+| Check | Verdict | Evidence |
+| --- | --- | --- |
+| #398 5b, unattached Burger grill | PASS | Both refusal boundaries recorded `NativeSupply` and named `HasItemTypeAttached`. |
+| #398 5, owner-staffed Burger handover | PASS | Three boundaries recorded the blocking customers. The shop moved to `shops[]` at the first clear boundary, 21:00, and stayed managed at 22:00. |
+| #396 4, Living Population Unknown latch | NOT RUN | `rlo_option set living_population` takes a Boolean. Check 4 needs an op that forces the in-city Living Population read to Unknown. |
+
+### Build and setup
+
+The fetched tip was `36611487866ad15368b6d96923138002c3695f92` (#408). The package was built against the isolated player's Managed references. The first launch used the package's default crowd caps. The rig quit that preparation session and restaged the same DLL with the 256 walkers / 64 cars / 120 m gate settings before creating the shop. The Burger session used game build 3682, FoodChoicePriceWeight 1.2 and schema 1. The stage receipts were backed up as `20261129T222557Z` and `20261129T222902Z`.
+
+| Input | SHA-256 |
+| --- | --- |
+| Rebuilt and staged `PersistentCity.dll` | `d69117d0717f847a7663c21239098aa76e1d3eed5a39deff7c15d57dde16d58e` |
+| 29f staged candidate, before its rollback | `7ebfe27a936f0418379a165c4274f7de51c1576be332c46c59fc1fea769012ac` |
+| 29g live `PersistentCity.dll` before staging | `ecc28228b99bc53ff0185d7b911c641a61f07912de052e56bcab46595a283bae` |
+| Live `AgentRigOps.dll`, checkout `c78ab3b` (#143) | `4eb966efa4aa560e17d5dd57b8ab08e3ac8e4fdf5121a7629abfe87a890b7473` |
+| RLO 1.0.35 `RealLifeOverhaul.dll` | `626e9f8e4f4f95d735711635b9c269f33ad356897d3d943af929a7d965ba97ba` |
+| Sealed `FT GR5 13f Timing v1` | `2c7049452e843925399c5d8e7cb3460cf7304d6ecb9439258881d437b79fe6c4` |
+
+The rig built the fast-food shop at 32 3rd Street mid-session in `FT RIGTMP-29g-Shop`. The industrial grill held 80 Burgers and the register held 160 paper bags. `shop_edit start_register_shift` confirmed `WorkActivity`, `job_instance: null` and `working_in_player_building: true`. A new `shop_fixture` job attached the existing grill to `ba:itemname_counter1`, and `serving.available` changed from false to true. The rig restarted the owner shift and stayed inside through the first three acquisition boundaries. Before 18:00 the refusal had cleared, `desired` was true, and the panel read “Waiting for a safe native accounting boundary.”
+
+### Boundary evidence
+
+The Ctrl+F8 read opened the panel at 16:01. Both unattached-grill boundaries had `recovery: NativeSupply` and the same panel line.
+
+> FT RIGTMP-29g Burger · 32 3rd Street: Excluded: food contract refused; recovery stopped: the game's own shop setup leaves out a stocked menu holder (OmittedPositiveHolder: ba:itemname_industrialgrill has an unmet furniture requirement HasItemTypeAttached); checked again at each hour boundary
+
+`customersAtBoundary` values are ordered as `hour, players, servedComplete, servedOpenOrder, unserved, blocked`. The two waiting messages below omit the repeated shop name and the suffix “ownership moves at the first hour boundary without them.”
+
+| CET read | Day 2 boundary | `desired` | `managed` | `nextBoundary` | `lastBoundary` | `lastReadiness` | `customersAtBoundary` | Panel |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 23:31:06.361 | 16:00, staffed | false | false | native | null | null | null | Refusal quoted above. |
+| 23:32:26.993 | 17:00, outside | false | false | native | null | null | null | Same refusal. |
+| 23:33:35.360 | 18:00, staffed | true | false | Ready | 66 | NativeCustomers | `66, 0, 1, 0, 1, true` | “Waiting: native customers were still being served at the 18:00 boundary.” |
+| 23:34:15.563 | 19:00, staffed | true | false | Ready | 67 | NativeCustomers | `67, 0, 1, 0, 4, true` | “Waiting: native customers are inside” through the sampled 19:04 follow-up. |
+| 23:35:04.936 | 20:00, staffed | true | false | Ready | 68 | NativeCustomers | `68, 0, 2, 0, 3, true` | “Waiting: native customers are inside.” After exit, the panel named the 20:00 boundary. |
+| 23:36:08.150 | 21:00, outside | true | true | owned | 69 | Ready | `69, 0, 0, 0, 0, false` | `shops[]` listed the Burger shop with empty `status`. |
+| 23:37:12.617 | 22:00, outside | true | true | owned | 69 | Ready | `69, 0, 0, 0, 0, false` | `shops[]` still listed the Burger shop with empty `status`. |
+
+The rig stepped outside at 20:05 after the third hold. At 21:00 the shop was acquired at the first clear boundary. The 22:01 read retained the 21:00 acquisition census. No post-boundary read showed the generic recovery text or a desired and ready row with a null `lastBoundary`. **Sale note:** the 21:01 and 22:01 native ledger reads both showed 15 completed orders and $160.00 in running-day revenue for the shop. The Persistent City purchase counter held at zero. No sale booked in the measured hour.
+
+### Burger-session performance
+
+The provisional shared-Mac recording covered the attached-grill boundaries and the fallback exit, with normal native clock mode and bridge 20× advances between reads. Mod-work p95 was **4.1270 ms** and max **42.6233 ms** over 9,990 valid frames in 269.913 s. The <5 ms p95 gate passed. One ≥30 ms spike was recorded and retained, with no truncation. Unity frame 8679 at game hour 19 inside the shop measured 42.6233 ms, including 42.5550 ms in `PopulationRuntime.Update`. The recorder attributed the spike to the entry point. Load changed from 5.77/4.75/3.57 to 4.66/4.79/3.94.
+
+Whole-frame p95 was 35.2362 ms, max 733.8723 ms and mean 26.9999 ms (37.04 FPS). The `--rig-test` autosave guard was verified after loads and before and after the recording. It refused all 3,339 save attempts in the window, with zero allowed. Native profile preferences started at 5 minutes, 3 saves and `prevent_autosave: false`.
+
+### Restore and strict post-quit scan
+
+| Session | PID | Quit completed CET | Rig checker, full and post-quit | Strict post-quit exceptions |
+| --- | ---: | --- | --- | --- |
+| Preparation | 56844 | 23:29:02 | PASS, exit 0 | PASS, zero |
+| Burger | 57448 | 23:37:31 | PASS, exit 0 | FAIL, one |
+| Cleanup | 58646 | 23:38:53 | PASS, exit 0 | PASS, zero |
+
+The Burger quit logged `ArgumentNullException: Value cannot be null.` (`key`) in native `CustomerEntriesHelper.GetBusinessCustomerEntries`, reached via RLO `CustomerDraw` and `PopulationDirector.OnDestroy`. The stack contains no Persistent City frame. This is the native/RLO teardown failure also seen in 29f.
+
+All three players quit through the bridge after the clock read Normal at 1× with the new-game start disarmed. The rig deleted `FT RIGTMP-29g-Shop`, its sidecars, the generated Burger signs and two fixture journals. The 98 SaveGames directories and 2,424 SaveGames and ModsLocal file hashes matched the pre-run inventory. The original stage receipt, settings, autosave preferences and live Persistent City hash were restored and verified. The AgentRigOps, RLO and Street Food hashes matched. Final status was stopped with lease `held: false, pending: 0`.
+
+Raw evidence is in the local `persistent-city-rig-2026-11-29g-mac` run directory.
+
+Refs #398 #408
