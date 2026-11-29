@@ -554,10 +554,10 @@ internal sealed class ContractWorld
         BeginHour(hour);
         return drained ? Commit(hour) : new List<(string, FoodContractBoundary.Outcome)>();
     }
-    public List<(string Key, FoodContractBoundary.Outcome Outcome)> NativeTick(long hour, Func<Shop, (bool Player, bool Served)[]> indoor)
+    public List<(string Key, FoodContractBoundary.Outcome Outcome)> NativeTick(long hour, Func<Shop, FoodIndoorCustomer[]> indoor)
     {
         BeginHour(hour);
-        foreach (var s in Shops) s.LiveCustomers = indoor(s).Any(c => FoodBoundaryGate.CustomerBlocks(c.Player, c.Served));
+        foreach (var s in Shops) s.LiveCustomers = indoor(s).Any(c => FoodBoundaryGate.CustomerBlocks(c));
         bool due = FoodBoundaryGate.Scan(Shops.Select(s => s.Row).ToArray(), hour, row => Find(row.PlaceId).LiveCustomers,
             row => FoodContractBoundary.RecordCustomers(row, Active ? Coordinator : null, hour));
         return due ? Commit(hour) : new List<(string, FoodContractBoundary.Outcome)>();

@@ -462,7 +462,7 @@ public sealed class FoodContractRecoveryTests
         Assert.False(shop.Row.Managed);
         Assert.Equal(-1, LastBoundary(world, shop));
 
-        var waiting = new[] { (Player: false, Served: true), (Player: false, Served: false) };
+        var waiting = new[] { Diner, Queued };
         Assert.Empty(world.NativeTick(66, _ => waiting));
         world.Drain(); world.VisitAll();
         Assert.False(shop.Row.Managed);
@@ -473,7 +473,7 @@ public sealed class FoodContractRecoveryTests
         Assert.Equal("Waiting: native customers were still being served at the 18:00 boundary; ownership moves at the first hour boundary without them",
             FoodShopStatus.CustomersHeldBoundary(blocked));
 
-        var dinersAndOwner = new[] { (Player: false, Served: true), (Player: true, Served: false) };
+        var dinersAndOwner = new[] { Diner, Player };
         Assert.Contains(world.NativeTick(67, _ => dinersAndOwner), o => o.Key == shop.Key && o.Outcome == FoodContractBoundary.Outcome.Acquired);
         Assert.True(shop.Row.CanServe);
         Assert.Equal(67, shop.Row.FromHour);
@@ -481,16 +481,47 @@ public sealed class FoodContractRecoveryTests
         Assert.Equal(67, acquired);
     }
 
+    private static readonly FoodIndoorCustomer Diner = new FoodIndoorCustomer(false, true, true, 2, 2);
+    private static readonly FoodIndoorCustomer Queued = new FoodIndoorCustomer(false, false, false, 2, 0);
+    private static readonly FoodIndoorCustomer Player = new FoodIndoorCustomer(true, false, false, 0, 0);
+    private static readonly FoodIndoorCustomer ReusedWithFreshOrder = new FoodIndoorCustomer(false, true, false, 2, 0);
+
     [Fact]
-    public void OnlyUnservedNonPlayerCustomersHoldAnAcquisitionAndAHandBackIgnoresThem()
+    public void OnlyAServedCustomerWithACompletedProcessedOrderOrThePlayerLeavesTheBoundaryFree()
     {
-        Assert.True(FoodBoundaryGate.CustomerBlocks(false, false));
-        Assert.False(FoodBoundaryGate.CustomerBlocks(false, true));
-        Assert.False(FoodBoundaryGate.CustomerBlocks(true, false));
+        Assert.False(FoodBoundaryGate.CustomerBlocks(Diner));
+        Assert.False(FoodBoundaryGate.CustomerBlocks(Player));
+        Assert.True(FoodBoundaryGate.CustomerBlocks(Queued));
+        Assert.True(FoodBoundaryGate.CustomerBlocks(ReusedWithFreshOrder));
+        Assert.True(FoodBoundaryGate.CustomerBlocks(new FoodIndoorCustomer(false, true, true, 2, 1)));
+        Assert.True(FoodBoundaryGate.CustomerBlocks(new FoodIndoorCustomer(false, true, true, 0, 0)));
+        var census = new FoodBoundaryCensus();
+        foreach (var c in new[] { Diner, Player, Queued, ReusedWithFreshOrder }) census.Add(c);
+        Assert.Equal((1, 1, 1, 1, true), (census.Players, census.ServedComplete, census.ServedOpenOrder, census.Unserved, census.Blocked));
+    }
+
+    [Fact]
+    public void AReusedCustomerStillMarkedServedWithAFreshPendingOrderHoldsTheAcquisition()
+    {
         var world = new ContractWorld();
         var shop = world.AddShop("address:main:1:shop", Burger);
         world.VisitAll(); world.Drain(); world.VisitAll();
-        var unserved = new[] { (Player: false, Served: false) };
+        long first = world.Hour + 1;
+        Assert.Empty(world.NativeTick(first, _ => new[] { Diner, ReusedWithFreshOrder }));
+        Assert.False(shop.Row.Managed);
+        Assert.Equal(FoodContractReadiness.NativeCustomers, world.Coordinator.LastReadiness(shop.Key, out long at));
+        Assert.Equal(first, at);
+        world.Drain(); world.VisitAll();
+        Assert.Contains(world.NativeTick(first + 1, _ => new[] { Diner }), o => o.Outcome == FoodContractBoundary.Outcome.Acquired);
+    }
+
+    [Fact]
+    public void BlockedBoundariesAreRecordedUntilTheFirstClearOneAndAHandBackIgnoresCustomers()
+    {
+        var world = new ContractWorld();
+        var shop = world.AddShop("address:main:1:shop", Burger);
+        world.VisitAll(); world.Drain(); world.VisitAll();
+        var unserved = new[] { Queued };
         long first = world.Hour + 1;
         Assert.Empty(world.NativeTick(first, _ => unserved));
         Assert.Equal(FoodContractReadiness.NativeCustomers, world.Coordinator.LastReadiness(shop.Key, out long at));
@@ -499,7 +530,7 @@ public sealed class FoodContractRecoveryTests
         Assert.Empty(world.NativeTick(first + 1, _ => unserved));
         Assert.Equal(first + 1, LastBoundary(world, shop));
         world.Drain(); world.VisitAll();
-        Assert.Contains(world.NativeTick(first + 2, _ => Array.Empty<(bool, bool)>()), o => o.Outcome == FoodContractBoundary.Outcome.Acquired);
+        Assert.Contains(world.NativeTick(first + 2, _ => Array.Empty<FoodIndoorCustomer>()), o => o.Outcome == FoodContractBoundary.Outcome.Acquired);
         world.Drain(); world.VisitAll();
         shop.Closed = true; world.VisitAll();
         Assert.False(shop.Row.Desired);

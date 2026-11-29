@@ -72,13 +72,13 @@ namespace PersistentCity.Runtime
         internal static void Uninstall()
         {
             patches.UnpatchAll(PatchId); installed = false; market = null; save = null; StandDown = null;
-            records.Clear(); observed.Clear(); addresses.Clear(); payload = null; Error = ""; awaitingPopulation = false;
+            records.Clear(); observed.Clear(); addresses.Clear(); censuses.Clear(); payload = null; Error = ""; awaitingPopulation = false;
         }
         internal static void EnsureSave()
         {
             var current = SaveGameManager.Current;
             if (current == null || current.modData == null || ReferenceEquals(save, current)) return;
-            save = current; market = null; records.Clear(); observed.Clear(); addresses.Clear(); Error = ""; StandDown = null;
+            save = current; market = null; records.Clear(); observed.Clear(); addresses.Clear(); censuses.Clear(); Error = ""; StandDown = null;
             lastBoundaryHour = Hour; releaseWithoutMarket = false;
             if (current.BuildingRegistrations != null)
                 foreach (var reg in current.BuildingRegistrations) addresses[reg.Address] = reg;
@@ -322,19 +322,43 @@ namespace PersistentCity.Runtime
         }
         private static readonly Func<FoodAuthority, bool> hasNativeCustomers = HasNativeCustomers;
         private static readonly Action<FoodAuthority> recordCustomerBlock = row => market?.RecordCustomerBlock(row, Hour);
-        private static bool HasNativeCustomers(FoodAuthority row) => observed.TryGetValue(row.PlaceId, out var reg)
-            && LiveNativeCustomers(reg);
-        internal static bool LiveNativeCustomers(BuildingRegistration reg)
+        private static readonly Dictionary<string, (long Hour, FoodBoundaryCensus Census)> censuses = new Dictionary<string, (long, FoodBoundaryCensus)>(StringComparer.Ordinal);
+        private static bool HasNativeCustomers(FoodAuthority row)
         {
-            if (BuildingManager.Instance == null || !ReferenceEquals(BuildingManager.Instance.buildingRegistration, reg)) return false;
+            if (!observed.TryGetValue(row.PlaceId, out var reg)) return false;
+            var census = Census(reg, true);
+            censuses[row.PlaceId] = (Hour, census);
+            return census.Blocked;
+        }
+        internal static bool LiveNativeCustomers(BuildingRegistration reg) => Census(reg, false).Blocked;
+        internal static FoodBoundaryCensus Census(BuildingRegistration reg, bool complete)
+        {
+            var census = new FoodBoundaryCensus();
+            if (BuildingManager.Instance == null || !ReferenceEquals(BuildingManager.Instance.buildingRegistration, reg)) return census;
             var customers = IndoorCustomerSpawner.Customers;
-            if (customers == null) return false;
+            if (customers == null) return census;
             for (int i = 0; i < customers.Count; i++)
             {
                 var customer = customers[i];
-                if (customer != null && FoodBoundaryGate.CustomerBlocks(customer.isPlayer, customer.state == CustomerState.Served)) return true;
+                if (customer == null) continue;
+                census.Add(Indoor(customer));
+                if (!complete && census.Blocked) break;
             }
-            return false;
+            return census;
+        }
+        private static FoodIndoorCustomer Indoor(Customer customer)
+        {
+            var order = customer.order;
+            var entries = order?.entries;
+            int count = entries?.Count ?? 0, processed = 0;
+            for (int i = 0; i < count; i++) if (entries![i] != null && entries[i].processed) processed++;
+            return new FoodIndoorCustomer(customer.isPlayer, customer.state == CustomerState.Served, order != null && order.completed, count, processed);
+        }
+        internal static FoodBoundaryCensus? BoundaryCensus(string place, out long hour)
+        {
+            hour = -1;
+            if (!censuses.TryGetValue(place, out var entry)) return null;
+            hour = entry.Hour; return entry.Census;
         }
         internal static FoodAuthority? Row(string place)
             => ReferenceEquals(save, SaveGameManager.Current) && records.TryGetValue(place, out var row) ? row : null;
