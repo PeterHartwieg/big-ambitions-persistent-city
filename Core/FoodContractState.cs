@@ -342,6 +342,59 @@ namespace PersistentCity.Core
         Unsupported, Closed, Inaccessible, BagPolicy, Stamp, Structure, Price, Catalogue, NativeSupply, NativeHolders, SupplyUnverified
     }
 
+    public readonly struct FoodRecoverySupplyRead
+    {
+        public FoodRecoverySupplyRead(bool known, FoodReconciliationRefusal reconciliation, string? omittedItem,
+            IReadOnlyList<string>? unmetRequirements, string? evidence)
+        {
+            Known = known; Reconciliation = reconciliation; OmittedItem = omittedItem; UnmetRequirements = unmetRequirements; Evidence = evidence;
+        }
+        public static FoodRecoverySupplyRead Verified => new FoodRecoverySupplyRead(true, FoodReconciliationRefusal.None, null, null, null);
+        public bool Known { get; }
+        public FoodReconciliationRefusal Reconciliation { get; }
+        public string? OmittedItem { get; }
+        public IReadOnlyList<string>? UnmetRequirements { get; }
+        public string? Evidence { get; }
+    }
+
+    public interface IFoodRecoveryProbe
+    {
+        bool SupportedBusiness();
+        bool TemporarilyClosed();
+        bool Accessible();
+        bool BagPolicyVerified();
+        bool StampMatches();
+        FoodContractRecheckRefusal Structure();
+        bool PricesRefused();
+        bool CompleteMenuRead();
+        FoodRecoverySupplyRead Supply();
+    }
+
+    public static class FoodRecoveryDecision
+    {
+        public static FoodRecoveryRefusal Run(IFoodRecoveryProbe probe, out string detail)
+        {
+            detail = "";
+            if (!probe.SupportedBusiness()) return FoodRecoveryRefusal.Unsupported;
+            if (probe.TemporarilyClosed()) return FoodRecoveryRefusal.Closed;
+            if (!probe.Accessible()) return FoodRecoveryRefusal.Inaccessible;
+            if (!probe.BagPolicyVerified()) return FoodRecoveryRefusal.BagPolicy;
+            if (!probe.StampMatches()) return FoodRecoveryRefusal.Stamp;
+            var structure = probe.Structure();
+            if (structure != FoodContractRecheckRefusal.None) { detail = structure.ToString(); return FoodRecoveryRefusal.Structure; }
+            if (probe.PricesRefused()) return FoodRecoveryRefusal.Price;
+            FoodRecoverySupplyRead supply;
+            try
+            {
+                if (!probe.CompleteMenuRead()) return FoodRecoveryRefusal.Catalogue;
+                supply = probe.Supply();
+            }
+            catch (Exception e) { detail = e.GetType().Name; return FoodRecoveryRefusal.Catalogue; }
+            if (supply.Known) return FoodRecoveryRefusal.None;
+            return FoodRecoverySupply.Stop(supply.Reconciliation, supply.OmittedItem, supply.UnmetRequirements, supply.Evidence, out detail);
+        }
+    }
+
     public static class FoodRecoverySupply
     {
         public static FoodRecoveryRefusal Stop(FoodReconciliationRefusal reconciliation, string? omittedItem,

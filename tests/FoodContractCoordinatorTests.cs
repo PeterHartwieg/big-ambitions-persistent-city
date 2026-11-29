@@ -512,28 +512,41 @@ internal sealed class ContractWorld
         if (stop != FoodRecoveryRefusal.None) { Coordinator.RecoveryStopped(s.Key, stop, detail); return; }
         Refused.Remove(s.Key); Coordinator.Recovered(s.Key);
     }
-    private FoodRecoveryRefusal RecoveryBlock(Shop s, out string detail)
+    private FoodRecoveryRefusal RecoveryBlock(Shop s, out string detail) => FoodRecoveryDecision.Run(new RecoveryProbe(this, s), out detail);
+
+    private sealed class RecoveryProbe : IFoodRecoveryProbe
     {
-        detail = "";
-        var image = Coordinator.Image(s.Key)!;
-        if (!SupportedBusiness(s)) return FoodRecoveryRefusal.Unsupported;
-        if (s.Closed) return FoodRecoveryRefusal.Closed;
-        if (!(image.Stamp is ShopContractStamp st) || !s.Stamp().Matches(st)) return FoodRecoveryRefusal.Stamp;
-        var epoch = new FoodDefinitionEpoch(); epoch.Begin();
-        var live = new Live(this, s);
-        var structure = FoodContractRecheck.Structure(image, live, epoch);
-        if (structure != FoodContractRecheckRefusal.None) { detail = structure.ToString(); return FoodRecoveryRefusal.Structure; }
-        if (FoodContractRecheck.Prices(image, live) == FoodPriceVerdict.Refused) return FoodRecoveryRefusal.Price;
-        var native = NativeSetup(s);
-        var reconciliation = FoodHolderReconciliation.Check(image, native, s.Menu, stock => ((Cargo)stock).amount, out int omitted);
-        if (reconciliation == FoodReconciliationRefusal.None) return FoodRecoveryRefusal.None;
-        string? item = null; string[]? unmet = null;
-        if (omitted >= 0 && s.Holders.TryGetValue(image.Holders[omitted].HolderId, out var holder))
+        private readonly ContractWorld world;
+        private readonly Shop shop;
+        private readonly FoodContractImage image;
+        private readonly Live live;
+        internal RecoveryProbe(ContractWorld world, Shop shop)
+        { this.world = world; this.shop = shop; image = world.Coordinator.Image(shop.Key)!; live = new Live(world, shop); }
+        public bool SupportedBusiness() => world.SupportedBusiness(shop);
+        public bool TemporarilyClosed() => shop.Closed;
+        public bool Accessible() => true;
+        public bool BagPolicyVerified() => true;
+        public bool StampMatches() => image.Stamp is ShopContractStamp st && shop.Stamp().Matches(st);
+        public FoodContractRecheckRefusal Structure()
         {
-            item = holder.itemName;
-            unmet = UnmetRequirements.TryGetValue(holder.id, out var requirement) ? new[] { requirement } : Array.Empty<string>();
+            var epoch = new FoodDefinitionEpoch(); epoch.Begin();
+            return FoodContractRecheck.Structure(image, live, epoch);
         }
-        return FoodRecoverySupply.Stop(reconciliation, item, unmet, "", out detail);
+        public bool PricesRefused() => FoodContractRecheck.Prices(image, live) == FoodPriceVerdict.Refused;
+        public bool CompleteMenuRead() => true;
+        public FoodRecoverySupplyRead Supply()
+        {
+            var native = world.NativeSetup(shop);
+            var reconciliation = FoodHolderReconciliation.Check(image, native, shop.Menu, stock => ((Cargo)stock).amount, out int omitted);
+            if (reconciliation == FoodReconciliationRefusal.None) return FoodRecoverySupplyRead.Verified;
+            string? item = null; string[]? unmet = null;
+            if (omitted >= 0 && shop.Holders.TryGetValue(image.Holders[omitted].HolderId, out var holder))
+            {
+                item = holder.itemName;
+                unmet = world.UnmetRequirements.TryGetValue(holder.id, out var requirement) ? new[] { requirement } : Array.Empty<string>();
+            }
+            return new FoodRecoverySupplyRead(false, reconciliation, item, unmet, "");
+        }
     }
 
     public List<(string Key, FoodContractBoundary.Outcome Outcome)> Boundary(long hour, bool drained = true)
