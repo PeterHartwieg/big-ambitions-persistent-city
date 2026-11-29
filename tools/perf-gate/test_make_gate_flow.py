@@ -711,8 +711,8 @@ DEFAULT_MD_SHA256 = '8b2e6b9ae2323b9dd4fdcfe0710f9b0641a3390da937569c7fb4ebbe40a
 DEFAULT_CHUNKS_SHA256 = '81f1b03a091af885d330dcc9df03e7c428ccc8fa0a40cce7860e2d0bad56dca9'
 DEFAULT_LIST_SHA256 = '4de520fb6d0ecf7385ac2e28d1a40fdbd1fa3d4ad09234f9a7f798b214d9570e'
 CURRENT_INPUTS_SHA256 = '8e7935477da6c9ef76b9665639dfbd1f446f28e03070f3aa66663c50dbbc88a8'
-CURRENT_FLOW_SHA256 = 'a544b6767a9b63cb66fd40139b18b4ba33ba8b723d8d13516b5ba196e7424ee4'
-CURRENT_MD_SHA256 = '101467f062fb5c38ab0d9ecaa4ec66056601345fe5b68dfbd5d254a08c3add73'
+CURRENT_FLOW_SHA256 = '47b429c69374eaba08f86f3109ae3983b22405e82bd929653f8036a2db516b09'
+CURRENT_MD_SHA256 = '8103bcbd66b27de61acba9abcccb5a02c3c079de4b312d2dfe4bd3749990055e'
 CATALOGUE = gen.chunk_catalogue(FIXTURES, SCRIPTS, CONTRACT, DIGEST)
 PC_CHUNKS = [c['id'] for c in CATALOGUE if c['pc_lock']]
 CHUNK_FLOWS = {cid: gen.build_chunk_flow(FIXTURES, SCRIPTS, CONTRACT, DIGEST, cid) for cid in PC_CHUNKS}
@@ -1202,12 +1202,16 @@ class ExistingFixtureTests(unittest.TestCase):
             touching = [s for s in steps if EXISTING['ft_save'] in json.dumps(s['args'])]
             publish = ['fixture.verify_inputs', 'fixture.record'] if flow is FIXTURES_CHUNK else []
             self.assertEqual([s['op'] for s in touching],
-                             ['fixture.record', 'fixture.hash', 'fixture.copy', 'pc.save_extract', 'ft.load',
-                              'fixture.record'] + publish)
+                             ['fixture.record', 'fixture.hash', 'fixture.copy', 'ft.load', 'pc.save_extract',
+                              'pc.save_extract', 'fixture.record'] + publish)
             self.assertEqual([touching[0]['args']['action'], touching[-1]['args']['action']],
                              ['invalidate', 'publish' if flow is FIXTURES_CHUNK else 'invalidate'])
             self.assertTrue(touching[2]['args']['disposable'])
-            self.assertEqual([t['args']['save'] for t in touching[3:5]], [f"copy of {EXISTING['ft_save']}"] * 2)
+            self.assertEqual(touching[3]['args']['save'], f"copy of {EXISTING['ft_save']}")
+            self.assertFalse([s for s in steps if s['op'] == 'pc.save_extract' and s['args']['save'] == EXISTING['ft_save']],
+                             'the pinned source is never extracted, only its loaded copy')
+            self.assertEqual(touching[4]['args']['save'], f"copy of {EXISTING['ft_save']}")
+            self.assertEqual(touching[4]['args']['after_load_of'], touching[3]['args']['save'])
             self.assertEqual(flow['run_header']['business_load']['filled_by'], h['id'])
             self.assertEqual(h['args']['content']['shops'], 3)
 
@@ -1307,29 +1311,53 @@ class ExistingFixtureTests(unittest.TestCase):
             steps = flow['steps']
             load = next(s for s in steps if s['op'] == 'ft.load' and s['args']['save'] == f"copy of {EXISTING['ft_save']}")
             self.assertEqual(set(load['args']), {'save', 'rule'}, 'ft.load takes only the save name')
-            extraction = steps[index_of(load) - 1]
-            self.assertEqual((extraction['op'], extraction['args']['save']), ('pc.save_extract', load['args']['save']))
-            self.assertEqual(extraction['capabilities'][gen.EXISTING], ['RIG-PCSAVE'])
+            self.assertNotEqual(steps[index_of(load) - 1]['op'], 'pc.save_extract')
             save = next(s for s in steps if s['op'] == 'ft.save')
+            extraction = steps[index_of(save) + 2]
+            source = next(s for s in steps if s['op'] == 'pc.save_extract' and s['args']['save'] == load['args']['save'])
+            self.assertEqual(source['process'], load['process'])
+            self.assertIn('ops_city_required', source['args']['requires'])
+            self.assertIn('publish no fixtures record', source['args']['on_mismatch'])
+            self.assertIn('day 3 06:00', source['args']['expect'])
+            self.assertIn('below the next one', source['args']['expect'])
+            self.assertIn('fractional minute included', source['args']['expect'])
+            self.assertEqual(source['args']['rule'], gen.SAVE_BOUNDARY_RULE)
+            self.assertEqual(steps[index_of(save) + 1]['op'], 'fixture.hash')
+            self.assertEqual((extraction['op'], extraction['args']['save']), ('pc.save_extract', save['args']['save']))
+            self.assertEqual(extraction['args']['after_load_of'], load['args']['save'])
+            self.assertEqual(extraction['process'], load['process'])
+            self.assertEqual(extraction['capabilities'][gen.EXISTING], ['RIG-PCSAVE'])
+            self.assertIn('ops_city_required', extraction['args']['requires'])
+            self.assertIn('publish no fixtures record', extraction['args']['on_mismatch'])
+            self.assertIn('fractional minute included', extraction['args']['expect'])
+            self.assertEqual(extraction['args']['rule'], gen.SAVE_BOUNDARY_RULE)
             between = steps[index_of(load) + 1:index_of(save)]
             clock, boundary = [s for s in between if s['op'] == 'ft.state']
             natives = [s for s in between if s['op'] == 'pc.state' and s['args'].get('action') == 'keys']
             diagnostics = next(s for s in between if s['op'] == 'pc.state'
                                and s['args'].get('property') == 'AccountingDiagnostics')
             readiness = next(s for s in between if s['op'] == 'pc.readiness')
-            self.assertEqual([s['op'] for s in between[:6]],
-                             ['ft.time', 'autosave.verify_off', 'ft.state', 'pc.state', 'pc.readiness', 'pc.state'])
+            self.assertEqual([s['op'] for s in between[:7]],
+                             ['ft.time', 'autosave.verify_off', 'ft.state', 'pc.state', 'pc.save_extract',
+                              'pc.readiness', 'pc.state'])
             self.assertEqual(between[0]['args']['pause'], True, 'pause is the next step after the load')
-            self.assertEqual([between[3], between[4], between[5]], [natives[0], readiness, diagnostics],
+            self.assertEqual([between[3], between[4], between[5], between[6]],
+                             [natives[0], source, readiness, diagnostics],
                              'the factor is read after readiness, when StartCityClock has applied it')
             self.assertEqual((diagnostics['args']['action'], diagnostics['args']['after']), ('read', readiness['id']))
             self.assertIn('before the save', diagnostics['args']['on_mismatch'])
             self.assertEqual(extraction['args']['consumes'], gen.EXTRACTION_OUTPUT)
             self.assertEqual(len(natives), 2)
             self.assertEqual(steps[index_of(save) - 2:index_of(save)], [boundary, natives[1]])
+            self.assertEqual(natives[0]['args']['boundary_of'], clock['id'])
+            self.assertEqual(source['args']['boundary_of'], natives[0]['id'])
+            self.assertIn(natives[0]['id'], source['args']['expect'])
+            self.assertEqual(natives[1]['args']['boundary_of'], source['id'])
+            self.assertIn(source['id'], natives[1]['args']['expect'])
+            self.assertIn('fractional minute included', natives[1]['args']['expect'])
+            self.assertIn(source['id'], extraction['args']['expect'])
+            self.assertEqual(extraction['args']['boundary_of'], natives[1]['id'])
             for n in natives:
-                self.assertEqual(n['args']['boundary_of'], extraction['id'])
-                self.assertIn('fractional minute included', n['args']['expect'])
                 self.assertIn('publish no fixtures record', n['args']['on_mismatch'])
             self.assertEqual(clock['args']['expect'], dict(day=3, time='06:00', paused=True))
             launch_rows = next(s for s in steps if s['op'] == 'pcconfig.apply' and s['process'] == load['process'])
@@ -1354,6 +1382,33 @@ class ExistingFixtureTests(unittest.TestCase):
             self.assertFalse([s for s in between if s['op'] in ('ft.load', 'wait.game', 'wait.real', 'pcconfig.apply')])
             self.assertFalse([s for s in between if s['op'] == 'ft.time' and s['args'] != between[0]['args']])
 
+    def test_pcsave_runs_only_in_a_process_that_has_loaded_a_city(self):
+        flows = dict(CHUNK_FLOWS, batch=FLOW, fresh=dict(steps=FRESH_STEPS),
+                     fresh_fixtures=FRESH_FIXTURES_CHUNK)
+        extracted = 0
+        for cid, flow in flows.items():
+            steps = flow['steps']
+            for i, s in enumerate(steps):
+                if s['op'] != 'pc.save_extract':
+                    continue
+                extracted += 1
+                launch = max(j for j in range(i) if steps[j]['op'] == 'process.launch'
+                             and steps[j]['process'] == s['process'])
+                loads = [t for t in steps[launch:i] if t['op'] == 'ft.load' and t['process'] == s['process']]
+                self.assertTrue(loads, (cid, s['id']))
+                saves = [t for t in steps[launch:i] if t['op'] == 'ft.save' and t['process'] == s['process']]
+                self.assertIn(s['args']['save'], [t['args']['save'] for t in saves + loads],
+                              (cid, 'only a save this process loaded or saved is extracted'))
+                self.assertFalse([t for t in steps[launch:i] if t['op'] == 'process.stop'
+                                  and t['process'] == s['process']], cid)
+                self.assertEqual(s['args']['rule'], gen.SAVE_BOUNDARY_RULE)
+            first_load = next((i for i, s in enumerate(steps) if s['op'] == 'ft.load'), len(steps))
+            self.assertFalse([s for s in steps[:first_load] if s['op'] == 'pc.save_extract'], cid)
+        self.assertEqual(extracted, 4, 'the fixtures chunk and the batch flow each extract the loaded copy and the '
+                                       'first checkpoint once')
+        self.assertEqual(len([s for s in FIXTURES_CHUNK['steps'] if s['op'] == 'pc.save_extract']), 2)
+        self.assertIn('nothing is extracted before the load', gen.SAVE_BOUNDARY_RULE)
+
     def test_the_save_boundary_reads_the_full_clock_replies_and_one_retime_log(self):
         factor = FIXTURES['declared_pace']['game_clock_factor']
         clock = dict(day=3, weekday='Wednesday', time='06:00', paused=True, speed=1, run_until=None, arrived_at=None,
@@ -1361,7 +1416,7 @@ class ExistingFixtureTests(unittest.TestCase):
         native = dict(day=3, hour=6, minute=0.01)
         summary = dict(source=dict(name='copy', sha256='x'), native=dict(native, money=1000.0, save_name='copy'),
                        key_count=4)
-        extraction = dict(summary, label='source', evidence_path='pcsave/source.json', sha256='y', epoch=None)
+        extraction = dict(summary, label='checkpoint', evidence_path='pcsave/checkpoint.json', sha256='y', epoch=None)
         take = dict(before=dict(state='idle'), after=dict(id='a1', state='complete', summary=summary))
         diagnostics = dict(property='AccountingDiagnostics', runtime='PersistentCity.Runtime.PopulationRuntime',
                            native=dict(native, save='copy'), value=dict(policy='minute-epoch-drain-v1',
@@ -1385,10 +1440,13 @@ class ExistingFixtureTests(unittest.TestCase):
             return dict(native=dict(native, save='copy', **(change or {})), key_count=4, state_present=True)
 
         def failures(load=None, load_native=None, factor_read=factor, readiness=commit + report, later=(),
-                     boundary=None, boundary_native=None):
+                     boundary=None, boundary_native=None, checkpoint=None, copy=None):
             diag = dict(diagnostics, value=dict(diagnostics['value'], configuredCalendarFactor=factor_read))
-            return gen.save_boundary_failures('day 3 06:00', factor, extraction, state(load), keys(load_native), diag,
-                                              list(readiness), list(later), state(boundary), keys(boundary_native))
+            taken = dict(extraction, native=dict(extraction['native'], **(checkpoint or {})))
+            pinned = dict(extraction, label='copy', native=dict(extraction['native'], **(copy or {})))
+            return gen.save_boundary_failures('day 3 06:00', factor, pinned, taken, state(load), keys(load_native),
+                                              diag, list(readiness), list(later), state(boundary),
+                                              keys(boundary_native))
         self.assertEqual(failures(), [])
         self.assertEqual(failures(readiness=()), [])
         self.assertEqual(failures(later=over), [], 'the over-bound report of the same retime')
@@ -1406,26 +1464,54 @@ class ExistingFixtureTests(unittest.TestCase):
                          ['the clock was not paused at the first read after the load'])
         for change in (dict(time='06:01'), dict(paused=False), dict(speed=3)):
             self.assertEqual(failures(boundary=change), ['the clock was unpaused, moved or changed speed before the save'])
-        self.assertEqual(failures(load_native=dict(minute=0.5), boundary_native=dict(minute=0.5)),
-                         ['the native clock moved between the load and the pause', 'the native clock moved before the save'])
-        self.assertEqual(failures(boundary_native=dict(minute=0.5)), ['the native clock moved before the save'],
+        drifted = dict(minute=0.5)
+        self.assertEqual(failures(load_native=drifted, boundary_native=drifted, checkpoint=drifted),
+                         ['the native clock moved between the load and the pause',
+                          'the native clock moved before the save',
+                          'the checkpoint extraction does not equal the copy extraction'],
+                         'drift inside 06:00 before the first read: the live reads and the checkpoint agree with '
+                         'each other but not with the loaded copy')
+        self.assertEqual(failures(load_native=dict(minute=0.02), boundary_native=dict(minute=0.02),
+                                  checkpoint=dict(minute=0.02)),
+                         ['the native clock moved between the load and the pause',
+                          'the native clock moved before the save',
+                          'the checkpoint extraction does not equal the copy extraction'])
+        same = dict(minute=1.0)
+        self.assertEqual(failures(load_native=same, boundary_native=same, checkpoint=same, copy=same),
+                         ['the copy extraction is outside the pinned FT minute'])
+        for change in (dict(hour=7), dict(day=4), dict(minute=-0.01)):
+            self.assertEqual(failures(load_native=change, boundary_native=change, checkpoint=change, copy=change),
+                             ['the copy extraction is outside the pinned FT minute'], change)
+        self.assertIn('the copy extraction has no native day, hour and minute', failures(copy=dict(minute=None)))
+        self.assertEqual(failures(load_native=drifted, boundary_native=drifted, checkpoint=drifted, copy=drifted), [],
+                         'the copy may sit anywhere inside the FT minute it was saved at')
+        self.assertEqual(failures(boundary_native=drifted, checkpoint=drifted),
+                         ['the native clock moved before the save',
+                          'the checkpoint extraction does not equal the copy extraction'],
                          'drift inside 06:00 that the FT clock cannot see')
+        self.assertEqual(failures(checkpoint=dict(minute=0.02)),
+                         ['the checkpoint extraction does not equal the copy extraction'],
+                         'the saved checkpoint must carry the loaded clock, fractional minute included')
         self.assertEqual(failures(factor_read=1.0), ['the configured GameClockFactor is not the declared one'])
         self.assertEqual(failures(factor_read=None), ['the configured GameClockFactor is not the declared one'])
-        flat = gen.save_boundary_failures('day 3 06:00', factor, extraction, clock, keys(None), diagnostics,
-                                          commit + report, [], clock, keys(None))
+        flat = gen.save_boundary_failures('day 3 06:00', factor, extraction, extraction, clock, keys(None),
+                                          diagnostics, commit + report, [], clock, keys(None))
         self.assertIn('the clock was not paused at the first read after the load', flat, 'the clock is under result.clock')
         for reply in (extraction, take):
             def run(load_native=None, boundary_native=None):
-                return gen.save_boundary_failures('day 3 06:00', factor, reply, state(None), keys(load_native),
+                return gen.save_boundary_failures('day 3 06:00', factor, reply, reply, state(None), keys(load_native),
                                                   diagnostics, commit + report, [], state(None), keys(boundary_native))
             self.assertEqual(run(), [], 'the fractional minute matches exactly')
             self.assertEqual(run(boundary_native=dict(minute=0.02)), ['the native clock moved before the save'])
+            self.assertEqual(run(load_native=dict(minute=0.02), boundary_native=dict(minute=0.02)),
+                             ['the native clock moved between the load and the pause',
+                              'the native clock moved before the save'])
         for reply in (dict(summary=dict()), dict(take, after=dict(take['after'], summary=dict())),
                       take['after']):
-            bare = gen.save_boundary_failures('day 3 06:00', factor, reply, state(None), keys(None),
+            bare = gen.save_boundary_failures('day 3 06:00', factor, reply, reply, state(None), keys(None),
                                               diagnostics, [], [], state(None), keys(None))
             self.assertIn('the extraction has no native day, hour and minute', bare)
+            self.assertIn('the copy extraction has no native day, hour and minute', bare)
 
     def test_a_stop_after_the_lease_with_invalidation_incomplete_never_releases_a_usable_record(self):
         steps = FIXTURES_CHUNK['steps']
@@ -1502,9 +1588,11 @@ class ExistingFixtureTests(unittest.TestCase):
             self.assertEqual(first_save['args']['save'], 'FT-F4-Declared@d3-0600')
             between = steps[index_of(first_save) + 1:index_of(cold)]
             self.assertEqual([s['op'] for s in between],
-                             ['fixture.hash', 'fixture.copy', 'ft.load', 'autosave.verify_off', 'pc.readiness'])
-            self.assertEqual(between[1]['args'], dict(source='FT-F4-Declared@d3-0600', disposable=True, never_save=True))
-            self.assertEqual(between[2]['args']['save'], 'copy of FT-F4-Declared@d3-0600')
+                             ['fixture.hash', 'pc.save_extract', 'fixture.copy', 'ft.load', 'autosave.verify_off',
+                              'pc.readiness'])
+            self.assertEqual(between[1]['args']['save'], 'FT-F4-Declared@d3-0600')
+            self.assertEqual(between[2]['args'], dict(source='FT-F4-Declared@d3-0600', disposable=True, never_save=True))
+            self.assertEqual(between[3]['args']['save'], 'copy of FT-F4-Declared@d3-0600')
             self.assertEqual(first_save['process'], cold['process'])
             later = [s for s in steps if s['op'] in ('ft.time', 'ft.save') and index_of(s) > index_of(first_save)]
             self.assertLess(index_of(cold), min(index_of(s) for s in later))
