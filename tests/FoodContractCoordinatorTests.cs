@@ -527,11 +527,13 @@ internal sealed class ContractWorld
         var native = NativeSetup(s);
         var reconciliation = FoodHolderReconciliation.Check(image, native, s.Menu, stock => ((Cargo)stock).amount, out int omitted);
         if (reconciliation == FoodReconciliationRefusal.None) return FoodRecoveryRefusal.None;
-        detail = reconciliation.ToString();
+        string? item = null; string[]? unmet = null;
         if (omitted >= 0 && s.Holders.TryGetValue(image.Holders[omitted].HolderId, out var holder))
-            detail += UnmetRequirements.TryGetValue(holder.id, out var requirement)
-                ? ": " + holder.itemName + " has an unmet furniture requirement " + requirement : ": " + holder.itemName;
-        return FoodRecoveryRefusal.NativeSupply;
+        {
+            item = holder.itemName;
+            unmet = UnmetRequirements.TryGetValue(holder.id, out var requirement) ? new[] { requirement } : Array.Empty<string>();
+        }
+        return FoodRecoverySupply.Stop(reconciliation, item, unmet, "", out detail);
     }
 
     public List<(string Key, FoodContractBoundary.Outcome Outcome)> Boundary(long hour, bool drained = true)

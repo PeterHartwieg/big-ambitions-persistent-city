@@ -534,25 +534,26 @@ namespace PersistentCity.Runtime
                 foreach (var item in supply.Values)
                 {
                     if (item.Units.HasValue) continue;
-                    detail = FoodSupplyReader.Reconciliations != reconciliations ? OmittedHolderDetail(reg) : item.Evidence ?? "";
-                    return FoodRecoveryRefusal.NativeSupply;
+                    if (FoodSupplyReader.Reconciliations == reconciliations)
+                        return FoodRecoverySupply.Stop(FoodReconciliationRefusal.None, null, null, item.Evidence, out detail);
+                    var omitted = OmittedHolder(reg, out var unmet);
+                    return FoodRecoverySupply.Stop(FoodSupplyReader.LastReconciliation, omitted, unmet, item.Evidence, out detail);
                 }
             }
             catch (Exception e) { detail = e.GetType().Name; return FoodRecoveryRefusal.Catalogue; }
             return FoodRecoveryRefusal.None;
         }
 
-        private static string OmittedHolderDetail(BuildingRegistration reg)
+        private static string? OmittedHolder(BuildingRegistration reg, out string[]? unmet)
         {
-            string reconciliation = FoodSupplyReader.LastReconciliation.ToString();
+            unmet = null;
             string id = FoodSupplyReader.LastOmittedHolder;
-            if (id.Length == 0 || reg.itemInstances == null || !reg.itemInstances.TryGetValue(id, out var instance) || instance == null)
-                return reconciliation;
+            if (FoodSupplyReader.LastReconciliation != FoodReconciliationRefusal.OmittedPositiveHolder || id.Length == 0
+                || reg.itemInstances == null || !reg.itemInstances.TryGetValue(id, out var instance) || instance == null) return null;
             var missing = ItemHelper.GetMissingRequirements(instance);
-            if (missing.Count == 0) return reconciliation + ": " + instance.itemName;
-            var names = new string[missing.Count];
-            for (int i = 0; i < missing.Count; i++) names[i] = missing[i]?.GetType().Name ?? "unknown";
-            return reconciliation + ": " + instance.itemName + " has an unmet furniture requirement " + string.Join(", ", names);
+            unmet = new string[missing.Count];
+            for (int i = 0; i < missing.Count; i++) unmet[i] = missing[i]?.GetType().Name ?? "unknown";
+            return instance.itemName;
         }
 
         internal object? ContractDiagnostics(string view)

@@ -141,6 +141,8 @@ namespace PersistentCity.Core
         private static string? RecoveryStop(FoodRecoveryRefusal refusal) => refusal switch
         {
             FoodRecoveryRefusal.NativeSupply => "the game's own shop setup leaves out a stocked menu holder",
+            FoodRecoveryRefusal.NativeHolders => "the game's own shop holders differ from the contract image",
+            FoodRecoveryRefusal.SupplyUnverified => "the menu stock could not be verified",
             FoodRecoveryRefusal.Unsupported => "the business is not a supported food business",
             FoodRecoveryRefusal.Closed => "the business is temporarily closed",
             FoodRecoveryRefusal.Inaccessible => "the building is not accessible",

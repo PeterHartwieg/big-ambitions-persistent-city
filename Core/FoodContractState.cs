@@ -339,7 +339,27 @@ namespace PersistentCity.Core
     public enum FoodRecoveryRefusal
     {
         None, NotRefused, SameHour, NoFreshImage, HandoffPending, LiveNativeCustomers,
-        Unsupported, Closed, Inaccessible, BagPolicy, Stamp, Structure, Price, Catalogue, NativeSupply
+        Unsupported, Closed, Inaccessible, BagPolicy, Stamp, Structure, Price, Catalogue, NativeSupply, NativeHolders, SupplyUnverified
+    }
+
+    public static class FoodRecoverySupply
+    {
+        public static FoodRecoveryRefusal Stop(FoodReconciliationRefusal reconciliation, string? omittedItem,
+            IReadOnlyList<string>? unmetRequirements, string? evidence, out string detail)
+        {
+            if (reconciliation == FoodReconciliationRefusal.OmittedPositiveHolder)
+            {
+                detail = reconciliation.ToString();
+                if (!string.IsNullOrEmpty(omittedItem))
+                    detail += unmetRequirements != null && unmetRequirements.Count > 0
+                        ? ": " + omittedItem + " has an unmet furniture requirement " + string.Join(", ", unmetRequirements)
+                        : ": " + omittedItem;
+                return FoodRecoveryRefusal.NativeSupply;
+            }
+            if (reconciliation != FoodReconciliationRefusal.None) { detail = reconciliation.ToString(); return FoodRecoveryRefusal.NativeHolders; }
+            detail = evidence ?? "";
+            return FoodRecoveryRefusal.SupplyUnverified;
+        }
     }
 
     public sealed class FoodContractCoordinator
