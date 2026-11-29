@@ -398,11 +398,20 @@ public sealed class FoodContractRecoveryTests
         Assert.True(shop.Stamp().Matches((PersistentCity.Runtime.ShopContractStamp)image.Stamp!));
         Assert.Equal(FoodContractPhase.Recovering, world.Coordinator.Phase(shop.Key));
 
-        world.UnstaffedCounters.Add(shop.Key + ":counter");
+        string expected = "Excluded: food contract refused; recovery stopped: the game's own shop setup leaves out a stocked menu holder"
+            + " (OmittedPositiveHolder: " + Grill + " has an unmet furniture requirement " + Requirement + "); checked again at each hour boundary";
+        int units = world.RecoveryUnits;
+        Assert.DoesNotContain(shop.Key + ":counter", world.UnstaffedCounters);
         world.Boundary(64); world.Drain(); world.VisitAll();
+        Assert.True(world.RecoveryUnits > units);
         Assert.Equal(FoodRecoveryRefusal.NativeSupply, world.Coordinator.RecoveryStatus(shop.Key, world.Hour));
+        Assert.Equal(expected, FoodShopStatus.Explain(Facts(world, shop)));
+        Assert.False(shop.Row.Desired);
+
         world.UnstaffedCounters.Add(shop.Key + ":counter");
+        units = world.RecoveryUnits;
         world.Boundary(65); world.Drain(); world.VisitAll();
+        Assert.True(world.RecoveryUnits > units);
 
         Assert.True(world.Refused.ContainsKey(shop.Key));
         Assert.Equal(FoodContractPhase.Recovering, world.Coordinator.Phase(shop.Key));
@@ -413,8 +422,7 @@ public sealed class FoodContractRecoveryTests
         Assert.Equal(FoodRecoveryRefusal.NativeSupply, world.Coordinator.RecoveryStatus(shop.Key, world.Hour));
         string panel = FoodShopStatus.Explain(Facts(world, shop));
         Assert.NotEqual(FoodShopStatus.ContractRefused, panel);
-        Assert.Equal("Excluded: food contract refused; recovery stopped: the game's own shop setup leaves out a stocked menu holder"
-            + " (OmittedPositiveHolder: " + Grill + " has an unmet furniture requirement " + Requirement + "); checked again at each hour boundary", panel);
+        Assert.Equal(expected, panel);
 
         world.UnmetRequirements.Remove(grill.id);
         world.Boundary(66); world.Drain(); world.VisitAll();
