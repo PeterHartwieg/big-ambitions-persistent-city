@@ -13,6 +13,7 @@ namespace PersistentCity.Runtime
         internal static FoodProductMetadataResolver Publish(FoodProductMetadataResolver config, FoodProductMetadataLoadedNames? catalogue)
             => config.WithApi(Registry.Publish(catalogue));
         internal static FoodProductMetadataSnapshot PublishSnapshot(FoodProductMetadataLoadedNames? catalogue) => Registry.Publish(catalogue);
+        internal static FoodProductMetadataSnapshot PreviewSnapshot(FoodProductMetadataLoadedNames? catalogue) => Registry.Preview(catalogue);
     }
     public sealed partial class PopulationRuntime
     {

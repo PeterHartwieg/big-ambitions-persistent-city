@@ -163,21 +163,33 @@ namespace PersistentCity.Core
                 RequireMainThread();
                 var ready = catalogue;
                 if (publishedRevision == revision && ReferenceEquals(publishedCatalogue, ready)) return published;
-                var values = new Dictionary<string, FoodProductMetadataOverride>(StringComparer.Ordinal);
-                var reasons = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (var entry in names)
-                {
-                    if (entry.Value > 1) reasons.Add(entry.Key, ConflictReason);
-                    else if (ready == null || !ready.Contains(entry.Key)) reasons.Add(entry.Key, "unloaded-product");
-                }
-                if (reasons.Count < names.Count)
-                    foreach (var provider in providers.Values)
-                        foreach (var entry in provider.Entries)
-                            if (!reasons.ContainsKey(entry.Key)) values.Add(entry.Key, entry.Value);
-                published = new FoodProductMetadataSnapshot(values, reasons);
+                published = Snapshot(ready);
                 publishedRevision = revision; publishedCatalogue = ready; publications++;
                 return published;
             }
+        }
+        public FoodProductMetadataSnapshot Preview(FoodProductMetadataLoadedNames? catalogue)
+        {
+            lock (gate)
+            {
+                RequireMainThread();
+                return publishedRevision == revision && ReferenceEquals(publishedCatalogue, catalogue) ? published : Snapshot(catalogue);
+            }
+        }
+        private FoodProductMetadataSnapshot Snapshot(FoodProductMetadataLoadedNames? ready)
+        {
+            var values = new Dictionary<string, FoodProductMetadataOverride>(StringComparer.Ordinal);
+            var reasons = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var entry in names)
+            {
+                if (entry.Value > 1) reasons.Add(entry.Key, ConflictReason);
+                else if (ready == null || !ready.Contains(entry.Key)) reasons.Add(entry.Key, "unloaded-product");
+            }
+            if (reasons.Count < names.Count)
+                foreach (var provider in providers.Values)
+                    foreach (var entry in provider.Entries)
+                        if (!reasons.ContainsKey(entry.Key)) values.Add(entry.Key, entry.Value);
+            return new FoodProductMetadataSnapshot(values, reasons);
         }
         public void ClearOnUnload()
         {

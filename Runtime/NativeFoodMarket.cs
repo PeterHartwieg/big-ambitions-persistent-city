@@ -174,12 +174,13 @@ namespace PersistentCity.Runtime
             return field?.FieldType == typeof(List<string>) ? field.GetValue(type) as List<string> : null;
         }
         private bool statusReadOnly;
+        private FoodProductPolicy? quietPolicy;
         private readonly Dictionary<BuildingRegistration, FoodContractEffect> quietEffects = new Dictionary<BuildingRegistration, FoodContractEffect>();
         private FoodAuthority? Owner(BuildingRegistration r) => statusReadOnly ? NativeFoodOwnership.Peek(r) : NativeFoodOwnership.Find(r);
         private T ReadOnlyStatus<T>(Func<T> read)
         {
             bool outer = statusReadOnly; statusReadOnly = true;
-            try { return read(); } finally { statusReadOnly = outer; if (!outer) quietEffects.Clear(); }
+            try { return read(); } finally { statusReadOnly = outer; if (!outer) { quietEffects.Clear(); quietPolicy = null; } }
         }
         internal string QuietScopeStatus(string placeId) => ReadOnlyStatus(() => ScopeStatus(placeId));
         internal IReadOnlyList<string> QuietUnmanagedShopStatuses() => ReadOnlyStatus(UnmanagedShopStatuses);
@@ -194,7 +195,7 @@ namespace PersistentCity.Runtime
         private bool DynamicAcquisition => contractMode == ContractMode.Active && contractCapabilities.AllPassed;
         private readonly FoodLivePolicy livePolicy = new FoodLivePolicy();
         private FoodProductPolicy CurrentProductPolicy => statusReadOnly
-            ? livePolicy.Peek(ProductPolicySource?.Published ?? FoodProductPolicy.OriginalThree, contractReader != null && contractReader.LoadedNames == null)
+            ? livePolicy.Peek(quietPolicy ??= ProductPolicySource?.Preview ?? FoodProductPolicy.OriginalThree, contractReader != null && contractReader.LoadedNames == null)
             : livePolicy.Resolve(ProductPolicySource?.Current ?? FoodProductPolicy.OriginalThree, contractReader != null && contractReader.LoadedNames == null);
         private FoodProductMetadataResolver AdmissionResolver
             => contractCapabilities.AllPassed ? CurrentProductPolicy.Resolver : FoodProductMetadataResolver.Empty;

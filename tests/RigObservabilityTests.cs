@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
 using PersistentCity.Core;
+using PersistentCity.Runtime;
 using Xunit;
 
 namespace PersistentCity.Tests;
@@ -74,7 +75,7 @@ public sealed class RigObservabilityTests
         Assert.Contains("if (statusReadOnly) { quietEffects[reg] = ContractInterest(key, reg) ? FoodContractEffect.Refused : FoodContractEffect.Invalidated; return; }\n            contracts.Invalidate(key);", market);
         Assert.Contains("if (!statusReadOnly) contracts.Rebase(key, catalogue.Revision)", market);
         Assert.Contains("if (statusReadOnly) { quietEffects[r] = FoodContractEffect.Refused; return; }\n            contractLastRefusal = \"menu: \" + menu; RefuseContract(r);", market);
-        Assert.Contains("? livePolicy.Peek(ProductPolicySource?.Published", market);
+        Assert.Contains("? livePolicy.Peek(quietPolicy ??= ProductPolicySource?.Preview", market);
         Assert.Contains("statusReadOnly && quietEffects.TryGetValue(r, out var effect) ? FoodShopStatus.After(LiveShopFacts(r), effect)", market);
         Assert.Contains("statusReadOnly ? NativeFoodOwnership.Peek(r) : NativeFoodOwnership.Find(r)", market);
         Assert.Contains("statusReadOnly ? (cachedBags ??= authoredBagPolicies.Cached)", market);
@@ -115,6 +116,29 @@ public sealed class RigObservabilityTests
         Assert.Same(loaded, live.Peek(FoodProductPolicy.OriginalThree, true));
         Assert.Same(loaded, live.Resolve(FoodProductPolicy.OriginalThree, true));
         Assert.Same(FoodProductPolicy.OriginalThree, live.Peek(FoodProductPolicy.OriginalThree, false));
+    }
+
+    [Fact]
+    public void QuietPolicyReadsTheFinishedCatalogueBeforeTheLiveSourceRefreshesAndPublishesNothing()
+    {
+        const string dumplings = "foodtrucks:itemname_dumplings";
+        var menu = new System.Collections.Generic.List<string> { dumplings };
+        LoadedNameImage? image = null; int publishes = 0, previews = 0;
+        var source = new FoodProductPolicySource(() => image, () => FoodProductMetadataResolver.Empty,
+            _ => { publishes++; return FoodProductMetadataSnapshot.Empty; }, null, _ => { previews++; return FoodProductMetadataSnapshot.Empty; });
+        var live = new FoodLivePolicy();
+        var rebuilding = live.Resolve(source.Current, true);
+        Assert.Null(rebuilding.LoadedNames); Assert.Equal(1, publishes);
+        image = new LoadedNameImage(2, new[] { dumplings }, FoodEligibilityRefusal.None);
+        var quiet = live.Peek(source.Preview, false);
+        Assert.Equal(1, publishes); Assert.Equal(1, source.Publications); Assert.Equal(1, previews);
+        Assert.True(quiet.LoadedNames!.Contains(dumplings));
+        Assert.Equal(FoodLiveMenuRefusal.NotLoaded, FoodMenuPolicy.LiveMenu(menu, rebuilding));
+        var panel = live.Resolve(source.Current, false);
+        Assert.Equal(2, publishes);
+        Assert.Equal(FoodMenuPolicy.LiveMenu(menu, panel), FoodMenuPolicy.LiveMenu(menu, quiet));
+        Assert.NotEqual(FoodLiveMenuRefusal.NotLoaded, FoodMenuPolicy.LiveMenu(menu, quiet));
+        Assert.Same(source.Current, source.Preview);
     }
 
     static CalendarHoldFacts Facts(bool retime = false, bool rebuild = false, int rebuilt = 0, bool ready = true, double lag = 0,
