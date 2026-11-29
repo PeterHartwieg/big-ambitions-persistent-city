@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **29 November, Mac (rig 29c), build `330171ae`**. PR #398 checks 8 and 9a via #400 recorded 1 PASS / 0 PARTIAL / 1 FAIL / 3 NOT RUN. Rival currency and shop status passed. The 08:00 hold line was hidden during the first 24 positive-wait samples. It was still visible 11.052 s after the first zero-wait sample; 39 intervening held ticks prevented verifying the grace period after the last one. [29c results](#rig-results---29-november-2026-mac-rig-29c-pr-398-checks-8-and-9a-at-330171ae).
 - **29 November, Mac (rig 29b), build `4047fff0`**. PR #398 recorded 0 PASS / 2 PARTIAL / 0 FAIL / 2 NOT RUN. The 60× and 1× street windows passed at 4.0520 and 3.6359 ms recorder-off mod-work p95 (provisional), with zero spikes ≥30 ms. [29b results](#rig-results---29-november-2026-mac-rig-29b-pr-398-checks-at-4047fff0).
 - **29 November, Mac (rig 29a), build `55bc66ea`**. PR #396 checks recorded 2 PASS / 1 PARTIAL / 0 FAIL / 1 NOT RUN. Same-process reload and cold startup passed. Recorder-off mod-work p95 was 2.5828 ms (provisional). [29a results](#rig-results---29-november-2026-mac-rig-29a-pr-396-checks-at-55bc66ea).
 - **29 November p, PC (rig persistent-city-rig-2026-11-29p-pc), build `c4572d88`**. F4f fixtures chunk FAIL in preflight. The rig requires a loaded FT city for the pre-load `pcsave` extraction. 0/6 checkpoints verified. [29p results](#rig-results---29-november-2026-pc-rig-persistent-city-rig-2026-11-29p-pc-f4f-gate-chunk-fixtures-at-c4572d88).
@@ -28642,3 +28643,103 @@ The original receipt, isolated preferences, SaveGames directory inventory, all 2
 Full and strict post-quit log gates exited 0 for both sessions. Each log had a bridge quit marker, and neither post-quit log contained the RLO `ArgumentNullException` through `CustomerDraw` and `PopulationDirector.OnDestroy`. Raw evidence is retained in the local run directory `persistent-city-rig-2026-11-29b-mac`.
 
 Refs #398
+
+## Rig results - 29 November 2026 (Mac, rig 29c): PR #398 checks 8 and 9a at 330171ae
+
+**1 PASS / 0 PARTIAL / 1 FAIL / 3 NOT RUN.** The two checks run used the live projections from #400. Three rig capability gaps are carried below. Pointer and other visual checks #398 1, 2, 3, 4, 7 and 9b are reserved for Peter's playtest and are outside the counts.
+
+| Check | Verdict | Evidence or missing capability |
+| --- | --- | --- |
+| #398 check 8, rival currency and shop state | PASS | Ctrl+F8 changed the live projection through closed, open, closed, closed. All amounts had two decimal places. The managed shop's serving state matched before and after. |
+| #398 check 9a, first-morning 08:00 hold | FAIL | At 18:15:37.019 CET, the projection returned `waitingSeconds: 0.2902781` and `heldLineVisible: false` during road preparation. At 18:18:16.946 CET it still reported `heldLineVisible: true`, 11.052 s after the first zero-wait sample; 39 intervening held ticks prevented verifying the grace period after the last held tick. |
+| #398 check 5, Burger admission | NOT RUN | `shop_edit` needs actions to select Burger on the industrial grill and start the player's own shift at the register mid-session. |
+| #398 check 6, rest arm | NOT RUN | The rig needs a native rest/sleep op to start the player's rest at home and confirm morning wake, plus a native FastForward mode selector and readback in `call time`. |
+| #396 check 4, Unknown latch | NOT RUN | `rlo_option` needs an action to force Persistent City's in-city Living Population read to Unknown. |
+
+The fetched product tip was `330171ae254066ce5158616a17d30f06d669648b`. The package was rebuilt against the isolated Mac player's Managed assemblies. Game build 3682 used isolated player PID 77538. The live staged-mod line reported the new DLL hash. The run used schema 1, FoodChoicePriceWeight 1.2 and the configured crowd of 256 pedestrians, 64 vehicles and 120 m.
+
+| Input | SHA-256 |
+| --- | --- |
+| Rebuilt and staged `PersistentCity.dll` | `6180770c14c1448a1fb8f4cbebe298302dbdd571fbfaa4352630459e62002b94` |
+| Previously staged `PersistentCity.dll` | `ecc28228b99bc53ff0185d7b911c641a61f07912de052e56bcab46595a283bae` |
+| Live `AgentRigOps.dll` at checkout `a049a42f41a4aa2453d5b4d8f7df935261680dd2` | `274d2ed4a3ba083fbaea543b649020698e380f92189efbd802c254d0b76ef030` |
+| RLO 1.0.35 `RealLifeOverhaul.dll` | `626e9f8e4f4f95d735711635b9c269f33ad356897d3d943af929a7d965ba97ba` |
+| Street Food 0.10.12 `FoodTrucks.dll` | `7771637dcfcc254544548c72d8a84de56acb6f4863a4c47111f0376c3494c0f4` |
+| Sealed `FT GR5 13f Timing v1` | `2c7049452e843925399c5d8e7cb3460cf7304d6ecb9439258881d437b79fe6c4` |
+| Initial `FT RIGTMP-29c-GR5` disposable checkpoint | `78175aa60919e06c9f598b188201d6d43638ca53bebfc1d829663983d1050075` |
+| `FT RIGTMP-29c-Morning` disposable checkpoint | `ded3495bcfce6c226430d157b8fff322ea6dff5bc1123958b33767890d3ad463` |
+
+The rig staged the package through `install-mac.py --stage-mod PersistentCity` and retained receipt backup `20261129T170840Z`.
+
+### Check 8. Rival currency and shop status
+
+The sealed GR5 fixture loaded paused on day 2 at 15:00 with 280 modeled rival purchases. The rig created `FT RIGTMP-29c-GR5` through `call save`, used `shop_fixture` to build a staffed coffee shop in that copy, and let it acquire a food scope at a native accounting boundary. All four check reads used the same paused native clock at day 2, 17:44.44369. The keyboard sent Ctrl+F8 to the isolated player. The projection uses the panel formatter. Comparing these strings with the text on screen stays in Peter's playtest.
+
+| CET | Panel action | `panelOpen` |
+| --- | --- | --- |
+| 18:13:38 | Initial closed read | `false` |
+| 18:13:42 | Ctrl+F8 open | `true` |
+| 18:13:46 | Ctrl+F8 closed | `false` |
+| 18:13:49 | Repeated closed read | `false` |
+
+All four reads returned the same summary, daily rows and managed-shop entry. Every currency amount had two decimal places. There were zero occurrences of `-$0.00`.
+
+> Rival availability: estimated · Rival food outflow · last 14 days including today: $3108.21 in 287 recorded purchases (available history only; unknown days excluded). Residents spent this at rivals rather than player shops; this is modeled spending, not native rival sales or proven lost player sales. Availability estimated from advertised price/hours; native stock and capacity unknown.
+
+- `Day 0: unknown (history not recorded)`
+- `Day 1: $0.00 · 0 purchases (partial day; earlier spending unknown)`
+- `Day 2: $3108.21 · 287 purchases`
+- `shops[]` returned `{"PlaceId":"address:ba%3Astreet_thirdstreet:32:shop","name":"FT RIGTMP-29c Coffee · 32 3rd Street","status":""}`.
+
+The native `shop_state` reply matched before and after, including readiness, stock, hours, serving requirements and $35.00 in today's revenue. `FoodDiagnostics` showed the same customer suppression and purchase counters and travel rates. Two aggregate recent meal-outcome counts changed (1,148 → 1,146 travel/queue/service misses, 879 → 880 household choices).
+
+### Check 9a. First-morning 08:00 hold
+
+The native menu op returned to the main menu on the same PID. `call new_game` created the disposable Normal city `FT RIGTMP-29c-Morning`. The bridge first reported day 1 at 08:00 at 18:15:29.108 CET. `AccountingDiagnostics` sampling began at 18:15:30.140 CET and returned 167 samples on a one-second schedule, including 149 with positive `waitingSeconds`. The panel stayed closed.
+
+| CET | `waitingSeconds` | `heldLineVisible` | Quoted `heldLine` |
+| --- | ---: | --- | --- |
+| 18:15:37.019, first non-empty | 0.2902781 | `false` | Persistent City: calendar held 0 s while the road network is prepared. Ctrl+F8: details. |
+| 18:16:50.887, middle | 74.2189117 | `true` | Persistent City: calendar held 74 s while 1452 residents start the 08:00 plans; routes are being planned. Ctrl+F8: details. |
+| 18:18:04.902, last non-empty | 148.2454808 | `true` | Persistent City: calendar held 148 s while the 08:00 city events finish. Ctrl+F8: details. |
+| 18:18:05.894, first zero after hold | 0 | `true` | `""` |
+| 18:18:16.946, final running read | 0 | `true` | `""` |
+| 18:18:28, paused follow-up | 0 | `false` | `""` |
+
+The first 24 positive samples had `heldLineVisible: false` during road preparation. Visibility became true at 18:16:00.871 CET when the line switched to resident plans. Every positive sample named a cause and elapsed time, with zero occurrences of `0.00 lag`. The native clock began moving by the first zero sample and reached 08:03 in the final running sample 11.052 s later. All 12 running samples from release through that read returned `heldLineVisible: true`. Ordinary held ticks rose from 3,196 to 3,235 in that interval. Each held tick restarts the three-second grace period, so these reads do not show visibility outlasting the grace period after the last held tick. The FAIL rests on the hidden line during the first 24 positive-wait samples. The first-morning hold measured **148.8437944 s** from `maxRecoverySeconds`.
+
+`accountingDetail` during the hold at 18:16:50.887 CET:
+
+> Calendar held now for 74.2 s while 1452 residents start the 08:00 plans; routes are being planned. Longest recovery 0.0 s.
+
+`accountingDetail` on the first zero and final running reads:
+
+> Calendar held now for 0.0 s while residents catch up (0.0 game min behind). Longest recovery 148.8 s.
+
+The paused follow-up returned `accountingDetail: ""`.
+
+### Performance evidence carried from 29b
+
+Check 6's street windows already passed in 29b with mod-work p95 of 4.0520 ms at bridge 60× and 3.6359 ms at 1×. Rig 29c ran no performance windows. [29b street windows](#check-6-recorder-off-performance)
+
+The ordinary player log exposed these mod-work spikes and maxima during setup and the checks. Values are component wall times.
+
+| Context | Player log excerpt |
+| --- | --- |
+| GR5 startup | `frame 2452 journey retime 74.6 ms`; `Slow routing frame=2511 ... preparation_ms=156.909`; `Physical population setup: 304.6 ms` |
+| GR5 shop setup and accounting advance | `177.444 ms maximum advance`; `Slowest advance: unit 35.929 ms (food-continuation)`; `Slowest scene scan for optional stops: 162.505 ms (performers)` |
+| GR5 accounting advance | `43.778 ms maximum advance`; `Slowest advance: unit 42.925 ms (citizen)` |
+| New city startup | `Slow routing frame=10245 ... preparation_ms=136.312`; `Physical population setup: 42.2 ms` |
+| New city morning hold | `166.475 ms maximum advance`; `Slowest scene scan for optional stops: 154.934 ms (performers)` |
+
+Small diagnostic-only improvement to consider for `EconomyPanelDiagnostics`: skip the place lookup when there are no managed shops. The initial live GR5 read built that lookup for 1,683 places and returned zero shops.
+
+### Restore and log gate
+
+Native autosave preferences were 5 minutes, 3 saves and `prevent_autosave: false` before and after. The `--rig-test` guard reported suppression at start, after loads and before and after both checks. The rig deleted both named disposable saves and confirmed the absence of their sidecars. Cleanup also removed the new game's empty character directory and the three signs and directory generated for the disposable coffee shop.
+
+The original receipt, isolated preferences, SaveGames directory inventory, all 2,146 SaveGames file hashes and all 278 ModsLocal file hashes matched the baseline. The prior Persistent City DLL, AgentRigOps and RLO hashes matched. PID 77538 quit cleanly through the bridge. The final lease status was `held: false, pending: 0`.
+
+The full log and strict post-quit gates both passed. The bridge quit marker was present, and the post-quit log contained no RLO `ArgumentNullException` through `CustomerDraw` and `PopulationDirector.OnDestroy`. Raw evidence is in the local run directory `persistent-city-rig-2026-11-29c-mac`.
+
+Refs #398 #400
