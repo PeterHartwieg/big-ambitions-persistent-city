@@ -143,7 +143,7 @@ namespace PersistentCity.Runtime
             var api = StreetFoodBridge.Open(AppDomain.CurrentDomain.GetAssemblies(), out string reason, out vendorApiAssembly);
             log?.Info("Street Food vendor API " + (api == null ? "not bound: " + reason : "bound; api assembly: " + vendorApiAssembly));
             var policy = new FoodProductPolicySource(() => shops.LoadedNames, () => settings.FoodProductOverrides.Resolver, FoodProductMetadataApi.PublishSnapshot,
-                message => log?.Warn("Food product policy fell back to the original three: " + message));
+                message => log?.Warn("Food product policy fell back to the original three: " + message), FoodProductMetadataApi.PreviewSnapshot);
             shops.ProductPolicySource = policy;
             vendorMarket = new StreetFoodVendorMarket(current, api, reason, new VendorNavMeshSampler(), save.modData, Now,
                 () => ReferenceEquals(save, SaveGameManager.Current), () => shops.LoadedNames == null ? null : policy.Current,

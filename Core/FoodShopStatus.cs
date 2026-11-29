@@ -9,6 +9,8 @@ namespace PersistentCity.Core
 
     public enum FoodContractImageState { NotRequired, Serving, Pending, Failed }
 
+    public enum FoodContractEffect { None, Invalidated, Refused }
+
     public struct FoodShopFacts
     {
         public bool CheckoutEligible;
@@ -86,6 +88,13 @@ namespace PersistentCity.Core
             if (!facts.RentedByPlayer || !facts.Established || facts.AvailableForRent || !facts.TypeKnown) return false;
             if (facts.Bags == FoodBagPolicy.Unknown) facts.Bags = readBagsOnFirstSight(shop);
             return SupportedBusiness(facts);
+        }
+
+        public static FoodShopFacts After(FoodShopFacts facts, FoodContractEffect effect)
+        {
+            if (effect == FoodContractEffect.Refused) facts.ContractRefused = true;
+            else if (effect == FoodContractEffect.Invalidated && facts.Contract == FoodContractImageState.Serving) facts.Contract = FoodContractImageState.Pending;
+            return facts;
         }
 
         public static string Explain(in FoodShopFacts facts)

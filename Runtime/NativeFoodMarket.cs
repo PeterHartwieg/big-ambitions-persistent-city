@@ -173,6 +173,17 @@ namespace PersistentCity.Runtime
             }
             return field?.FieldType == typeof(List<string>) ? field.GetValue(type) as List<string> : null;
         }
+        private bool statusReadOnly;
+        private FoodProductPolicy? quietPolicy;
+        private readonly Dictionary<BuildingRegistration, FoodContractEffect> quietEffects = new Dictionary<BuildingRegistration, FoodContractEffect>();
+        private FoodAuthority? Owner(BuildingRegistration r) => statusReadOnly ? NativeFoodOwnership.Peek(r) : NativeFoodOwnership.Find(r);
+        private T ReadOnlyStatus<T>(Func<T> read)
+        {
+            bool outer = statusReadOnly; statusReadOnly = true;
+            try { return read(); } finally { statusReadOnly = outer; if (!outer) { quietEffects.Clear(); quietPolicy = null; } }
+        }
+        internal string QuietScopeStatus(string placeId) => ReadOnlyStatus(() => ScopeStatus(placeId));
+        internal IReadOnlyList<string> QuietUnmanagedShopStatuses() => ReadOnlyStatus(UnmanagedShopStatuses);
         private bool SupportedMenu(BuildingRegistration r)
         {
             if (!checkout.Eligible || refusedContracts.TryGetValue(r, out _)) return false;
@@ -183,8 +194,9 @@ namespace PersistentCity.Runtime
         internal FoodProductPolicySource? ProductPolicySource { get; set; }
         private bool DynamicAcquisition => contractMode == ContractMode.Active && contractCapabilities.AllPassed;
         private readonly FoodLivePolicy livePolicy = new FoodLivePolicy();
-        private FoodProductPolicy CurrentProductPolicy => livePolicy.Resolve(ProductPolicySource?.Current ?? FoodProductPolicy.OriginalThree,
-            contractReader != null && contractReader.LoadedNames == null);
+        private FoodProductPolicy CurrentProductPolicy => statusReadOnly
+            ? livePolicy.Peek(quietPolicy ??= ProductPolicySource?.Preview ?? FoodProductPolicy.OriginalThree, contractReader != null && contractReader.LoadedNames == null)
+            : livePolicy.Resolve(ProductPolicySource?.Current ?? FoodProductPolicy.OriginalThree, contractReader != null && contractReader.LoadedNames == null);
         private FoodProductMetadataResolver AdmissionResolver
             => contractCapabilities.AllPassed ? CurrentProductPolicy.Resolver : FoodProductMetadataResolver.Empty;
         private FoodLiveMenuRefusal LiveMenu(List<string>? menu)
@@ -203,7 +215,7 @@ namespace PersistentCity.Runtime
             return FoodMenuPolicy.LiveMenu(r.cachedAvailableProducts, CurrentProductPolicy, loadedNamesPending: true);
         }
         private bool StartupHeld(BuildingRegistration r, FoodLiveMenuRefusal menu)
-            => menu == FoodLiveMenuRefusal.OriginalThreeGuard && StartupPhase && NativeFoodOwnership.Find(r)?.Managed == true;
+            => menu == FoodLiveMenuRefusal.OriginalThreeGuard && StartupPhase && Owner(r)?.Managed == true;
         private bool StartupHeld(BuildingRegistration r) => StartupHeld(r, LiveMenu(r.cachedAvailableProducts));
         public bool AwaitingValidation(string businessId)
             => ReferenceEquals(save, SaveGameManager.Current) && scopesByBusiness.TryGetValue(businessId, out var scope)
@@ -216,6 +228,7 @@ namespace PersistentCity.Runtime
             if (row == null || !row.Managed && !row.Desired) return;
             var menu = LiveMenu(r.cachedAvailableProducts);
             if (menu != FoodLiveMenuRefusal.NotLoaded && menu != FoodLiveMenuRefusal.MealClass) return;
+            if (statusReadOnly) { quietEffects[r] = FoodContractEffect.Refused; return; }
             contractLastRefusal = "menu: " + menu; RefuseContract(r);
         }
         private bool CurrentAuthoredBagPolicy(BuildingRegistration r)
@@ -244,10 +257,12 @@ namespace PersistentCity.Runtime
                 RentedByPlayer = true, Established = true, TypeKnown = true,
                 FullService = type.simulator?.GetType() == typeof(FullServiceBusinessSimulator), EntranceFee = type.hasEntranceFee, Bags = authoredBagPolicies.Cached(type)
             };
-            return FoodShopStatus.AdmitsBusiness<object>(facts, type, firstSightBags ??= authoredBagPolicies.FirstSight);
+            return FoodShopStatus.AdmitsBusiness<object>(facts, type, statusReadOnly ? (cachedBags ??= authoredBagPolicies.Cached) : firstSightBags ??= authoredBagPolicies.FirstSight);
         }
-        private Func<object, FoodBagPolicy>? firstSightBags;
+        private Func<object, FoodBagPolicy>? firstSightBags, cachedBags;
         private FoodShopFacts ShopFacts(BuildingRegistration r)
+            => statusReadOnly && quietEffects.TryGetValue(r, out var effect) ? FoodShopStatus.After(LiveShopFacts(r), effect) : LiveShopFacts(r);
+        private FoodShopFacts LiveShopFacts(BuildingRegistration r)
         {
             var type = string.IsNullOrWhiteSpace(r.businessTypeName) ? null : BusinessTypeHelper.GetData(r.businessTypeName);
             var bags = authoredBagPolicies.Cached(type);
@@ -259,7 +274,7 @@ namespace PersistentCity.Runtime
                 EntranceFee = type != null && type.hasEntranceFee, Bags = bags,
                 MenuCount = r.cachedAvailableProducts == null ? 0 : r.cachedAvailableProducts.Count, MenuLimit = menuLimit,
                 Contract = FoodContractImageState.NotRequired, ContractFailure = "",
-                CanServe = NativeFoodOwnership.Find(r)?.CanServe == true
+                CanServe = Owner(r)?.CanServe == true
             };
             if (contractMode != ContractMode.Active) return facts;
             if (!contractKeys.TryGetValue(r, out var key) || !registrations.TryGetValue(key, out var current) || !ReferenceEquals(current, r))
@@ -300,7 +315,7 @@ namespace PersistentCity.Runtime
             }
             if (!registrations.TryGetValue(placeId, out var reg)) return FoodShopStatus.NotObserved;
             if (!SupportedMenu(reg)) return ExclusionReason(reg);
-            var authority = NativeFoodOwnership.Find(reg);
+            var authority = Owner(reg);
             if (authority == null || !authority.CanServe) return "Waiting for a safe native accounting boundary";
             return "";
         }

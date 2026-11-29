@@ -28611,6 +28611,13 @@ The older Managed shim lacked `mscorlib.dll`. The build used the installed isola
 
 Optional #396 check 4 latch half was NOT RUN (rig op missing). `rlo_option` takes Boolean values and needs an action that forces Persistent City's in-city Living Population read to Unknown.
 
+### pcstate projections for checks 8 and 9a
+
+Builds after 4047fff0 add two readbacks for these checks. Both are computed when `pcstate read` asks for them and cost nothing per frame.
+
+- `pcstate read EconomyPanelDiagnostics` returns the Ctrl+F8 panel strings from the same formatter the panel uses. Fields: `active`, `panelOpen`, `shopPage`, `shopPages`, `rivalSummary` (the rival outflow line with its label), `rivalDays` (one string per daily row), `unmanagedShops` (the rented shops PC does not manage, with their reason), `noManagedShops` (the no-shops line, or empty) and `shops` (`PlaceId`, `name`, `status`). A shop's `status` is empty while PC manages it, otherwise it is the panel's paused line. The read uses the panel's status rules without their effects: it does not refuse, invalidate or rebase a food contract, publish product metadata, update the catalogue-rebuild policy fallback, cache a bag policy or record ownership, so a poll cannot change which shops serve residents. A stale contract reads with the reason the panel would give after refusing it. `shops` lists every managed shop. The panel shows one page of them at a time.
+- `pcstate read AccountingDiagnostics` adds `heldLine`, `heldLineVisible` and `accountingDetail`. `heldLine` is `CalendarHold.Line` for the current hold, for example `Persistent City: calendar held 95 s while 412 residents start the 08:00 plans; routes are being planned. Ctrl+F8: details.` It is empty once `waitingSeconds` is 0. The HUD keeps its line for 3 s after release and refreshes its copy every 0.5 s. `heldLineVisible` is true when the HUD draws the line now, including that 3 s, and never while the Ctrl+F8 panel is open. `accountingDetail` is the panel's accounting line: the hold detail, the refusal text, or empty.
+
 ### Check 6 recorder-off performance
 
 Player PID 43676 used the verified 256-walker, 64-car, 120 m crowd, with 1,000 residents and 2,000 visitors. An earlier setup pass used the package defaults of 96/24/120. The table uses the rerun after the official crowd was staged and confirmed in the live log. Both windows had complete recorder coverage, valid samples, zero allowed saves and zero skipped Unity frames and no spike truncation. Times are CET. The host did not need a load wait. Numbers are provisional.

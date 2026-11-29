@@ -24,8 +24,18 @@ namespace PersistentCity.Runtime
             waitingSeconds = NativeCityClock.WaitingSeconds, maxRecoverySeconds = NativeCityClock.MaximumRecoverySeconds,
             refused = NativeCityClock.Refused, pacingAffected = NativeCityClock.PacingAffected,
             stoppedAfterAccountingFailure = accountingStopped,
-            historicalClockMisses = simulation?.HistoricalClockMisses ?? 0
+            historicalClockMisses = simulation?.HistoricalClockMisses ?? 0,
+            heldLine = !NativeCityClock.Refused && NativeCityClock.WaitingSeconds > 0 ? CalendarHold.ActiveLine(HoldFacts()) : "",
+            heldLineVisible = HudCityShown() && !showEconomy && HeldLineDue(),
+            accountingDetail = AccountingDetailLine(fresh: true)
         };
+        private bool HudPreparing() => SaveGameManager.Current != null && (simulation == null
+            || !ReferenceEquals(saveIdentity, SaveGameManager.Current) || routes == null || !routes.ReadyForPopulation);
+        private bool HudCityShown() => !failed && !HudPreparing() && simulation != null && ReferenceEquals(saveIdentity, SaveGameManager.Current);
+        private static bool HeldLineDue() => !NativeCityClock.Refused && NativeCityClock.PacingAffected;
+        private string AccountingDetailLine(bool fresh)
+            => NativeCityClock.Refused ? RefusedAccountingText
+                : NativeCityClock.PacingAffected ? (fresh ? ComposeAccountingDetail() : AccountingDetailText()) : "";
         internal const string HeldAccountingText = "Persistent City: calendar held while residents catch up. Ctrl+F8: details.";
         internal const string RefusedAccountingText = AccountingRecoveryText + " Persistent City is stopping: accounting epoch changed. Historical purchases are not replayed.";
         private float nextHeldLine;
@@ -50,8 +60,9 @@ namespace PersistentCity.Runtime
         {
             if (UnityEngine.Time.unscaledTime < nextAccountingText) return accountingText;
             nextAccountingText = UnityEngine.Time.unscaledTime + .25f;
-            accountingText = CalendarHold.Detail(HoldFacts()) + " Longest recovery " + NativeCityClock.MaximumRecoverySeconds.ToString("F1", CultureInfo.InvariantCulture) + " s.";
-            return accountingText;
+            return accountingText = ComposeAccountingDetail();
         }
+        private string ComposeAccountingDetail()
+            => CalendarHold.Detail(HoldFacts()) + " Longest recovery " + NativeCityClock.MaximumRecoverySeconds.ToString("F1", CultureInfo.InvariantCulture) + " s.";
     }
 }

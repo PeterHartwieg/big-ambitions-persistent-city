@@ -61,8 +61,7 @@ namespace PersistentCity.Runtime
         private float measuredWidth, measuredHeight;
         private void OnGUI()
         {
-            bool preparing = SaveGameManager.Current != null && (simulation == null
-                || !ReferenceEquals(saveIdentity, SaveGameManager.Current) || routes == null || !routes.ReadyForPopulation);
+            bool preparing = HudPreparing();
             if (failed || preparing)
             {
                 if (failed && !ReferenceEquals(pausedFor, status)) { pausedFor = status; pausedText = "Persistent City is paused. " + status; }
@@ -76,7 +75,7 @@ namespace PersistentCity.Runtime
             if (simulation == null || !ReferenceEquals(saveIdentity, SaveGameManager.Current)) return;
             GUI.depth = -10000;
             if (NativeCityClock.Refused && !showEconomy) DrawStatusBox(RefusedAccountingText);
-            else if (NativeCityClock.PacingAffected && !showEconomy) DrawStatusLine(HeldLine());
+            else if (HeldLineDue() && !showEconomy) DrawStatusLine(HeldLine());
             else if (NativeCityClock.BoundaryClips > 0 && !showEconomy) DrawStatusLine(BoundaryAccountingText);
             var input = Event.current;
             if (input.type == EventType.MouseUp && input.button == 0) inspector.GuiReleased();
@@ -192,6 +191,30 @@ namespace PersistentCity.Runtime
             if (!researchWindow.Open && (input.type == EventType.MouseDown || input.type == EventType.MouseUp || input.type == EventType.MouseDrag
                 || input.type == EventType.ScrollWheel) && panel.Contains(input.mousePosition)) input.Use();
         }
+        private string ShopName(string placeId, IPlaceView? place)
+            => foodMarket?.NameOf(placeId) ?? (place != null && place.Name.Length > 0 ? place.Name : placeId);
+        private const string NoMarketShopStatus = "Waiting for business ownership";
+        public object EconomyPanelDiagnostics
+        {
+            get
+            {
+                var food = simulation?.View.Food;
+                if (simulation == null || food == null) return new { active = false, panelOpen = showEconomy };
+                var rival = EconomyPanelLines.Rival(simulation.FreeRivalOutflow());
+                var scopes = food.ScopeList;
+                var places = new Dictionary<string, IPlaceView>(StringComparer.Ordinal);
+                foreach (var p in simulation.View.PlaceList) if (!places.ContainsKey(p.Id)) places.Add(p.Id, p);
+                int pages = Math.Max(1, (scopes.Count + FoodFeedbackV2.ShopsPerPage - 1) / FoodFeedbackV2.ShopsPerPage);
+                return new {
+                    active = true, panelOpen = showEconomy, shopPage = Math.Min(economyShopPage, pages - 1) + 1, shopPages = pages,
+                    rivalSummary = rival.Summary, rivalDays = rival.Days,
+                    unmanagedShops = foodMarket?.QuietUnmanagedShopStatuses() ?? Array.Empty<string>(),
+                    noManagedShops = scopes.Count == 0 ? EconomyPanelLines.NoManagedShops : "",
+                    shops = scopes.Select(s => new { s.PlaceId, name = ShopName(s.PlaceId, places.TryGetValue(s.PlaceId, out var p) ? p : null),
+                        status = EconomyPanelLines.ShopPaused(foodMarket?.QuietScopeStatus(s.PlaceId) ?? NoMarketShopStatus) }).ToArray()
+                };
+            }
+        }
         private string BuildEconomyText()
         {
             var city = simulation!.View; var food = city.Food!;
@@ -206,8 +229,8 @@ namespace PersistentCity.Runtime
                 + " skip ticks. Configured calendar factor " + NativeCityClock.Factor.ToString("F2", CultureInfo.InvariantCulture) + ".");
             text.AppendLine("Calendar boundary caps " + NativeCityClock.BoundaryClips + "; requested game minutes withheld "
                 + NativeCityClock.WithheldMinutes.ToString("F1", CultureInfo.InvariantCulture) + ". Holds and boundary caps extend wall time; they are not repaid by speeding up.");
-            if (NativeCityClock.Refused) text.AppendLine(RefusedAccountingText);
-            else if (NativeCityClock.PacingAffected) text.AppendLine(AccountingDetailText());
+            string detail = AccountingDetailLine(fresh: false);
+            if (detail.Length > 0) text.AppendLine(detail);
             if (food.MealRhythmVersion != 0) text.AppendLine("Breakfast, lunch and dinner follow each resident's waking hours and preferences. All meals share one wallet; eating at home remains an option.");
             text.AppendLine(PopulationWords.Lines(city.VisitorCount, city.PortalCount));
             text.AppendLine("Workplaces and travel patterns shape nearby demand.");
@@ -216,10 +239,10 @@ namespace PersistentCity.Runtime
             int blockedReturns = money.BlockedReturns;
             if (blockedReturns > 0) text.AppendLine(blockedReturns + " consumers are waiting for a safe return route. They cannot start another meal trip.");
             var scopes = food.ScopeList;
-            if (scopes.Count == 0) text.AppendLine("No supported player food businesses are currently managed. Unsupported menus retain the game's customer demand.");
+            if (scopes.Count == 0) text.AppendLine(EconomyPanelLines.NoManagedShops);
             if (foodMarket != null)
                 foreach (string explanation in foodMarket.UnmanagedShopStatuses()) text.AppendLine(explanation);
-            text.Append(FoodFeedback.RivalEstimateLabel).Append(" · ").AppendLine(simulation.FreeRivalOutflow()?.Text() ?? "Rival food outflow: unknown (history not recorded).");
+            EconomyPanelLines.AppendRivalBlock(text, simulation.FreeRivalOutflow());
             text.AppendLine();
             var nativeAccounts = foodMarket?.ReadAccounts() ?? Array.Empty<NativeFoodAccount>();
             var regulars = simulation.ProjectRegulars(ObservedOwnShop);
@@ -240,10 +263,9 @@ namespace PersistentCity.Runtime
                 var scope = scopes[shopIndex];
                 string? regularText = regulars?.OwnShopText(scope.BusinessId);
                 var place = shopPlaces[scope.PlaceId] ?? throw new InvalidOperationException("Managed shop place is missing.");
-                text.AppendLine(foodMarket?.NameOf(scope.PlaceId) ?? (place.Name.Length > 0 ? place.Name : scope.PlaceId));
+                text.AppendLine(ShopName(scope.PlaceId, place));
                 if (regularText != null) text.AppendLine(regularText);
-                var excluded = foodMarket?.ScopeStatus(scope.PlaceId) ?? "Waiting for business ownership";
-                if (excluded.Length > 0) text.AppendLine(excluded + ". Resident sales are paused for this shop.");
+                EconomyPanelLines.AppendShopPaused(text, foodMarket?.ScopeStatus(scope.PlaceId) ?? NoMarketShopStatus);
                 history.AppendShopDays(text, scope.PlaceId, scope.BusinessId, day, recordingSince, Amount, LocalizedName);
                 history.AppendPeriods(text, scope.PlaceId, scope.BusinessId, day, v2RecordingSince);
                 history.AppendJournal(text, foodMarket?.JournalFor(scope.BusinessId),

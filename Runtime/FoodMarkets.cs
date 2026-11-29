@@ -108,6 +108,7 @@ namespace PersistentCity.Runtime
         private readonly Func<FoodProductMetadataResolver> config;
         private readonly Func<FoodProductMetadataLoadedNames?, FoodProductMetadataSnapshot> api;
         private readonly Action<string>? report;
+        private readonly Func<FoodProductMetadataLoadedNames?, FoodProductMetadataSnapshot>? preview;
         private LoadedNameImage? image;
         private FoodProductMetadataLoadedNames? loaded;
         private string imageFailure = "";
@@ -117,12 +118,37 @@ namespace PersistentCity.Runtime
         private FoodProductPolicy current = FoodProductPolicy.OriginalThree;
 
         public FoodProductPolicySource(Func<LoadedNameImage?> names, Func<FoodProductMetadataResolver> config,
-            Func<FoodProductMetadataLoadedNames?, FoodProductMetadataSnapshot> api, Action<string>? report = null)
+            Func<FoodProductMetadataLoadedNames?, FoodProductMetadataSnapshot> api, Action<string>? report = null,
+            Func<FoodProductMetadataLoadedNames?, FoodProductMetadataSnapshot>? preview = null)
         {
+            this.preview = preview;
             this.names = names ?? throw new ArgumentNullException(nameof(names));
             this.config = config ?? throw new ArgumentNullException(nameof(config));
             this.api = api ?? throw new ArgumentNullException(nameof(api));
             this.report = report;
+        }
+        public FoodProductPolicy Preview
+        {
+            get
+            {
+                if (preview == null) return current;
+                var next = names(); var previewNames = loaded;
+                if (!ReferenceEquals(next, image))
+                {
+                    previewNames = null;
+                    if (next != null && next.Refusal == FoodEligibilityRefusal.None)
+                        try { previewNames = new FoodProductMetadataLoadedNames(next.Names); } catch (ArgumentException) { }
+                }
+                var resolver = config();
+                if (failedConfig != null && ReferenceEquals(resolver, failedConfig) && ReferenceEquals(previewNames, failedLoaded)) return current;
+                try
+                {
+                    var snapshot = preview(previewNames);
+                    return ReferenceEquals(resolver, lastConfig) && ReferenceEquals(snapshot, lastSnapshot) && ReferenceEquals(previewNames, current.LoadedNames)
+                        ? current : new FoodProductPolicy(resolver.WithApi(snapshot), previewNames);
+                }
+                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { return FoodProductPolicy.OriginalThree; }
+            }
         }
         public long Publications { get; private set; }
         public long PublishAttempts { get; private set; }
