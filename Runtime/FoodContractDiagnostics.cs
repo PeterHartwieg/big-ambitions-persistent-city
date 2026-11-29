@@ -501,7 +501,7 @@ namespace PersistentCity.Runtime
         private void RecoverContract(string key, long hour)
         {
             if (!registrations.TryGetValue(key, out var reg) || !shopControllers.TryGetValue(key, out var controller)) return;
-            if (!refusedContracts.TryGetValue(reg, out var refusal) || hour <= refusal.Hour) return;
+            if (!refusedContracts.TryGetValue(reg, out _)) return;
             var authority = NativeFoodOwnership.Find(reg);
             bool handoff = authority != null && !authority.Managed && !authority.OwnsHour(hour);
             if (contracts.RecoveryGate(key, hour, handoff, NativeFoodOwnership.LiveNativeCustomers(reg)) != FoodRecoveryRefusal.None) return;

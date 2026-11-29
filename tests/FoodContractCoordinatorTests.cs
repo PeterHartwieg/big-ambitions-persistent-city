@@ -192,7 +192,7 @@ internal sealed class ContractWorld
         var menu = LiveMenu(s);
         if (menu != FoodLiveMenuRefusal.NotLoaded && menu != FoodLiveMenuRefusal.MealClass) return;
         if (!Refused.ContainsKey(s.Key)) Refused[s.Key] = Hour;
-        Coordinator.Refuse(s.Key, Hour);
+        Coordinator.Refuse(s.Key, Hour, s.Row.FromHour >= 0);
     }
     public bool Candidate(Shop s) => s.Rented && s.Established && !s.ForRent && LiveMenu(s) == FoodLiveMenuRefusal.None;
     private bool Interest(Shop s) => s.Row.Managed || s.Row.Desired || Candidate(s);
@@ -201,7 +201,7 @@ internal sealed class ContractWorld
         Coordinator.Invalidate(s.Key);
         if (!Interest(s)) return;
         if (!Refused.ContainsKey(s.Key)) Refused[s.Key] = Hour;
-        Coordinator.Refuse(s.Key, Hour);
+        Coordinator.Refuse(s.Key, Hour, s.Row.FromHour >= 0);
     }
     public bool ContractAdmits(Shop s)
     {
@@ -242,7 +242,7 @@ internal sealed class ContractWorld
     public void Refuse(Shop s)
     {
         if (!Refused.ContainsKey(s.Key)) Refused[s.Key] = Hour;
-        if (Active) Coordinator.Refuse(s.Key, Hour);
+        if (Active) Coordinator.Refuse(s.Key, Hour, s.Row.FromHour >= 0);
         s.Row.Observe(s.Signature, false, Hour);
     }
 
@@ -504,7 +504,7 @@ internal sealed class ContractWorld
 
     private void Recover(Shop s)
     {
-        if (!Refused.TryGetValue(s.Key, out long refusedHour) || Hour <= refusedHour) return;
+        if (!Refused.ContainsKey(s.Key)) return;
         bool handoff = !s.Row.Managed && !s.Row.OwnsHour(Hour);
         if (Coordinator.RecoveryGate(s.Key, Hour, handoff, s.LiveCustomers) != FoodRecoveryRefusal.None) return;
         var image = Coordinator.Image(s.Key)!;

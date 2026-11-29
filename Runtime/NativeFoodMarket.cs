@@ -41,7 +41,9 @@ namespace PersistentCity.Runtime
         {
             long hour = SaveGameManager.Current.Day * 24L + SaveGameManager.Current.Hour;
             if (!refusedContracts.TryGetValue(registration, out _)) refusedContracts.Add(registration, new ContractRefusal(hour));
-            if (contractMode != ContractMode.Fallback) contracts.Refuse(PlaceId(registration), hour);
+            if (contractMode == ContractMode.Fallback) return;
+            string place = PlaceId(registration);
+            contracts.Refuse(place, hour, NativeFoodOwnership.Row(place)?.FromHour >= 0);
         }
         private readonly Harmony patches = new Harmony(PatchId);
         private MethodInfo? process;
@@ -280,6 +282,7 @@ namespace PersistentCity.Runtime
             if (!contractKeys.TryGetValue(r, out var key) || !registrations.TryGetValue(key, out var current) || !ReferenceEquals(current, r))
             { facts.Contract = FoodContractImageState.Pending; return facts; }
             var image = contracts.Image(key);
+            if (facts.ContractRefused) facts.Recovery = contracts.RecoveryStatus(key, SaveGameManager.Current.Day * 24L + SaveGameManager.Current.Hour);
             if (contracts.Serving(key) != null) facts.Contract = FoodContractImageState.Serving;
             else if (image != null && !image.Passed)
             {
@@ -316,7 +319,9 @@ namespace PersistentCity.Runtime
             if (!registrations.TryGetValue(placeId, out var reg)) return FoodShopStatus.NotObserved;
             if (!SupportedMenu(reg)) return ExclusionReason(reg);
             var authority = Owner(reg);
-            if (authority == null || !authority.CanServe) return "Waiting for a safe native accounting boundary";
+            if (authority == null || !authority.CanServe)
+                return authority != null && authority.Desired && !authority.Managed && NativeFoodOwnership.LiveNativeCustomers(reg)
+                    ? FoodShopStatus.NativeCustomersInside : FoodShopStatus.AccountingBoundary;
             return "";
         }
         public const string DynamicIntegrationRefusal = "E5b dynamic native acquisition off; original three only";

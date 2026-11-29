@@ -244,4 +244,104 @@ public sealed class FoodContractRecoveryTests
         c.Recovered(shop.Key);
         Assert.Equal(FoodContractPhase.Published, c.Phase(shop.Key));
     }
+    [Fact]
+    public void AShopRefusedWhileItsOwnerSetsItUpRecoversInThatHourAndIsAcquiredAtTheNextBoundary()
+    {
+        var world = new ContractWorld();
+        var shop = world.AddShop("address:third:32:shop", Burger);
+        shop.PriceOf(Burger).price = 0;
+        world.VisitAll(); world.Drain(); world.VisitAll();
+        long hour = world.Hour;
+        Assert.Equal(hour, world.Refused[shop.Key]);
+        Assert.False(shop.Row.Desired);
+        Assert.False(world.Coordinator.RefusedOwned(shop.Key));
+        shop.PriceOf(Burger).price = 5;
+        world.Requeue(shop); world.Drain(); world.VisitAll();
+        Assert.Equal(hour, world.Hour);
+        Assert.True(world.Coordinator.Image(shop.Key)!.Passed);
+        Assert.False(world.Refused.ContainsKey(shop.Key));
+        Assert.True(shop.Row.Desired);
+        Assert.False(shop.Row.Managed);
+        Assert.Contains(world.Boundary(hour + 1), o => o.Key == shop.Key && o.Outcome == FoodContractBoundary.Outcome.Acquired);
+        Assert.True(shop.Row.CanServe);
+    }
+
+    [Fact]
+    public void ANeverOwnedShopRecoversWithNativeCustomersInsideButIsAcquiredOnlyAtABoundaryWithoutThem()
+    {
+        var world = new ContractWorld();
+        var shop = world.AddShop("address:third:36:shop", Burger);
+        shop.LiveCustomers = true;
+        shop.PriceOf(Burger).price = 0;
+        world.VisitAll(); world.Drain(); world.VisitAll();
+        Assert.True(world.Refused.ContainsKey(shop.Key));
+        shop.PriceOf(Burger).price = 5;
+        world.Boundary(world.Hour + 1); world.Drain(); world.VisitAll();
+        Assert.False(world.Refused.ContainsKey(shop.Key));
+        Assert.True(shop.Row.Desired);
+        Assert.DoesNotContain(world.Boundary(world.Hour + 1), o => o.Key == shop.Key && o.Outcome == FoodContractBoundary.Outcome.Acquired);
+        world.Drain(); world.VisitAll();
+        Assert.False(shop.Row.Managed);
+        shop.LiveCustomers = false;
+        Assert.Contains(world.Boundary(world.Hour + 1), o => o.Key == shop.Key && o.Outcome == FoodContractBoundary.Outcome.Acquired);
+    }
+
+    [Fact]
+    public void AnOwnedShopStillWaitsForTheNextHourAfterASameHourRepair()
+    {
+        var world = new ContractWorld();
+        var shop = world.AddShop("address:main:1:shop", Burger, HotDog);
+        world.Own(shop);
+        var capture = world.Select(shop)!;
+        BreakStockName(shop);
+        Assert.Null(world.Checkout(capture, Burger, "a"));
+        Assert.True(world.Coordinator.RefusedOwned(shop.Key));
+        RepairStockName(shop);
+        world.Requeue(shop); world.Drain(); world.VisitAll();
+        Assert.True(world.Refused.ContainsKey(shop.Key));
+        Assert.Equal(FoodContractPhase.Refused, world.Coordinator.Phase(shop.Key));
+        Assert.Equal(FoodRecoveryRefusal.SameHour, world.Coordinator.RecoveryStatus(shop.Key, world.Hour));
+    }
+
+    [Fact]
+    public void AGenuinelyIneligibleShopStaysRefusedWithItsReason()
+    {
+        var world = new ContractWorld();
+        var shop = world.AddShop("address:third:40:shop", Burger);
+        shop.PriceOf(Burger).price = 0;
+        world.VisitAll(); world.Drain(); world.VisitAll();
+        for (int i = 0; i < 3; i++) { world.Boundary(world.Hour + 1); world.Drain(); world.VisitAll(); }
+        Assert.True(world.Refused.ContainsKey(shop.Key));
+        Assert.False(shop.Row.Desired);
+        Assert.False(shop.Row.Managed);
+        var image = world.Coordinator.Image(shop.Key)!;
+        Assert.False(image.Passed);
+        Assert.Equal(FoodEligibilityRefusal.Price, image.Eligibility.Refusal);
+        Assert.Equal(FoodContractPhase.Refused, world.Coordinator.Phase(shop.Key));
+        Assert.Equal(0, world.Coordinator.PendingRecoveries);
+    }
+
+    [Fact]
+    public void ANeverOwnedRefusalNeedsAnImagePublishedAfterIt()
+    {
+        var world = new ContractWorld();
+        var shop = world.AddShop("address:main:1:shop", Burger);
+        world.VisitAll(); world.Drain();
+        var c = world.Coordinator;
+        c.Refuse(shop.Key, world.Hour, false);
+        Assert.Equal(FoodRecoveryRefusal.NoFreshImage, c.RecoveryGate(shop.Key, world.Hour, true, false));
+        Assert.False(c.RequeueRecovery(shop.Key));
+        world.Requeue(shop); world.Drain();
+        Assert.Equal(FoodContractPhase.Recovering, c.Phase(shop.Key));
+        Assert.Equal(FoodRecoveryRefusal.None, c.RecoveryGate(shop.Key, world.Hour, true, true));
+        c.Refuse(shop.Key, world.Hour, false);
+        Assert.Equal(FoodRecoveryRefusal.NoFreshImage, c.RecoveryGate(shop.Key, world.Hour, true, false));
+        c.Refuse(shop.Key, world.Hour, true);
+        Assert.True(c.RefusedOwned(shop.Key));
+        world.Requeue(shop); world.Drain();
+        Assert.Equal(FoodRecoveryRefusal.SameHour, c.RecoveryGate(shop.Key, world.Hour, true, false));
+        world.Hour++; world.Requeue(shop); world.Drain();
+        Assert.Equal(FoodRecoveryRefusal.LiveNativeCustomers, c.RecoveryGate(shop.Key, world.Hour, true, true));
+        Assert.Equal(FoodRecoveryRefusal.None, c.RecoveryGate(shop.Key, world.Hour, true, false));
+    }
 }

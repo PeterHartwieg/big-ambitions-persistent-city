@@ -26,6 +26,7 @@ namespace PersistentCity.Core
         public int MenuLimit;
         public FoodContractImageState Contract;
         public string ContractFailure;
+        public FoodRecoveryRefusal Recovery;
         public bool CanServe;
     }
 
@@ -78,6 +79,7 @@ namespace PersistentCity.Core
         public const string ContractPending = "Waiting: food contract image is being built for this shop";
         public const string NotObserved = "Waiting: shop not yet observed by the food market";
         public const string AccountingBoundary = "Waiting for a safe native accounting boundary";
+        public const string NativeCustomersInside = "Waiting: native customers are inside; ownership moves at the first hour boundary without them";
 
         public static bool SupportedBusiness(in FoodShopFacts facts)
             => facts.RentedByPlayer && facts.Established && !facts.AvailableForRent
@@ -100,7 +102,7 @@ namespace PersistentCity.Core
         public static string Explain(in FoodShopFacts facts)
         {
             if (!facts.CheckoutEligible) return CheckoutUnavailable;
-            if (facts.ContractRefused) return ContractRefused;
+            if (facts.ContractRefused) return Refused(facts);
             if (!facts.RentedByPlayer || facts.AvailableForRent) return NotPlayerBusiness;
             if (!facts.Established) return NotEstablished;
             if (!facts.TypeKnown || !facts.FullService || facts.EntranceFee || facts.Bags == FoodBagPolicy.NoPaperBags) return Unsupported;
@@ -113,6 +115,22 @@ namespace PersistentCity.Core
                     + (string.IsNullOrEmpty(facts.ContractFailure) ? "" : " (" + facts.ContractFailure + ")") + "; waiting for a recovery boundary";
             if (!facts.CanServe) return AccountingBoundary;
             return "";
+        }
+
+        private static string Refused(in FoodShopFacts facts)
+        {
+            string why = string.IsNullOrEmpty(facts.ContractFailure) ? "" : " (" + facts.ContractFailure + ")";
+            switch (facts.Recovery)
+            {
+                case FoodRecoveryRefusal.SameHour:
+                    return "Excluded: food contract refused" + why + " this hour; checked again at the next hour boundary";
+                case FoodRecoveryRefusal.HandoffPending:
+                    return "Excluded: food contract refused" + why + "; recovery waits for the hand-back to native at the next hour boundary";
+                case FoodRecoveryRefusal.LiveNativeCustomers:
+                    return "Excluded: food contract refused" + why + "; recovery waits for an hour boundary with no native customers inside";
+                default:
+                    return why.Length == 0 ? ContractRefused : "Excluded: food contract refused" + why + "; waiting for a recovery boundary";
+            }
         }
     }
 }
