@@ -381,27 +381,45 @@ class RollupCliTests(unittest.TestCase):
                 for cid, r in FULL.items():
                     if cid != absent:
                         (tmp / f'report-{cid}.json').write_text(json.dumps(r), encoding='utf-8')
-                (tmp / 'report-rollup.json').write_text(json.dumps(dict(format='earlier rollup')), encoding='utf-8')
-                (tmp / 'report-G4.unknown.json').write_text('not json', encoding='utf-8')
-                (tmp / 'report-G4.W-idle.r1.json').write_text(json.dumps(FULL['G4.W-midnight.r1']), encoding='utf-8')
+                outputs = [tmp / argv[argv.index(flag) + 1] for flag in ('--json-out', '--md-out')]
+                outputs[0].write_text(json.dumps(dict(format='earlier rollup')), encoding='utf-8')
+                (tmp / 'notes.txt').write_text('not a report', encoding='utf-8')
                 out = subprocess.run(argv, cwd=tmp, capture_output=True, text=True)
                 self.assertEqual(out.returncode, 0, out.stderr)
-                self.assertIn('IGNORED: report-G4.W-idle.r1.json', out.stderr)
-                self.assertIn('IGNORED: report-G4.unknown.json', out.stderr)
-                result = json.loads((tmp / argv[argv.index('--json-out') + 1]).read_text())
+                result = json.loads(outputs[0].read_text())
                 self.assertEqual(result['overall'], overall, absent)
                 self.assertFalse([c for c in result['chunks'] if 'idle' in c['id']])
-                self.assertEqual({w['report'] for w in result['windows']} & {'report-G4.W-idle.r1.json'}, set())
                 self.assertEqual(sorted(result['open_required_chunks']), sorted(expected), absent)
                 status = {c['id']: c['status'] for c in result['chunks']}
                 self.assertEqual(status[absent], report.NOT_RUN)
                 again = subprocess.run(argv, cwd=tmp, capture_output=True, text=True)
                 self.assertEqual(again.returncode, 0, again.stderr)
-                strict = subprocess.run([sys.executable, str(HERE / 'report.py'), '--rollup', str(tmp / 'report-rollup.json'),
+                strict = subprocess.run([sys.executable, str(HERE / 'report.py'), '--rollup', str(outputs[0]),
                                          '--json-out', str(tmp / 'x.json'), '--md-out', str(tmp / 'x.md')],
                                         capture_output=True, text=True)
                 self.assertEqual(strict.returncode, 2)
                 self.assertIn('name it report-<chunk id>.json', strict.stderr)
+                for stray, body in (('report-G4.W-idle.r1.json', json.dumps(FULL['G4.W-midnight.r1'])),
+                                    ('report-G4.W-idle.r2.json', json.dumps(FULL['G4.W-midnight.r2'])),
+                                    ('report-G4.unknown.json', 'not json'),
+                                    ('report-rollup.json', json.dumps(dict(format='earlier rollup')))):
+                    for o in outputs:
+                        o.unlink()
+                    (tmp / stray).write_text(body, encoding='utf-8')
+                    out = subprocess.run(argv, cwd=tmp, capture_output=True, text=True)
+                    self.assertEqual(out.returncode, 2, stray)
+                    self.assertIn(f'REFUSED: {stray}: name it report-<chunk id>.json', out.stderr)
+                    self.assertFalse([o for o in outputs if o.exists()], stray)
+                    (tmp / stray).unlink()
+                    self.assertEqual(subprocess.run(argv, cwd=tmp, capture_output=True, text=True).returncode, 0)
+                only = Path(tempfile.mkdtemp())
+                try:
+                    (only / 'report-G4.W-idle.r1.json').write_text(json.dumps(FULL['G4.W-midnight.r1']), encoding='utf-8')
+                    out = subprocess.run(argv, cwd=only, capture_output=True, text=True)
+                    self.assertEqual(out.returncode, 2)
+                    self.assertIn('report-G4.W-idle.r1.json', out.stderr)
+                finally:
+                    shutil.rmtree(only)
             finally:
                 shutil.rmtree(tmp)
 

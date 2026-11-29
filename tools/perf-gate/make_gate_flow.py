@@ -1624,7 +1624,9 @@ def list_chunks(catalogue):
         lines.append(f"{c['id']:<32} {c['estimated_minutes']:>7.1f}  {'PC' if c['pc_lock'] else 'box':<4}  "
                      f"{','.join(c['checks']):<16} {'; '.join(note)}".rstrip())
     pc = [c['estimated_minutes'] for c in catalogue if c['pc_lock']]
-    lines.append(f'{len(pc)} PC chunks, {sum(pc) / 60:.1f} real hours in total; G12 not requested; G15 deferred')
+    required = sum(1 for c in catalogue if c['pc_lock'] and c['report'] and c['required'])
+    lines.append(f'{len(pc)} PC chunks ({required} required reports), {sum(pc) / 60:.1f} real hours in total; '
+                 'G12 not requested; G15 deferred')
     lines.append(DROPPED_NOTE)
     return '\n'.join(lines) + '\n'
 

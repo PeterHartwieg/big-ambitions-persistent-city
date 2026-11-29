@@ -709,7 +709,7 @@ DEFAULT_INPUTS_SHA256 = '4c1d1f23c90abca6c9baab44e7fd67715a9bb1b819a00189155d46b
 DEFAULT_FLOW_SHA256 = 'ead27fa1d4e4d94bacaef1e8eecac2d263218953a30ffad11e40ad3298567ab2'
 DEFAULT_MD_SHA256 = '8b2e6b9ae2323b9dd4fdcfe0710f9b0641a3390da937569c7fb4ebbe40af7363'
 DEFAULT_CHUNKS_SHA256 = '81f1b03a091af885d330dcc9df03e7c428ccc8fa0a40cce7860e2d0bad56dca9'
-DEFAULT_LIST_SHA256 = '0c1e75d4e50828fd16c085d7279b685a7260cb33a6045de6a079ec58cb21ae02'
+DEFAULT_LIST_SHA256 = '4de520fb6d0ecf7385ac2e28d1a40fdbd1fa3d4ad09234f9a7f798b214d9570e'
 CURRENT_INPUTS_SHA256 = '8e7935477da6c9ef76b9665639dfbd1f446f28e03070f3aa66663c50dbbc88a8'
 CURRENT_FLOW_SHA256 = 'a544b6767a9b63cb66fd40139b18b4ba33ba8b723d8d13516b5ba196e7424ee4'
 CURRENT_MD_SHA256 = '101467f062fb5c38ab0d9ecaa4ec66056601345fe5b68dfbd5d254a08c3add73'
@@ -1710,7 +1710,8 @@ class ExistingFixtureTests(unittest.TestCase):
             self.assertEqual(rows, [c['id'] for c in CATALOGUE])
             self.assertEqual(len(rows), 25)
             self.assertFalse([line for line in lines[:-1] if 'idle' in line or 'BLOCKED' in line])
-            self.assertEqual(lines[-2], '24 PC chunks, 20.8 real hours in total; G12 not requested; G15 deferred')
+            self.assertEqual(lines[-2], '24 PC chunks (22 required reports), 20.8 real hours in total; '
+                                        'G12 not requested; G15 deferred')
             self.assertEqual(lines[-1], gen.DROPPED_NOTE)
             self.assertIn("Peter's decision of 2026-11-29", lines[-1])
         finally:
