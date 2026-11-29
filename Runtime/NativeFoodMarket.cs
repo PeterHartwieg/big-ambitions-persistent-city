@@ -174,26 +174,28 @@ namespace PersistentCity.Runtime
             return field?.FieldType == typeof(List<string>) ? field.GetValue(type) as List<string> : null;
         }
         private bool statusReadOnly;
+        private readonly Dictionary<BuildingRegistration, FoodContractEffect> quietEffects = new Dictionary<BuildingRegistration, FoodContractEffect>();
         private FoodAuthority? Owner(BuildingRegistration r) => statusReadOnly ? NativeFoodOwnership.Peek(r) : NativeFoodOwnership.Find(r);
         private T ReadOnlyStatus<T>(Func<T> read)
         {
             bool outer = statusReadOnly; statusReadOnly = true;
-            try { return read(); } finally { statusReadOnly = outer; }
+            try { return read(); } finally { statusReadOnly = outer; if (!outer) quietEffects.Clear(); }
         }
         internal string QuietScopeStatus(string placeId) => ReadOnlyStatus(() => ScopeStatus(placeId));
         internal IReadOnlyList<string> QuietUnmanagedShopStatuses() => ReadOnlyStatus(UnmanagedShopStatuses);
         private bool SupportedMenu(BuildingRegistration r)
         {
             if (!checkout.Eligible || refusedContracts.TryGetValue(r, out _)) return false;
-            if (!SupportedBusiness(r)) { if (!statusReadOnly) RefuseRemovedProduct(r); return false; }
+            if (!SupportedBusiness(r)) { RefuseRemovedProduct(r); return false; }
             return r.cachedAvailableProducts.Count <= menuLimit && ContractAdmits(r);
         }
 
         internal FoodProductPolicySource? ProductPolicySource { get; set; }
         private bool DynamicAcquisition => contractMode == ContractMode.Active && contractCapabilities.AllPassed;
         private readonly FoodLivePolicy livePolicy = new FoodLivePolicy();
-        private FoodProductPolicy CurrentProductPolicy => livePolicy.Resolve(ProductPolicySource?.Current ?? FoodProductPolicy.OriginalThree,
-            contractReader != null && contractReader.LoadedNames == null);
+        private FoodProductPolicy CurrentProductPolicy => statusReadOnly
+            ? livePolicy.Peek(ProductPolicySource?.Published ?? FoodProductPolicy.OriginalThree, contractReader != null && contractReader.LoadedNames == null)
+            : livePolicy.Resolve(ProductPolicySource?.Current ?? FoodProductPolicy.OriginalThree, contractReader != null && contractReader.LoadedNames == null);
         private FoodProductMetadataResolver AdmissionResolver
             => contractCapabilities.AllPassed ? CurrentProductPolicy.Resolver : FoodProductMetadataResolver.Empty;
         private FoodLiveMenuRefusal LiveMenu(List<string>? menu)
@@ -225,6 +227,7 @@ namespace PersistentCity.Runtime
             if (row == null || !row.Managed && !row.Desired) return;
             var menu = LiveMenu(r.cachedAvailableProducts);
             if (menu != FoodLiveMenuRefusal.NotLoaded && menu != FoodLiveMenuRefusal.MealClass) return;
+            if (statusReadOnly) { quietEffects[r] = FoodContractEffect.Refused; return; }
             contractLastRefusal = "menu: " + menu; RefuseContract(r);
         }
         private bool CurrentAuthoredBagPolicy(BuildingRegistration r)
@@ -257,6 +260,8 @@ namespace PersistentCity.Runtime
         }
         private Func<object, FoodBagPolicy>? firstSightBags, cachedBags;
         private FoodShopFacts ShopFacts(BuildingRegistration r)
+            => statusReadOnly && quietEffects.TryGetValue(r, out var effect) ? FoodShopStatus.After(LiveShopFacts(r), effect) : LiveShopFacts(r);
+        private FoodShopFacts LiveShopFacts(BuildingRegistration r)
         {
             var type = string.IsNullOrWhiteSpace(r.businessTypeName) ? null : BusinessTypeHelper.GetData(r.businessTypeName);
             var bags = authoredBagPolicies.Cached(type);

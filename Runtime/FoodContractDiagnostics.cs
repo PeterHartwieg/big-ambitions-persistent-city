@@ -347,6 +347,7 @@ namespace PersistentCity.Runtime
         }
         private void RefuseStructural(string key, BuildingRegistration reg, string reason)
         {
+            if (statusReadOnly) { quietEffects[reg] = ContractInterest(key, reg) ? FoodContractEffect.Refused : FoodContractEffect.Invalidated; return; }
             contracts.Invalidate(key);
             if (!ContractInterest(key, reg)) return;
             contractLastRefusal = reason; RefuseContract(reg);
@@ -383,11 +384,11 @@ namespace PersistentCity.Runtime
             var image = contracts.Serving(key);
             if (image == null) return false;
             if (!(image.Stamp is ShopContractStamp stamp) || !LoadedCatalogueEligibilityReader.CurrentStamp(r).Matches(stamp))
-            { if (!statusReadOnly) RefuseStructural(key, r, "stamp"); return false; }
+            { RefuseStructural(key, r, "stamp"); return false; }
             var catalogue = contractReader?.Catalogue;
             if (catalogue != null && contracts.VerifiedCatalogue(key) != catalogue.Revision)
             {
-                if (!FoodContractRecheck.CatalogueCurrent(image, catalogue)) { if (!statusReadOnly) RefuseStructural(key, r, "catalogue"); return false; }
+                if (!FoodContractRecheck.CatalogueCurrent(image, catalogue)) { RefuseStructural(key, r, "catalogue"); return false; }
                 if (!statusReadOnly) contracts.Rebase(key, catalogue.Revision);
             }
             return true;

@@ -71,12 +71,50 @@ public sealed class RigObservabilityTests
         Assert.DoesNotContain(".ScopeStatus(", getter); Assert.DoesNotContain(".UnmanagedShopStatuses()", getter);
         string market = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Runtime", "NativeFoodMarket.cs"))
             + System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Runtime", "FoodContractDiagnostics.cs"));
-        Assert.Contains("if (!statusReadOnly) RefuseStructural(key, r, \"stamp\")", market);
-        Assert.Contains("if (!statusReadOnly) RefuseStructural(key, r, \"catalogue\")", market);
+        Assert.Contains("if (statusReadOnly) { quietEffects[reg] = ContractInterest(key, reg) ? FoodContractEffect.Refused : FoodContractEffect.Invalidated; return; }\n            contracts.Invalidate(key);", market);
         Assert.Contains("if (!statusReadOnly) contracts.Rebase(key, catalogue.Revision)", market);
-        Assert.Contains("if (!statusReadOnly) RefuseRemovedProduct(r)", market);
+        Assert.Contains("if (statusReadOnly) { quietEffects[r] = FoodContractEffect.Refused; return; }\n            contractLastRefusal = \"menu: \" + menu; RefuseContract(r);", market);
+        Assert.Contains("? livePolicy.Peek(ProductPolicySource?.Published", market);
+        Assert.Contains("statusReadOnly && quietEffects.TryGetValue(r, out var effect) ? FoodShopStatus.After(LiveShopFacts(r), effect)", market);
         Assert.Contains("statusReadOnly ? NativeFoodOwnership.Peek(r) : NativeFoodOwnership.Find(r)", market);
         Assert.Contains("statusReadOnly ? (cachedBags ??= authoredBagPolicies.Cached)", market);
+    }
+
+    static FoodShopFacts ServingShop() => new()
+    {
+        CheckoutEligible = true, RentedByPlayer = true, Established = true, TypeKnown = true, FullService = true,
+        Bags = FoodBagPolicy.PaperBags, MenuCount = 3, MenuLimit = 8, Contract = FoodContractImageState.Serving, ContractFailure = "", CanServe = true
+    };
+
+    [Fact]
+    public void StaleContractStatusMatchesThePanelWithoutTouchingTheContract()
+    {
+        var serving = ServingShop();
+        var refusedByPanel = serving; refusedByPanel.ContractRefused = true;
+        var invalidatedByPanel = serving; invalidatedByPanel.Contract = FoodContractImageState.Pending;
+        Assert.Equal(FoodShopStatus.ContractRefused, FoodShopStatus.Explain(FoodShopStatus.After(serving, FoodContractEffect.Refused)));
+        Assert.Equal(FoodShopStatus.Explain(refusedByPanel), FoodShopStatus.Explain(FoodShopStatus.After(serving, FoodContractEffect.Refused)));
+        Assert.Equal(FoodShopStatus.ContractPending, FoodShopStatus.Explain(FoodShopStatus.After(serving, FoodContractEffect.Invalidated)));
+        Assert.Equal(FoodShopStatus.Explain(invalidatedByPanel), FoodShopStatus.Explain(FoodShopStatus.After(serving, FoodContractEffect.Invalidated)));
+        Assert.Equal("", FoodShopStatus.Explain(FoodShopStatus.After(serving, FoodContractEffect.None)));
+        Assert.Equal(FoodContractImageState.Serving, serving.Contract); Assert.False(serving.ContractRefused);
+    }
+
+    [Fact]
+    public void PolicyPeekDoesNotChangeTheRebuildFallback()
+    {
+        var loaded = new FoodProductPolicy(FoodProductMetadataResolver.Empty, new FoodProductMetadataLoadedNames(new[] { FoodProducts.HotDog }));
+        var other = new FoodProductPolicy(FoodProductMetadataResolver.Empty, new FoodProductMetadataLoadedNames(new[] { FoodProducts.HotDog }));
+        var fresh = new FoodLivePolicy();
+        Assert.Same(loaded, fresh.Peek(loaded, true));
+        Assert.Same(FoodProductPolicy.OriginalThree, fresh.Peek(FoodProductPolicy.OriginalThree, true));
+        Assert.Same(FoodProductPolicy.OriginalThree, fresh.Resolve(FoodProductPolicy.OriginalThree, true));
+        var live = new FoodLivePolicy();
+        Assert.Same(loaded, live.Resolve(loaded, false));
+        Assert.Same(other, live.Peek(other, true));
+        Assert.Same(loaded, live.Peek(FoodProductPolicy.OriginalThree, true));
+        Assert.Same(loaded, live.Resolve(FoodProductPolicy.OriginalThree, true));
+        Assert.Same(FoodProductPolicy.OriginalThree, live.Peek(FoodProductPolicy.OriginalThree, false));
     }
 
     static CalendarHoldFacts Facts(bool retime = false, bool rebuild = false, int rebuilt = 0, bool ready = true, double lag = 0,

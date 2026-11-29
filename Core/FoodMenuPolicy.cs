@@ -20,6 +20,8 @@ namespace PersistentCity.Core
             if (current.LoadedNames != null) { published = current; return current; }
             return catalogueRebuilding && published != null ? published : current;
         }
+        public FoodProductPolicy Peek(FoodProductPolicy current, bool catalogueRebuilding)
+            => current.LoadedNames != null || !catalogueRebuilding || published == null ? current : published;
         public void Clear() => published = null;
     }
 

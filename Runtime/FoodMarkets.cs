@@ -124,6 +124,7 @@ namespace PersistentCity.Runtime
             this.api = api ?? throw new ArgumentNullException(nameof(api));
             this.report = report;
         }
+        public FoodProductPolicy Published => current;
         public long Publications { get; private set; }
         public long PublishAttempts { get; private set; }
         public string Failure { get; private set; } = "";
