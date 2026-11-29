@@ -126,26 +126,33 @@ namespace PersistentCity.Runtime
         private readonly GUIContent economyContent = new GUIContent();
         private string? economyMeasuredText;
         private float economyMeasuredWidth = -1, economyMeasuredHeight;
+        private float fullTitleWidth = -1, shortTitleWidth;
         private void DrawEconomy()
         {
             var layout = HudLayout.EconomyPanel(Screen.width, Screen.height);
             var panel = ToRect(layout);
-            var close = ToRect(HudLayout.CloseButton(layout)); var research = ToRect(HudLayout.ResearchButton(layout));
+            if (fullTitleWidth < 0)
+            {
+                fullTitleWidth = GUI.skin.label.CalcSize(new GUIContent(HudLayout.FullTitle)).x;
+                shortTitleWidth = GUI.skin.label.CalcSize(new GUIContent(HudLayout.ShortTitle)).x;
+            }
+            var heading = HudLayout.Header(layout, fullTitleWidth, shortTitleWidth);
+            var close = ToRect(heading.Close); var research = ToRect(heading.Research);
             economyRect = panel;
             var input = Event.current;
             if (input.type == EventType.MouseDown && input.button == 0)
             {
-                if (close.Contains(input.mousePosition)) { showEconomy = false; economyRect = default; input.Use(); return; }
+                if (close.Contains(input.mousePosition)) { inspector.PanelClosed(panel); showEconomy = false; economyRect = default; input.Use(); return; }
                 if (research.Contains(input.mousePosition)) { researchWindow.Toggle(); input.Use(); }
             }
             var previousColor = GUI.color;
             GUI.color = new Color(.075f, .085f, .105f, 1);
             GUI.DrawTexture(panel, Texture2D.whiteTexture);
             GUI.color = previousColor;
-            GUI.Label(new Rect(panel.x + 8, panel.y + HudLayout.ClosePadding, HudLayout.TitleWidth(layout), HudLayout.CloseHeight), HudLayout.Title(layout));
+            GUI.Label(ToRect(heading.TitleArea), heading.Title);
             GUI.Button(research, "Research reports");
             GUI.Button(close, "Close · Ctrl+F8");
-            float header = HudLayout.HeaderHeight(layout);
+            float header = heading.Height;
             GUILayout.BeginArea(new Rect(panel.x, panel.y + header, panel.width, panel.height - header), GUI.skin.box);
             economyLabel ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
             var food = simulation!.View.Food;

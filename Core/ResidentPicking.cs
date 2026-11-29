@@ -92,9 +92,11 @@ namespace PersistentCity.Core
 
         public void Drawn(HudRect area, int frame)
         {
-            if (area.Width <= 0 && panel.Width > 0 && frame - drawnFrame <= 1 && frame >= drawnFrame) { closing = panel; closingFrame = frame; }
+            if (area.Width <= 0 && panel.Width > 0 && frame - drawnFrame <= 1 && frame >= drawnFrame && closingFrame != frame) { closing = panel; closingFrame = frame; }
             panel = area; drawnFrame = frame;
         }
+
+        public void Closed(HudRect area, int frame) { closing = area; closingFrame = frame; }
 
         public bool Contains(float x, float y, int frame)
             => frame - drawnFrame <= 1 && frame >= drawnFrame && panel.Width > 0 && panel.Contains(x, y)
@@ -104,14 +106,14 @@ namespace PersistentCity.Core
     public sealed class InspectorPressClaim
     {
         private readonly InspectorPointerGesture gesture = new InspectorPointerGesture();
-        private int decidedFrame = -1, ownedFrame = -1, claimedFrame = -1;
+        private int decidedFrame = -1, ownedFrame = -1, claimedFrame = -1, closeFrame = -10;
         private bool suppress;
 
         public bool Owned => gesture.Owned;
 
         public void ExpireStale(int frame, bool pressed)
         {
-            if (pressed && gesture.Owned && frame != claimedFrame) gesture.Reset();
+            if (pressed && gesture.Owned && frame != claimedFrame && frame != closeFrame + 1) gesture.Reset();
         }
 
         public bool AlreadyDecided(int frame, out bool suppressNative)
@@ -139,7 +141,14 @@ namespace PersistentCity.Core
             return true;
         }
 
-        public void Reset() { gesture.Reset(); decidedFrame = ownedFrame = claimedFrame = -1; suppress = false; }
+        public void ClaimPanelClose(int frame, bool guardInstalled)
+        {
+            if (!guardInstalled) return;
+            gesture.Claim(); claimedFrame = closeFrame = frame;
+            if (decidedFrame != frame) { decidedFrame = frame; suppress = true; }
+        }
+
+        public void Reset() { gesture.Reset(); decidedFrame = ownedFrame = claimedFrame = -1; closeFrame = -10; suppress = false; }
     }
 
     public sealed class InspectorPointerGesture

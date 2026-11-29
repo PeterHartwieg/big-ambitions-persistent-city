@@ -16,6 +16,17 @@ namespace PersistentCity.Core
         public bool Inside(HudRect other) => X >= other.X && Y >= other.Y && Right <= other.Right && Bottom <= other.Bottom;
     }
 
+    public readonly struct HudHeader
+    {
+        public HudHeader(string title, HudRect titleArea, HudRect close, HudRect research, float height)
+        { Title = title; TitleArea = titleArea; Close = close; Research = research; Height = height; }
+        public string Title { get; }
+        public HudRect TitleArea { get; }
+        public HudRect Close { get; }
+        public HudRect Research { get; }
+        public float Height { get; }
+    }
+
     public static class HudLayout
     {
         public const float ReferenceWidth = 1920, ReferenceHeight = 1080;
@@ -75,27 +86,27 @@ namespace PersistentCity.Core
 
         private static float ButtonWidth(HudRect panel) => Math.Max(0, Math.Min(CloseWidth, panel.Width - 2 * ClosePadding));
 
-        public static HudRect CloseButton(HudRect panel)
-        {
-            float width = ButtonWidth(panel);
-            return new HudRect(panel.Right - ClosePadding - width, panel.Y + ClosePadding, width, CloseHeight);
-        }
-
-        public static HudRect ResearchButton(HudRect panel)
-        {
-            float width = ButtonWidth(panel);
-            return StackedHeader(panel)
-                ? new HudRect(panel.Right - ClosePadding - width, panel.Y + 2 * ClosePadding + CloseHeight, width, CloseHeight)
-                : new HudRect(panel.Right - 2 * (ClosePadding + CloseWidth), panel.Y + ClosePadding, CloseWidth, CloseHeight);
-        }
-
         public const string FullTitle = "PERSISTENT CITY · FOOD BUSINESSES", ShortTitle = "PERSISTENT CITY";
+        public const float TitleInset = 8, TitleGap = 4;
 
-        public static string Title(HudRect panel) => StackedHeader(panel) ? ShortTitle : FullTitle;
-
-        public static float TitleWidth(HudRect panel)
-            => Math.Max(0, (StackedHeader(panel) ? CloseButton(panel).X : ResearchButton(panel).X) - panel.X - 12);
-
-        public static float HeaderHeight(HudRect panel) => (StackedHeader(panel) ? 2 : 1) * (CloseHeight + ClosePadding) + ClosePadding;
+        public static HudHeader Header(HudRect panel, float fullTitleWidth, float shortTitleWidth)
+        {
+            bool stacked = StackedHeader(panel);
+            float buttonWidth = ButtonWidth(panel), row = CloseHeight + ClosePadding;
+            float closeX = panel.Right - ClosePadding - buttonWidth;
+            float researchX = stacked ? closeX : panel.Right - 2 * (ClosePadding + CloseWidth);
+            float researchWidth = stacked ? buttonWidth : CloseWidth;
+            float beside = Math.Max(0, (stacked ? closeX : researchX) - panel.X - TitleInset - TitleGap);
+            float whole = Math.Max(0, panel.Width - 2 * TitleInset);
+            string title = fullTitleWidth <= beside || fullTitleWidth <= whole ? FullTitle : ShortTitle;
+            float needed = title == FullTitle ? fullTitleWidth : shortTitleWidth;
+            bool ownRow = needed > beside;
+            float top = panel.Y + ClosePadding + (ownRow ? row : 0);
+            var close = new HudRect(closeX, top, buttonWidth, CloseHeight);
+            var research = new HudRect(researchX, stacked ? top + row : top, researchWidth, CloseHeight);
+            var titleArea = new HudRect(panel.X + TitleInset, ownRow ? panel.Y + ClosePadding : top, ownRow ? whole : beside, CloseHeight);
+            float height = ((stacked ? 2 : 1) + (ownRow ? 1 : 0)) * row + ClosePadding;
+            return new HudHeader(title, titleArea, close, research, height);
+        }
     }
 }

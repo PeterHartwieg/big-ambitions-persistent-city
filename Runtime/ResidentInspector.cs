@@ -151,6 +151,13 @@ namespace PersistentCity.Runtime
 
         public void PanelDrawn(Rect area) => panelGuard.Drawn(new HudRect(area.x, area.y, area.width, area.height), Time.frameCount);
 
+        public void PanelClosed(Rect area)
+        {
+            int frame = Time.frameCount;
+            panelGuard.Closed(new HudRect(area.x, area.y, area.width, area.height), frame);
+            press.ClaimPanelClose(frame, clickGuard != null && !guardFailed);
+        }
+
         private static bool MouseRunPrefix()
         {
             var owner = guarded;

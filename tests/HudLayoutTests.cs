@@ -58,8 +58,9 @@ public sealed class HudLayoutTests
     public void ExpandedPanelLeavesNativeDialoguesMinimapAndNeedsBarsClear(float width, float height)
     {
         var panel = HudLayout.EconomyPanel(width, height);
-        var close = HudLayout.CloseButton(panel);
-        var research = HudLayout.ResearchButton(panel);
+        var header = HudLayout.Header(panel, FullTitleWidth, ShortTitleWidth);
+        var close = header.Close;
+        var research = header.Research;
         Assert.True(panel.Inside(new HudRect(0, 0, width, height)));
         Assert.False(panel.Intersects(HudLayout.DialogColumn(width, height)), "panel covers native confirmations at " + width + "x" + height);
         Assert.False(panel.Intersects(HudLayout.ReservedBottomLeft(width, height)));
@@ -67,22 +68,40 @@ public sealed class HudLayoutTests
         Assert.True(close.Inside(panel)); Assert.True(research.Inside(panel));
         Assert.False(close.Intersects(research));
         Assert.True(close.Width > 0 && research.Width > 0);
-        Assert.True(close.Contains(close.X + close.Width / 2, close.Y + close.Height / 2));
-        Assert.True(close.Bottom <= panel.Y + HudLayout.HeaderHeight(panel));
-        Assert.True(research.Bottom <= panel.Y + HudLayout.HeaderHeight(panel));
-        Assert.True(HudLayout.TitleWidth(panel) >= 0);
-        Assert.True(panel.X + 8 + HudLayout.TitleWidth(panel) <= (HudLayout.StackedHeader(panel) ? close.X : research.X));
+        Assert.True(close.Bottom <= panel.Y + header.Height);
+        Assert.True(research.Bottom <= panel.Y + header.Height);
+        Assert.True(header.Height < panel.Height);
+        Assert.True(header.TitleArea.Inside(panel));
+        Assert.False(header.TitleArea.Intersects(close), "title overlaps Close at " + width + "x" + height);
+        Assert.False(header.TitleArea.Intersects(research), "title overlaps Research at " + width + "x" + height);
+        float needed = header.Title == HudLayout.FullTitle ? FullTitleWidth : ShortTitleWidth;
+        Assert.True(needed <= header.TitleArea.Width, header.Title + " needs " + needed + " px but gets " + header.TitleArea.Width + " at " + width + "x" + height);
+    }
+
+    private const float FullTitleWidth = 236, ShortTitleWidth = 106;
+
+    [Theory]
+    [InlineData(1024f, 768f, true, HudLayout.ShortTitle)]
+    [InlineData(1280f, 720f, false, HudLayout.FullTitle)]
+    public void ATitleThatDoesNotFitBesideTheButtonsGetsItsOwnRow(float width, float height, bool stacked, string title)
+    {
+        var panel = HudLayout.EconomyPanel(width, height);
+        Assert.Equal(stacked, HudLayout.StackedHeader(panel));
+        var header = HudLayout.Header(panel, FullTitleWidth, ShortTitleWidth);
+        Assert.Equal(title, header.Title);
+        Assert.True(header.TitleArea.Bottom <= header.Close.Y, "the title row sits above the buttons");
+        Assert.True(header.TitleArea.Width >= (title == HudLayout.FullTitle ? FullTitleWidth : ShortTitleWidth));
+        Assert.Equal(HudLayout.LeftColumnWidth(width, height), panel.Width, 3);
     }
 
     [Fact]
-    public void ASmallWindowStacksThePanelHeaderInsideTheLeftColumn()
+    public void AWideWindowKeepsTheFullTitleBesideTheButtons()
     {
-        var panel = HudLayout.EconomyPanel(1024, 768);
-        Assert.True(HudLayout.StackedHeader(panel));
-        Assert.Equal(HudLayout.LeftColumnWidth(1024, 768), panel.Width, 3);
-        Assert.False(HudLayout.StackedHeader(HudLayout.EconomyPanel(1280, 720)));
-        Assert.Equal(HudLayout.ShortTitle, HudLayout.Title(panel));
-        Assert.Equal(HudLayout.FullTitle, HudLayout.Title(HudLayout.EconomyPanel(1280, 720)));
+        var panel = HudLayout.EconomyPanel(1920, 1080);
+        var header = HudLayout.Header(panel, FullTitleWidth, ShortTitleWidth);
+        Assert.Equal(HudLayout.FullTitle, header.Title);
+        Assert.Equal(header.Close.Y, header.TitleArea.Y);
+        Assert.Equal(HudLayout.CloseHeight + 2 * HudLayout.ClosePadding, header.Height, 3);
     }
 
     [Fact]
@@ -186,6 +205,36 @@ public sealed class InspectorPointerGateTests
         Assert.Equal(NativeMouseAction.SuppressAndReleaseHolds, press.Decide(11, false, true, false, false, false));
         guard.Drawn(default, 12);
         Assert.Equal(NativeMouseAction.Allow, press.Decide(13, true, false, true, false, guard.Contains(580, 30, 13)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheClosePressOnGuiAcceptsStaysWithThePanelAfterTheCursorLeavesIt(bool nextFrame)
+    {
+        var previous = new HudRect(20, 20, 300, 400);
+        var resized = new HudRect(20, 20, 600, 400);
+        var guard = new InspectorPanelGuard();
+        var press = new InspectorPressClaim();
+        guard.Drawn(previous, 9);
+        Assert.False(guard.Contains(580, 30, 10), "after a resize the Close button lies outside the previous bounds");
+        guard.Closed(resized, 10); press.ClaimPanelClose(10, guardInstalled: true);
+        guard.Drawn(default, 10);
+        Assert.True(guard.Contains(580, 30, 10), "raycasts in the close frame still see the panel OnGUI drew");
+        int nativeFrame = nextFrame ? 11 : 10;
+        Assert.Equal(!nextFrame, press.AlreadyDecided(nativeFrame, out bool decided));
+        if (nextFrame)
+        {
+            press.ExpireStale(nativeFrame, pressed: true);
+            Assert.True(press.Owned, "a press first polled the frame after Close is still the Close press");
+            Assert.Equal(NativeMouseAction.Suppress, press.Decide(nativeFrame, true, false, true, false, guard.Contains(900, 700, nativeFrame)));
+        }
+        else Assert.True(decided, "the native poll later in the close frame suppresses the press");
+        Assert.Equal(NativeMouseAction.SuppressAndReleaseHolds, press.Decide(12, false, true, false, false, false));
+        Assert.Equal(NativeMouseAction.Allow, press.Decide(13, true, false, true, false, guard.Contains(900, 700, 13)));
+        var unguarded = new InspectorPressClaim();
+        unguarded.ClaimPanelClose(10, guardInstalled: false);
+        Assert.False(unguarded.Owned);
     }
 
     [Theory]
