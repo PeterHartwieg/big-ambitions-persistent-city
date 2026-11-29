@@ -5,6 +5,8 @@ namespace PersistentCity.Core
 {
     public enum CalendarHoldReason { None, Retime, RouteRebuild, Routes, CatchingUp, MinuteWork }
 
+    public enum HudStatus { None, Paused, Preparing, Refused, Held, Boundary }
+
     public readonly struct CalendarHoldFacts
     {
         public CalendarHoldFacts(bool retime, bool routeRebuild, int rebuiltRoutes, bool routesReady, double lagMinutes,
@@ -29,6 +31,20 @@ namespace PersistentCity.Core
         public const int MaximumCountedResidents = 9999;
         public const double LagShownMinutes = .005;
         public const double TextRefreshSeconds = .5;
+        public const double ShownAfterSeconds = .25;
+
+        public static bool Shown(bool refused, double waitingSeconds)
+            => !refused && Position.Finite(waitingSeconds) && waitingSeconds >= ShownAfterSeconds;
+
+        public static HudStatus Hud(bool failed, bool preparing, bool ours, bool refused, double waitingSeconds, bool boundaryClipped, bool economyOpen)
+        {
+            if (failed) return HudStatus.Paused;
+            if (preparing) return ours && Shown(refused, waitingSeconds) ? HudStatus.Held : HudStatus.Preparing;
+            if (!ours || economyOpen) return HudStatus.None;
+            if (refused) return HudStatus.Refused;
+            if (Shown(refused, waitingSeconds)) return HudStatus.Held;
+            return boundaryClipped ? HudStatus.Boundary : HudStatus.None;
+        }
 
         public static CalendarHoldReason Classify(in CalendarHoldFacts facts)
             => facts.Retime ? CalendarHoldReason.Retime
@@ -69,7 +85,7 @@ namespace PersistentCity.Core
             => "Persistent City: calendar held " + Seconds(facts.WaitingSeconds) + " while " + Cause(facts) + ". Ctrl+F8: details.";
 
         public static string ActiveLine(in CalendarHoldFacts facts)
-            => Position.Finite(facts.WaitingSeconds) && facts.WaitingSeconds > 0 ? Line(facts) : "";
+            => Shown(false, facts.WaitingSeconds) ? Line(facts) : "";
 
         public static string Detail(in CalendarHoldFacts facts)
             => "Calendar held now for " + facts.WaitingSeconds.ToString("F1", CultureInfo.InvariantCulture) + " s while " + Cause(facts) + ".";
