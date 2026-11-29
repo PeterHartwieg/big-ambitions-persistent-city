@@ -352,14 +352,14 @@ def main(argv=None):
                         help='chunk reports written by analyze.py, named report-<chunk id>.json')
     parser.add_argument('--rollup-dir', type=Path, action='append', default=[], metavar='DIR',
                         help="read the chunk catalogue's report-<chunk id>.json files present in DIR; other files are "
-                             'ignored and absent chunks stay not run')
+                             'ignored (other report-*.json files are named on stderr) and absent chunks stay not run')
     parser.add_argument('--json-out', type=Path, required=True)
     parser.add_argument('--md-out', type=Path, required=True)
     args = parser.parse_args(argv)
     if not args.rollup and not args.rollup_dir:
         parser.error('give --rollup REPORT... or --rollup-dir DIR')
     try:
-        named = []
+        named, ignored = [], []
         paths = list(args.rollup)
         catalogue = None
         if args.rollup_dir:
@@ -369,12 +369,16 @@ def main(argv=None):
             if not d.is_dir():
                 raise analyze.Refused(f'{d}: not a directory')
             paths += [d / c['report'] for c in catalogue if c['report'] and (d / c['report']).is_file()]
+            known = {c['report'] for c in catalogue if c['report']}
+            ignored += sorted(p for p in d.glob('report-*.json') if p.name not in known)
         for path in paths:
             try:
                 named.append((path, json.loads(path.read_text(encoding='utf-8-sig'))))
             except (OSError, ValueError) as e:
                 raise analyze.Refused(f'{path}: {e}')
         result = rollup(named, catalogue)
+        for path in ignored:
+            print(f'IGNORED: {path}: no chunk from --list-chunks writes this report', file=sys.stderr)
     except analyze.Refused as refusal:
         print('REFUSED: ' + str(refusal), file=sys.stderr)
         return 2

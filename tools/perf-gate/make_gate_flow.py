@@ -187,19 +187,13 @@ class Flow:
         self.run = '${run}'
         self.g1_lite_bodies = False
         self.load_factor = {}
-        self.created, self.blocked_sources = set(), {}
+        self.created = set()
         for name, spec in fixtures['fixtures'].items():
             existing = spec.get('existing')
             if not (spec['prepare'] or existing):
                 continue
-            for minute in self.checkpoints(name):
-                if existing and minute < state_minute(existing):
-                    self.blocked_sources[self.checkpoint_name(name, minute)] = (name, minute)
-                else:
-                    self.created.add(self.checkpoint_name(name, minute))
-        self.allow_blocked = False
-        self.blocked_loads = []
-        self.blocked_windows = []
+            self.created.update(self.checkpoint_name(name, minute) for minute in self.checkpoints(name)
+                                if not existing or minute >= state_minute(existing))
 
     def add(self, op, checks, args=None, build=None, window=None, note=None, **extra):
         step = dict(id=f'{len(self.steps) + 1:04d}', op=op, checks=list(checks), process=self.process, build=build,
@@ -218,17 +212,6 @@ class Flow:
         minutes = {minute_of(self.fixtures['windows'][w]['start']) - self.lead for w in spec['windows']}
         minutes.update(minute_of(m) for m in spec['extra_checkpoints'])
         return sorted(minutes)
-
-    def window_blocked(self, fixture, window_name):
-        source = self.checkpoint_name(fixture, minute_of(self.fixtures['windows'][window_name]['start']) - self.lead)
-        return source if source in self.blocked_sources else None
-
-    def blocked_reason(self, source):
-        fixture, minute = self.blocked_sources[source]
-        existing = self.fixtures['fixtures'][fixture]['existing']
-        return (f"loads checkpoint {source} (day 3 {hhmm(minute)}), earlier than the existing fixture "
-                f"{existing['ft_save']!r} state at {existing['state_at']}, so the fixtures chunk cannot create it; "
-                'not run until an owner decision supplies that checkpoint')
 
     def launch(self, checks, build, fixture, settings='primary', pc_config=None):
         self.process_count += 1
@@ -266,10 +249,7 @@ class Flow:
         self.load_factor[self.process] = factor
         source = self.checkpoint_name(fixture, minute)
         if source not in self.created:
-            if source not in self.blocked_sources or not self.allow_blocked:
-                raise FlowError(f'{source} is not a checkpoint the fixtures chunk creates'
-                                + (f'; {self.blocked_reason(source)}' if source in self.blocked_sources else ''))
-            self.blocked_loads.append(source)
+            raise FlowError(f'{source} is not a checkpoint the fixtures chunk creates')
         copy = dict(source=source, disposable=True, never_save=build == 'reference')
         self.add('fixture.copy', checks, copy, build)
         self.add('ft.load', checks, dict(save=f'copy of {source}'), build)
@@ -831,10 +811,6 @@ def abab(f, condition, window_name, scripts, arm, repetitions, fixture, factor, 
 def matrix(f):
     factor = f.fixtures['declared_pace']['game_clock_factor']
     for name, w in f.fixtures['windows'].items():
-        source = f.window_blocked('FT-F4-Declared', name)
-        if source:
-            f.blocked_windows.append(dict(condition=name, checkpoint=source, reason=f.blocked_reason(source)))
-            continue
         abab(f, name, name, w['scripts'], 'primary', w['repetitions'], 'FT-F4-Declared', factor)
     abab(f, 'W-evening@High', 'W-evening', ['S-path'], 'report-only', 2, 'FT-F4-Declared', factor,
          settings='report_only_high', checks=['G4'])
@@ -1128,8 +1104,6 @@ def build_flow(fixtures, scripts, contract, inputs_sha256, movement_state=None, 
         'estimated_real_seconds': estimate_real_seconds(f),
         'steps': f.steps,
     }
-    if f.blocked_windows:
-        out['blocked'] = f.blocked_windows
     if existing_of(f.fixtures):
         out['rules']['fixtures_record'] = FULL_BATCH_RECORD_RULE
     return out
@@ -1431,7 +1405,6 @@ def _check_declared(fixtures, contract):
 def _body_flow(fixtures, scripts, contract, chunk_id, body):
     f = Flow(fixtures, scripts, contract)
     f.chunk = chunk_id
-    f.allow_blocked = True
     body(f)
     if f.process is not None:
         f.end_process(['restore'])
@@ -1446,7 +1419,7 @@ def _g14_one_process(f):
 
 
 def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movement_state=None, run_id=None,
-                     enforce_target=True, allow_blocked=False):
+                     enforce_target=True):
     fixtures = _with_run_id(fixtures, run_id)
     bodies = dict(chunk_bodies(fixtures))
     if chunk_id not in bodies:
@@ -1459,15 +1432,11 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
     body = bodies[chunk_id] or prepare_fixtures
     fixtures_chunk = chunk_id == 'fixtures'
     scratch = _body_flow(fixtures, scripts, contract, chunk_id, body)
-    blocked = sorted(set(scratch.blocked_loads))
-    if blocked and not allow_blocked:
-        raise FlowError(f'chunk {chunk_id} BLOCKED: ' + '; '.join(scratch.blocked_reason(s) for s in blocked))
     checkpoints = [] if fixtures_chunk else sorted({s['args']['source'] for s in scratch.steps
                                                     if s['op'] == 'fixture.copy'})
     f = Flow(fixtures, scripts, contract)
     f.chunk = chunk_id
     f.run = run_id or f.run
-    f.allow_blocked = allow_blocked
     g1_lite(f, movement_state, checkpoints, fixtures_chunk, chunk_effective(scratch)[1])
     if not fixtures_chunk:
         header_require(f, ['G1-lite'])
@@ -1586,8 +1555,6 @@ def build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, movem
         'box_side': box_side(chunk_id, groups, [w['id'] for w in f.windows if w['kind'] == 'segment'],
                              [w['id'] for w in f.windows if w['id'] in ALIGNMENT_SEGMENTS]),
     }
-    if blocked:
-        out['chunk']['blocked'] = '; '.join(scratch.blocked_reason(s) for s in blocked)
     car = next((s for s in f.steps if s['op'] == 'fixture.car' and s.get('optional')), None)
     if car:
         out['chunk']['records'] = dict(owned_car=car['record'])
@@ -1621,34 +1588,29 @@ def chunk_catalogue(fixtures, scripts, contract, inputs_sha256, enforce_target=F
     for chunk_id, _ in chunk_bodies(fixtures):
         if chunk_id == 'G11':
             out.append(dict(id='G11', checks=['G11'], estimated_minutes=0, pc_lock=False, required=False, long=None,
-                            over_target=False, report=None, windows=[], pc_config=None, settings_read_back=None,
-                            blocked=None))
+                            over_target=False, report=None, windows=[], pc_config=None, settings_read_back=None))
             continue
-        flow = build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, enforce_target=enforce_target,
-                                allow_blocked=True)
+        flow = build_chunk_flow(fixtures, scripts, contract, inputs_sha256, chunk_id, enforce_target=enforce_target)
         ch = flow['chunk']
         windows = [dict(id=w['id'], kind=w['kind'], build=w['build'], process=w['process'],
                         arm=w.get('labels', {}).get('arm'), script=w.get('script'),
                         condition=w.get('labels', {}).get('condition'),
                         repetition=w.get('labels', {}).get('repetition'), alignment=w['id'] in ALIGNMENT_SEGMENTS)
                    for w in flow['windows']]
-        if ch.get('blocked'):
-            windows.append(dict(id=f'BLOCKED {chunk_id}: no report completes it until an owner decision',
-                                kind='window', build=None, process=None, arm=None, script=None, condition=None,
-                                repetition=None, alignment=False, blocked=True))
         out.append(dict(id=chunk_id, checks=ch['checks'], estimated_minutes=ch['estimated_minutes'], pc_lock=True,
                         required=ch['required'], long=ch['long'], over_target=ch['over_target'],
                         report=ch['report'], windows=windows, pc_config=ch['pc_config'],
-                        settings_read_back=ch['settings_read_back'], blocked=ch.get('blocked')))
+                        settings_read_back=ch['settings_read_back']))
     return out
+
+
+DROPPED_NOTE = "W-idle dropped from the gate by Peter's decision of 2026-11-29 (docs/plans/f4-perf-gate.md, Windows)"
 
 
 def list_chunks(catalogue):
     lines = [f"{'chunk':<32} {'minutes':>7}  {'lock':<4}  {'checks':<16} note"]
     for c in catalogue:
         note = []
-        if c.get('blocked'):
-            note.append('BLOCKED: ' + c['blocked'])
         if c['long']:
             note.append('longer than the 60-70 min target: ' + c['long'])
         elif c['over_target']:
@@ -1661,11 +1623,9 @@ def list_chunks(catalogue):
             note.append('report-only arm, outside the overall verdict')
         lines.append(f"{c['id']:<32} {c['estimated_minutes']:>7.1f}  {'PC' if c['pc_lock'] else 'box':<4}  "
                      f"{','.join(c['checks']):<16} {'; '.join(note)}".rstrip())
-    pc = [c['estimated_minutes'] for c in catalogue if c['pc_lock'] and not c.get('blocked')]
-    blocked = [c['id'] for c in catalogue if c.get('blocked')]
-    lines.append(f'{len(pc)} PC chunks, {sum(pc) / 60:.1f} real hours in total'
-                 + (f" ({len(blocked)} BLOCKED chunks not counted: {', '.join(blocked)})" if blocked else '')
-                 + '; G12 not requested; G15 deferred')
+    pc = [c['estimated_minutes'] for c in catalogue if c['pc_lock']]
+    lines.append(f'{len(pc)} PC chunks, {sum(pc) / 60:.1f} real hours in total; G12 not requested; G15 deferred')
+    lines.append(DROPPED_NOTE)
     return '\n'.join(lines) + '\n'
 
 
