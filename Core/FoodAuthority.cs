@@ -64,4 +64,9 @@ namespace PersistentCity.Core
             return true;
         }
     }
+
+    public static class FoodHookTeardown
+    {
+        public static bool LeaveToNative(object? key, object? save, object? modData) => key == null || save == null || modData == null;
+    }
 }

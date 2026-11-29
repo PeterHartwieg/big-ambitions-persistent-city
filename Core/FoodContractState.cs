@@ -451,8 +451,11 @@ namespace PersistentCity.Core
             e.Image = image; e.Invalidated = false; e.Preparing = false; e.VerifiedCatalogue = image.CatalogueRevision; Publishes++;
             e.ImageSequence = Publishes;
             e.Watched = image.Passed ? Copy(image.Definitions) : Union(image.Definitions, e.Watched);
-            if (e.RefusedHour >= 0 && e.FreshSinceRefusal && !e.RecoveryQueued)
-            { e.RecoveryQueued = true; recovery.Enqueue(e); }
+            if (e.RefusedHour >= 0 && e.FreshSinceRefusal)
+            {
+                if (!e.RefusedOwned) e.LastRecoveryHour = -1;
+                if (!e.RecoveryQueued) { e.RecoveryQueued = true; recovery.Enqueue(e); }
+            }
             return Phase(image.Key);
         }
         private static FoodDefinitionDependency[] Copy(IReadOnlyList<FoodDefinitionDependency> source)

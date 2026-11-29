@@ -287,6 +287,31 @@ public sealed class FoodContractRecoveryTests
     }
 
     [Fact]
+    public void ANewerPassingImageSupersedesAStaleSameHourAttemptForANeverOwnedShop()
+    {
+        var world = new ContractWorld();
+        var shop = world.AddShop("address:third:32:shop", Burger);
+        shop.PriceOf(Burger).price = 0;
+        world.VisitAll(); world.Drain(); world.VisitAll();
+        long hour = world.Hour;
+        Assert.True(world.Refused.ContainsKey(shop.Key));
+        shop.PriceOf(Burger).price = 5;
+        world.Requeue(shop);
+        while (world.PendingRebuilds > 0) world.Step();
+        Assert.Equal(1, world.Coordinator.PendingRecoveries);
+        var row = shop.Prices[0]; shop.Prices.RemoveAt(0); shop.Prices.Add(row);
+        int units = world.RecoveryUnits;
+        world.Frame();
+        Assert.Equal(units + 1, world.RecoveryUnits);
+        Assert.True(world.Refused.ContainsKey(shop.Key));
+        world.VisitAll(); world.Drain(); world.VisitAll();
+        Assert.Equal(hour, world.Hour);
+        Assert.False(world.Refused.ContainsKey(shop.Key));
+        Assert.True(shop.Row.Desired);
+        Assert.Contains(world.Boundary(hour + 1), o => o.Key == shop.Key && o.Outcome == FoodContractBoundary.Outcome.Acquired);
+    }
+
+    [Fact]
     public void AnOwnedShopStillWaitsForTheNextHourAfterASameHourRepair()
     {
         var world = new ContractWorld();
