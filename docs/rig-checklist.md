@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **29 November, Mac (rig 29f), build `ef78ea05`**. PR #398 after #406 recorded 2 PASS / 0 PARTIAL / 1 FAIL / 1 NOT RUN. The grill refusal named the missing countertop attachment. After attachment the refusal cleared, but acquisition missed the expected boundary. Phase-armed street p95 was 2.2332 ms with zero spikes ≥30 ms. The strict scan failed on the Burger session. [29f results](#rig-results---29-november-2026-mac-rig-29f-pr-398-check-55b-and-street-spike-after-406-at-ef78ea05).
 - **29 November, Mac (rig 29e), build `d3d87a49`**. PR #398 after #404 recorded 2 PASS / 0 PARTIAL / 1 FAIL / 1 NOT RUN. The hold line appeared before attachment. Burger admission stayed excluded across two boundaries. FastForward, catch-up and street met the p95 gate, with one street spike. The strict scan failed on the Burger session. [29e results](#rig-results---29-november-2026-mac-rig-29e-pr-398-checks-5-9a-and-6-after-404-at-d3d87a49).
 - **29 November, Mac (rig 29d), build `3e8e9114`**. PR #398 recorded 1 PASS / 0 PARTIAL / 2 FAIL / 1 NOT RUN. The opening hold had one hidden pre-attachment sample in each arm. Burger admission stayed refused. Native FastForward, confirmed rest and catch-up and street met the mod-work p95 gate. The truncated long-rest window measured 11.3815 ms mod-work p95, over the 5 ms gate, and is flagged. [29d results](#rig-results---29-november-2026-mac-rig-29d-pr-398-checks-9a-5-and-6-at-3e8e9114).
 - **29 November, Mac (rig 29c), build `330171ae`**. PR #398 checks 8 and 9a via #400 recorded 1 PASS / 0 PARTIAL / 1 FAIL / 3 NOT RUN. Rival currency and shop status passed. The 08:00 hold line was hidden during the first 24 positive-wait samples. It was still visible 11.052 s after the first zero-wait sample; 39 intervening held ticks prevented verifying the grace period after the last one. [29c results](#rig-results---29-november-2026-mac-rig-29c-pr-398-checks-8-and-9a-at-330171ae).
@@ -28995,3 +28996,90 @@ The player quit through the bridge in all three sessions. Clock mode Normal at 1
 Raw evidence is in the local `persistent-city-rig-2026-11-29e-mac` run directory.
 
 Refs #398 #404
+
+## Rig results - 29 November 2026 (Mac, rig 29f): PR #398 check 5/5b and street spike after #406 at ef78ea05
+
+**2 PASS / 0 PARTIAL / 1 FAIL / 1 NOT RUN.** Counts include the #396 latch check. The strict post-quit scan is recorded per player session.
+
+| Check | Verdict | Evidence |
+| --- | --- | --- |
+| #398 5b, unusable Burger grill | PASS | The panel and boundary named the omitted grill and `HasItemTypeAttached` after the staffed and outdoors boundaries. The boundary recorded `recovery: NativeSupply`. |
+| #398 5, usable Burger grill | FAIL | Attaching the grill cleared the refusal and set `desired: true`; the shop remained unmanaged at 18:01 and 19:01. The 18:01 read reported native customers inside. |
+| #398 6-street, 1× with phase recorder | PASS | 2.2332 ms mod-work p95, 20.6801 ms max, 4,951 frames and zero spikes ≥30 ms. The first moving own car appeared during the window. |
+| #396 4, Living Population Unknown latch | NOT RUN | `rlo_option set living_population` accepts Boolean values. Check 4 needs an op that forces the in-city Living Population read to Unknown. |
+
+### Build and rig
+
+The fetched product tip was `ef78ea0573990598da07885ce06761b74a56af26` (#406). The rebuild used the isolated Mac player's Managed references. Both windowed sessions loaded the staged binary on game build 3682. The active configuration was 256 walkers, 64 cars and 120 m with FoodChoicePriceWeight 1.2 and schema 1. Staging used `install-mac.py --stage-mod PersistentCity` and kept receipt backup `20261129T205422Z`.
+
+| Input | SHA-256 |
+| --- | --- |
+| Rebuilt and staged `PersistentCity.dll` | `7ebfe27a936f0418379a165c4274f7de51c1576be332c46c59fc1fea769012ac` |
+| Live `PersistentCity.dll` before staging | `ecc28228b99bc53ff0185d7b911c641a61f07912de052e56bcab46595a283bae` |
+| 29e candidate `PersistentCity.dll` | `8c0b1afd1e40c9456228926cc5ceb8101da9319a9ab1c5960876ce8153f36611` |
+| Live `AgentRigOps.dll`, checkout `c78ab3bcfaded896c5ba9cb05fa6cdee13816dbe` (#143) | `4eb966efa4aa560e17d5dd57b8ab08e3ac8e4fdf5121a7629abfe87a890b7473` |
+| RLO 1.0.35 `RealLifeOverhaul.dll` | `626e9f8e4f4f95d735711635b9c269f33ad356897d3d943af929a7d965ba97ba` |
+| Street Food 0.10.12 `FoodTrucks.dll` | `7771637dcfcc254544548c72d8a84de56acb6f4863a4c47111f0376c3494c0f4` |
+| Sealed `FT GR5 13f Timing v1` | `2c7049452e843925399c5d8e7cb3460cf7304d6ecb9439258881d437b79fe6c4` |
+| Sealed `FT Modpack120 Rerun Paid Rent Proof` | `303427a2e72715e2631f3429ade6c6bdda3de53bec70db90f841ec3a788547cf` |
+
+### Burger checks
+
+The rig built the shop at 32 3rd Street after loading and saving as `FT RIGTMP-29f-Shop`. `shop_edit menu_item` confirmed `ba:itemname_burger`. The shop builder had already selected Burger. The grill held 80 Burgers and the register held 160 paper bags. `shop_edit start_register_shift` confirmed `WorkActivity`, `job_instance: null` and `working_in_player_building: true`.
+
+**5b, unusable grill.** `shop_state` showed `serving.available: false`. At day 2 16:01 (21:56:53.615 CET) and 17:01 (21:58:44.415 CET), the owner-staffed and outdoors reads both returned `recovery: NativeSupply`, `desired: false` and this `recoveryDetail`:
+
+> OmittedPositiveHolder: ba:itemname_industrialgrill has an unmet furniture requirement HasItemTypeAttached
+
+Ctrl+F8 opened the panel at 16:01. Its projection read:
+
+> FT RIGTMP-29f Burger · 32 3rd Street: Excluded: food contract refused; recovery stopped: the game's own shop setup leaves out a stocked menu holder (OmittedPositiveHolder: ba:itemname_industrialgrill has an unmet furniture requirement HasItemTypeAttached); checked again at each hour boundary
+
+**5, usable grill.** `catalog` reported `Furniture.Requirements.HasItemTypeAttached` with localization key `requirement_on_counter_top`. A new `shop_fixture` job for the same business added `ba:itemname_counter1` and attached the existing grill to it. The grill read `serving.available: true`, kept its 80 Burgers, and the register still held 160 bags. The owner restarted the register shift. By day 2 17:01, before the next boundary, the row had already cleared its refusal (`refusedHour: -1`, `recovery: null`) and set `desired: true`.
+
+| CET | Day 2 | `preparedHour` | `desired` / `managed` | Panel read |
+| --- | --- | ---: | --- | --- |
+| 21:59:27.258 | 17:01 | 65 | true / false | “Waiting for a safe native accounting boundary” |
+| 22:00:18.161 | 18:01 | 66 | true / false | “Waiting: native customers are inside; ownership moves at the first hour boundary without them” |
+| 22:00:51.508 | 19:01 | 67 | true / false | “Waiting for a safe native accounting boundary” |
+
+The refusal text cleared. All three reads had `nextBoundary: Ready`, `lastBoundary: null` and empty `shops[]`. Native customer occupancy at the instant of the 19:00 boundary is unverified.
+
+### Street at 1×
+
+A fresh process loaded the paid-rent fixture and saved as `FT RIGTMP-29f-Street`. The rig advanced to day 2 07:05 with the player inside, then positioned outdoors at the 29e street location (229.72, 11.20). The measured window ran at Native Normal and bridge 1×, with `pc gc frames start` active and the GC sampler off. The fixture was earlier in the morning than 29e. The mod-work union also timed two named scopes, `PhysicalVehicles.TryAcquire` and `PhysicalVehicles.Create`.
+
+Before the window, `ownCars=0`, `instances=0` and `car_followers=0`. The first observation inside the window, at game time 07:13.1, reported `ownCars=1, parkedCars=10, instances=12` and an admitted moving car. At 07:32.7 it reported `ownCars=0, parkedCars=11, instances=13`. The largest retained frame led by `physical_spawn_vehicle` was Unity frame 12099, with 5.685 ms of 13.022 ms in the phase recorder (43.7%). The population observations establish the first admission within the window. Its exact frame is unverified. The phase recorder counted 4,979 frames, including its surrounding setup and stop frames, and zero ≥30 ms frames. Across the union window, `TryAcquire` peaked at 5.6267 ms inclusive and `Create` at 1.6643 ms.
+
+| Window | CET | Seconds / valid frames | Mod-work p95 / max (ms) | ≥30 ms spikes counted / retained |
+| --- | --- | ---: | ---: | ---: |
+| 29f, phases armed | 22:06:10.873–22:08:11.420 | 120.547 / 4,951 | 2.2332 / 20.6801 | 0 / 0 |
+| 29e, phases off | 20:38:46.801–20:40:47.551 | 120.750 / 4,851 | 2.8657 / 41.0205 | 1 / 1 |
+
+Coverage was complete and the sample was valid. The 29f window met the <5 ms p95 gate. The Mac load was 5.19/5.19/4.21 at the start and 4.55/5.05/4.28 at the end. Shared-Mac timings are provisional. The 41.0205 ms spike from 29e did not recur.
+
+**Whole-frame timing.** 29f measured 33.7141 ms p95 and 439.9299 ms max, averaging 41.07 FPS. The 29e whole-frame p95 and max were 33.9442 and 529.6481 ms at 40.17 FPS.
+
+The isolated profile's native autosave preferences read 5 minutes, 3 saves and `prevent_autosave: false`. `--rig-test` suppression was confirmed after each load and before and after the measured window. All 4,045 save attempts during the window were refused, with zero allowed.
+
+`PhysicalVehicles.Create` spent 9.117 ms across eight calls (1.6643 ms max). When a strip pass finds no scripts to remove, reuse that result to skip the duplicate final hierarchy scan. Savings were unmeasured.
+
+### Restore and strict post-quit scan
+
+| Session | PID | Quit completed CET | Rig log checker, full and post-quit | Strict exception scan |
+| --- | ---: | --- | --- | --- |
+| Burger | 33686 | 22:01:02 | PASS (exit 0) | FAIL (exit 1, two exceptions) |
+| Street and cleanup | 34952 | 22:10:02 | PASS (exit 0) | PASS (exit 0, zero exceptions) |
+
+The Burger session's strict scan found two teardown exceptions following the 22:00:54 CET quit request:
+
+- `NullReferenceException: Object reference not set to an instance of an object` in `Employee.RevertAgentProperties` from `FullServiceEmployee.OnDestroy`.
+- `ArgumentNullException: Value cannot be null.` (`key`) in native `CustomerEntriesHelper.GetBusinessCustomerEntries`, reached from RLO `CustomerDraw` via `PopulationDirector.OnDestroy`.
+
+Both stacks contained only game, RLO or framework frames. They match the native/RLO exceptions in 29e.
+
+Both sessions closed through the bridge after verifying Normal at 1× and the disarmed new-game hook. The rig deleted both named disposable saves and their sidecars, the Burger sign files and the two fixture journals created by this run. The 98 SaveGames directories and all 2,424 SaveGames and ModsLocal file hashes matched the pre-run inventory. The pre-stage receipt and test-profile settings matched, including the original autosave preferences (5 minutes, 3 saves, `prevent_autosave: false`). The staged files were rolled back to the previous Persistent City hash. Both sealed fixture hashes, RLO and AgentRigOps matched the originals. Final player status was stopped and the lease read `held: false, pending: 0`.
+
+Raw evidence is in the local `persistent-city-rig-2026-11-29f-mac` run directory.
+
+Refs #398 #406
