@@ -279,8 +279,7 @@ namespace PersistentCity.Runtime
                 || market == null && !releaseWithoutMarket) return;
             market?.RefreshKnownOwnership();
             lastBoundaryHour = Hour;
-            if (records.Values.Any(row => Hour > row.RequestedHour && (row.Desired != row.Managed || row.Suspended)
-                && (!row.Desired || !HasNativeCustomers(row))))
+            if (FoodBoundaryGate.Scan(records.Values, Hour, hasNativeCustomers, recordCustomerBlock))
             {
                 boundary = true;
                 try
@@ -321,10 +320,22 @@ namespace PersistentCity.Runtime
             }
             finally { boundary = false; }
         }
+        private static readonly Func<FoodAuthority, bool> hasNativeCustomers = HasNativeCustomers;
+        private static readonly Action<FoodAuthority> recordCustomerBlock = row => market?.RecordCustomerBlock(row, Hour);
         private static bool HasNativeCustomers(FoodAuthority row) => observed.TryGetValue(row.PlaceId, out var reg)
             && LiveNativeCustomers(reg);
-        internal static bool LiveNativeCustomers(BuildingRegistration reg) => BuildingManager.Instance != null
-            && ReferenceEquals(BuildingManager.Instance.buildingRegistration, reg) && IndoorCustomerSpawner.Customers.Count > 0;
+        internal static bool LiveNativeCustomers(BuildingRegistration reg)
+        {
+            if (BuildingManager.Instance == null || !ReferenceEquals(BuildingManager.Instance.buildingRegistration, reg)) return false;
+            var customers = IndoorCustomerSpawner.Customers;
+            if (customers == null) return false;
+            for (int i = 0; i < customers.Count; i++)
+            {
+                var customer = customers[i];
+                if (customer != null && FoodBoundaryGate.CustomerBlocks(customer.isPlayer, customer.state == CustomerState.Served)) return true;
+            }
+            return false;
+        }
         internal static FoodAuthority? Row(string place)
             => ReferenceEquals(save, SaveGameManager.Current) && records.TryGetValue(place, out var row) ? row : null;
         private static void ResetRegistration(BuildingRegistration __instance)

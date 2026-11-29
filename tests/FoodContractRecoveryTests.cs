@@ -432,6 +432,86 @@ public sealed class FoodContractRecoveryTests
         Assert.True(shop.Row.CanServe);
     }
 
+    [Fact]
+    public void Rig29fOwnerStaffedBurgerShopDesiredMidHourIsAcquiredAtTheFirstBoundaryWithoutUnservedCustomers()
+    {
+        const string Grill = "ba:itemname_industrialgrill", Requirement = "HasItemTypeAttached";
+        var world = new ContractWorld(hour: 64);
+        world.Add(new ContractWorld.Item { itemName = Grill, showcase = true, itemsThatCanShowcase = new[] { Burger } });
+        world.RebuildCatalogue();
+        var shop = world.AddShop("address:ba%3Astreet_thirdstreet:32:shop", Burger);
+        shop.Holders.Remove(shop.Key + ":shelf:" + Burger);
+        var grill = new ContractWorld.Holder { id = "grill", itemName = Grill };
+        shop.Holders.Add(grill);
+        shop.Holder(shop.Key + ":counter").cargoInstances[0].amount = 160;
+        shop.PriceOf(Burger).price = 8;
+        world.UnmetRequirements[grill.id] = Requirement;
+        world.VisitAll(); world.Drain(); world.VisitAll();
+        Assert.True(world.Refused.ContainsKey(shop.Key));
+        grill.cargoInstances.Add(new ContractWorld.Cargo { itemName = Burger, amount = 80 });
+        world.Requeue(shop); world.Drain(); world.VisitAll();
+        world.Boundary(65); world.Drain(); world.VisitAll();
+        Assert.Equal(FoodRecoveryRefusal.NativeSupply, world.Coordinator.RecoveryStatus(shop.Key, world.Hour));
+        Assert.False(shop.Row.Desired);
+
+        world.UnmetRequirements.Remove(grill.id);
+        world.Coordinator.Requeue(shop.Key, world.Hour); world.Drain(); world.VisitAll();
+        Assert.Equal(-1, world.Coordinator.RefusedHour(shop.Key));
+        Assert.True(shop.Row.Desired);
+        Assert.Equal(65, shop.Row.RequestedHour);
+        Assert.False(shop.Row.Managed);
+        Assert.Equal(-1, LastBoundary(world, shop));
+
+        var waiting = new[] { (Player: false, Served: true), (Player: false, Served: false) };
+        Assert.Empty(world.NativeTick(66, _ => waiting));
+        world.Drain(); world.VisitAll();
+        Assert.False(shop.Row.Managed);
+        Assert.Equal(66, world.Coordinator.Image(shop.Key)!.BuiltHour);
+        Assert.Equal(FoodContractReadiness.Ready, world.Coordinator.Ready(shop.Key, 67, shop.Row.RequestedHour, world.Catalogue.Revision));
+        Assert.Equal(FoodContractReadiness.NativeCustomers, world.Coordinator.LastReadiness(shop.Key, out long blocked));
+        Assert.Equal(66, blocked);
+        Assert.Equal("Waiting: native customers were still being served at the 18:00 boundary; ownership moves at the first hour boundary without them",
+            FoodShopStatus.CustomersHeldBoundary(blocked));
+
+        var dinersAndOwner = new[] { (Player: false, Served: true), (Player: true, Served: false) };
+        Assert.Contains(world.NativeTick(67, _ => dinersAndOwner), o => o.Key == shop.Key && o.Outcome == FoodContractBoundary.Outcome.Acquired);
+        Assert.True(shop.Row.CanServe);
+        Assert.Equal(67, shop.Row.FromHour);
+        Assert.Equal(FoodContractReadiness.Ready, world.Coordinator.LastReadiness(shop.Key, out long acquired));
+        Assert.Equal(67, acquired);
+    }
+
+    [Fact]
+    public void OnlyUnservedNonPlayerCustomersHoldAnAcquisitionAndAHandBackIgnoresThem()
+    {
+        Assert.True(FoodBoundaryGate.CustomerBlocks(false, false));
+        Assert.False(FoodBoundaryGate.CustomerBlocks(false, true));
+        Assert.False(FoodBoundaryGate.CustomerBlocks(true, false));
+        var world = new ContractWorld();
+        var shop = world.AddShop("address:main:1:shop", Burger);
+        world.VisitAll(); world.Drain(); world.VisitAll();
+        var unserved = new[] { (Player: false, Served: false) };
+        long first = world.Hour + 1;
+        Assert.Empty(world.NativeTick(first, _ => unserved));
+        Assert.Equal(FoodContractReadiness.NativeCustomers, world.Coordinator.LastReadiness(shop.Key, out long at));
+        Assert.Equal(first, at);
+        world.Drain(); world.VisitAll();
+        Assert.Empty(world.NativeTick(first + 1, _ => unserved));
+        Assert.Equal(first + 1, LastBoundary(world, shop));
+        world.Drain(); world.VisitAll();
+        Assert.Contains(world.NativeTick(first + 2, _ => Array.Empty<(bool, bool)>()), o => o.Outcome == FoodContractBoundary.Outcome.Acquired);
+        world.Drain(); world.VisitAll();
+        shop.Closed = true; world.VisitAll();
+        Assert.False(shop.Row.Desired);
+        Assert.Contains(world.NativeTick(world.Hour + 1, _ => unserved), o => o.Outcome == FoodContractBoundary.Outcome.HandedBack);
+    }
+
+    private static long LastBoundary(ContractWorld world, ContractWorld.Shop shop)
+    {
+        world.Coordinator.LastReadiness(shop.Key, out long at);
+        return at;
+    }
+
     [Theory]
     [InlineData(FoodReconciliationRefusal.Workstation, FoodRecoveryRefusal.NativeHolders, "Workstation")]
     [InlineData(FoodReconciliationRefusal.UnvalidatedProducer, FoodRecoveryRefusal.NativeHolders, "UnvalidatedProducer")]

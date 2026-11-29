@@ -334,7 +334,7 @@ namespace PersistentCity.Core
         }
     }
 
-    public enum FoodContractReadiness { Ready, NoImage, Failed, Stale, Catalogue, Refused, Budget, Gate }
+    public enum FoodContractReadiness { Ready, NoImage, Failed, Stale, Catalogue, Refused, Budget, Gate, NativeCustomers }
 
     public enum FoodRecoveryRefusal
     {
@@ -663,7 +663,12 @@ namespace PersistentCity.Core
             bool marketReady, long catalogueRevision, Func<FoodAuthority, FoodContractImage, bool> gate)
         {
             var step = row.Pending(hour, true, liveNativeCustomers, marketReady);
-            if (step == FoodBoundaryStep.None) return Outcome.None;
+            if (step == FoodBoundaryStep.None)
+            {
+                if (coordinator != null && FoodBoundaryGate.BlockedByCustomers(row, hour, liveNativeCustomers, marketReady))
+                    coordinator.Record(row.PlaceId, hour, FoodContractReadiness.NativeCustomers);
+                return Outcome.None;
+            }
             bool ready = true, refused = false;
             if (step == FoodBoundaryStep.Acquire && coordinator != null)
             {
@@ -678,10 +683,41 @@ namespace PersistentCity.Core
                 return step == FoodBoundaryStep.Acquire ? Outcome.Acquired : Outcome.HandedBack;
             return refused ? Outcome.Refused : row.Deferred ? Outcome.Deferred : Outcome.None;
         }
+        public static bool RecordCustomers(FoodAuthority row, FoodContractCoordinator? coordinator, long hour)
+        {
+            if (coordinator == null || !FoodBoundaryGate.BlockedByCustomers(row, hour, true, true)) return false;
+            coordinator.Record(row.PlaceId, hour, FoodContractReadiness.NativeCustomers);
+            return true;
+        }
         public static int Order(FoodAuthority a, FoodAuthority b)
         {
             int c = a.RequestedHour.CompareTo(b.RequestedHour);
             return c != 0 ? c : string.CompareOrdinal(a.PlaceId, b.PlaceId);
+        }
+    }
+
+    public static class FoodBoundaryGate
+    {
+        public static bool WantsCustomerRead(FoodAuthority row, long hour)
+            => hour > row.RequestedHour && row.Desired && (!row.Managed || row.Suspended);
+
+        public static bool Due(FoodAuthority row, long hour, bool liveNativeCustomers)
+            => hour > row.RequestedHour && (row.Desired != row.Managed || row.Suspended) && (!row.Desired || !liveNativeCustomers);
+
+        public static bool BlockedByCustomers(FoodAuthority row, long hour, bool liveNativeCustomers, bool marketReady)
+            => liveNativeCustomers && row.Pending(hour, true, false, marketReady) == FoodBoundaryStep.Acquire;
+
+        public static bool CustomerBlocks(bool isPlayer, bool served) => !isPlayer && !served;
+
+        public static bool Scan(IEnumerable<FoodAuthority> rows, long hour, Func<FoodAuthority, bool> liveNativeCustomers, Action<FoodAuthority> blocked)
+        {
+            foreach (var row in rows)
+            {
+                bool live = WantsCustomerRead(row, hour) && liveNativeCustomers(row);
+                if (Due(row, hour, live)) return true;
+                if (live) blocked(row);
+            }
+            return false;
         }
     }
 }

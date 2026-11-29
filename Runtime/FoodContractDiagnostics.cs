@@ -433,6 +433,10 @@ namespace PersistentCity.Runtime
             contracts.Replace(image, image.WithPrices(next));
         }
 
+        internal void RecordCustomerBlock(FoodAuthority row, long hour)
+        {
+            if (contractMode == ContractMode.Active) FoodContractBoundary.RecordCustomers(row, contracts, hour);
+        }
         internal void BeginContractCommit() { boundaryEpoch.Begin(); contractBoundaryCommitMs = 0; }
         internal FoodContractBoundary.Outcome CommitBoundary(FoodAuthority row, long hour, bool liveNativeCustomers)
         {
