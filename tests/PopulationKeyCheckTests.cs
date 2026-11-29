@@ -157,6 +157,37 @@ namespace PersistentCity.Tests
         }
 
         [Fact]
+        public void ARefreshSeenAtActivationKeepsTheDependencyWindowForTheFirstRecheck()
+        {
+            var full = Read(1000);
+            var data = Saved(full, out _);
+            var state = SaveSession.Open(data, full.PopulationKey).InitialReadResult.State!;
+            Serve(1000); CityApiHooks.CitizensStatus = 3;
+            var refreshing = adapter.Read(StandIn.Build("1.0.35"));
+            CityApiHooks.CitizensStatus = 0;
+            Assert.Equal(RloReadStatus.NotReady, refreshing.Status);
+            bool transient = StartupClockHold.DependencyStarting(refreshing.Reason);
+            Assert.True(transient);
+
+            double late = 20 + PopulationKeyRetry.WindowSeconds + 1;
+            Assert.True(late < 20 + StartupClockHold.DependencyWaitSeconds);
+            var save = new object();
+            var retry = new PopulationKeyRetry();
+            Assert.True(retry.Refused(save, state.PopulationKey, 20, "changed", state, dependencyStarting: transient));
+            var settled = Read(1000);
+            Assert.Equal(PopulationKeyRetryDecision.Start, RloPopulationKeyCheck.Recheck(retry, save, settled, late, "attempt=2", out _, out _));
+
+            var other = new PopulationKeyRetry();
+            Assert.True(other.Refused(save, state.PopulationKey, 20, "changed", state, dependencyStarting: transient));
+            var changed = Read(1000, district: i => "district" + i % 4);
+            Assert.Equal(PopulationKeyRetryDecision.Refuse, RloPopulationKeyCheck.Recheck(other, save, changed, late, "attempt=2", out _, out _));
+
+            var plain = new PopulationKeyRetry();
+            Assert.True(plain.Refused(save, state.PopulationKey, 20, "changed", state));
+            Assert.Equal(PopulationKeyRetryDecision.Refuse, RloPopulationKeyCheck.Recheck(plain, save, settled, late, "attempt=2", out _, out _));
+        }
+
+        [Fact]
         public void RefreshingThenAStableDifferentReadyKeyIsDescribedAtTheDeadline()
         {
             var full = Read(1000);
@@ -187,6 +218,46 @@ namespace PersistentCity.Tests
             Assert.StartsWith("RLO donor catalogue changed during initialization (Transient", refusal);
             Assert.EndsWith(" Final RLO re-check read Ready (Different, Ready).", refusal);
             Assert.Same(payload, data[SaveStore.StateKey]);
+        }
+
+        [Fact]
+        public void ARefreshAtActivationLongerThanTheKeyWindowStillAttachesTheMatchingCatalogue()
+        {
+            var full = Read(1000);
+            var data = Saved(full, out string payload);
+            var state = SaveSession.Open(data, full.PopulationKey).InitialReadResult.State!;
+            Serve(1000); CityApiHooks.CitizensStatus = 3;
+            var refreshing = adapter.Read(StandIn.Build("1.0.35"));
+            CityApiHooks.CitizensStatus = 0;
+            Assert.Equal(RloReadStatus.NotReady, refreshing.Status);
+            Assert.True(StartupClockHold.DependencyStarting(refreshing.Reason));
+
+            var save = new object();
+            var retry = new PopulationKeyRetry();
+            Assert.True(retry.Refused(save, state.PopulationKey, 50, "RLO donor catalogue changed during initialization.", state));
+            for (double t = 51; t < 50 + PopulationKeyRetry.WindowSeconds + 30; t += 1)
+                Assert.Equal(PopulationKeyRetryDecision.Wait, RloPopulationKeyCheck.Recheck(retry, save, refreshing, t, "", out _, out _));
+            var settled = Read(1000);
+            Assert.Equal(PopulationKeyRetryDecision.Start, RloPopulationKeyCheck.Recheck(retry, save, settled, 50 + PopulationKeyRetry.WindowSeconds + 30, "", out _, out _));
+            Assert.False(retry.Refused(save, state.PopulationKey, 50 + PopulationKeyRetry.WindowSeconds + 31, "changed", state));
+            Assert.Same(payload, data[SaveStore.StateKey]);
+
+            var bounded = new PopulationKeyRetry();
+            Assert.True(bounded.Refused(save, state.PopulationKey, 0, "changed", state));
+            Assert.Equal(PopulationKeyRetryDecision.Wait, RloPopulationKeyCheck.Recheck(bounded, save, refreshing, 40, "", out _, out _));
+            var other = Read(1000, district: i => "district" + i % 4);
+            Assert.Equal(PopulationKeyRetryDecision.Refuse, RloPopulationKeyCheck.Recheck(bounded, save, other, 41, "", out _, out _));
+            var early = new PopulationKeyRetry();
+            Assert.True(early.Refused(save, state.PopulationKey, 0, "changed", state));
+            Assert.Equal(PopulationKeyRetryDecision.Wait, RloPopulationKeyCheck.Recheck(early, save, refreshing, 5, "", out _, out _));
+            Assert.Equal(PopulationKeyRetryDecision.Wait, RloPopulationKeyCheck.Recheck(early, save, other, 6, "", out _, out _));
+            Assert.Equal(PopulationKeyRetryDecision.Refuse, RloPopulationKeyCheck.Recheck(early, save, settled, PopulationKeyRetry.WindowSeconds, "", out _, out _));
+
+            var neverSettles = new PopulationKeyRetry();
+            Assert.True(neverSettles.Refused(save, state.PopulationKey, 0, "changed", state));
+            Assert.Equal(PopulationKeyRetryDecision.Wait, RloPopulationKeyCheck.Recheck(neverSettles, save, refreshing, StartupClockHold.DependencyWaitSeconds - 1, "", out _, out _));
+            Assert.Equal(PopulationKeyRetryDecision.Refuse, RloPopulationKeyCheck.Recheck(neverSettles, save, refreshing, StartupClockHold.DependencyWaitSeconds, "", out _, out string terminal));
+            Assert.NotEqual("", terminal);
         }
 
         [Fact]

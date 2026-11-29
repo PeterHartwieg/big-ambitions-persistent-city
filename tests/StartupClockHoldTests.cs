@@ -29,10 +29,11 @@ public sealed partial class FoodCommerceTests
         public double Now => Hour + (double)Minute;
         public NativeLoad(double saved) { Hour = (int)(Math.Floor(saved / 60) * 60); Minute = (float)(saved - Hour); }
 
-        public double Run(HoldFrom from, int loadingFrames, int waitingFrames, bool currentAtCallback = true)
+        public double Run(HoldFrom from, int loadingFrames, int waitingFrames, bool currentAtCallback = true,
+            DonorReadReason dependency = DonorReadReason.NotRead, StartupClockHold? process = null)
         {
             var loaded = new object();
-            var startup = new StartupClockHold();
+            var startup = process ?? new StartupClockHold();
             bool held = false;
             if (from == HoldFrom.CityLoadCallback)
             {
@@ -53,13 +54,16 @@ public sealed partial class FoodCommerceTests
                     startup.ForSave(loaded);
                     if (startup.Begin()) held = true;
                 }
+                if (!loading && frame % 30 == 0) startup.ObserveDependency(dependency);
                 if (startup.Wait(loading, 1.0 / 30)) held = false;
             }
             startup.Initializing();
             ReleasedAtEnd = startup.Released;
+            GaveUpOnDependencyAtEnd = startup.DependencyGaveUp;
             return Now;
         }
         public bool ReleasedAtEnd { get; private set; }
+        public bool GaveUpOnDependencyAtEnd { get; private set; }
     }
 
     private static Dictionary<string, string> OrdinarySave(SaveEpochBinding binding, SaveObject save, SaveSession session, CitySimulator city, double native)
@@ -175,11 +179,55 @@ public sealed partial class FoodCommerceTests
     public void ReleasedStartupHoldStillRefusesALoadThatCrossedAMinute()
     {
         var (_, _, _, loaded, routes) = FreshCityFirstSave(Native(2100, 1.9687246f));
-        int waiting = (int)(StartupClockHold.MaximumWaitSeconds * 30) + 2;
+        int waiting = (int)(StartupClockHold.MaximumWaitSeconds * 30) + 3;
         var load = new NativeLoad(loaded.Minute);
         double native = load.Run(HoldFrom.CityLoadCallback, 3, waiting);
         Assert.True(load.ReleasedAtEnd);
         Assert.True(Math.Floor(native) > Math.Floor(loaded.Minute));
+        Assert.Null(Activate(loaded, native, routes, new Market()));
+    }
+
+    [Fact]
+    public void SameProcessReloadWhileRloStartsPastTheBaseReleaseResumesTheSavedCheckpoint()
+    {
+        double saved = Native(2100, 1.9687246f);
+        var (city, _, _, loaded, routes) = FreshCityFirstSave(saved);
+        int waiting = (int)((StartupClockHold.MaximumWaitSeconds + 20) * 30);
+
+        double unaware = new NativeLoad(loaded.Minute).Run(HoldFrom.CityLoadCallback, 3, waiting);
+        Assert.True(Math.Floor(unaware) > Math.Floor(saved));
+        Assert.Null(Activate(loaded, unaware, routes, new Market()));
+
+        var process = new StartupClockHold();
+        process.ForSave(new object()); Assert.True(process.Begin());
+        process.ObserveDependency(DonorReadReason.Off);
+        Assert.True(process.Wait(false, StartupClockHold.DependencyWaitSeconds));
+        Assert.True(process.DependencyGaveUp);
+
+        var load = new NativeLoad(loaded.Minute);
+        double native = load.Run(HoldFrom.CityLoadCallback, 3, waiting, dependency: DonorReadReason.Off, process: process);
+        Assert.False(load.ReleasedAtEnd);
+        Assert.False(load.GaveUpOnDependencyAtEnd);
+        Assert.Equal(saved, native);
+        var restored = Activate(loaded, native, routes, new Market());
+        Assert.NotNull(restored);
+        Assert.True(restored!.BeginAccountingObservations(native));
+        double later = Native(2100, 3.5f);
+        RunNative(city, saved, later); RunNative(restored, native, later);
+        Assert.Equal(SaveCodec.Write(city.State), SaveCodec.Write(restored.State));
+    }
+
+    [Fact]
+    public void RloThatNeverStartsReleasesNativeTimeAndTheCrossedLoadStillRefuses()
+    {
+        double saved = Native(2100, 1.9687246f);
+        var (_, _, _, loaded, routes) = FreshCityFirstSave(saved);
+        int waiting = (int)(StartupClockHold.DependencyWaitSeconds * 30) + 32;
+        var load = new NativeLoad(loaded.Minute);
+        double native = load.Run(HoldFrom.CityLoadCallback, 3, waiting, dependency: DonorReadReason.Off);
+        Assert.True(load.ReleasedAtEnd);
+        Assert.True(load.GaveUpOnDependencyAtEnd);
+        Assert.True(Math.Floor(native) > Math.Floor(saved));
         Assert.Null(Activate(loaded, native, routes, new Market()));
     }
 
@@ -253,4 +301,113 @@ public sealed class StartupClockHoldTests
         Assert.True(hold.Holding);
     }
 
+    [Theory]
+    [InlineData(DonorReadReason.Off)]
+    [InlineData(DonorReadReason.NotYet)]
+    [InlineData(DonorReadReason.Refreshing)]
+    public void StartingDependencyExtendsTheHoldAndStillReleasesOnce(DonorReadReason reason)
+    {
+        var hold = new StartupClockHold();
+        Assert.True(hold.Begin());
+        hold.ObserveDependency(reason);
+        Assert.False(hold.Wait(false, StartupClockHold.MaximumWaitSeconds + 20));
+        Assert.True(hold.Holding); Assert.False(hold.Released);
+        Assert.True(hold.Wait(false, StartupClockHold.DependencyWaitSeconds));
+        Assert.True(hold.Released); Assert.True(hold.DependencyGaveUp);
+        Assert.False(hold.Wait(false, 1000));
+    }
+
+    [Theory]
+    [InlineData(DonorReadReason.Missing)]
+    [InlineData(DonorReadReason.Shared)]
+    [InlineData(DonorReadReason.Ready)]
+    public void SettledDependencyKeepsTheBaseRelease(DonorReadReason settled)
+    {
+        var hold = new StartupClockHold();
+        Assert.True(hold.Begin());
+        hold.ObserveDependency(DonorReadReason.Off);
+        Assert.False(hold.Wait(false, StartupClockHold.MaximumWaitSeconds + 5));
+        hold.ObserveDependency(settled);
+        Assert.True(hold.Wait(false, 0));
+        Assert.True(hold.Released); Assert.False(hold.DependencyGaveUp);
+    }
+
+    [Fact]
+    public void ASaveSwitchForgetsTheEarlierDependencyAndRelease()
+    {
+        object s1 = new object(), s2 = new object();
+        var hold = new StartupClockHold();
+        hold.ForSave(s1); Assert.True(hold.Begin());
+        hold.ObserveDependency(DonorReadReason.Off);
+        Assert.True(hold.Wait(false, StartupClockHold.DependencyWaitSeconds));
+        Assert.True(hold.DependencyGaveUp);
+        Assert.True(hold.ForSave(s2));
+        Assert.False(hold.Released); Assert.False(hold.DependencyGaveUp);
+        Assert.Equal(StartupClockHold.MaximumWaitSeconds, hold.LimitSeconds);
+        Assert.True(hold.Begin());
+        Assert.Equal(0.0, hold.WaitedSeconds);
+    }
+
+    [Theory]
+    [InlineData(DonorReadReason.Off, false)]
+    [InlineData(DonorReadReason.NotYet, false)]
+    [InlineData(DonorReadReason.Refreshing, false)]
+    [InlineData(DonorReadReason.Missing, true)]
+    [InlineData(DonorReadReason.Ready, true)]
+    public void TheFirstPollRunsBeforeAReleaseThatFallsDueOnTheSameUpdate(DonorReadReason first, bool releases)
+    {
+        var hold = new StartupClockHold();
+        Assert.True(hold.Begin());
+        int polls = 0;
+        bool released = hold.Update(false, StartupClockHold.MaximumWaitSeconds + 1, pollDue: false, () => { polls++; hold.ObserveDependency(first); });
+        Assert.Equal(1, polls);
+        Assert.Equal(releases, released);
+        Assert.Equal(!releases, hold.Holding);
+        Assert.Equal(first, hold.Dependency);
+        Assert.False(hold.DependencyGaveUp);
+        if (releases) return;
+        Assert.False(hold.Update(false, 1, pollDue: false, () => polls++));
+        Assert.Equal(1, polls);
+        Assert.True(hold.Update(false, StartupClockHold.DependencyWaitSeconds, pollDue: false, () => polls++));
+        Assert.Equal(2, polls);
+        Assert.True(hold.DependencyGaveUp);
+        Assert.Equal(first, hold.Dependency);
+    }
+
+    [Fact]
+    public void TheFirstFrameAfterTheLoadingScreenIsNotCharged()
+    {
+        var hold = new StartupClockHold();
+        Assert.True(hold.Begin());
+        Assert.False(hold.Update(true, 1, pollDue: true, () => { }));
+        Assert.False(hold.Update(false, StartupClockHold.DependencyWaitSeconds * 2, pollDue: false, () => throw new Exception("polled")));
+        Assert.True(hold.Holding);
+        Assert.Equal(0.0, hold.WaitedSeconds);
+        Assert.False(hold.Update(false, StartupClockHold.MaximumWaitSeconds - 1, pollDue: false, () => { }));
+        Assert.True(hold.Update(false, 1, pollDue: false, () => { }));
+    }
+
+    [Theory]
+    [InlineData(DonorReadReason.Off)]
+    [InlineData(DonorReadReason.NotYet)]
+    [InlineData(DonorReadReason.Refreshing)]
+    public void StartupStatusWaitsWhileRloStartsAndNamesTheSettingOnlyOnceConfirmed(DonorReadReason reason)
+    {
+        string off = PersistentCity.Compatibility.RloBridge.Describe(PersistentCity.Compatibility.RloBridge.Status.Off);
+        string waiting = StartupDependencyStatus.Text(reason, off, gaveUp: false);
+        Assert.Equal(StartupDependencyStatus.Waiting, waiting);
+        Assert.DoesNotContain("no setting needs changing", waiting);
+        Assert.Contains(StartupClockHold.DependencyWaitSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) + " seconds", waiting);
+        Assert.DoesNotContain("Social Media", waiting);
+        Assert.DoesNotContain("enable", waiting, StringComparison.OrdinalIgnoreCase);
+        string confirmed = StartupDependencyStatus.Text(reason, off, gaveUp: true);
+        Assert.Contains("enable RLO's Social Media option", confirmed);
+        Assert.Contains(StartupClockHold.DependencyWaitSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) + " seconds", confirmed);
+    }
+
+    [Theory]
+    [InlineData(DonorReadReason.Missing, "RealLifeOverhaul is required and is not loaded.")]
+    [InlineData(DonorReadReason.Shared, "Multiplayer sessions are unsupported by Persistent City v0.1; leave the Going Public session first.")]
+    public void SettledDependencyStatusIsShownAtOnce(DonorReadReason reason, string message)
+        => Assert.Equal(message, StartupDependencyStatus.Text(reason, message, gaveUp: false));
 }

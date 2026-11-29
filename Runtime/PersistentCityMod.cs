@@ -268,15 +268,18 @@ namespace PersistentCity.Runtime
                 {
                     if (initialization != null) { CompleteInitialization(); return; }
                     ArmStartupClock(save);
-                    if (startupHold.Wait(UI.Load.LoadScene.isLoading, Time.unscaledDeltaTime))
+                    bool released = startupHold.Update(UI.Load.LoadScene.isLoading, Time.unscaledDeltaTime, Time.unscaledTime >= nextStart, () =>
+                    {
+                        nextStart = Time.unscaledTime + 1;
+                        TryStart();
+                    });
+                    if (released && !failed && simulation == null && initialization == null)
                     {
                         NativeCityClock.Stop();
-                        log?.Warn("Persistent City startup is still waiting after " + StartupClockHold.MaximumWaitSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                            + " seconds; native time is released. If native time enters another minute before the city attaches, the saved city is refused as before.");
+                        log?.Warn("Persistent City startup is still waiting after " + startupHold.LimitSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            + " seconds (RLO " + startupHold.Dependency + "); native time is released. If native time enters another minute before the city attaches, the saved city is refused as before.");
+                        if (startupHold.DependencyGaveUp && lastRloRead != null) Say(StartupDependencyStatus.Text(lastRloRead.Reason, lastRloRead.Message, true));
                     }
-                    if (Time.unscaledTime < nextStart) return;
-                    nextStart = Time.unscaledTime + 1;
-                    TryStart();
                     return;
                 }
                 if (!BeginAccountingObservations()) return;
@@ -958,15 +961,20 @@ namespace PersistentCity.Runtime
             if (!NativeTravelPace.StartObservation()) { Fail(NativeTravelPace.LastError); return; }
             dependency = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "RealLifeOverhaul");
             var source = ReadRlo("startup");
+            startupHold.ObserveDependency(source.Reason);
             if (keyRetry.Active && source.Status != RloReadStatus.Incompatible)
             {
                 var next = RloPopulationKeyCheck.Recheck(keyRetry, SaveGameManager.Current, source, Time.unscaledTime, KeyReadiness(deadline: true), out string terminal, out string refusal);
                 if (next == PopulationKeyRetryDecision.Refuse) { log?.Info(terminal); Fail(refusal + (keyRetry.Provisional ? " Nothing was saved." : " Original payload retained.")); return; }
-                if (next == PopulationKeyRetryDecision.Wait) return;
+                if (next == PopulationKeyRetryDecision.Wait)
+                {
+                    if (source.Status == RloReadStatus.NotReady && StartupClockHold.DependencyStarting(source.Reason)) Say(StartupDependencyStatus.Waiting);
+                    return;
+                }
             }
             if (source.Status != RloReadStatus.Ready)
             {
-                Say(source.Message);
+                Say(StartupDependencyStatus.Text(source.Reason, source.Message, startupHold.DependencyGaveUp));
                 if (source.Status == RloReadStatus.Incompatible) Fail(source.Message);
                 return;
             }
@@ -1108,7 +1116,9 @@ namespace PersistentCity.Runtime
                 bool provisional = !initializingHadPayload;
                 bool unsettled = source.Status == RloReadStatus.NotReady
                     || source.Status == RloReadStatus.Ready && (provisional || !string.Equals(source.PopulationKey, state.PopulationKey, StringComparison.Ordinal));
-                if (unsettled && keyRetry.Refused(save, state.PopulationKey, Time.unscaledTime, changed, state, provisional)) { SayKeyRecheck(provisional); return; }
+                bool dependencyStarting = source.Status == RloReadStatus.NotReady && StartupClockHold.DependencyStarting(source.Reason);
+                if (unsettled && keyRetry.Refused(save, state.PopulationKey, Time.unscaledTime, changed, state, provisional, dependencyStarting))
+                { if (dependencyStarting) SayDependencyWait(provisional); else SayKeyRecheck(provisional); return; }
                 Fail(changed + " Original payload retained."); return;
             }
             rloTransient = false;
@@ -1192,6 +1202,10 @@ namespace PersistentCity.Runtime
                     : "The live RLO population does not match the saved city yet; re-checking RLO for up to ")
                 + PopulationKeyRetry.WindowSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + (provisional ? " seconds before refusing. Nothing is saved until it attaches." : " seconds before refusing. Original payload retained."));
+
+        private void SayDependencyWait(bool provisional)
+            => Say("RLO is still starting or refreshing its population; waiting for it to finish before "
+                + (provisional ? "building the new city. Nothing is saved until it attaches." : "checking the saved city. Original payload retained."));
 
         private string KeyReadiness(bool deadline = false)
             => keyRetry.AttemptField(deadline)
@@ -1357,6 +1371,7 @@ namespace PersistentCity.Runtime
             saveSession = null;
             routes = null;
             saveIdentity = null;
+            startupHold.Reset(); keyRetry.Reset(); RoadRoutes.ForgetSnapshot(); RloOverrules.ForgetCity();
             enabled = false;
             if (metadataLifetime) { FoodProductMetadataApi.Unload(); metadataLifetime = false; }
         }
