@@ -17,7 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
-- **29 November, Mac (rig 29c), build `330171ae`**. PR #398 checks 8 and 9a via #400 recorded 1 PASS / 0 PARTIAL / 1 FAIL / 3 NOT RUN. Rival currency and shop status passed. The 08:00 hold line was hidden during preparation and remained visible past the expected grace after release. [29c results](#rig-results---29-november-2026-mac-rig-29c-pr-398-checks-8-and-9a-at-330171ae).
+- **29 November, Mac (rig 29c), build `330171ae`**. PR #398 checks 8 and 9a via #400 recorded 1 PASS / 0 PARTIAL / 1 FAIL / 3 NOT RUN. Rival currency and shop status passed. The 08:00 hold line was hidden during the first 24 positive-wait samples. It was still visible 11.052 s after the first zero-wait sample; 39 intervening held ticks prevented verifying the grace period after the last one. [29c results](#rig-results---29-november-2026-mac-rig-29c-pr-398-checks-8-and-9a-at-330171ae).
 - **29 November, Mac (rig 29b), build `4047fff0`**. PR #398 recorded 0 PASS / 2 PARTIAL / 0 FAIL / 2 NOT RUN. The 60× and 1× street windows passed at 4.0520 and 3.6359 ms recorder-off mod-work p95 (provisional), with zero spikes ≥30 ms. [29b results](#rig-results---29-november-2026-mac-rig-29b-pr-398-checks-at-4047fff0).
 - **29 November, Mac (rig 29a), build `55bc66ea`**. PR #396 checks recorded 2 PASS / 1 PARTIAL / 0 FAIL / 1 NOT RUN. Same-process reload and cold startup passed. Recorder-off mod-work p95 was 2.5828 ms (provisional). [29a results](#rig-results---29-november-2026-mac-rig-29a-pr-396-checks-at-55bc66ea).
 - **29 November p, PC (rig persistent-city-rig-2026-11-29p-pc), build `c4572d88`**. F4f fixtures chunk FAIL in preflight. The rig requires a loaded FT city for the pre-load `pcsave` extraction. 0/6 checkpoints verified. [29p results](#rig-results---29-november-2026-pc-rig-persistent-city-rig-2026-11-29p-pc-f4f-gate-chunk-fixtures-at-c4572d88).
@@ -28651,7 +28651,7 @@ Refs #398
 | Check | Verdict | Evidence or missing capability |
 | --- | --- | --- |
 | #398 check 8, rival currency and shop state | PASS | Ctrl+F8 changed the live projection through closed, open, closed, closed. All amounts had two decimal places. The managed shop's serving state matched before and after. |
-| #398 check 9a, first-morning 08:00 hold | FAIL | At 18:15:37.019 CET, the projection returned `waitingSeconds: 0.2902781` and `heldLineVisible: false` during road preparation. At 18:18:16.946 CET it still reported `heldLineVisible: true`, 11.052 s after release. |
+| #398 check 9a, first-morning 08:00 hold | FAIL | At 18:15:37.019 CET, the projection returned `waitingSeconds: 0.2902781` and `heldLineVisible: false` during road preparation. At 18:18:16.946 CET it still reported `heldLineVisible: true`, 11.052 s after the first zero-wait sample; 39 intervening held ticks prevented verifying the grace period after the last held tick. |
 | #398 check 5, Burger admission | NOT RUN | `shop_edit` needs actions to select Burger on the industrial grill and start the player's own shift at the register mid-session. |
 | #398 check 6, rest arm | NOT RUN | The rig needs a native rest/sleep op to start the player's rest at home and confirm morning wake, plus a native FastForward mode selector and readback in `call time`. |
 | #396 check 4, Unknown latch | NOT RUN | `rlo_option` needs an action to force Persistent City's in-city Living Population read to Unknown. |
@@ -28706,7 +28706,7 @@ The native menu op returned to the main menu on the same PID. `call new_game` cr
 | 18:18:16.946, final running read | 0 | `true` | `""` |
 | 18:18:28, paused follow-up | 0 | `false` | `""` |
 
-The first 24 positive samples had `heldLineVisible: false` during road preparation. Visibility became true at 18:16:00.871 CET when the line switched to resident plans. Every positive sample named a cause and elapsed time, with zero occurrences of `0.00 lag`. The native clock began moving by the first zero sample and reached 08:03 in the final running sample 11.052 s later. All 12 running samples from release through that read returned `heldLineVisible: true`. Ordinary held ticks rose from 3,196 to 3,235, consistent with brief holds between samples renewing the grace period. The first-morning hold measured **148.8437944 s** from `maxRecoverySeconds`.
+The first 24 positive samples had `heldLineVisible: false` during road preparation. Visibility became true at 18:16:00.871 CET when the line switched to resident plans. Every positive sample named a cause and elapsed time, with zero occurrences of `0.00 lag`. The native clock began moving by the first zero sample and reached 08:03 in the final running sample 11.052 s later. All 12 running samples from release through that read returned `heldLineVisible: true`. Ordinary held ticks rose from 3,196 to 3,235 in that interval. Each held tick restarts the three-second grace period, so these reads do not show visibility outlasting the grace period after the last held tick. The FAIL rests on the hidden line during the first 24 positive-wait samples. The first-morning hold measured **148.8437944 s** from `maxRecoverySeconds`.
 
 `accountingDetail` during the hold at 18:16:50.887 CET:
 
