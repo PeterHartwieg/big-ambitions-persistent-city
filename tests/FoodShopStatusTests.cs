@@ -151,5 +151,8 @@ public sealed class FoodShopStatusTests
         Assert.Contains("hand-back", FoodShopStatus.Explain(shop));
         shop.Recovery = FoodRecoveryRefusal.NoFreshImage; shop.Contract = FoodContractImageState.Failed; shop.ContractFailure = "Stock";
         Assert.Equal("Excluded: food contract refused (Stock); waiting for a recovery boundary", FoodShopStatus.Explain(shop));
+        shop.Recovery = FoodRecoveryRefusal.Closed; shop.ContractFailure = ""; shop.RecoveryDetail = "";
+        Assert.Equal("Excluded: food contract refused; recovery stopped: the business is temporarily closed; checked again at each hour boundary",
+            FoodShopStatus.Explain(shop));
     }
 }

@@ -369,4 +369,57 @@ public sealed class FoodContractRecoveryTests
         Assert.Equal(FoodRecoveryRefusal.LiveNativeCustomers, c.RecoveryGate(shop.Key, world.Hour, true, true));
         Assert.Equal(FoodRecoveryRefusal.None, c.RecoveryGate(shop.Key, world.Hour, true, false));
     }
+
+    [Fact]
+    public void Rig29eOwnerStaffedBurgerShopNamesTheHolderNativeLeavesOutAndIsAdmittedOnceNativeUsesIt()
+    {
+        const string Grill = "ba:itemname_industrialgrill";
+        var world = new ContractWorld(hour: 63);
+        world.Add(new ContractWorld.Item { itemName = Grill, showcase = true, itemsThatCanShowcase = new[] { Burger } });
+        world.RebuildCatalogue();
+        var shop = world.AddShop("address:ba%3Astreet_thirdstreet:32:shop", Burger);
+        shop.Holders.Remove(shop.Key + ":shelf:" + Burger);
+        shop.Holders.Add(new ContractWorld.Holder { id = "grill", itemName = Grill,
+            cargoInstances = new List<ContractWorld.Cargo> { new ContractWorld.Cargo { itemName = Burger, amount = 80 } } });
+        shop.Holder(shop.Key + ":counter").cargoInstances[0].amount = 160;
+        shop.PriceOf(Burger).price = 8;
+        world.UnstaffedCounters.Add(shop.Key + ":counter");
+        world.UnmetRequirements["grill"] = "HasActiveLicensingFee";
+        world.VisitAll(); world.Drain(); world.VisitAll();
+        world.Refuse(shop);
+        world.Requeue(shop); world.Drain(); world.VisitAll();
+        Assert.Equal(63, world.Coordinator.RefusedHour(shop.Key));
+        Assert.False(world.Coordinator.RefusedOwned(shop.Key));
+        Assert.Equal(FoodContractPhase.Recovering, world.Coordinator.Phase(shop.Key));
+
+        for (int boundary = 0; boundary < 2; boundary++) { world.Boundary(world.Hour + 1); world.Drain(); world.VisitAll(); }
+
+        Assert.Equal(65, world.Hour);
+        Assert.True(world.Refused.ContainsKey(shop.Key));
+        Assert.Equal(FoodContractPhase.Recovering, world.Coordinator.Phase(shop.Key));
+        Assert.Equal(65, world.Coordinator.Image(shop.Key)!.BuiltHour);
+        Assert.True(world.Coordinator.Image(shop.Key)!.Passed);
+        Assert.False(shop.Row.Desired);
+        Assert.False(shop.Row.Managed);
+        Assert.Equal(FoodRecoveryRefusal.NativeSupply, world.Coordinator.RecoveryStatus(shop.Key, world.Hour));
+        string panel = FoodShopStatus.Explain(Facts(world, shop));
+        Assert.NotEqual(FoodShopStatus.ContractRefused, panel);
+        Assert.Equal("Excluded: food contract refused; recovery stopped: the game's own shop setup leaves out a stocked menu holder"
+            + " (OmittedPositiveHolder: " + Grill + " has an unmet furniture requirement HasActiveLicensingFee); checked again at each hour boundary", panel);
+
+        world.UnmetRequirements.Remove("grill");
+        world.Boundary(world.Hour + 1); world.Drain(); world.VisitAll();
+        Assert.False(world.Refused.ContainsKey(shop.Key));
+        Assert.True(shop.Row.Desired);
+        Assert.Contains(world.Boundary(world.Hour + 1), o => o.Key == shop.Key && o.Outcome == FoodContractBoundary.Outcome.Acquired);
+        Assert.True(shop.Row.CanServe);
+    }
+
+    private static FoodShopFacts Facts(ContractWorld world, ContractWorld.Shop shop) => new FoodShopFacts
+    {
+        CheckoutEligible = true, ContractRefused = world.Refused.ContainsKey(shop.Key), RentedByPlayer = true, Established = true,
+        TypeKnown = true, FullService = true, Bags = FoodBagPolicy.PaperBags, MenuCount = shop.Menu.Count, MenuLimit = world.MenuLimit,
+        Contract = FoodContractImageState.Pending, ContractFailure = "",
+        Recovery = world.Coordinator.RecoveryStatus(shop.Key, world.Hour), RecoveryDetail = world.Coordinator.RecoveryDetail(shop.Key),
+    };
 }

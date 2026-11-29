@@ -275,14 +275,18 @@ namespace PersistentCity.Runtime
                 TypeKnown = type != null, FullService = type != null && type.simulator != null && type.simulator.GetType() == typeof(FullServiceBusinessSimulator),
                 EntranceFee = type != null && type.hasEntranceFee, Bags = bags,
                 MenuCount = r.cachedAvailableProducts == null ? 0 : r.cachedAvailableProducts.Count, MenuLimit = menuLimit,
-                Contract = FoodContractImageState.NotRequired, ContractFailure = "",
+                Contract = FoodContractImageState.NotRequired, ContractFailure = "", RecoveryDetail = "",
                 CanServe = Owner(r)?.CanServe == true
             };
             if (contractMode != ContractMode.Active) return facts;
             if (!contractKeys.TryGetValue(r, out var key) || !registrations.TryGetValue(key, out var current) || !ReferenceEquals(current, r))
             { facts.Contract = FoodContractImageState.Pending; return facts; }
             var image = contracts.Image(key);
-            if (facts.ContractRefused) facts.Recovery = contracts.RecoveryStatus(key, SaveGameManager.Current.Day * 24L + SaveGameManager.Current.Hour);
+            if (facts.ContractRefused)
+            {
+                facts.Recovery = contracts.RecoveryStatus(key, SaveGameManager.Current.Day * 24L + SaveGameManager.Current.Hour);
+                facts.RecoveryDetail = contracts.RecoveryDetail(key);
+            }
             if (contracts.Serving(key) != null) facts.Contract = FoodContractImageState.Serving;
             else if (image != null && !image.Passed)
             {

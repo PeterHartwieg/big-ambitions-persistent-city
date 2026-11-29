@@ -487,7 +487,7 @@ internal sealed class ContractWorld
         var native = new List<FoodNativeHolder>();
         foreach (var h in s.Holders.Values)
         {
-            if (!Items.TryGetValue(h.itemName, out var d)) continue;
+            if (!Items.TryGetValue(h.itemName, out var d) || UnmetRequirements.ContainsKey(h.id)) continue;
             if (d.tags?.Contains(RegisterTag) == true && !UnstaffedCounters.Contains(h.id)) native.Add(new FoodNativeHolder(h, null, false, true));
             if (d.showcase && h.cargoInstances.Count >= 1 && h.cargoInstances[0].amount > 0 && s.Menu.Contains(h.cargoInstances[0].itemName)
                 && !OmittedByNative.Contains(h.id))
@@ -500,6 +500,7 @@ internal sealed class ContractWorld
     }
     public readonly HashSet<string> UnstaffedCounters = new HashSet<string>(StringComparer.Ordinal);
     public readonly HashSet<string> OmittedByNative = new HashSet<string>(StringComparer.Ordinal);
+    public readonly Dictionary<string, string> UnmetRequirements = new Dictionary<string, string>(StringComparer.Ordinal);
     public readonly List<FoodNativeHolder> ExtraNative = new List<FoodNativeHolder>();
 
     private void Recover(Shop s)
@@ -507,15 +508,30 @@ internal sealed class ContractWorld
         if (!Refused.ContainsKey(s.Key)) return;
         bool handoff = !s.Row.Managed && !s.Row.OwnsHour(Hour);
         if (Coordinator.RecoveryGate(s.Key, Hour, handoff, s.LiveCustomers) != FoodRecoveryRefusal.None) return;
+        var stop = RecoveryBlock(s, out string detail);
+        if (stop != FoodRecoveryRefusal.None) { Coordinator.RecoveryStopped(s.Key, stop, detail); return; }
+        Refused.Remove(s.Key); Coordinator.Recovered(s.Key);
+    }
+    private FoodRecoveryRefusal RecoveryBlock(Shop s, out string detail)
+    {
+        detail = "";
         var image = Coordinator.Image(s.Key)!;
-        if (!SupportedBusiness(s) || s.Closed || !(image.Stamp is ShopContractStamp st) || !s.Stamp().Matches(st)) return;
+        if (!SupportedBusiness(s)) return FoodRecoveryRefusal.Unsupported;
+        if (s.Closed) return FoodRecoveryRefusal.Closed;
+        if (!(image.Stamp is ShopContractStamp st) || !s.Stamp().Matches(st)) return FoodRecoveryRefusal.Stamp;
         var epoch = new FoodDefinitionEpoch(); epoch.Begin();
         var live = new Live(this, s);
-        if (FoodContractRecheck.Structure(image, live, epoch) != FoodContractRecheckRefusal.None
-            || FoodContractRecheck.Prices(image, live) == FoodPriceVerdict.Refused) return;
+        var structure = FoodContractRecheck.Structure(image, live, epoch);
+        if (structure != FoodContractRecheckRefusal.None) { detail = structure.ToString(); return FoodRecoveryRefusal.Structure; }
+        if (FoodContractRecheck.Prices(image, live) == FoodPriceVerdict.Refused) return FoodRecoveryRefusal.Price;
         var native = NativeSetup(s);
-        if (FoodHolderReconciliation.Check(image, native, s.Menu, stock => ((Cargo)stock).amount) != FoodReconciliationRefusal.None) return;
-        Refused.Remove(s.Key); Coordinator.Recovered(s.Key);
+        var reconciliation = FoodHolderReconciliation.Check(image, native, s.Menu, stock => ((Cargo)stock).amount, out int omitted);
+        if (reconciliation == FoodReconciliationRefusal.None) return FoodRecoveryRefusal.None;
+        detail = reconciliation.ToString();
+        if (omitted >= 0 && s.Holders.TryGetValue(image.Holders[omitted].HolderId, out var holder))
+            detail += UnmetRequirements.TryGetValue(holder.id, out var requirement)
+                ? ": " + holder.itemName + " has an unmet furniture requirement " + requirement : ": " + holder.itemName;
+        return FoodRecoveryRefusal.NativeSupply;
     }
 
     public List<(string Key, FoodContractBoundary.Outcome Outcome)> Boundary(long hour, bool drained = true)

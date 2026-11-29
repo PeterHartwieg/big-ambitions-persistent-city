@@ -297,7 +297,11 @@ namespace PersistentCity.Core
     {
         public static FoodReconciliationRefusal Check(FoodContractImage image, IReadOnlyList<FoodNativeHolder> native,
             IReadOnlyList<string> menu, Func<object, int> liveAmount)
+            => Check(image, native, menu, liveAmount, out _);
+        public static FoodReconciliationRefusal Check(FoodContractImage image, IReadOnlyList<FoodNativeHolder> native,
+            IReadOnlyList<string> menu, Func<object, int> liveAmount, out int omittedHolder)
         {
+            omittedHolder = -1;
             var holders = image.Holders;
             var marks = image.Marks(out int epoch);
             for (int n = 0; n < native.Count; n++)
@@ -318,6 +322,7 @@ namespace PersistentCity.Core
             {
                 var h = holders[i];
                 if (h.IsBagCounter || h.Stock == null || marks[i] == epoch || !Contains(menu, h.ResourceId) || liveAmount(h.Stock) <= 0) continue;
+                omittedHolder = i;
                 return FoodReconciliationRefusal.OmittedPositiveHolder;
             }
             return FoodReconciliationRefusal.None;
@@ -331,7 +336,11 @@ namespace PersistentCity.Core
 
     public enum FoodContractReadiness { Ready, NoImage, Failed, Stale, Catalogue, Refused, Budget, Gate }
 
-    public enum FoodRecoveryRefusal { None, NotRefused, SameHour, NoFreshImage, HandoffPending, LiveNativeCustomers }
+    public enum FoodRecoveryRefusal
+    {
+        None, NotRefused, SameHour, NoFreshImage, HandoffPending, LiveNativeCustomers,
+        Unsupported, Closed, Inaccessible, BagPolicy, Stamp, Structure, Price, Catalogue, NativeSupply
+    }
 
     public sealed class FoodContractCoordinator
     {
@@ -346,6 +355,7 @@ namespace PersistentCity.Core
             internal bool Invalidated, Preparing, PrepareQueued, RecoveryQueued, RefusedOwned;
             internal long RefusedHour = -1, LastRecoveryHour = -1, RefusedSequence = -1, ImageSequence = -1;
             internal FoodRecoveryRefusal LastRecoveryRefusal = FoodRecoveryRefusal.None;
+            internal string LastRecoveryDetail = "";
             internal bool FreshSinceRefusal
                 => Image != null && Image.Passed && !Invalidated
                    && (Image.BuiltHour > RefusedHour || !RefusedOwned && ImageSequence > RefusedSequence);
@@ -489,7 +499,7 @@ namespace PersistentCity.Core
             var e = Track(key);
             if (e == null) return;
             Refusals++;
-            if (e.RefusedHour < 0) { e.RefusedHour = hour; e.RefusedOwned = everOwned; e.LastRecoveryRefusal = FoodRecoveryRefusal.None; }
+            if (e.RefusedHour < 0) { e.RefusedHour = hour; e.RefusedOwned = everOwned; e.LastRecoveryRefusal = FoodRecoveryRefusal.None; e.LastRecoveryDetail = ""; }
             else e.RefusedOwned |= everOwned;
             e.RefusedSequence = Publishes;
         }
@@ -497,8 +507,16 @@ namespace PersistentCity.Core
         public FoodRecoveryRefusal RecoveryGate(string key, long hour, bool handoffComplete, bool liveNativeCustomers)
         {
             if (!entries.TryGetValue(key, out var e) || e.RefusedHour < 0) return FoodRecoveryRefusal.NotRefused;
+            e.LastRecoveryDetail = "";
             return e.LastRecoveryRefusal = Gate(e, hour, handoffComplete, liveNativeCustomers);
         }
+        public void RecoveryStopped(string key, FoodRecoveryRefusal reason, string detail)
+        {
+            if (!entries.TryGetValue(key, out var e) || e.RefusedHour < 0) return;
+            e.LastRecoveryRefusal = reason; e.LastRecoveryDetail = detail ?? "";
+        }
+        public string RecoveryDetail(string key)
+            => entries.TryGetValue(key, out var e) && e.RefusedHour >= 0 ? e.LastRecoveryDetail : "";
         private static FoodRecoveryRefusal Gate(Entry e, long hour, bool handoffComplete, bool liveNativeCustomers)
         {
             if (e.RefusedOwned && hour <= e.RefusedHour) return FoodRecoveryRefusal.SameHour;
