@@ -207,6 +207,19 @@ public sealed class RigObservabilityTests
     }
 
     [Fact]
+    public void AHoldBeforeSimulationAttachmentOnOurBoundClockShowsTheRoadNetworkLine()
+    {
+        bool ours = CalendarHold.HoldOwner(cityAttached: false, clockBoundToSave: true);
+        Assert.Equal(HudStatus.Held, Hud(preparing: true, ours: ours, waiting: .4259203));
+        Assert.Equal("Persistent City: calendar held 0 s while the road network is prepared. Ctrl+F8: details.",
+            CalendarHold.Line(new CalendarHoldFacts(false, false, 0, false, 0, 0, false, 480, .4259203)));
+        Assert.Equal(HudStatus.Preparing, Hud(preparing: true, ours: ours, waiting: 0));
+        Assert.Equal("", CalendarHold.ActiveLine(new CalendarHoldFacts(false, false, 0, false, 0, 0, false, 480, 0)));
+        Assert.Equal(HudStatus.Preparing, Hud(preparing: true, ours: CalendarHold.HoldOwner(false, false), waiting: .42));
+        Assert.True(CalendarHold.HoldOwner(true, false));
+    }
+
+    [Fact]
     public void ResidentPlanHoldShowsTheResidentsAndRoutesLine()
     {
         Assert.Equal(HudStatus.Held, Hud(waiting: 95, clipped: true));
