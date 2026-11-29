@@ -109,6 +109,9 @@ ROLLUP_RULE = [
 SEGMENT_KEY = 'segments'
 
 
+UNKNOWN_CHUNK = 'name it report-<chunk id>.json with a chunk id from --list-chunks that writes a report'
+
+
 def _chunk_id(path):
     m = re.fullmatch(r'report-(.+)\.json', Path(path).name)
     return m.group(1) if m else None
@@ -235,8 +238,7 @@ def rollup(named_reports, catalogue=None):
         seen_paths.add(key)
         chunk = _chunk_id(path)
         if chunk not in by_id or not by_id[chunk]['report']:
-            raise analyze.Refused(f'{path}: name it report-<chunk id>.json with a chunk id from --list-chunks '
-                                  'that writes a report')
+            raise analyze.Refused(f'{path}: {UNKNOWN_CHUNK}')
         if not isinstance(report, dict) or report.get('format') != analyze.REPORT_FORMAT:
             raise analyze.Refused(f'{path}: not a {analyze.REPORT_FORMAT} report')
         expected = {w['id'] for w in by_id[chunk]['windows']}
@@ -352,7 +354,7 @@ def main(argv=None):
                         help='chunk reports written by analyze.py, named report-<chunk id>.json')
     parser.add_argument('--rollup-dir', type=Path, action='append', default=[], metavar='DIR',
                         help="read the chunk catalogue's report-<chunk id>.json files present in DIR; other files are "
-                             'ignored and absent chunks stay not run')
+                             'ignored, any other report-*.json is refused, and absent chunks stay not run')
     parser.add_argument('--json-out', type=Path, required=True)
     parser.add_argument('--md-out', type=Path, required=True)
     args = parser.parse_args(argv)
@@ -368,6 +370,10 @@ def main(argv=None):
         for d in args.rollup_dir:
             if not d.is_dir():
                 raise analyze.Refused(f'{d}: not a directory')
+            known = {c['report'] for c in catalogue if c['report']}
+            stray = sorted(p for p in d.glob('report-*.json') if p.name not in known)
+            if stray:
+                raise analyze.Refused(f'{stray[0]}: {UNKNOWN_CHUNK}')
             paths += [d / c['report'] for c in catalogue if c['report'] and (d / c['report']).is_file()]
         for path in paths:
             try:

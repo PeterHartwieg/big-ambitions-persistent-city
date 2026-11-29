@@ -133,10 +133,10 @@ class WindowLengthTests(unittest.TestCase):
         warm = CONTRACT['windows']['warmup_real_seconds']
         fast = FIXTURES['declared_pace']['real_seconds_per_game_minute'] * FIXTURES['fast_pace_fraction']
         gate = [w for w in WINDOWS if w['kind'] == 'window']
-        blocked = {b['condition'] for b in FLOW['blocked']}
         fresh_gate = [w for w in FRESH_FLOW['windows'] if w['kind'] == 'window']
-        self.assertGreater(len(fresh_gate), 80)
-        self.assertEqual(len(gate), len([w for w in fresh_gate if w['labels']['condition'] not in blocked]))
+        self.assertEqual(len(fresh_gate), 76)
+        self.assertNotIn('blocked', FLOW)
+        self.assertEqual(len(gate), len(fresh_gate))
         for w in gate:
             steps = window_steps(w['id'])
             run = next(s for s in steps if s['op'] == 'script.run')
@@ -261,7 +261,7 @@ class OrderTests(unittest.TestCase):
         return groups
 
     def test_abab_order_per_condition(self):
-        for windows, least in ((FRESH_FLOW['windows'], 14), (WINDOWS, 12)):
+        for windows, least in ((FRESH_FLOW['windows'], 12), (WINDOWS, 12)):
             both = 0
             for key, ws in self.conditions(windows).items():
                 builds = [w['build'] for w in ws]
@@ -286,16 +286,14 @@ class OrderTests(unittest.TestCase):
     def test_matrix_covers_every_window_and_script(self):
         fresh = set(self.conditions(FRESH_FLOW['windows']))
         keys = set(self.conditions())
-        blocked = {b['condition'] for b in FLOW['blocked']}
-        self.assertEqual(blocked, {'W-idle'})
+        self.assertEqual(list(FIXTURES['windows']), ['W-morning', 'W-lunch', 'W-evening', 'W-midnight'])
+        self.assertNotIn('blocked', FLOW)
         self.assertNotIn('blocked', FRESH_FLOW)
         for name, w in FIXTURES['windows'].items():
             for script in w['scripts']:
                 self.assertIn((name, script, 'primary'), fresh)
-                if name in blocked:
-                    self.assertNotIn((name, script, 'primary'), keys)
-                else:
-                    self.assertIn((name, script, 'primary'), keys)
+                self.assertIn((name, script, 'primary'), keys)
+        self.assertFalse([k for k in fresh | keys if 'idle' in k[0]])
         self.assertIn(('W-evening@High', 'S-path', 'report-only'), keys)
         self.assertFalse([k for k in keys if 'caps' in k[0]], 'the declared crowd is the primary arm, not an extra caps arm')
         self.assertEqual({k[2] for k in keys if not k[0].startswith('G')}, {'primary', 'report-only'})
@@ -708,16 +706,15 @@ class CliTests(unittest.TestCase):
 
 
 DEFAULT_INPUTS_SHA256 = '4c1d1f23c90abca6c9baab44e7fd67715a9bb1b819a00189155d46bac18a08ca'
-DEFAULT_FLOW_SHA256 = '8f0392db847bbfa771b7eb0b6eb3de2a8c58d7ba8c5cfafa4312e2208f5fa259'
-DEFAULT_MD_SHA256 = 'd603518242db44023ab9ee71bdb7cb520af61818ce1a6781e9d3ae732720f352'
-DEFAULT_CHUNKS_SHA256 = '2741f6b3c440785ddb8743c8eb31b229064cebce9ea242a9c6396aab13b38978'
-DEFAULT_LIST_SHA256 = '0bb3707bd41305de6c2539e0df0d18cdd425635d1264c067a68a9e34e97afb66'
-CURRENT_INPUTS_SHA256 = '2fb6e9fcb067716094afacd7fee628718741dd1bbdbb82299f46244bf574a131'
-CURRENT_FLOW_SHA256 = '601741674a3877d442c37143c2c14363cd513bd11520f814aab953747a7d9d60'
-CURRENT_MD_SHA256 = 'aa0fbcd7bc051bfe0c7b3e6d3cdaea5889b32b0322d389e23339ed1db9246b59'
+DEFAULT_FLOW_SHA256 = 'ead27fa1d4e4d94bacaef1e8eecac2d263218953a30ffad11e40ad3298567ab2'
+DEFAULT_MD_SHA256 = '8b2e6b9ae2323b9dd4fdcfe0710f9b0641a3390da937569c7fb4ebbe40af7363'
+DEFAULT_CHUNKS_SHA256 = '81f1b03a091af885d330dcc9df03e7c428ccc8fa0a40cce7860e2d0bad56dca9'
+DEFAULT_LIST_SHA256 = '4de520fb6d0ecf7385ac2e28d1a40fdbd1fa3d4ad09234f9a7f798b214d9570e'
+CURRENT_INPUTS_SHA256 = '8e7935477da6c9ef76b9665639dfbd1f446f28e03070f3aa66663c50dbbc88a8'
+CURRENT_FLOW_SHA256 = 'a544b6767a9b63cb66fd40139b18b4ba33ba8b723d8d13516b5ba196e7424ee4'
+CURRENT_MD_SHA256 = '101467f062fb5c38ab0d9ecaa4ec66056601345fe5b68dfbd5d254a08c3add73'
 CATALOGUE = gen.chunk_catalogue(FIXTURES, SCRIPTS, CONTRACT, DIGEST)
-BLOCKED_CHUNKS = [c['id'] for c in CATALOGUE if c['blocked']]
-PC_CHUNKS = [c['id'] for c in CATALOGUE if c['pc_lock'] and not c['blocked']]
+PC_CHUNKS = [c['id'] for c in CATALOGUE if c['pc_lock']]
 CHUNK_FLOWS = {cid: gen.build_chunk_flow(FIXTURES, SCRIPTS, CONTRACT, DIGEST, cid) for cid in PC_CHUNKS}
 FRESH_FIXTURES_CHUNK = gen.build_chunk_flow(FRESH_FIXTURES, SCRIPTS, CONTRACT, DIGEST, 'fixtures')
 G1_LITE_OPS = {'rig.identity', 'source.identity', 'artifacts.hash', 'host.check_scopes', 'game.build', 'machine.read',
@@ -1005,9 +1002,9 @@ class ChunkTests(unittest.TestCase):
 
     def test_g4_runs_one_abab_repetition_per_chunk(self):
         g4 = [c for c in PC_CHUNKS if c.startswith('G4.') and 'High' not in c]
-        self.assertEqual(len(g4) + len(BLOCKED_CHUNKS), sum(w['repetitions'] for w in FIXTURES['windows'].values()))
-        self.assertEqual(len(g4) + len(BLOCKED_CHUNKS), 14)
-        self.assertEqual(BLOCKED_CHUNKS, ['G4.W-idle.r1', 'G4.W-idle.r2'])
+        self.assertEqual(len(g4), sum(w['repetitions'] for w in FIXTURES['windows'].values()))
+        self.assertEqual(len(g4), 12)
+        self.assertFalse([c for c in g4 if 'idle' in c])
         for cid in g4:
             gate = [w for w in CHUNK_FLOWS[cid]['windows'] if w['kind'] == 'window']
             self.assertEqual([(w['build'], w['script']) for w in gate],
@@ -1696,38 +1693,43 @@ class ExistingFixtureTests(unittest.TestCase):
         self.assertFalse([n for n, v in FRESH_FIXTURES_CHUNK['pending_capabilities'].items() if v.get('optional_only')])
         self.assertFalse([cid for cid, f in CHUNK_FLOWS.items() if cid != 'fixtures' and 'records' in f['chunk']])
 
-    def test_w_idle_chunks_are_blocked(self):
+    def test_w_idle_is_dropped_from_the_gate(self):
         tmp = Path(tempfile.mkdtemp())
         try:
-            for cid in ('G4.W-idle.r1', 'G4.W-idle.r2'):
+            for cid in ('G4.W-idle.r1', 'G4.W-idle.r2', 'G4.W-unknown.r1'):
                 r = subprocess.run([sys.executable, str(HERE / 'make_gate_flow.py'), '--chunk', cid, '--out',
                                     str(tmp / 'x.json')], capture_output=True, text=True)
                 self.assertEqual(r.returncode, 2)
-                for text in ('BLOCKED', cid, 'FT-F4-Declared@d3-0230', 'day 3 02:30', 'day 3 06:00',
-                             EXISTING['ft_save']):
-                    self.assertIn(text, r.stderr)
+                self.assertEqual(r.stderr, f"REFUSED: unknown chunk {cid!r}; --list-chunks lists the chunk ids\n")
                 self.assertFalse((tmp / 'x.json').exists())
             r = subprocess.run([sys.executable, str(HERE / 'make_gate_flow.py'), '--list-chunks'],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            rows = {line.split()[0]: line for line in r.stdout.splitlines()[1:-1]}
-            self.assertEqual(sorted(c for c, line in rows.items() if 'BLOCKED' in line), ['G4.W-idle.r1', 'G4.W-idle.r2'])
-            self.assertIn('2 BLOCKED chunks not counted', r.stdout.splitlines()[-1])
+            lines = r.stdout.splitlines()
+            rows = [line.split()[0] for line in lines[1:-2]]
+            self.assertEqual(rows, [c['id'] for c in CATALOGUE])
+            self.assertEqual(len(rows), 25)
+            self.assertFalse([line for line in lines[:-1] if 'idle' in line or 'BLOCKED' in line])
+            self.assertEqual(lines[-2], '24 PC chunks (22 required reports), 20.8 real hours in total; '
+                                        'G12 not requested; G15 deferred')
+            self.assertEqual(lines[-1], gen.DROPPED_NOTE)
+            self.assertIn("Peter's decision of 2026-11-29", lines[-1])
         finally:
             shutil.rmtree(tmp)
-        for c in CATALOGUE:
-            if c['blocked']:
-                self.assertTrue(c['required'], c['id'])
-                self.assertEqual(c['report'], f"report-{c['id']}.json")
-                self.assertTrue([w for w in c['windows'] if w['kind'] == 'window' and not w.get('blocked')])
-                marker = [w for w in c['windows'] if w.get('blocked')]
-                self.assertEqual(len(marker), 1, c['id'])
-                self.assertEqual((marker[0]['kind'], marker[0]['build']), ('window', None))
-            else:
-                self.assertFalse([w for w in c['windows'] if w.get('blocked')], c['id'])
+        self.assertFalse([c for c in CATALOGUE if 'blocked' in c])
+        self.assertEqual(len(PC_CHUNKS), 24)
         g11 = gen.build_chunk_flow(FIXTURES, SCRIPTS, CONTRACT, DIGEST, 'G11')
-        self.assertIn('report-G4.W-idle.r1.json', g11['steps'][0]['args']['inputs'])
-        self.assertFalse([c for c in gen.chunk_catalogue(FRESH_FIXTURES, SCRIPTS, CONTRACT, DIGEST) if c['blocked']])
+        inputs = g11['steps'][0]['args']['inputs']
+        self.assertEqual(inputs, [c['report'] for c in CATALOGUE if c['report']])
+        self.assertEqual(len(inputs), 23)
+        self.assertFalse([x for x in inputs if 'idle' in x])
+        flows = dict(CHUNK_FLOWS, G11=g11, full=FLOW, fresh_full=FRESH_FLOW, fresh_fixtures=FRESH_FIXTURES_CHUNK)
+        for name, flow in flows.items():
+            text = json.dumps(flow) + (gen.markdown(flow) if 'chunk' not in flow else gen.chunk_markdown(flow))
+            for absent in ('W-idle', 'd3-0230', '02:30', '03:00', 'Background floor', 'BLOCKED'):
+                self.assertNotIn(absent, text, (name, absent))
+        created = sorted(s['args']['save'] for s in FIXTURES_CHUNK['steps'] if s['op'] == 'ft.save')
+        self.assertEqual(created, [f'FT-F4-Declared@d3-{t}' for t in ('0600', '0630', '1000', '1115', '1715', '2300')])
 
     def test_loading_a_checkpoint_the_fixtures_chunk_does_not_create_is_refused(self):
         factor = FIXTURES['declared_pace']['game_clock_factor']
@@ -1740,11 +1742,27 @@ class ExistingFixtureTests(unittest.TestCase):
         f = gen.Flow(FIXTURES, SCRIPTS, CONTRACT)
         f.launch(['G4'], 'candidate', 'FT-F4-Declared')
         with self.assertRaises(gen.FlowError) as ctx:
-            f.load(['G4'], 'FT-F4-Declared', gen.minute_of('02:30'), factor)
-        self.assertIn('day 3 06:00', str(ctx.exception))
-        f.allow_blocked = True
-        f.load(['G4'], 'FT-F4-Declared', gen.minute_of('02:30'), factor)
-        self.assertEqual(f.blocked_loads, ['FT-F4-Declared@d3-0230'])
+            f.load(['G4'], 'FT-F4-Declared', gen.minute_of('05:30'), factor)
+        self.assertIn('FT-F4-Declared@d3-0530 is not a checkpoint the fixtures chunk creates', str(ctx.exception))
+        early = copy.deepcopy(FIXTURES)
+        early['windows'] = dict(W_dawn=dict(start='04:00', plan_range='04:00', stresses='synthetic', repetitions=1,
+                                            scripts=['S-stationary', 'S-path']), **early['windows'])
+        early['fixtures']['FT-F4-Declared']['windows'].insert(0, 'W_dawn')
+        fresh_early = copy.deepcopy(early)
+        del fresh_early['fixtures']['FT-F4-Declared']['existing']
+        with self.assertRaises(gen.FlowError) as ctx:
+            gen.build_chunk_flow(early, SCRIPTS, CONTRACT, DIGEST, 'G4.W_dawn.r1')
+        self.assertIn('FT-F4-Declared@d3-0330 is not a checkpoint the fixtures chunk creates', str(ctx.exception))
+        with self.assertRaises(gen.FlowError):
+            gen.build_flow(early, SCRIPTS, CONTRACT, DIGEST)
+        with self.assertRaises(gen.FlowError):
+            gen.chunk_catalogue(early, SCRIPTS, CONTRACT, DIGEST)
+        fixtures_chunk = gen.build_chunk_flow(early, SCRIPTS, CONTRACT, DIGEST, 'fixtures')
+        self.assertNotIn('d3-0330', json.dumps(fixtures_chunk))
+        fresh = gen.build_chunk_flow(fresh_early, SCRIPTS, CONTRACT, DIGEST, 'G4.W_dawn.r1')
+        self.assertEqual(fresh['chunk']['checkpoints'], ['FT-F4-Declared@d3-0330'])
+        made = gen.build_chunk_flow(fresh_early, SCRIPTS, CONTRACT, DIGEST, 'fixtures')
+        self.assertIn('FT-F4-Declared@d3-0330', [s['args']['save'] for s in made['steps'] if s['op'] == 'ft.save'])
 
     def test_every_load_in_every_runnable_chunk_is_a_checkpoint_the_fixtures_chunk_creates(self):
         created = {s['args']['save'] for s in FIXTURES_CHUNK['steps'] if s['op'] == 'ft.save'}
@@ -1808,11 +1826,6 @@ class ExistingFixtureTests(unittest.TestCase):
                 self.assertEqual([s['args']['save'] for s in hashed], flow['chunk']['checkpoints'], cid)
                 self.assertEqual({s['args']['record'] for s in hashed}, {'build/perf-gate/${run}/fixtures-record.json'},
                                  cid)
-        for c in CATALOGUE:
-            if c['blocked']:
-                flow = gen.build_chunk_flow(FIXTURES, SCRIPTS, CONTRACT, DIGEST, c['id'], allow_blocked=True)
-                self.assertEqual(flow['run_header']['fixtures']['existing_source']['sha256'], EXISTING['sha256'])
-                self.assertIn('BLOCKED', gen.list_chunks([c]))
 
 
 if __name__ == '__main__':

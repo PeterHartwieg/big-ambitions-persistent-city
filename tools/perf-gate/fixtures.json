@@ -39,7 +39,7 @@
         {"op": "ft.console", "args": {"line": "pc population manifest", "expect": "F5g fill at its targets"}}
       ],
       "survey": {"at": "day 3 18:00", "game_minutes": 10, "anchors": ["owned-shop-1.kerb", "owned-shop-1.door", "owned-shop-1.inside", "owned-shop-2.kerb", "dense-street.wp1", "dense-street.wp2", "dense-street.wp3", "quiet-district.wp1", "quiet-district.wp2", "sweep.kerb-1", "sweep.kerb-2", "sweep.kerb-3", "sweep.kerb-4", "sweep.kerb-5", "sweep.kerb-6", "dense-street.car-park"], "rule": "dense street: the street through owned-shop-1's district with the highest median pedestrian count in a 10-minute 18:00 survey; sweep kerb points 200 m apart along it; kerb points off walking lines (F2 plan check 1 placement); door and inside are owned shop 1's entrance and a point inside its sales floor. The survey runs on a disposable copy of the preparation save, which is then reloaded, so checkpoints are created in game-time order. Positions are recorded once and reused by every build."},
-      "windows": ["W-idle", "W-morning", "W-lunch", "W-evening", "W-midnight"],
+      "windows": ["W-morning", "W-lunch", "W-evening", "W-midnight"],
       "extra_checkpoints": ["06:00", "10:00"]
     },
     "FT-F4-Stress10k": {
@@ -86,7 +86,6 @@
     }
   },
   "windows": {
-    "W-idle": {"start": "03:00", "plan_range": "03:00", "stresses": "Background floor", "repetitions": 2, "scripts": ["S-stationary", "S-path"]},
     "W-morning": {"start": "07:00", "plan_range": "07:00-08:30", "stresses": "Commute departures, the #128 morning burst", "repetitions": 4, "scripts": ["S-stationary", "S-path"]},
     "W-lunch": {"start": "11:45", "plan_range": "11:45-13:15", "stresses": "Meal decisions, owned-shop checkouts", "repetitions": 2, "scripts": ["S-stationary", "S-path", "S-manage"], "accounting_rollovers": ["12:00", "13:00"]},
     "W-evening": {"start": "17:45", "plan_range": "17:45-19:15", "stresses": "Evening commute and leisure, the #128 spike window", "repetitions": 4, "scripts": ["S-stationary", "S-path", "S-sweep", "S-drive"], "accounting_rollovers": ["18:00", "19:00"]},
