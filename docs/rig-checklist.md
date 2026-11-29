@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **29 November, Mac (rig 29a), build `55bc66ea`**. PR #396 checks recorded 2 PASS / 1 PARTIAL / 0 FAIL / 1 NOT RUN. Same-process reload and cold startup passed. Recorder-off mod-work p95 was 2.5828 ms. [29a results](#rig-results---29-november-2026-mac-rig-29a-pr-396-checks-at-55bc66ea).
 - **29 November p, PC (rig persistent-city-rig-2026-11-29p-pc), build `c4572d88`**. F4f fixtures chunk FAIL in preflight. The rig requires a loaded FT city for the pre-load `pcsave` extraction. 0/6 checkpoints verified. [29p results](#rig-results---29-november-2026-pc-rig-persistent-city-rig-2026-11-29p-pc-f4f-gate-chunk-fixtures-at-c4572d88).
 - **26 November, Mac (rig 17z), build `566c14e4`**. E6 check 13 re-check after #380. 3 PASS / 0 PARTIAL / 0 FAIL / 0 NOT RUN across three required windows. Highest required mod-work p95 was 3.2598 ms. [17z results](#rig-results---26-november-2026-mac-rig-17z-e6-check-13-re-check-after-380-at-566c14e4).
 - **25 November h, Mac (rig 17y), build `821af7e2`**. E6 check 13 FAIL. 11 PASS / 0 PARTIAL / 2 FAIL / 0 NOT RUN across 13 windows. The highest valid mod-work p95 was 14.2590 ms. [25h results](#rig-results---25-november-2026-h-mac-rig-17y-e6-check-13-performance-window-at-821af7e2).
@@ -28531,3 +28532,50 @@ Zero performance windows were planned or recorded. Clean-frame count, duration, 
 The player was stopped at entry and exit. Agent1 was free with pending 0 at both checks. No lease was acquired and no `on_stop` resource precondition was met. No mod or profile staging, setting changes, autosave changes, priority changes, sampler, trace, fixture copies or checkpoint saves occurred. The post-quit strict log check had no player session to inspect. The rig install receipt retained SHA-256 `0d9e8a6e23e08fa1c26a8a99b901858d45b86162095968dd2a2c4d91a19bdbc1`. The source save rehashed to its pinned digest. Neither Sunday fixtures record path contained a record. P published no fixtures record for later chunks.
 
 Refs #388 #390 #391
+
+## Rig results - 29 November 2026 (Mac, rig 29a): PR #396 checks at 55bc66ea
+
+**2 PASS / 1 PARTIAL / 0 FAIL / 1 NOT RUN.** Checks 1 and 2 passed. The checkout tracker reset with an owned shop, and the Unknown latch remains unverified.
+
+The Mac rig rebuilt `55bc66ea4f86d40855890baba39900526f41f226` for game build 3682. It used the windowed isolated player with `--rig-test` and bridge commands only. `call save` created the disposable `FT RIGTMP-29a-Reload` from the sealed GR5 fixture. The bridge exposes `load` for the Main Menu round trip and has no separate Main Menu or Continue method. The log confirms the menu transition and `ps` confirms the PID. Times below are CET and come from the log watcher and bridge replies.
+
+| Input | SHA-256 |
+| --- | --- |
+| Fresh `PersistentCity.dll` | `ecc28228b99bc53ff0185d7b911c641a61f07912de052e56bcab46595a283bae` |
+| Previously staged `PersistentCity.dll` | `7ce69852cfe882684faac0cf23e9fc914be1faf066b8346adb10ddc375c86ce4` |
+| RLO 1.0.35 `RealLifeOverhaul.dll` | `626e9f8e4f4f95d735711635b9c269f33ad356897d3d943af929a7d965ba97ba` |
+| Street Food 0.10.12 `FoodTrucks.dll` | `7771637dcfcc254544548c72d8a84de56acb6f4863a4c47111f0376c3494c0f4` |
+| Live `AgentRigOps.dll` | `8f1242214b7a09c08b54d54b9fef174abd48b36f2c8af2e509a5583eadda11b3` |
+| Sealed `FT GR5 13f Timing v1` | `2c7049452e843925399c5d8e7cb3460cf7304d6ecb9439258881d437b79fe6c4` |
+
+The agent-rig checkout was `f404bd56c2529115d67c6a82f15bee9457b516bc` (#140). The live overlay matched the build artifact and carried informational revision `cb4871472ff601570bd8635d53152f681b22c0ff`. Staging used `install-mac.py --stage-mod PersistentCity` with receipt backup `20261129T091226Z`. Save schema was 1 and FoodChoicePriceWeight was 1.2.
+
+### In-game checks
+
+| Check | Verdict | Player PID | Game clock | Key evidence (CET) |
+| --- | --- | --- | --- | --- |
+| 1a. Natural reload | PASS | 44444 → 44444 | Day 2 15:00 saved, loaded and activated → 15:15 at +61 s | First NotReady and waiting at 10:15:43. Ready at 10:15:51, 7.5 s after first NotReady. Key match and `Persistent population active` at 10:15:53. |
+| 1b. Slow RLO reload | PASS | 44444 → 44444 | Day 2 15:16.58738 saved, loaded, held unpaused at +40 s and activated → 15:17 at 10:20:23 | Load done 10:18:38. Ready at 10:19:20, 41.7 s after load done. Key match and `Persistent population active` at 10:19:25. The epoch was attached with no stop pending. |
+| 2. Healthy cold startup | PASS | 44444 stopped → 56123 | Menu → day 2 15:16 at load and activation | `Waiting for RLO to finish starting its city population` at 10:38:19. Ready at 10:38:30 and active at 10:38:32. No Social Media instruction through activation. |
+| 3. HUD layout | NOT RUN | — | — | Reserved for Peter's visual playtest. The installed `window` helper exposed window status and had no screenshot action. |
+| 4. Checkout tracker per city | PARTIAL | 56123 → 56123 | Day 1 09:15 → 09:15 | The owned coffee shop was present in both cities. A logged Living Population off and on at 10:47:43 and 10:47:45 and reported two toggles at 10:47:47. B activated at 10:49:31 and read Living Population on with zero carried toggles. |
+
+Both successful reloads matched `rlo:0.40.4:3c8b6b2a5b0c` and logged neither early clock release nor accounting epoch loss. In 1b the clock was unpaused at 1× during the wait, with 362 held ordinary ticks and 11.36 withheld game minutes in the accounting readback.
+
+Informational 1c held Social Media off on PID 56123. At 10:42:00 the log issued one timeout warning, `Persistent City startup is still waiting after 120 seconds (RLO Off); native time is released`. The accompanying status gave the Social Media instruction at that point. The clock reached day 2 15:19 before re-enabling Social Media and the crossed reload logged the expected `Accounting input epoch was lost` at 10:42:07, at 15:21.
+
+The 08:00 `FT-E6-Vendors-base` snapshot had an active checkout capability but no published food scope yet. The rig advanced its disposable `FT RIGTMP-29a-Checkout` to 09:15 to verify the scope at 18 4th Avenue. The seed SHA-256 was `4bf00a225b1e4ed20eb66ae2095752c0e77bcc138ff57ba476bdbb330e1ff796`. A returned Living Population to on before B loaded. The live `rlo_option` schema accepts Boolean values only. Check 4 needs an op that can make Persistent City's in-city living read return Unknown to exercise the no-further-acquisitions latch. The fresh tracker showed up in the reset count and retained scope. The `at city load` line was absent in both cities because the initial and refreshed reads agreed. B had no Unknown or no-further-shop message.
+
+### Recorder-off performance
+
+The 1× window ran for 180.565 real seconds with complete coverage and 7,530 valid frames. Day 2 advanced from 15:18 to 16:14. **Mod-work p95 passed at 2.5828 ms** (max 26.6674 ms, 0 ≥30 ms spikes, 0 retained, no truncation). Whole-frame p95/max were 33.4462/350.961 ms. The shared Mac waited 13 min 30 s until the one-minute load fell from 24.26 to 7.61. Start and end load averages were 7.61/12.16/15.03 → 5.52/9.71/13.48. Timings are provisional.
+
+The native save counter recorded 1,949 declined attempts and zero allowed saves during the window. A rig-only follow-up could suppress repeat scheduling of declined recovery autosaves while leaving the native save guard in place. No timing cost was attributed to those attempts.
+
+### Restore and log gate
+
+Native autosave preferences read 5 minutes, 3 saves and `prevent_autosave: false` before and after. The rig guard was verified after each load and before and after the performance window. Social Media returned to `stored: 1, live: true, original_saved: false`. Living Population returned to `stored: null, live: true, original_saved: false`.
+
+The rig deleted both disposables with `after.exists: false` and no remaining sidecars. It stopped both player sessions through the bridge and verified both PIDs had exited. The original receipt, isolated preferences, all 2,146 SaveGames file hashes and all 278 ModsLocal file hashes matched the baseline. The previous Persistent City DLL and live AgentRigOps DLL matched their original hashes. The receipt backup was retained and the lease ended at `held: false, pending: 0`.
+
+Both full and strict post-quit log checks exited 0 on the built-in always-on rules. Quit markers were at 10:37:10 and 10:51:21 CET. The RLO `ArgumentNullException` through `CustomerDraw` and `PopulationDirector.OnDestroy` from the playtest was absent from both post-quit logs. Raw evidence is in the run directory `persistent-city-rig-2026-11-29a-mac`.
