@@ -115,6 +115,45 @@ public sealed class Gr5RetimeReleaseTests
     }
 
     [Fact]
+    public void HiddenTravelReleasesOnceThenSkipsRepeatedSuspendWorkAndReacquiresAfterwards()
+    {
+        var (bodies, pool, city, _) = WalkerCity(24);
+        using (bodies)
+        {
+            Assert.True(pool.Active.Count >= 4, pool.Active.Count.ToString());
+            double minute = city.State.Minute;
+            const int frames = 200;
+            try
+            {
+                NativeTravelPace.HiddenTravel = true;
+                bodies.BeforeAdvance(); bodies.Update();
+                Assert.False(bodies.HasBodies);
+                Assert.Empty(pool.Active);
+                Assert.Equal(1, bodies.HiddenTravelSuspends);
+                long idleBefore = bodies.HiddenTravelIdleFrames, refreshesBefore = city.OptionalStopRefreshes;
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < frames; i++) { Time.Next(1 / 60f); bodies.BeforeAdvance(); bodies.Update(); }
+                long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                long refreshes = city.OptionalStopRefreshes - refreshesBefore;
+                Assert.Equal(1, bodies.HiddenTravelSuspends);
+                Assert.Equal(idleBefore + 2 * frames, bodies.HiddenTravelIdleFrames);
+                Assert.Equal(0, refreshes);
+                long legacyRefreshes = city.OptionalStopRefreshes, legacyBefore = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < frames; i++) { bodies.ObserveForSave(); bodies.Suspend(); bodies.ObserveForSave(); bodies.Suspend(); }
+                long legacy = GC.GetAllocatedBytesForCurrentThread() - legacyBefore;
+                legacyRefreshes = city.OptionalStopRefreshes - legacyRefreshes;
+                Assert.Equal(2 * frames, legacyRefreshes);
+                Console.WriteLine("hidden-travel idle frame: optional-stop refreshes " + legacyRefreshes / frames + " -> " + refreshes / frames
+                    + "; physical allocations " + (bytes + legacy) / frames + " B -> " + bytes / frames + " B");
+            }
+            finally { NativeTravelPace.HiddenTravel = false; }
+            Assert.False(bodies.HasBodies);
+            for (int i = 0; i < 240 && !bodies.HasBodies; i++) { minute += 1 / 180.0; city.AdvanceTo(minute); Time.Next(1 / 60f); bodies.Update(); }
+            Assert.True(bodies.HasBodies, "bodies return after hidden travel ends");
+        }
+    }
+
+    [Fact]
     public void AnUnboundedSliceReleasesEveryBodyLikeSuspend()
     {
         var (sliced, pool) = Walkers(24);

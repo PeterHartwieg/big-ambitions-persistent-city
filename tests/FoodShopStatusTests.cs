@@ -1,0 +1,75 @@
+using PersistentCity.Core;
+using Xunit;
+
+namespace PersistentCity.Tests;
+
+public sealed class FoodShopStatusTests
+{
+    private static FoodShopFacts OpenOwnerStaffedBurgerShop() => new()
+    {
+        CheckoutEligible = true, RentedByPlayer = true, Established = true, AvailableForRent = false,
+        TypeKnown = true, FullService = true, EntranceFee = false, Bags = FoodBagPolicy.PaperBags,
+        MenuCount = 1, MenuLimit = FoodMenuPolicy.LiveMaximumOffers,
+        Contract = FoodContractImageState.Serving, ContractFailure = "", CanServe = true
+    };
+
+    [Fact]
+    public void ValidOpenOwnerStaffedFastFoodBurgerShopIsIncluded()
+    {
+        var shop = OpenOwnerStaffedBurgerShop();
+        Assert.True(FoodShopStatus.SupportedBusiness(shop));
+        Assert.Equal("", FoodShopStatus.Explain(shop));
+        Assert.Equal(FoodLiveMenuRefusal.None, FoodMenuPolicy.LiveMenu(new[] { FoodProducts.Burger }, null));
+    }
+
+    [Fact]
+    public void NewlyOpenedBurgerShopIsNeverReportedAsAnUnsupportedType()
+    {
+        var shop = OpenOwnerStaffedBurgerShop();
+        shop.Bags = FoodBagPolicy.Unknown;
+        Assert.Equal(FoodShopStatus.BagPolicyPending, FoodShopStatus.Explain(shop));
+        shop = OpenOwnerStaffedBurgerShop(); shop.Contract = FoodContractImageState.Pending;
+        Assert.Equal(FoodShopStatus.ContractPending, FoodShopStatus.Explain(shop));
+        shop = OpenOwnerStaffedBurgerShop(); shop.CanServe = false;
+        Assert.Equal(FoodShopStatus.AccountingBoundary, FoodShopStatus.Explain(shop));
+        shop = OpenOwnerStaffedBurgerShop(); shop.Established = false;
+        Assert.Equal(FoodShopStatus.NotEstablished, FoodShopStatus.Explain(shop));
+        shop = OpenOwnerStaffedBurgerShop(); shop.ContractRefused = true;
+        Assert.Equal(FoodShopStatus.ContractRefused, FoodShopStatus.Explain(shop));
+        shop = OpenOwnerStaffedBurgerShop(); shop.Contract = FoodContractImageState.Failed; shop.ContractFailure = "CargoShape";
+        Assert.Equal("Excluded: food contract refused (CargoShape); waiting for a recovery boundary", FoodShopStatus.Explain(shop));
+    }
+
+    [Theory]
+    [InlineData("no paper bags")]
+    [InlineData("entrance fee")]
+    [InlineData("self service")]
+    [InlineData("unknown type")]
+    public void GenuinelyUnsupportedBusinessTypesKeepTheUnsupportedReason(string variant)
+    {
+        var shop = OpenOwnerStaffedBurgerShop();
+        switch (variant)
+        {
+            case "no paper bags": shop.Bags = FoodBagPolicy.NoPaperBags; break;
+            case "entrance fee": shop.EntranceFee = true; break;
+            case "self service": shop.FullService = false; break;
+            default: shop.TypeKnown = false; shop.FullService = false; break;
+        }
+        Assert.False(FoodShopStatus.SupportedBusiness(shop));
+        Assert.Equal(FoodShopStatus.Unsupported, FoodShopStatus.Explain(shop));
+        Assert.Equal("Excluded: unsupported menu or business type", FoodShopStatus.Unsupported);
+    }
+
+    [Fact]
+    public void UnsupportedMenusStayExcluded()
+    {
+        Assert.Equal(FoodLiveMenuRefusal.OriginalThreeGuard, FoodMenuPolicy.LiveMenu(new[] { FoodProducts.Burger, "ba:itemname_kabob" }, null));
+        Assert.Equal(FoodLiveMenuRefusal.Empty, FoodMenuPolicy.LiveMenu(System.Array.Empty<string>(), null));
+        var shop = OpenOwnerStaffedBurgerShop(); shop.MenuCount = shop.MenuLimit + 1;
+        Assert.StartsWith("Excluded: more than", FoodShopStatus.Explain(shop));
+        shop = OpenOwnerStaffedBurgerShop(); shop.RentedByPlayer = false;
+        Assert.Equal(FoodShopStatus.NotPlayerBusiness, FoodShopStatus.Explain(shop));
+        shop = OpenOwnerStaffedBurgerShop(); shop.CheckoutEligible = false;
+        Assert.Equal(FoodShopStatus.CheckoutUnavailable, FoodShopStatus.Explain(shop));
+    }
+}

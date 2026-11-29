@@ -89,6 +89,15 @@ namespace PersistentCity.Core
             return units.Sign < 0 ? "-" + text : text;
         }
         public override string ToString() => ToCentsText();
+        public static string DollarsText(BigInteger units)
+        {
+            var magnitude = BigInteger.Abs(units);
+            var cents = BigInteger.DivRem(magnitude, UnitsPerCent, out var remainder);
+            if (remainder * 2 >= UnitsPerCent) cents += 1;
+            var whole = BigInteger.DivRem(cents, 100, out var fraction);
+            string text = "$" + whole.ToString(CultureInfo.InvariantCulture) + "." + ((int)fraction).ToString("00", CultureInfo.InvariantCulture);
+            return units.Sign < 0 && !cents.IsZero ? "-" + text : text;
+        }
 
         public static bool TryParseCents(string text, int maximumFractionDigits, out Money value)
         {

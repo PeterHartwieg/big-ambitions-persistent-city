@@ -79,6 +79,19 @@ namespace PersistentCity.Core
 
     public enum NativeMouseAction { Allow, Suppress, SuppressAndReleaseHolds }
 
+    public static class InspectorPointerGate
+    {
+        public static bool DrawsHover(bool visible, bool fresh, bool hovered, bool hoveredIsSelected)
+            => visible && fresh && hovered && !hoveredIsSelected;
+
+        public static bool OpensOnPress(bool guardInstalled, bool guardDecidedThisFrame, bool guardOwnedThisPress,
+            bool normalView, bool nativeUiUnderPointer)
+            => guardInstalled && guardDecidedThisFrame ? guardOwnedThisPress : normalView && !nativeUiUnderPointer;
+
+        public static bool OnPanel(bool fresh, float panelWidth, bool panelContainsPointer)
+            => fresh && panelWidth > 0 && panelContainsPointer;
+    }
+
     public sealed class InspectorPointerGesture
     {
         public bool Owned { get; private set; }

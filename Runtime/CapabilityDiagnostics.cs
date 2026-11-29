@@ -178,8 +178,8 @@ namespace PersistentCity.Runtime
             if (!ReferenceEquals(save, SaveGameManager.Current)) return "Excluded: another save is loaded";
             if (CheckoutRefusal != null) return NativeFoodContractSpec.CheckoutScopeReason(CheckoutRefusal);
             if (supplyExclusions.TryGetValue(placeId, out var excluded)) return excluded;
-            if (!registrations.TryGetValue(placeId, out var reg)) return "Excluded: unsupported menu or business type";
-            if (refusedContracts.TryGetValue(reg, out _)) return "Excluded: food contract refused; waiting for a recovery boundary";
+            if (!registrations.TryGetValue(placeId, out var reg)) return FoodShopStatus.NotObserved;
+            if (refusedContracts.TryGetValue(reg, out _)) return FoodShopStatus.ContractRefused;
             var menu = reg.cachedAvailableProducts;
             if (menu == null || menu.Count == 0) return "Excluded: empty menu";
             bool historical = true;

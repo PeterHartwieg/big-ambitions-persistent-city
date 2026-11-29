@@ -240,8 +240,45 @@ namespace PersistentCity.Runtime
             if (!r.RentedByPlayer || !r.HasEstablishedBusiness || r.AvailableForRent) return false;
             if (LiveMenu(r) != FoodLiveMenuRefusal.None) return false;
             var type = BusinessTypeHelper.GetData(r.businessTypeName);
-            return type?.simulator?.GetType() == typeof(FullServiceBusinessSimulator) && !type.hasEntranceFee
+            if (type == null) return false;
+            if (!authoredBagPolicies.TryGetValue(type, out _)) CacheBagPolicy(r);
+            return type.simulator?.GetType() == typeof(FullServiceBusinessSimulator) && !type.hasEntranceFee
                 && authoredBagPolicies.TryGetValue(type, out var bags) && bags.Bags;
+        }
+        private FoodShopFacts ShopFacts(BuildingRegistration r)
+        {
+            var type = string.IsNullOrWhiteSpace(r.businessTypeName) ? null : BusinessTypeHelper.GetData(r.businessTypeName);
+            var bags = FoodBagPolicy.Unknown;
+            if (type != null && authoredBagPolicies.TryGetValue(type, out var cached) && cached != null)
+                bags = cached.Bags ? FoodBagPolicy.PaperBags : FoodBagPolicy.NoPaperBags;
+            var facts = new FoodShopFacts
+            {
+                CheckoutEligible = checkout.Eligible, ContractRefused = refusedContracts.TryGetValue(r, out _),
+                RentedByPlayer = r.RentedByPlayer, Established = r.HasEstablishedBusiness, AvailableForRent = r.AvailableForRent,
+                TypeKnown = type != null, FullService = type != null && type.simulator != null && type.simulator.GetType() == typeof(FullServiceBusinessSimulator),
+                EntranceFee = type != null && type.hasEntranceFee, Bags = bags,
+                MenuCount = r.cachedAvailableProducts == null ? 0 : r.cachedAvailableProducts.Count, MenuLimit = menuLimit,
+                Contract = FoodContractImageState.NotRequired, ContractFailure = "",
+                CanServe = NativeFoodOwnership.Find(r)?.CanServe == true
+            };
+            if (contractMode != ContractMode.Active) return facts;
+            if (!contractKeys.TryGetValue(r, out var key) || !registrations.TryGetValue(key, out var current) || !ReferenceEquals(current, r))
+            { facts.Contract = FoodContractImageState.Pending; return facts; }
+            var image = contracts.Image(key);
+            if (contracts.Serving(key) != null) facts.Contract = FoodContractImageState.Serving;
+            else if (image != null && !image.Passed)
+            {
+                facts.Contract = FoodContractImageState.Failed;
+                facts.ContractFailure = image.Eligibility.Refusal != FoodEligibilityRefusal.None ? image.Eligibility.Refusal.ToString()
+                    : image.Admission != CompleteFoodMenuRefusal.None ? image.Admission.ToString() : "no stock holder";
+            }
+            else facts.Contract = FoodContractImageState.Pending;
+            return facts;
+        }
+        private string ExclusionReason(BuildingRegistration r)
+        {
+            string reason = FoodShopStatus.Explain(ShopFacts(r));
+            return reason.Length == 0 || reason == FoodShopStatus.AccountingBoundary ? FoodShopStatus.Unsupported : reason;
         }
         public string ScopeStatus(string placeId)
         {
@@ -261,7 +298,8 @@ namespace PersistentCity.Runtime
                         : DynamicIntegrationRefusal + ": " + DynamicRefusalReason;
                 if (menu != FoodLiveMenuRefusal.None) return "Excluded: " + MenuRefusalText(menu);
             }
-            if (!registrations.TryGetValue(placeId, out var reg) || !SupportedMenu(reg)) return "Excluded: unsupported menu or business type";
+            if (!registrations.TryGetValue(placeId, out var reg)) return FoodShopStatus.NotObserved;
+            if (!SupportedMenu(reg)) return ExclusionReason(reg);
             var authority = NativeFoodOwnership.Find(reg);
             if (authority == null || !authority.CanServe) return "Waiting for a safe native accounting boundary";
             return "";

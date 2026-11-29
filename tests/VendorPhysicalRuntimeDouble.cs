@@ -109,7 +109,7 @@ namespace PersistentCity.Runtime
     internal static class RainHelper { internal static bool isRaining => false; }
     internal static class NativeTravelPace
     {
-        internal static bool HiddenTravel => false;
+        internal static bool HiddenTravel { get; set; }
         internal static Position Focus = new(100, 0, 0);
         internal static double WalkingMetresPerSecond => 1.4;
     }

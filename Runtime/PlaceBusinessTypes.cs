@@ -9,6 +9,7 @@ namespace PersistentCity.Runtime
     {
         private readonly BusinessTypeIndex businessTypes = new BusinessTypeIndex();
         private readonly Dictionary<string, string> liveBusinessTypes = new Dictionary<string, string>(StringComparer.Ordinal);
+        private readonly AddressKeyCache businessTypeKeys = new AddressKeyCache();
         private long businessTypeHour = long.MinValue;
         private double maxBusinessTypeMilliseconds;
 
@@ -18,7 +19,7 @@ namespace PersistentCity.Runtime
             if (reason == "hour" && hour == businessTypeHour) return;
             businessTypeHour = hour;
             long started = Stopwatch.GetTimestamp();
-            var changes = BusinessTypeRefresh.Apply(places, GamePlaces.ReadBusinessTypes(liveBusinessTypes));
+            var changes = BusinessTypeRefresh.Apply(places, GamePlaces.ReadBusinessTypes(liveBusinessTypes, businessTypeKeys), businessTypeKeys);
             if (changes.Any || reason != "hour") businessTypes.Rebuild(places);
             double milliseconds = (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
             maxBusinessTypeMilliseconds = Math.Max(maxBusinessTypeMilliseconds, milliseconds);

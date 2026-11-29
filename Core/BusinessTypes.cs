@@ -59,14 +59,14 @@ namespace PersistentCity.Core
 
     public static class BusinessTypeRefresh
     {
-        public static BusinessTypeChanges Apply(IReadOnlyList<Place> places, IReadOnlyDictionary<string, string> live)
+        public static BusinessTypeChanges Apply(IReadOnlyList<Place> places, IReadOnlyDictionary<string, string> live, AddressKeyCache? keys = null)
         {
             if (places == null || live == null) throw new ArgumentNullException(places == null ? nameof(places) : nameof(live));
             int opened = 0, closed = 0, changed = 0;
             foreach (var place in places)
             {
                 if (place.Kind == PlaceKind.Home) continue;
-                string? key = BusinessTypes.AddressKey(place.Id);
+                string? key = keys != null ? keys.PlaceKey(place.Id) : BusinessTypes.AddressKey(place.Id);
                 if (key == null) continue;
                 string now = live.TryGetValue(key, out var type) ? BusinessTypes.Normalize(type) : BusinessTypes.None;
                 if (now.Length > BusinessTypes.MaximumNameLength) now = BusinessTypes.None;
@@ -101,5 +101,45 @@ namespace PersistentCity.Core
         }
 
         public IReadOnlyList<string> PlacesOf(string type) => type != null && byType.TryGetValue(type, out var list) ? list : NoPlaces;
+    }
+
+    public sealed class AddressKeyCache
+    {
+        public const int MaximumPlaces = 65536;
+        private sealed class Building
+        {
+            internal Building(string street, int number, string key) { Street = street; Number = number; Key = key; }
+            internal readonly string Street;
+            internal readonly int Number;
+            internal readonly string Key;
+        }
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Building> buildings = new System.Runtime.CompilerServices.ConditionalWeakTable<object, Building>();
+        private readonly Dictionary<string, string?> places = new Dictionary<string, string?>(StringComparer.Ordinal);
+        public long BuildingKeyBuilds { get; private set; }
+        public long PlaceKeyBuilds { get; private set; }
+
+        public static string BuildingKey(string street, int number)
+            => "address:" + Uri.EscapeDataString(street) + ":" + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        public string BuildingKey(object owner, string street, int number)
+        {
+            if (owner == null) throw new ArgumentNullException(nameof(owner));
+            if (buildings.TryGetValue(owner, out var known) && known.Number == number && string.Equals(known.Street, street, StringComparison.Ordinal))
+                return known.Key;
+            if (known != null) buildings.Remove(owner);
+            var built = new Building(street, number, BuildingKey(street, number));
+            buildings.Add(owner, built); BuildingKeyBuilds++;
+            return built.Key;
+        }
+
+        public string? PlaceKey(string placeId)
+        {
+            if (placeId == null) return null;
+            if (places.TryGetValue(placeId, out var key)) return key;
+            if (places.Count >= MaximumPlaces) places.Clear();
+            key = BusinessTypes.AddressKey(placeId); PlaceKeyBuilds++;
+            places.Add(placeId, key);
+            return key;
+        }
     }
 }

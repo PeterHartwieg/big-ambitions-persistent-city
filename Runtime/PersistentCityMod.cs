@@ -445,7 +445,7 @@ namespace PersistentCity.Runtime
                     PhysicalAllocation.Begin(gcSampler);
                     try { RunPhysical(physicalUpdate ??= () => physical?.Update()); }
                     finally { PhysicalAllocation.End(GcAllocationSegment.PhysicalUnattributedWaiting); }
-                    inspector.Suspend(); return;
+                    SuspendInspector(); return;
                 }
                 long closureStarted = Stopwatch.GetTimestamp();
                 bool networkReady = simulation.TryRefreshTrafficClosures(frameBudget.Slice(UpdateCityClock.Elapsed(), ClockRetimeStages.SliceMilliseconds));
@@ -457,7 +457,7 @@ namespace PersistentCity.Runtime
                     PhysicalAllocation.Begin(gcSampler);
                     try { RunPhysical(physicalUpdate ??= () => physical?.Update()); }
                     finally { PhysicalAllocation.End(GcAllocationSegment.PhysicalUnattributedWaiting); }
-                    inspector.Suspend(); return;
+                    SuspendInspector(); return;
                 }
                 closureFrames++; closureMilliseconds += closureElapsed;
                 maxClosureMilliseconds = Math.Max(maxClosureMilliseconds, closureElapsed);
@@ -776,8 +776,16 @@ namespace PersistentCity.Runtime
             slowestAdvanceUnitsOverStopText = slowestAdvanceUnitsOverStopThreshold == 0 ? "" : unitSeams!.OverThresholdText();
         }
 
+        private int inspectorFrame = -1;
+        private void SuspendInspector() { inspectorFrame = Time.frameCount; inspector.Suspend(); }
+        private void KeepInspectorFresh()
+        {
+            if (inspectorFrame == Time.frameCount || failed || simulation == null || !ReferenceEquals(saveIdentity, SaveGameManager.Current)) return;
+            UpdateInspector();
+        }
         private void UpdateInspector()
         {
+            inspectorFrame = Time.frameCount;
             if (inspectorFailed || simulation == null) return;
             try { inspector.Attach(inspectorWarning ??= message => log?.Warn(message)); inspector.Update(simulation, physical, economyRect); }
             catch (Exception error)
@@ -915,7 +923,7 @@ namespace PersistentCity.Runtime
             ModFrames.Detail(GcAllocationSegment.ModRoutesRetime, timestamp);
             ModFrames.Charge(GcAllocationSegment.ModRoutes);
             waitingFrames++;
-            inspector.Suspend();
+            SuspendInspector();
         }
 
         private void RecordRoutingFrame(double preparation, double closure, bool prepared)

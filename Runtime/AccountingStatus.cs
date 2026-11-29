@@ -28,12 +28,29 @@ namespace PersistentCity.Runtime
         };
         internal const string HeldAccountingText = "Persistent City: calendar held while residents catch up. Ctrl+F8: details.";
         internal const string RefusedAccountingText = AccountingRecoveryText + " Persistent City is stopping: accounting epoch changed. Historical purchases are not replayed.";
+        private float nextHeldLine;
+        private string heldLine = HeldAccountingText;
+        private CalendarHoldFacts HoldFacts()
+        {
+            var city = simulation;
+            double native = SaveGameManager.Current == null ? 0 : Now();
+            double target = city == null || SaveGameManager.Current == null ? 0 : AccountingClock.Target(native);
+            return new CalendarHoldFacts(retimeDriver.Holding, routeRebuild != null, routeRebuild?.Units ?? 0, routes?.ReadyForPopulation == true,
+                city == null ? 0 : System.Math.Max(0, target - city.View.Minute), city == null ? 0 : city.DueResidentsThrough(target),
+                city?.PlanningPending == true, native, NativeCityClock.WaitingSeconds);
+        }
+        private string HeldLine()
+        {
+            if (UnityEngine.Time.unscaledTime < nextHeldLine) return heldLine;
+            nextHeldLine = UnityEngine.Time.unscaledTime + (float)CalendarHold.TextRefreshSeconds;
+            heldLine = CalendarHold.Line(HoldFacts());
+            return heldLine;
+        }
         private string AccountingDetailText()
         {
             if (UnityEngine.Time.unscaledTime < nextAccountingText) return accountingText;
             nextAccountingText = UnityEngine.Time.unscaledTime + .25f;
-            accountingText = "Calendar held now for " + NativeCityClock.WaitingSeconds.ToString("F1", CultureInfo.InvariantCulture)
-                + " s so resident demand keeps up; longest recovery " + NativeCityClock.MaximumRecoverySeconds.ToString("F1", CultureInfo.InvariantCulture) + " s.";
+            accountingText = CalendarHold.Detail(HoldFacts()) + " Longest recovery " + NativeCityClock.MaximumRecoverySeconds.ToString("F1", CultureInfo.InvariantCulture) + " s.";
             return accountingText;
         }
     }

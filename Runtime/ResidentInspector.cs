@@ -35,7 +35,7 @@ namespace PersistentCity.Runtime
         private ResidentInsight? insight;
         private string body = "", personality = "", header = "", homeLabel = "", workLabel = "", mapProblem = "";
         private float nextRefresh;
-        private Rect popup;
+        private Rect popup, panel;
         private Vector2 scroll;
         private bool visible;
         private GUIStyle? text, link, title;
@@ -101,8 +101,8 @@ namespace PersistentCity.Runtime
             try
             {
                 Vector2 screen = eventData.position;
-                return !(owner.visible && owner.Fresh && owner.selectedId != null
-                    && owner.popup.Contains(new Vector2(screen.x, Screen.height - screen.y)));
+                var at = new Vector2(screen.x, Screen.height - screen.y);
+                return !(owner.visible && owner.Fresh && owner.selectedId != null && owner.popup.Contains(at)) && !owner.PointerOnPanel(at);
             }
             catch (Exception error)
             {
@@ -145,7 +145,9 @@ namespace PersistentCity.Runtime
         private bool PointerOnInspector(Vector2 at) => visible && Fresh && NormalView() && !NativeUiUnderPointer()
             && ((selectedId != null && popup.Contains(at)) || (hoveredId != null && hoveredId != selectedId && hoveredRect.Contains(at)));
 
-        private bool PointerOnPopupNow() => visible && Fresh && selectedId != null && popup.Contains(CurrentMouse()) && NormalView();
+        private bool PointerOnPopupNow() => visible && Fresh && selectedId != null && popup.Contains(CurrentMouse()) && NormalView() || PointerOnPanel(CurrentMouse());
+
+        private bool PointerOnPanel(Vector2 at) => InspectorPointerGate.OnPanel(Fresh, panel.width, panel.Contains(at));
 
         private static bool MouseRunPrefix()
         {
@@ -169,7 +171,9 @@ namespace PersistentCity.Runtime
             bool released = Input.GetMouseButtonUp(0);
             bool anyDown = Input.GetMouseButton(0);
             bool hold = !gesture.Owned && pressed && ((bool)leftHeld!.GetValue(null) || (bool)rightHeld!.GetValue(null));
-            bool onInspector = !gesture.Owned && pressed && !hold && PointerOnInspector(CurrentMouse());
+            bool onPanel = !gesture.Owned && pressed && PointerOnPanel(CurrentMouse());
+            bool onInspector = onPanel || !gesture.Owned && pressed && !hold && PointerOnInspector(CurrentMouse());
+            if (onPanel) hold = false;
             var action = gesture.Decide(pressed, released, anyDown, hold, onInspector);
             if (onInspector && action != NativeMouseAction.Allow) ownedPressFrame = frame;
             if (action == NativeMouseAction.SuppressAndReleaseHolds) { leftHeld!.SetValue(null, false); rightHeld!.SetValue(null, false); }
@@ -185,7 +189,7 @@ namespace PersistentCity.Runtime
 
         public void Suspend()
         {
-            visible = false; ClearHover(); updatedFrame = -10;
+            visible = false; ClearHover(); updatedFrame = -10; panel = default;
         }
 
         private Mode Current => selectedId != null ? Mode.Open : hoveredId != null ? Mode.Hover : Mode.Closed;
@@ -213,6 +217,7 @@ namespace PersistentCity.Runtime
             int mode = (int)Current;
             try
             {
+                panel = blocked;
                 mouse = CurrentMouse();
                 visible = NormalView();
                 if (!visible || physical == null) { ClearHover(); }
@@ -281,14 +286,15 @@ namespace PersistentCity.Runtime
             {
                 var input = Event.current;
                 if (!visible) return;
-                if (hoveredId != null && hoveredId != selectedId)
+                if (InspectorPointerGate.DrawsHover(visible, Fresh, hoveredId != null, hoveredId == selectedId))
                 {
                     if (input.type == EventType.Repaint) DrawHighlight();
                     else if (input.type == EventType.MouseDown && input.button == 0 && hoveredRect.Contains(input.mousePosition)
-                        && !(selectedId != null && popup.Contains(input.mousePosition))
-                        && (clickGuard != null ? ownedPressFrame == Time.frameCount : NormalView() && !NativeUiUnderPointer()))
+                        && !(selectedId != null && popup.Contains(input.mousePosition)) && !(panel.width > 0 && panel.Contains(input.mousePosition))
+                        && InspectorPointerGate.OpensOnPress(clickGuard != null && !guardFailed, decidedFrame == Time.frameCount,
+                            ownedPressFrame == Time.frameCount, NormalView(), NativeUiUnderPointer()))
                     {
-                        Open(hoveredId, input.mousePosition); input.Use();
+                        Open(hoveredId!, input.mousePosition); input.Use();
                     }
                 }
                 if (selectedId != null)

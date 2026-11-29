@@ -24,9 +24,18 @@ namespace PersistentCity.Runtime
             vehicles.AssertHealthy();
             if (NativeTravelPace.HiddenTravel) SuspendBeforeNativeFastForward();
         }
+        internal long HiddenTravelSuspends { get; private set; }
+        internal long HiddenTravelIdleFrames { get; private set; }
         private void SuspendBeforeNativeFastForward()
         {
             if (!active || disposed) return;
+            if (bindings.Count == 0 && leaving.Count == 0)
+            {
+                HiddenTravelIdleFrames++;
+                if (NativeInteriorCityView.Configured) NativeInteriorCityView.Suspend();
+                return;
+            }
+            HiddenTravelSuspends++;
             try { ObserveForSave(); }
             finally
             {
