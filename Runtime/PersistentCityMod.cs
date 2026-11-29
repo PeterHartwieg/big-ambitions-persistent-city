@@ -271,8 +271,9 @@ namespace PersistentCity.Runtime
                     if (startupHold.Wait(UI.Load.LoadScene.isLoading, Time.unscaledDeltaTime))
                     {
                         NativeCityClock.Stop();
-                        log?.Warn("Persistent City startup is still waiting after " + StartupClockHold.MaximumWaitSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                            + " seconds; native time is released. If native time enters another minute before the city attaches, the saved city is refused as before.");
+                        log?.Warn("Persistent City startup is still waiting after " + startupHold.LimitSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            + " seconds (RLO " + (lastRloRead?.Reason ?? DonorReadReason.NotRead) + "); native time is released. If native time enters another minute before the city attaches, the saved city is refused as before.");
+                        if (startupHold.DependencyGaveUp && lastRloRead != null) Say(StartupDependencyStatus.Text(lastRloRead.Reason, lastRloRead.Message, true));
                     }
                     if (Time.unscaledTime < nextStart) return;
                     nextStart = Time.unscaledTime + 1;
@@ -964,9 +965,10 @@ namespace PersistentCity.Runtime
                 if (next == PopulationKeyRetryDecision.Refuse) { log?.Info(terminal); Fail(refusal + (keyRetry.Provisional ? " Nothing was saved." : " Original payload retained.")); return; }
                 if (next == PopulationKeyRetryDecision.Wait) return;
             }
+            startupHold.ObserveDependency(source.Reason);
             if (source.Status != RloReadStatus.Ready)
             {
-                Say(source.Message);
+                Say(StartupDependencyStatus.Text(source.Reason, source.Message, startupHold.DependencyGaveUp));
                 if (source.Status == RloReadStatus.Incompatible) Fail(source.Message);
                 return;
             }
@@ -1357,6 +1359,7 @@ namespace PersistentCity.Runtime
             saveSession = null;
             routes = null;
             saveIdentity = null;
+            startupHold.Reset(); keyRetry.Reset(); RoadRoutes.ForgetSnapshot();
             enabled = false;
             if (metadataLifetime) { FoodProductMetadataApi.Unload(); metadataLifetime = false; }
         }

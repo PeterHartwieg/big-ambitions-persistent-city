@@ -52,39 +52,66 @@ namespace PersistentCity.Runtime
         private static string Amount(System.Numerics.BigInteger units)
             => ((decimal)units / Money.UnitsPerDollar).ToString("C0", CultureInfo.GetCultureInfo("en-US"));
         private static string Dollars(float amount) => amount.ToString("C0", CultureInfo.GetCultureInfo("en-US"));
+        private const float StatusMargin = 20, StatusBottom = 24, StatusPadding = 10;
+        private GUIStyle? statusLine;
+        private readonly GUIContent statusContent = new GUIContent();
+        private string? measuredStatus, pausedFor, pausedText;
+        private float measuredWidth, measuredHeight;
         private void OnGUI()
         {
             bool preparing = SaveGameManager.Current != null && (simulation == null
                 || !ReferenceEquals(saveIdentity, SaveGameManager.Current) || routes == null || !routes.ReadyForPopulation);
             if (failed || preparing)
             {
-                GUI.Box(new Rect(20, 20, Math.Min(760, Screen.width - 40), 82), "");
-                economyLabel ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
-                string message = failed ? "Persistent City is paused. " + status
+                if (failed && !ReferenceEquals(pausedFor, status)) { pausedFor = status; pausedText = "Persistent City is paused. " + status; }
+                string message = failed ? pausedText!
                     : simulation != null && ReferenceEquals(saveIdentity, SaveGameManager.Current)
                         ? PreparingAccountingText
                         : NativeCityClock.Active ? PreparingAccountingText : "Persistent City: " + (status.Length == 0 ? "Preparing the city." : status);
-                GUI.Label(new Rect(30, 28, Math.Min(740, Screen.width - 60), 68), message, economyLabel);
+                DrawStatusBox(message);
                 return;
             }
             if (simulation == null || !ReferenceEquals(saveIdentity, SaveGameManager.Current)) return;
             GUI.depth = -10000;
-            if (NativeCityClock.PacingAffected && !showEconomy)
-            {
-                economyLabel ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
-                GUI.Box(new Rect(20, 20, Math.Min(760, Screen.width - 40), 82), "");
-                GUI.Label(new Rect(30, 28, Math.Min(740, Screen.width - 60), 68), AccountingStatusText(), economyLabel);
-            }
-            else if (NativeCityClock.BoundaryClips > 0 && !showEconomy)
-            {
-                GUI.Label(new Rect(20, 20, Math.Min(760, Screen.width - 40), 22), BoundaryAccountingText);
-            }
+            if (NativeCityClock.Refused && !showEconomy) DrawStatusBox(RefusedAccountingText);
+            else if (NativeCityClock.PacingAffected && !showEconomy) DrawStatusLine(HeldAccountingText);
+            else if (NativeCityClock.BoundaryClips > 0 && !showEconomy) DrawStatusLine(BoundaryAccountingText);
             var input = Event.current;
             if (input.type == EventType.KeyDown && input.control && input.keyCode == KeyCode.F8)
             { showEconomy = !showEconomy; economyRefresh.Invalidate(); input.Use(); }
             if (showEconomy) DrawEconomy(); else economyRect = default;
             if (researchWindow.Open) researchWindow.Draw(ResearchLedgerNow, researchNames ??= ResearchBusinessName);
             if (!inspectorFailed) inspector.Draw();
+        }
+        private static float StatusWidth => Math.Max(240, Math.Min(680, Screen.width * .42f));
+        private void DrawStatusBox(string message)
+        {
+            economyLabel ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
+            float width = Math.Min(StatusWidth, Screen.width - 2 * StatusMargin), inner = width - 2 * StatusPadding;
+            if (!string.Equals(measuredStatus, message, StringComparison.Ordinal) || measuredWidth != inner)
+            {
+                statusContent.text = message; measuredStatus = message; measuredWidth = inner;
+                measuredHeight = economyLabel.CalcHeight(statusContent, inner);
+            }
+            float height = Math.Min(measuredHeight + 2 * StatusPadding, Screen.height - 2 * StatusMargin);
+            var statusRect = new Rect(StatusMargin, Math.Max(StatusMargin, Screen.height - StatusBottom - height), width, height);
+            DrawPanelBackground(statusRect);
+            GUI.Label(new Rect(statusRect.x + StatusPadding, statusRect.y + StatusPadding, inner, height - 2 * StatusPadding), message, economyLabel);
+        }
+        private void DrawStatusLine(string message)
+        {
+            statusLine ??= new GUIStyle(GUI.skin.label) { wordWrap = false, fontSize = 14 };
+            float width = Math.Min(StatusWidth, Screen.width - 2 * StatusMargin), height = statusLine.lineHeight + 8;
+            var statusRect = new Rect(StatusMargin, Screen.height - StatusBottom - height, width, height);
+            DrawPanelBackground(statusRect);
+            GUI.Label(new Rect(statusRect.x + 8, statusRect.y + 4, width - 16, height - 8), message, statusLine);
+        }
+        private static void DrawPanelBackground(Rect area)
+        {
+            var previousColor = GUI.color;
+            GUI.color = new Color(.075f, .085f, .105f, .92f);
+            GUI.DrawTexture(area, Texture2D.whiteTexture);
+            GUI.color = previousColor;
         }
         private void DrawEconomy()
         {
@@ -131,12 +158,14 @@ namespace PersistentCity.Runtime
             if (counters == null) return "Preparing resident food demand. The food market is not attached yet.";
             var money = counters.Snapshot();
             text.AppendLine(PopulationWords.Headline(day, city.ResidentList.Count, city.VisitorCount, food.ConsumerCount));
-            text.AppendLine("Accounting lag " + NativeCityClock.LagMinutes.ToString("F3", CultureInfo.InvariantCulture)
-                + " game minutes; calendar holds " + NativeCityClock.HeldOrdinaryTicks + " ordinary / " + NativeCityClock.HeldEconomySkipTicks
-                + " skip ticks. Configured calendar factor " + NativeCityClock.Factor.ToString("F3", CultureInfo.InvariantCulture) + ".");
+            text.AppendLine("Accounting lag " + NativeCityClock.LagMinutes.ToString("F2", CultureInfo.InvariantCulture)
+                + " game minutes (longest " + NativeCityClock.MaximumLagMinutes.ToString("F2", CultureInfo.InvariantCulture) + "); calendar holds "
+                + NativeCityClock.HeldOrdinaryTicks + " ordinary / " + NativeCityClock.HeldEconomySkipTicks
+                + " skip ticks. Configured calendar factor " + NativeCityClock.Factor.ToString("F2", CultureInfo.InvariantCulture) + ".");
             text.AppendLine("Calendar boundary caps " + NativeCityClock.BoundaryClips + "; requested game minutes withheld "
-                + NativeCityClock.WithheldMinutes.ToString("F3", CultureInfo.InvariantCulture) + ". Holds and boundary caps extend wall time; they are not repaid by speeding up.");
-            if (NativeCityClock.PacingAffected) text.AppendLine(AccountingStatusText());
+                + NativeCityClock.WithheldMinutes.ToString("F1", CultureInfo.InvariantCulture) + ". Holds and boundary caps extend wall time; they are not repaid by speeding up.");
+            if (NativeCityClock.Refused) text.AppendLine(RefusedAccountingText);
+            else if (NativeCityClock.PacingAffected) text.AppendLine(AccountingDetailText());
             if (food.MealRhythmVersion != 0) text.AppendLine("Breakfast, lunch and dinner follow each resident's waking hours and preferences. All meals share one wallet; eating at home remains an option.");
             text.AppendLine(PopulationWords.Lines(city.VisitorCount, city.PortalCount));
             text.AppendLine("Workplaces and travel patterns shape nearby demand.");

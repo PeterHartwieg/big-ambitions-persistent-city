@@ -26,14 +26,14 @@ namespace PersistentCity.Runtime
             stoppedAfterAccountingFailure = accountingStopped,
             historicalClockMisses = simulation?.HistoricalClockMisses ?? 0
         };
-        private string AccountingStatusText()
+        internal const string HeldAccountingText = "Persistent City: calendar held while residents catch up. Ctrl+F8: details.";
+        internal const string RefusedAccountingText = AccountingRecoveryText + " Persistent City is stopping: accounting epoch changed. Historical purchases are not replayed.";
+        private string AccountingDetailText()
         {
-            if (NativeCityClock.Refused) return AccountingRecoveryText + " Persistent City is stopping: accounting epoch changed. Historical purchases are not replayed.";
             if (UnityEngine.Time.unscaledTime < nextAccountingText) return accountingText;
             nextAccountingText = UnityEngine.Time.unscaledTime + .25f;
-            accountingText = "City accounting uses calendar holds to preserve resident demand; current lag "
-                + NativeCityClock.LagMinutes.ToString("F3", CultureInfo.InvariantCulture) + " game minutes. Configured calendar factor "
-                + NativeCityClock.Factor.ToString("F3", CultureInfo.InvariantCulture) + ".";
+            accountingText = "Calendar held now for " + NativeCityClock.WaitingSeconds.ToString("F1", CultureInfo.InvariantCulture)
+                + " s so resident demand keeps up; longest recovery " + NativeCityClock.MaximumRecoverySeconds.ToString("F1", CultureInfo.InvariantCulture) + " s.";
             return accountingText;
         }
     }

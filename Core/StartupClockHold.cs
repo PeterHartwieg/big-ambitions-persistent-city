@@ -5,9 +5,14 @@ namespace PersistentCity.Core
     public sealed class StartupClockHold
     {
         public const double MaximumWaitSeconds = 15;
+        public const double DependencyWaitSeconds = 120;
         private double waited;
+        private DonorReadReason dependency = DonorReadReason.NotRead;
         public bool Holding { get; private set; }
         public bool Released { get; private set; }
+        public bool DependencyGaveUp { get; private set; }
+        public double WaitedSeconds => waited;
+        public double LimitSeconds => DependencyStarting(dependency) ? DependencyWaitSeconds : MaximumWaitSeconds;
 
         private object? save;
         public bool ForSave(object? current)
@@ -24,18 +29,35 @@ namespace PersistentCity.Core
             return true;
         }
 
+        public void ObserveDependency(DonorReadReason reason) => dependency = reason;
+
+        public static bool DependencyStarting(DonorReadReason reason) => DonorReads.Transient(reason);
+
         public bool Wait(bool loading, double unscaledSeconds)
         {
             if (!Holding || loading) return false;
             if (!Position.Finite(unscaledSeconds) || unscaledSeconds < 0) throw new ArgumentOutOfRangeException(nameof(unscaledSeconds));
             waited += unscaledSeconds;
-            if (waited < MaximumWaitSeconds) return false;
+            if (waited < LimitSeconds) return false;
+            DependencyGaveUp = DependencyStarting(dependency);
             Holding = false; Released = true;
             return true;
         }
 
         public void Initializing() => Holding = false;
 
-        public void Reset() { Holding = Released = false; waited = 0; }
+        public void Reset() { Holding = Released = DependencyGaveUp = false; waited = 0; dependency = DonorReadReason.NotRead; }
+    }
+
+    public static class StartupDependencyStatus
+    {
+        public const string Waiting = "Waiting for RLO to finish starting its city population. The calendar is held so the saved city can resume; no setting needs changing.";
+
+        public static string Text(DonorReadReason reason, string dependencyMessage, bool gaveUp)
+            => StartupClockHold.DependencyStarting(reason) && !gaveUp ? Waiting
+                : gaveUp ? "RLO did not start its city population within "
+                    + StartupClockHold.DependencyWaitSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + " seconds; native time is released. " + dependencyMessage
+                : dependencyMessage;
     }
 }
