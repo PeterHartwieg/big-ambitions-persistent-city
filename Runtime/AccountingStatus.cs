@@ -49,6 +49,7 @@ namespace PersistentCity.Runtime
         internal const string RefusedAccountingText = AccountingRecoveryText + " Persistent City is stopping: accounting epoch changed. Historical purchases are not replayed.";
         private float nextHeldLine;
         private double heldLineWaiting;
+        private CalendarHoldReason heldLinePhase;
         private string heldLine = HeldAccountingText;
         private CalendarHoldFacts HoldFacts() => HoldFacts(NativeCityClock.WaitingSeconds);
         private CalendarHoldFacts HoldFacts(double waiting)
@@ -62,7 +63,9 @@ namespace PersistentCity.Runtime
         }
         private string HeldLine(double waiting)
         {
-            if (!CalendarHold.RefreshText(UnityEngine.Time.unscaledTime, nextHeldLine, waiting, heldLineWaiting)) return heldLine;
+            var phase = CalendarHold.Phase(retimeDriver.Holding, routeRebuild != null, routes?.ReadyForPopulation == true);
+            if (!CalendarHold.RefreshText(UnityEngine.Time.unscaledTime, nextHeldLine, waiting, heldLineWaiting, phase, heldLinePhase)) return heldLine;
+            heldLinePhase = phase;
             nextHeldLine = UnityEngine.Time.unscaledTime + (float)CalendarHold.TextRefreshSeconds;
             heldLineWaiting = waiting;
             heldLine = CalendarHold.Line(HoldFacts(waiting));

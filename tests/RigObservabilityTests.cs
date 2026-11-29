@@ -267,10 +267,26 @@ public sealed class RigObservabilityTests
     public void HeldTextKeepsItsRefreshCadenceAcrossBriefHolds()
     {
         double step = CalendarHold.TextRefreshSeconds;
-        Assert.False(CalendarHold.RefreshText(10, 10 + step / 2, .02, .03));
-        Assert.False(CalendarHold.RefreshText(10, 10 + step / 2, .05, .02));
-        Assert.True(CalendarHold.RefreshText(10 + step, 10 + step, .02, .03));
-        Assert.True(CalendarHold.RefreshText(10, 10 + step / 2, .02, 148));
-        Assert.True(CalendarHold.RefreshText(10, 10 + step / 2, .02, step));
+        var plans = CalendarHold.Phase(false, false, true);
+        Assert.False(CalendarHold.RefreshText(10, 10 + step / 2, .02, .03, plans, plans));
+        Assert.False(CalendarHold.RefreshText(10, 10 + step / 2, .05, .02, plans, plans));
+        Assert.True(CalendarHold.RefreshText(10 + step, 10 + step, .02, .03, plans, plans));
+        Assert.True(CalendarHold.RefreshText(10, 10 + step / 2, .02, 148, plans, plans));
+        Assert.True(CalendarHold.RefreshText(10, 10 + step / 2, .02, step, plans, plans));
+    }
+
+    [Fact]
+    public void NewHoldPhaseRefreshesTheHeldTextBeforeTheDeadline()
+    {
+        double step = CalendarHold.TextRefreshSeconds;
+        var roads = CalendarHold.Phase(false, false, false);
+        var plans = CalendarHold.Phase(false, false, true);
+        Assert.Equal(CalendarHold.Classify(Facts(ready: false)), roads);
+        Assert.Equal(CalendarHold.Classify(Facts(due: 412, planning: true)), plans);
+        Assert.True(CalendarHold.RefreshText(10, 10 + step / 2, .27, .40, plans, roads));
+        Assert.True(CalendarHold.RefreshText(10, 10 + step / 2, .45, .40, plans, roads));
+        Assert.True(CalendarHold.RefreshText(10, 10 + step / 2, .1, .05, roads, plans));
+        Assert.Equal(CalendarHold.Classify(Facts(retime: true, ready: false)), CalendarHold.Phase(true, false, false));
+        Assert.Equal(CalendarHold.Classify(Facts(rebuild: true)), CalendarHold.Phase(false, true, true));
     }
 }

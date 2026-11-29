@@ -35,8 +35,14 @@ namespace PersistentCity.Core
         public static bool Shown(bool refused, double waitingSeconds)
             => !refused && Position.Finite(waitingSeconds) && waitingSeconds > 0;
 
-        public static bool RefreshText(double now, double nextRefresh, double waitingSeconds, double cachedWaitingSeconds)
-            => now >= nextRefresh || waitingSeconds < cachedWaitingSeconds && cachedWaitingSeconds >= TextRefreshSeconds;
+        public static CalendarHoldReason Phase(bool retime, bool routeRebuild, bool routesReady)
+            => retime ? CalendarHoldReason.Retime : routeRebuild ? CalendarHoldReason.RouteRebuild
+                : !routesReady ? CalendarHoldReason.Routes : CalendarHoldReason.MinuteWork;
+
+        public static bool RefreshText(double now, double nextRefresh, double waitingSeconds, double cachedWaitingSeconds,
+            CalendarHoldReason phase, CalendarHoldReason cachedPhase)
+            => now >= nextRefresh || phase != cachedPhase
+                || waitingSeconds < cachedWaitingSeconds && cachedWaitingSeconds >= TextRefreshSeconds;
 
         public static HudStatus Hud(bool failed, bool preparing, bool ours, bool refused, double waitingSeconds, bool boundaryClipped, bool economyOpen)
         {
