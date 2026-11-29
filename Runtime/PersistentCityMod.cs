@@ -1116,7 +1116,8 @@ namespace PersistentCity.Runtime
                 bool provisional = !initializingHadPayload;
                 bool unsettled = source.Status == RloReadStatus.NotReady
                     || source.Status == RloReadStatus.Ready && (provisional || !string.Equals(source.PopulationKey, state.PopulationKey, StringComparison.Ordinal));
-                if (unsettled && keyRetry.Refused(save, state.PopulationKey, Time.unscaledTime, changed, state, provisional)) { SayKeyRecheck(provisional); return; }
+                if (unsettled && keyRetry.Refused(save, state.PopulationKey, Time.unscaledTime, changed, state, provisional,
+                    source.Status == RloReadStatus.NotReady && StartupClockHold.DependencyStarting(source.Reason))) { SayKeyRecheck(provisional); return; }
                 Fail(changed + " Original payload retained."); return;
             }
             rloTransient = false;

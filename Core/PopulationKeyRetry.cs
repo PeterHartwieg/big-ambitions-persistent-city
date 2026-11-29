@@ -25,21 +25,23 @@ namespace PersistentCity.Core
         public CityState? Expected { get; private set; }
         public bool Provisional { get; private set; }
 
-        public bool Refused(object current, string expectedKey, double now, string refusal, CityState? expected = null, bool provisional = false)
+        public bool Refused(object current, string expectedKey, double now, string refusal, CityState? expected = null, bool provisional = false, bool dependencyStarting = false)
         {
             if (current == null) throw new ArgumentNullException(nameof(current));
             if (!Position.Finite(now)) throw new ArgumentOutOfRangeException(nameof(now));
             if (string.IsNullOrEmpty(expectedKey)) return false;
             if (!ReferenceEquals(save, current))
             {
-                save = current; Attempts = 0; FirstRefusedAt = now; deadline = now + WindowSeconds;
+                save = current; Attempts = 0; FirstRefusedAt = now; deadline = now + WindowSeconds; waitedForDependency = false;
             }
+            if (dependencyStarting) waitedForDependency = true;
             savedKey = expectedKey;
             Expected = expected;
             Provisional = provisional;
             Refusal = refusal ?? "";
             Attempts++;
-            return Attempts < MaximumAttempts && now < deadline;
+            bool window = now < deadline || dependencyStarting && now < FirstRefusedAt + StartupClockHold.DependencyWaitSeconds;
+            return Attempts < MaximumAttempts && window;
         }
 
         public PopulationKeyRetryDecision Decide(object? current, string? liveKey, double now, bool dependencyStarting = false)
