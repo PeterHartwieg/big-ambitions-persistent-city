@@ -501,6 +501,25 @@ public sealed class FoodContractRecoveryTests
     }
 
     [Fact]
+    public void ACompletedBurgerOrderWithAPaidPaperBagLeftUnprocessedIsSettled()
+    {
+        int settled = new[] { (Processed: true, Paid: true, Bag: false), (Processed: false, Paid: true, Bag: true) }
+            .Count(e => FoodBoundaryGate.EntrySettled(e.Processed, e.Paid, e.Bag));
+        var diner = new FoodIndoorCustomer(false, true, true, 2, settled);
+        Assert.False(FoodBoundaryGate.CustomerBlocks(diner));
+        Assert.False(FoodBoundaryGate.EntrySettled(false, false, true));
+        Assert.False(FoodBoundaryGate.EntrySettled(false, true, false));
+        var world = new ContractWorld();
+        var shop = world.AddShop("address:main:1:shop", Burger);
+        world.VisitAll(); world.Drain(); world.VisitAll();
+        Assert.Contains(world.NativeTick(world.Hour + 1, _ => new[] { diner }), o => o.Key == shop.Key && o.Outcome == FoodContractBoundary.Outcome.Acquired);
+        int unpaidBag = new[] { (Processed: true, Paid: true, Bag: false), (Processed: false, Paid: false, Bag: true) }
+            .Count(e => FoodBoundaryGate.EntrySettled(e.Processed, e.Paid, e.Bag));
+        Assert.True(FoodBoundaryGate.CustomerBlocks(new FoodIndoorCustomer(false, true, true, 2, unpaidBag)));
+        Assert.True(FoodBoundaryGate.CustomerBlocks(new FoodIndoorCustomer(false, true, false, 2, settled)));
+    }
+
+    [Fact]
     public void AReusedCustomerStillMarkedServedWithAFreshPendingOrderHoldsTheAcquisition()
     {
         var world = new ContractWorld();

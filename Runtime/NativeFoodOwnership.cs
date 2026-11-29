@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using AI.Customers.CustomerEntries;
 using BAModAPI;
+using BigAmbitions.Items;
 using Buildings.Retail.Simulation;
 using Entities;
 using HarmonyLib;
@@ -350,9 +351,19 @@ namespace PersistentCity.Runtime
         {
             var order = customer.order;
             var entries = order?.entries;
-            int count = entries?.Count ?? 0, processed = 0;
-            for (int i = 0; i < count; i++) if (entries![i] != null && entries[i].processed) processed++;
-            return new FoodIndoorCustomer(customer.isPlayer, customer.state == CustomerState.Served, order != null && order.completed, count, processed);
+            int count = entries?.Count ?? 0, settled = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var entry = entries![i];
+                if (entry != null && FoodBoundaryGate.EntrySettled(entry.processed, entry.paid, entry.paid && !entry.processed && PaperBag(entry.itemName))) settled++;
+            }
+            return new FoodIndoorCustomer(customer.isPlayer, customer.state == CustomerState.Served, order != null && order.completed, count, settled);
+        }
+        private static bool PaperBag(string? name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            var item = ItemsGetter.GetByName(name, true);
+            return item != null && LoadedCatalogueEligibilityReader.RawTags(item)?.Contains("ba:itemtag_isbag") == true;
         }
         internal static FoodBoundaryCensus? BoundaryCensus(string place, out long hour)
         {

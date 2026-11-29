@@ -708,7 +708,9 @@ namespace PersistentCity.Core
             => liveNativeCustomers && row.Pending(hour, true, false, marketReady) == FoodBoundaryStep.Acquire;
 
         public static bool CustomerBlocks(in FoodIndoorCustomer customer)
-            => !customer.IsPlayer && !(customer.Served && customer.OrderCompleted && customer.Entries > 0 && customer.ProcessedEntries == customer.Entries);
+            => !customer.IsPlayer && !(customer.Served && customer.OrderCompleted && customer.Entries > 0 && customer.SettledEntries == customer.Entries);
+
+        public static bool EntrySettled(bool processed, bool paid, bool paperBag) => processed || paid && paperBag;
 
         public static bool Scan(IEnumerable<FoodAuthority> rows, long hour, Func<FoodAuthority, bool> liveNativeCustomers, Action<FoodAuthority> blocked)
         {
@@ -724,15 +726,15 @@ namespace PersistentCity.Core
 
     public readonly struct FoodIndoorCustomer
     {
-        public FoodIndoorCustomer(bool isPlayer, bool served, bool orderCompleted, int entries, int processedEntries)
+        public FoodIndoorCustomer(bool isPlayer, bool served, bool orderCompleted, int entries, int settledEntries)
         {
-            IsPlayer = isPlayer; Served = served; OrderCompleted = orderCompleted; Entries = entries; ProcessedEntries = processedEntries;
+            IsPlayer = isPlayer; Served = served; OrderCompleted = orderCompleted; Entries = entries; SettledEntries = settledEntries;
         }
         public bool IsPlayer { get; }
         public bool Served { get; }
         public bool OrderCompleted { get; }
         public int Entries { get; }
-        public int ProcessedEntries { get; }
+        public int SettledEntries { get; }
     }
 
     public struct FoodBoundaryCensus
