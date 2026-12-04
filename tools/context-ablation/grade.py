@@ -182,6 +182,14 @@ def counts_only(stage):
     return name in COUNTERS or (name in SEARCHERS and any(COUNT_FLAGS.match(w) for w in search_parse(stage)[1]))
 
 
+def covers(stage, inputs, path):
+    """Whether a search stage's non-Markdown operands (directories, or the default tree) may have produced path."""
+    dirs = [os.path.normpath(w) for w in inputs if not re.fullmatch(MD, w)]
+    if not inputs:
+        return program(stage) == "rg" or any(w in ("-r", "-R", "--recursive") for w in search_parse(stage)[1])
+    return any(d == "." or path.startswith(d.rstrip("/") + "/") for d in dirs)
+
+
 def exposure(calls, repo, tree_md, automatic):
     def rel(path):
         path = path.strip("'\"")
@@ -215,6 +223,7 @@ def exposure(calls, repo, tree_md, automatic):
         command = data.get("command", "") if name == "Bash" else name + " " + json.dumps(data)
         visible = "\n".join(l for l in out.splitlines() if not OMITTED.match(l.strip()))
         returned = set(MD_CONTENT_LINE.findall(visible)) | set(MD_DIFF.findall(visible))
+        shown = {rel(r) for r in returned}
         held, read = set(), set()
         if name == "Bash":
             parsed = pipelines(command)
@@ -238,9 +247,11 @@ def exposure(calls, repo, tree_md, automatic):
                     inputs, options, unsure = search_parse(stage)
                     md = [w for w in inputs if re.fullmatch(MD, w) and rel(w) not in read]
                     flags = [w for w in options if NAME_FLAGS.match(w)]
+                    last = i == len(p) - 1
+                    if not last:
+                        md += sorted(r for r in shown if r not in read and r not in md and covers(stage, inputs, r))
                     if not md or not ok or (flags and not any(w in ("--no-filename", "-h") for w in flags)):
                         continue
-                    last = i == len(p) - 1
                     prefixed = len(inputs) > 1 or any(w in ("-r", "-R", "--recursive") for w in options)
                     if prefixed and not flags and not unsure and last:
                         continue
@@ -250,7 +261,7 @@ def exposure(calls, repo, tree_md, automatic):
                         returned = {r for r in returned if rel(r) != rel(path)}
                         if placeholders_only(out):
                             add("counts_only", path, "Bash: omitted-line placeholders only")
-                        elif single and last:
+                        elif last and (single or (rel(path) in shown and not unsure)):
                             add("content_returned", path, "Bash")
                         else:
                             add("ambiguous", path, "Bash: verify in transcript")

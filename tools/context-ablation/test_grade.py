@@ -56,6 +56,17 @@ class SearchExposureTests(unittest.TestCase):
         command = "grep -n Gate %s %s | cut -d : -f 1,2" % (DOC, OTHER)
         self.assertEqual(seen(command, "%s:30" % DOC), {"markdown_ambiguous": [OTHER, DOC]})
 
+    def test_directory_search_downstream_output_needs_transcript_check(self):
+        command = "rg -n --column --max-count 1 'Gate crowd' docs/ | cut -d : -f 1,2,3"
+        self.assertEqual(seen(command, "%s:30:3" % DOC), {"markdown_ambiguous": [DOC]})
+        self.assertEqual(seen("rg -n 'Gate crowd' docs/", "%s:30:Gate crowd" % DOC), {"markdown_content_returned": [DOC]})
+
+    def test_filename_prefixed_match_survives_independent_command(self):
+        command = "rg -n -H --max-count 1 'Gate crowd' %s && git status --short" % DOC
+        self.assertEqual(seen(command, "%s:30:Gate crowd" % DOC), {"markdown_content_returned": [DOC]})
+        command = "rg -n --max-count 1 'Gate crowd' %s && git status --short" % DOC
+        self.assertEqual(seen(command, "30:Gate crowd"), {"markdown_ambiguous": [DOC]})
+
     def test_filename_prefixed_content_is_returned(self):
         self.assertEqual(seen("rg -n -H 'Gate crowd' %s" % DOC, "%s:30:Gate crowd" % DOC), {"markdown_content_returned": [DOC]})
         self.assertEqual(seen("grep -n Gate %s %s" % (DOC, OTHER), "%s:30:Gate crowd" % DOC), {"markdown_content_returned": [DOC], "markdown_named_only": [OTHER]})
