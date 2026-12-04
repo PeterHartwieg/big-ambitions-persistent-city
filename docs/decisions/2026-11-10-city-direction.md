@@ -82,7 +82,7 @@ Peter: "We should hold it at 1 until release. Nobody has a save since its not re
 
 - In-game checks are batched for the rig and do not gate merge (6 November). Evidence goes in the PR description.
 - Tests run focused while working and in full once before merge (9 November). Peter removed the machine-wide dotnet lock on 10 November.
-- Docs stay as lean as possible (10 November): slices write no docs unless the task names the file. Later rules on code comments and new Markdown files are in AGENTS.md.
+- Docs stay as lean as possible (10 November): slices write no docs unless the task names the file. The later bans on code comments and new Markdown files are enforced by `CommentBanTests` and `tools/md-ban.py`.
 
 ## GR-5 acceptance gates, 19 November 2026
 

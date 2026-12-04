@@ -11,7 +11,7 @@ public static class CommentBanScanner
 {
     public const string Message = "comment ban: fix the problem or open an issue";
 
-    public const int Ceiling = 18;
+    public const int Ceiling = 17;
 
     public static readonly string[] Categories =
         { "workaround", "known-gap", "todo", "temporary", "skipped", "imperfect-choice", "runtime-doc" };

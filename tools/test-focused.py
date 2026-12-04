@@ -1,22 +1,16 @@
-"""Run only the unit tests in test files this branch changed.
-
-Usage: python tools/test-focused.py [--base origin/codex/persistent-city] [--list]
-
-Changed files are the branch's commits since the merge base with --base plus
-uncommitted and untracked files. Every class declared in a changed tests/**/*.cs
-file is passed to `dotnet test --filter`. With no changed test files nothing runs.
-
-This is the focused run for implementers, fix rounds and the harness. The full
-suite runs once before merge. Neither waits for other test runs.
-"""
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 PROJECT = "tests/PersistentCity.Tests.csproj"
+RULES = ("CommentBanTests", "MarkdownBanTests", "PrCheckTests", "RepoRulesTests", "SchemaHeldAtOneTests")
+DESCRIPTION = ("Run the unit test classes declared in test files this branch changed (commits since the merge base with --base, "
+               "plus uncommitted and untracked files), always together with the repo-rule classes " + ", ".join(RULES) + ". "
+               "The full suite runs once before merge; never wait for other test runs.")
 NAMESPACE = re.compile(r"^\s*namespace\s+[\w.]+", re.M)
 CLASS = re.compile(r"^\s*(?:(?:public|internal|private|protected|sealed|static|abstract|partial)\s+)*class\s+(\w+)", re.M)
 
@@ -44,23 +38,23 @@ def filter_terms(files):
 
 
 def dotnet():
-    local = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "dotnet", "dotnet.exe")
-    return local if os.path.isfile(local) else "dotnet"
+    for local in (os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "dotnet", "dotnet.exe"),
+                  os.path.join(os.path.expanduser("~"), ".dotnet", "dotnet")):
+        if os.path.isfile(local) and not shutil.which("dotnet"):
+            return local
+    return "dotnet"
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="test-focused.py", description=DESCRIPTION)
     parser.add_argument("--base", default="origin/codex/persistent-city")
     parser.add_argument("--list", action="store_true", help="print the filter and exit")
     args = parser.parse_args()
 
     files = changed_test_files(args.base)
-    terms = filter_terms(files)
-    if not terms:
-        print("test-focused: no changed test classes; nothing to run (the full suite runs once before merge)")
-        return 0
+    terms = sorted(set(filter_terms(files)) | {f"FullyQualifiedName~.{c}." for c in RULES})
     expression = "|".join(terms)
-    print(f"test-focused: {len(terms)} classes from {len(files)} changed test files")
+    print(f"test-focused: {len(terms)} classes from {len(files)} changed test files and the repo rules")
     if args.list:
         print(expression)
         return 0
