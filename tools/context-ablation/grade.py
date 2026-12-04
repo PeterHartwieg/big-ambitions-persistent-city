@@ -78,9 +78,28 @@ WRITER = re.compile(r"(?:>>?|\btee(?:\s+-a)?|\bsed\s+-i\s[^|;&]*?)\s*(" + MD + r
 SEARCHERS = ("grep", "egrep", "fgrep", "rg")
 COUNTERS = ("wc",)
 SILENT = ("cd", "pushd", "popd", "export", "set", "true")
-COUNT_FLAGS = re.compile(r"^-(?:-count|-quiet|-silent|[A-Za-z]*[cq][A-Za-z]*)$")
-NAME_FLAGS = re.compile(r"^-(?:-files-with(?:out)?-match(?:es)?|-no-filename|[A-Za-z]*[lLh][A-Za-z]*)$")
-PATTERN_FLAGS = ("-e", "-f", "--regexp", "--file")
+COUNT_FLAGS = re.compile(r"^-(?:-count(?:-matches)?|-quiet|-silent|[cq])$")
+NAME_FLAGS = re.compile(r"^-(?:-files(?:-with(?:out)?-match(?:es)?)?|-no-filename|[lLh])$")
+SEARCH_OPTIONS = {
+    "grep": ("ABCDdefm", "abcEFGhHiIlLnoPqrRsTUvVwxyzZ0123456789",
+             {"--regexp", "--file", "--after-context", "--before-context", "--context", "--max-count", "--label",
+              "--include", "--exclude", "--exclude-from", "--exclude-dir", "--directories", "--devices",
+              "--binary-files", "--group-separator"}),
+    "rg": ("ABCdefgjmMrtTE", "abcFhHiIlLnNopPqsSuUvVwxz0",
+           {"--regexp", "--file", "--after-context", "--before-context", "--context", "--max-count", "--glob",
+            "--iglob", "--type", "--type-not", "--type-add", "--type-clear", "--max-columns", "--max-depth",
+            "--threads", "--replace", "--encoding", "--engine", "--sort", "--sortr", "--color", "--colors",
+            "--context-separator", "--field-context-separator", "--field-match-separator", "--path-separator",
+            "--pre", "--pre-glob", "--ignore-file", "--max-filesize", "--dfa-size-limit", "--regex-size-limit"}),
+}
+SEARCH_OPTIONS["egrep"] = SEARCH_OPTIONS["fgrep"] = SEARCH_OPTIONS["grep"]
+LONG_PLAIN = {"--count", "--count-matches", "--quiet", "--silent", "--files", "--files-with-matches",
+              "--files-without-match", "--no-filename", "--with-filename", "--line-number", "--no-line-number",
+              "--ignore-case", "--smart-case", "--case-sensitive", "--fixed-strings", "--extended-regexp",
+              "--basic-regexp", "--perl-regexp", "--word-regexp", "--line-regexp", "--invert-match", "--recursive",
+              "--dereference-recursive", "--only-matching", "--no-messages", "--heading", "--no-heading", "--hidden",
+              "--no-ignore", "--multiline", "--pcre2", "--null", "--text", "--binary", "--follow", "--byte-offset",
+              "--column", "--vimgrep", "--trim", "--no-config", "--unrestricted", "--color", "--colour", "--stats"}
 
 
 def pipelines(command):
@@ -111,28 +130,50 @@ def program(stage):
     return os.path.basename(words[0])
 
 
-def counts_only(stage):
-    name = program(stage)
-    return name in COUNTERS or (name in SEARCHERS and any(COUNT_FLAGS.match(w) for w in stage[1:]))
+def search_parse(stage):
+    takes, plain, long_takes = SEARCH_OPTIONS.get(program(stage), SEARCH_OPTIONS["grep"])
+    if program(stage) != "rg":
+        long_takes = long_takes - {"--color"}
+    words, explicit, positional, options, unsure, i = stage[1:], False, [], [], False, 0
+    while i < len(words):
+        word = words[i]
+        i += 1
+        if word == "--":
+            positional.extend(w for w in words[i:] if w not in ("<", ">", ">>", "2>", "2>&1"))
+            break
+        if word in ("<", ">", ">>", "2>"):
+            i += 1
+        elif word == "2>&1" or word == "-":
+            positional += [] if word == "2>&1" else [word]
+        elif word.startswith("--"):
+            name = word.split("=", 1)[0]
+            options.append(name)
+            explicit = explicit or name in ("--regexp", "--file")
+            if name in long_takes and "=" not in word:
+                i += 1
+            elif name not in long_takes and name not in LONG_PLAIN:
+                unsure = True
+        elif word.startswith("-") and len(word) > 1:
+            for j, letter in enumerate(word[1:], 1):
+                options.append("-" + letter)
+                if letter in takes:
+                    explicit = explicit or letter in "ef"
+                    i += 1 if j == len(word) - 1 else 0
+                    break
+                if letter not in plain:
+                    unsure = True
+        else:
+            positional.append(word)
+    return (positional if explicit else positional[1:]), options, unsure
 
 
 def search_inputs(stage):
-    words, explicit, positional, skip = stage[1:], False, [], False
-    for i, word in enumerate(words):
-        if skip:
-            skip = False
-            continue
-        if word in PATTERN_FLAGS:
-            explicit, skip = True, True
-        elif word.startswith(("--regexp=", "--file=")):
-            explicit = True
-        elif word.startswith("-") and word != "-":
-            continue
-        elif word in ("<", ">", ">>", "2>", "2>&1"):
-            skip = word != "2>&1"
-        else:
-            positional.append(word)
-    return positional if explicit else positional[1:]
+    return search_parse(stage)[0]
+
+
+def counts_only(stage):
+    name = program(stage)
+    return name in COUNTERS or (name in SEARCHERS and any(COUNT_FLAGS.match(w) for w in search_parse(stage)[1]))
 
 
 def exposure(calls, repo, tree_md, automatic):
@@ -186,15 +227,15 @@ def exposure(calls, repo, tree_md, automatic):
                 for i, stage in enumerate(p):
                     if program(stage) not in SEARCHERS or any(counts_only(s) for s in p[i:]):
                         continue
-                    inputs = search_inputs(stage)
+                    inputs, options, unsure = search_parse(stage)
                     md = [w for w in inputs if re.fullmatch(MD, w) and rel(w) not in {rel(r) for r in returned}]
-                    flags = [w for w in stage[1:] if NAME_FLAGS.match(w)]
-                    if not md or not ok or (flags and not any(re.match(r"^-(?:-no-filename|[A-Za-z]*h)", w) for w in flags)):
+                    flags = [w for w in options if NAME_FLAGS.match(w)]
+                    if not md or not ok or (flags and not any(w in ("--no-filename", "-h") for w in flags)):
                         continue
-                    prefixed = len(inputs) > 1 or any(re.match(r"^-[A-Za-z]*[rR]", w) for w in stage[1:])
-                    if prefixed and not flags:
+                    prefixed = len(inputs) > 1 or any(w in ("-r", "-R", "--recursive") for w in options)
+                    if prefixed and not flags and not unsure:
                         continue
-                    single = sum(program(q[0]) not in SILENT for q in parsed) == 1 and not prefixed
+                    single = sum(program(q[0]) not in SILENT for q in parsed) == 1 and not prefixed and not unsure
                     for path in md:
                         held.add(path)
                         add("content_returned" if single else "ambiguous", path, "Bash" if single else "Bash: verify in transcript")

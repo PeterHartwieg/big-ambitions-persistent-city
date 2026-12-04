@@ -1,0 +1,44 @@
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import grade
+
+DOC = "docs/plans/f4-perf-gate.md"
+OTHER = "docs/a.md"
+
+
+def seen(command, output):
+    call = {"tool": "Bash", "input": {"command": command}, "output": output, "error": False}
+    result = grade.exposure([call], "/repo", {DOC, OTHER}, [])
+    return {kind: sorted(rows["tree"]) for kind, rows in result.items() if isinstance(rows, dict) and rows.get("tree")}
+
+
+class SearchExposureTests(unittest.TestCase):
+    def test_context_option_value_is_not_an_input(self):
+        self.assertEqual(seen("grep -n -C 1 'Gate crowd' %s" % DOC, "12-a\n13:Gate crowd\n14-b"),
+                         {"markdown_content_returned": [DOC]})
+
+    def test_attached_and_long_option_values(self):
+        for command in ("rg -nC1 'Gate crowd' %s", "rg -n --max-count 2 'Gate crowd' %s", "rg -g '*.md' -t md Gate %s",
+                        "rg -n -e 'Gate crowd' -- %s", "grep --color=always -n Gate %s"):
+            self.assertEqual(seen(command % DOC, "13:Gate crowd"), {"markdown_content_returned": [DOC]}, command)
+
+    def test_count_modes_return_no_content(self):
+        for command in ("rg --count-matches 'Gate crowd' %s", "grep -c Gate %s", "grep -nc Gate %s", "rg --count Gate %s"):
+            self.assertEqual(seen(command % DOC, "1"), {"markdown_counts_only": [DOC]}, command)
+
+    def test_name_modes_return_no_content(self):
+        for command in ("rg --files %s", "grep -l Gate %s"):
+            self.assertEqual(seen(command % DOC, DOC), {"markdown_paths_named_in_output": [DOC]}, command)
+
+    def test_unknown_option_needs_transcript_check(self):
+        self.assertEqual(seen("rg -n --weird-opt 'Gate crowd' %s" % DOC, "13:Gate crowd"), {"markdown_ambiguous": [DOC]})
+
+    def test_unprefixed_lines_from_several_files_need_transcript_check(self):
+        self.assertEqual(seen("grep -nh Gate %s %s" % (DOC, OTHER), "13:Gate"), {"markdown_ambiguous": [OTHER, DOC]})
+
+
+if __name__ == "__main__":
+    unittest.main()
