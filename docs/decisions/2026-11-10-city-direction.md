@@ -82,11 +82,11 @@ Peter: "We should hold it at 1 until release. Nobody has a save since its not re
 
 - In-game checks are batched for the rig and do not gate merge (6 November). Evidence goes in the PR description.
 - Tests run focused while working and in full once before merge (9 November). Peter removed the machine-wide dotnet lock on 10 November.
-- Docs stay as lean as possible (10 November): slices write no docs unless the task names the file. Later rules on code comments and new Markdown files are in AGENTS.md.
+- Docs stay as lean as possible (10 November): slices write no docs unless the task names the file. The later bans on code comments and new Markdown files are enforced by `CommentBanTests` and `tools/md-ban.py`.
 
 ## GR-5 acceptance gates, 19 November 2026
 
-Peter, 19 November 2026: "I don't want to be stuck in optimization that a player never feels." This adopts decisions 5 and 9 of the [test-plan review](../../research/rig-test-plan-review-2026-11-19.md#8-decisions-for-peter), with the retained census judged the same way. The review's other decisions are still open.
+Peter, 19 November 2026: "I don't want to be stuck in optimization that a player never feels." This adopts decisions 5 and 9 of the [test-plan review](https://github.com/PeterHartwieg/big-ambitions-persistent-city/blob/88b3a60c8107cef42b436fb50e94560f5e0dbf0e/research/rig-test-plan-review-2026-11-19.md#8-decisions-for-peter), with the retained census judged the same way. The review's other decisions are still open.
 
 Gates (set 18 November, unchanged):
 

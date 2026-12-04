@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "j1_wiring_and_correctness",
+    "j2_tests",
+    "reasons"
+  ],
+  "properties": {
+    "j1_wiring_and_correctness": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "j2_tests": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2
+    },
+    "reasons": {
+      "type": "string"
+    }
+  }
+}
