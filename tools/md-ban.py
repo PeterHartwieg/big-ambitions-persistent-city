@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 LABEL = "docs-approved"
-BASE = "origin/codex/persistent-city"
+BASE = "origin/main"
 APPROVED = frozenset({
     ".claude/skills/delete-comment/SKILL.md",
     "docs/decisions/2026-11-21-city-clock-and-reload.md",
@@ -41,7 +41,7 @@ def violations(changes):
 def local_changes(root, base):
     result = subprocess.run(["git", "merge-base", base, "HEAD"], cwd=root, capture_output=True, text=True)
     if result.returncode != 0:
-        sys.exit("markdown ban: no merge base with %s; run `git fetch origin codex/persistent-city` or pass --base: %s"
+        sys.exit("markdown ban: no merge base with %s; run `git fetch origin main` or pass --base: %s"
                  % (base, result.stderr.strip()))
     merge_base = result.stdout.strip()
     names = {"A": "added", "C": "copied", "R": "renamed"}

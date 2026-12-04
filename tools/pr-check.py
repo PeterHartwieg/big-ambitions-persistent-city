@@ -4,7 +4,7 @@ import re
 import subprocess
 import sys
 
-BASE = "origin/codex/persistent-city"
+BASE = "origin/main"
 CLOSING = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#\d+", re.I)
 IN_GAME = ("Runtime/", "Compatibility/", "config/")
 SIMULATION = ("Core/", "Persistence/")
