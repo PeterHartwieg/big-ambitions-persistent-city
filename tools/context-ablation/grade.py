@@ -183,7 +183,6 @@ def counts_only(stage):
 
 
 def covers(stage, inputs, path):
-    """Whether a search stage's non-Markdown operands (directories, or the default tree) may have produced path."""
     dirs = [os.path.normpath(w) for w in inputs if not re.fullmatch(MD, w)]
     if not inputs:
         return program(stage) == "rg" or any(w in ("-r", "-R", "--recursive") for w in search_parse(stage)[1])
