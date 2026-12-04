@@ -239,10 +239,10 @@ def exposure(calls, repo, tree_md, automatic):
                 else:
                     returned.add(path)
                     read.add(rel(path))
-            piped = {rel(w) for p in parsed or [] for i, stage in enumerate(p[:-1]) if program(stage) in SEARCHERS
-                     for w in search_inputs(stage) if re.fullmatch(MD, w)}
-            piped |= {r for p in parsed or [] for i, stage in enumerate(p[:-1]) if program(stage) in SEARCHERS
-                      for r in shown if covers(stage, search_inputs(stage), r, rel)}
+            feeding = [stage for p in parsed or [] for i, stage in enumerate(p[:-1])
+                       if program(stage) in SEARCHERS and not any(counts_only(s) for s in p[i + 1:])]
+            piped = {rel(w) for stage in feeding for w in search_inputs(stage) if re.fullmatch(MD, w)}
+            piped |= {r for stage in feeding for r in shown if covers(stage, search_inputs(stage), r, rel)}
             for p in parsed or []:
                 for i, stage in enumerate(p):
                     if program(stage) not in SEARCHERS or any(counts_only(s) for s in p[i:]):

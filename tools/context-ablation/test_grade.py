@@ -83,6 +83,12 @@ class SearchExposureTests(unittest.TestCase):
         command = "rg -n --max-count 1 'Gate crowd' %s && git status --short" % DOC
         self.assertEqual(seen(command, "30:Gate crowd"), {"markdown_ambiguous": [DOC]})
 
+    def test_counted_search_does_not_hide_later_filename_prefixed_match(self):
+        command = "rg -n 'Gate crowd' %s | wc -l; rg -n -H --max-count 1 'Gate crowd' %s" % (DOC, DOC)
+        self.assertEqual(seen(command, "1\n%s:30:Gate crowd" % DOC), {"markdown_content_returned": [DOC]})
+        command = "rg -n 'Gate crowd' docs/ | wc -l; rg -n -H --max-count 1 'Gate crowd' %s" % DOC
+        self.assertEqual(seen(command, "1\n%s:30:Gate crowd" % DOC), {"markdown_content_returned": [DOC]})
+
     def test_filename_prefixed_content_is_returned(self):
         self.assertEqual(seen("rg -n -H 'Gate crowd' %s" % DOC, "%s:30:Gate crowd" % DOC), {"markdown_content_returned": [DOC]})
         self.assertEqual(seen("grep -n Gate %s %s" % (DOC, OTHER), "%s:30:Gate crowd" % DOC), {"markdown_content_returned": [DOC], "markdown_named_only": [OTHER]})
