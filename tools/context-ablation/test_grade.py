@@ -61,6 +61,22 @@ class SearchExposureTests(unittest.TestCase):
         self.assertEqual(seen(command, "%s:30:3" % DOC), {"markdown_ambiguous": [DOC]})
         self.assertEqual(seen("rg -n 'Gate crowd' docs/", "%s:30:Gate crowd" % DOC), {"markdown_content_returned": [DOC]})
 
+    def test_absolute_directory_search_downstream_output_needs_transcript_check(self):
+        for operand in ("/repo/docs/", "/repo/docs", "/repo", "/repo/"):
+            command = "rg -n --column --max-count 1 'Gate crowd' %s | cut -d : -f 1,2,3" % operand
+            for output in ("/repo/%s:30:3" % DOC, "%s:30:3" % DOC):
+                result = seen(command, output)
+                self.assertEqual(result.get("markdown_ambiguous"), [DOC], (operand, output))
+                self.assertNotIn("markdown_content_returned", result, (operand, output))
+
+    def test_terminal_search_does_not_claim_downstream_pipeline_output(self):
+        command = ("rg -n -H --column --max-count 1 'Gate crowd' %s | cut -d : -f 1,2,3; "
+                   "rg -n -H --max-count 1 'Gate crowd' %s >/dev/null" % (DOC, DOC))
+        self.assertEqual(seen(command, "%s:30:3" % DOC), {"markdown_ambiguous": [DOC]})
+        command = ("rg -n --column --max-count 1 'Gate crowd' docs/ | cut -d : -f 1,2,3; "
+                   "rg -n -H --max-count 1 'Gate crowd' %s >/dev/null" % DOC)
+        self.assertEqual(seen(command, "%s:30:3" % DOC), {"markdown_ambiguous": [DOC]})
+
     def test_filename_prefixed_match_survives_independent_command(self):
         command = "rg -n -H --max-count 1 'Gate crowd' %s && git status --short" % DOC
         self.assertEqual(seen(command, "%s:30:Gate crowd" % DOC), {"markdown_content_returned": [DOC]})

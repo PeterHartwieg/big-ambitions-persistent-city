@@ -182,8 +182,8 @@ def counts_only(stage):
     return name in COUNTERS or (name in SEARCHERS and any(COUNT_FLAGS.match(w) for w in search_parse(stage)[1]))
 
 
-def covers(stage, inputs, path):
-    dirs = [os.path.normpath(w) for w in inputs if not re.fullmatch(MD, w)]
+def covers(stage, inputs, path, rel):
+    dirs = [os.path.normpath(rel(w.rstrip("/") + "/")) for w in inputs if not re.fullmatch(MD, w)]
     if not inputs:
         return program(stage) == "rg" or any(w in ("-r", "-R", "--recursive") for w in search_parse(stage)[1])
     return any(d == "." or path.startswith(d.rstrip("/") + "/") for d in dirs)
@@ -239,6 +239,10 @@ def exposure(calls, repo, tree_md, automatic):
                 else:
                     returned.add(path)
                     read.add(rel(path))
+            piped = {rel(w) for p in parsed or [] for i, stage in enumerate(p[:-1]) if program(stage) in SEARCHERS
+                     for w in search_inputs(stage) if re.fullmatch(MD, w)}
+            piped |= {r for p in parsed or [] for i, stage in enumerate(p[:-1]) if program(stage) in SEARCHERS
+                      for r in shown if covers(stage, search_inputs(stage), r, rel)}
             for p in parsed or []:
                 for i, stage in enumerate(p):
                     if program(stage) not in SEARCHERS or any(counts_only(s) for s in p[i:]):
@@ -248,7 +252,7 @@ def exposure(calls, repo, tree_md, automatic):
                     flags = [w for w in options if NAME_FLAGS.match(w)]
                     last = i == len(p) - 1
                     if not last:
-                        md += sorted(r for r in shown if r not in read and r not in md and covers(stage, inputs, r))
+                        md += sorted(r for r in shown if r not in read and r not in md and covers(stage, inputs, r, rel))
                     if not md or not ok or (flags and not any(w in ("--no-filename", "-h") for w in flags)):
                         continue
                     prefixed = len(inputs) > 1 or any(w in ("-r", "-R", "--recursive") for w in options)
@@ -260,7 +264,7 @@ def exposure(calls, repo, tree_md, automatic):
                         returned = {r for r in returned if rel(r) != rel(path)}
                         if placeholders_only(out):
                             add("counts_only", path, "Bash: omitted-line placeholders only")
-                        elif last and (single or (rel(path) in shown and not unsure)):
+                        elif last and (single or (rel(path) in shown and rel(path) not in piped and not unsure)):
                             add("content_returned", path, "Bash")
                         else:
                             add("ambiguous", path, "Bash: verify in transcript")
