@@ -19,69 +19,85 @@ def environment(top):
     return env
 
 
-def launch(key, ids, model, cap):
-    task = open(os.path.join(HERE, "task.txt"), encoding="utf-8").read()
-    started = {}
-    for replicate in key["replicates"]:
-        if replicate["id"] not in ids:
+def start(replicate, task, model):
+    top = replicate["top"]
+    out = open(os.path.join(top, "transcript.jsonl"), "w", encoding="utf-8")
+    err = open(os.path.join(top, "stderr.txt"), "w", encoding="utf-8")
+    cmd = ["claude", "-p", task, "--model", model, "--output-format", "stream-json", "--verbose",
+           "--strict-mcp-config", "--setting-sources", "project", "--settings", SETTINGS,
+           "--dangerously-skip-permissions", "--disallowedTools", "WebFetch", "WebSearch"]
+    process = subprocess.Popen(cmd, cwd=replicate["repo"], stdout=out, stderr=err, stdin=subprocess.DEVNULL,
+                               env=environment(top), start_new_session=True)
+    out.close()
+    err.close()
+    return process
+
+
+def stop(process, grace=10):
+    if process.poll() is not None:
+        return
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(process.pid, sig)
+        except ProcessLookupError:
+            return
+        try:
+            process.wait(grace)
+            return
+        except subprocess.TimeoutExpired:
             continue
-        top = replicate["top"]
-        out = open(os.path.join(top, "transcript.jsonl"), "w", encoding="utf-8")
-        err = open(os.path.join(top, "stderr.txt"), "w", encoding="utf-8")
-        cmd = ["timeout", str(cap), "claude", "-p", task, "--model", model, "--output-format", "stream-json", "--verbose",
-               "--strict-mcp-config", "--setting-sources", "project", "--settings", SETTINGS,
-               "--dangerously-skip-permissions", "--disallowedTools", "WebFetch", "WebSearch"]
-        process = subprocess.Popen(cmd, cwd=replicate["repo"], stdout=out, stderr=err, stdin=subprocess.DEVNULL,
-                                   env=environment(top), start_new_session=True)
-        started[replicate["id"]] = {"pid": process.pid, "start": time.time()}
-    return started
 
 
-def alive(pid):
+def run_batch(replicates, task, model, cap):
+    children, ends, capped = {}, {}, set()
+
+    def interrupted(signum, frame):
+        raise KeyboardInterrupt
+
+    def reap():
+        for rid, (process, _) in children.items():
+            if rid not in ends and process.poll() is not None:
+                ends[rid] = time.time()
+        return len(ends) < len(children)
+
+    previous = signal.signal(signal.SIGTERM, interrupted)
     try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    try:
-        with open("/proc/%d/stat" % pid) as handle:
-            return handle.read().split()[2] != "Z"
-    except FileNotFoundError:
-        return False
+        for replicate in replicates:
+            children[replicate["id"]] = (start(replicate, task, model), time.time())
+        deadline = time.time() + cap
+        while reap() and time.time() < deadline:
+            time.sleep(3)
+    finally:
+        reap()
+        for rid, (process, _) in children.items():
+            if rid not in ends:
+                capped.add(rid)
+                stop(process)
+                ends[rid] = time.time()
+        signal.signal(signal.SIGTERM, previous)
+    return {rid: {"start": began, "end": ends[rid], "returncode": process.returncode, "capped": rid in capped}
+            for rid, (process, began) in children.items()}
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Launch and wait for ablation replicates.")
+    parser = argparse.ArgumentParser(description="Run one concurrent batch of ablation replicates in the foreground and wait for all of them.")
     parser.add_argument("--key", required=True)
-    parser.add_argument("--state", required=True)
-    sub = parser.add_subparsers(dest="command", required=True)
-    start = sub.add_parser("launch")
-    start.add_argument("ids", nargs="+")
-    start.add_argument("--model", default="opus")
-    start.add_argument("--cap", type=int, default=1800)
-    wait = sub.add_parser("wait")
-    wait.add_argument("--seconds", type=int, default=560)
-    sub.add_parser("stop")
+    parser.add_argument("--state", required=True, help="JSON file the batch's start, end and exit codes are appended to")
+    parser.add_argument("--model", default="opus")
+    parser.add_argument("--cap", type=int, default=1800, help="seconds before the batch's remaining replicates are stopped")
+    parser.add_argument("ids", nargs="+")
     args = parser.parse_args()
     key = json.load(open(args.key, encoding="utf-8"))
+    task = open(os.path.join(HERE, "task.txt"), encoding="utf-8").read()
+    replicates = [r for r in key["replicates"] if r["id"] in set(args.ids)]
+    missing = set(args.ids) - {r["id"] for r in replicates}
+    if missing:
+        sys.exit("run: unknown replicate ids " + ", ".join(sorted(missing)))
     state = json.load(open(args.state, encoding="utf-8")) if os.path.exists(args.state) else {}
-    if args.command == "launch":
-        state.update(launch(key, set(args.ids), args.model, args.cap))
-        json.dump(state, open(args.state, "w", encoding="utf-8"), indent=1)
-    elif args.command == "stop":
-        for rid, entry in state.items():
-            if alive(entry["pid"]):
-                os.killpg(entry["pid"], signal.SIGTERM)
-                print("stopped", rid)
-    else:
-        deadline = time.time() + args.seconds
-        while time.time() < deadline and any(alive(e["pid"]) for e in state.values() if "end" not in e):
-            time.sleep(3)
-        for rid, entry in state.items():
-            if "end" not in entry and not alive(entry["pid"]):
-                entry["end"] = time.time()
-        json.dump(state, open(args.state, "w", encoding="utf-8"), indent=1)
+    state.update(run_batch(replicates, task, args.model, args.cap))
+    json.dump(state, open(args.state, "w", encoding="utf-8"), indent=1)
     for rid, entry in sorted(state.items()):
-        print(rid, "done %.0fs" % (entry["end"] - entry["start"]) if "end" in entry else "running %.0fs" % (time.time() - entry["start"]))
+        print(rid, "%.0fs" % (entry["end"] - entry["start"]), "exit", entry.get("returncode"))
     return 0
 
 

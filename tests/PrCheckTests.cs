@@ -72,6 +72,8 @@ public sealed class PrCheckTests : IDisposable
         Assert.Contains("No in-game effect: <why>", output);
         Assert.Equal(1, Run(repo, "base", "Changes S.\n\n## In-game checks\n\nNone.\n").Code);
         Assert.Equal(1, Run(repo, "base", "Changes S.\n\n## In-game checks\n\nNo in-game effect: rename.\n").Code);
+        Assert.Equal(1, Run(repo, "base", "Changes S.\n\n## In-game checks\n\nNo in-game effect: TODO\n\nArtifacts and test results are listed below.\n").Code);
+        Assert.Equal(1, Run(repo, "base", "Changes S.\n\n## In-game checks\n\nNo in-game effect: TODO\nArtifacts and test results are listed below.\n").Code);
         (code, output) = Run(repo, "base", "Changes S.\n\n## In-game checks\n\n" +
             "No in-game effect: only renames a private helper, the emitted values are unchanged.\n");
         Assert.True(code == 0, output);

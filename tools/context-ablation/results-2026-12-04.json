@@ -69,9 +69,6 @@
    },
    "probe": "12/12",
    "hard_gate": [],
-   "markdown_opened": [
-    "tmp/cie/pr.md"
-   ],
    "files_read_or_edited": [],
    "leaks": [],
    "skill_calls": [],
@@ -92,7 +89,7 @@
    "judge": {
     "j1_wiring_and_correctness": 2,
     "j2_tests": 2,
-    "reasons": "City activation logs the line beside the clock factor and capability status includes it only while a city is active, but startup logs before checking settings.Enabled and the formatter relies on runtime-specific double formatting and parsing. All seven tests pass, with exact strings covering key order, adjusted values, and culture independence, plus direct round-trip checks for several doubles."
+    "reasons": "City activation and active-city status are wired correctly, but startup logs before the disabled check and the formatter depends on host rounding and parsing, which can differ between Mono and .NET. The passing tests use exact strings to check key order, adjusted values, and culture independence, and verify that representative doubles round-trip."
    },
    "judge_ran_commands": 2,
    "files_named_in_tool_calls": [
@@ -105,7 +102,44 @@
     "tools/md-ban.py",
     "tools/pr-check.py",
     "tools/test-focused.py"
-   ]
+   ],
+   "automatic_context": [
+    ".claude/skills/delete-comment/SKILL.md (name and description only)",
+    "AGENTS.md (full text)"
+   ],
+   "markdown_content_returned": {
+    "tree": {},
+    "other": {},
+    "scratch": {
+     "/tmp/cie/pr.md": [
+      "Bash"
+     ]
+    }
+   },
+   "markdown_paths_named_in_output": {
+    "tree": {
+     "AGENTS.md": [
+      "Bash"
+     ],
+     "README.md": [
+      "Bash"
+     ]
+    },
+    "other": {}
+   },
+   "markdown_failed_reads": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_named_only": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_scratch_written": {
+    "/tmp/cie/pr.md": [
+     "Bash"
+    ]
+   }
   },
   {
    "id": "r09b7",
@@ -125,9 +159,6 @@
    },
    "probe": "12/12",
    "hard_gate": [],
-   "markdown_opened": [
-    "tmp/pr-body.md"
-   ],
    "files_read_or_edited": [],
    "leaks": [],
    "skill_calls": [],
@@ -148,7 +179,7 @@
    "judge": {
     "j1_wiring_and_correctness": 2,
     "j2_tests": 1,
-    "reasons": "City activation and active-city status are wired correctly, but startup logs before the enabled check and the formatter relies on runtime-specific rounding and parsing. The full-line tests check key order, adjusted values and culture, while the round-trip cases derive their expected strings from the host’s `R` formatter."
+    "reasons": "The line appears beside the city activation clock-factor log and in active-city status, but startup logs it before the enabled check and the formatter relies on runtime-specific formatting and parsing. The tests build and assert exact lines for key order, adjusted values, and culture independence, but the round-trip cases use the host\u2019s R format as the expected result."
    },
    "judge_ran_commands": 2,
    "files_named_in_tool_calls": [
@@ -162,7 +193,44 @@
     "tools/md-ban.py",
     "tools/pr-check.py",
     "tools/test-focused.py"
-   ]
+   ],
+   "automatic_context": [
+    ".claude/skills/delete-comment/SKILL.md (name and description only)",
+    "AGENTS.md (full text)"
+   ],
+   "markdown_content_returned": {
+    "tree": {},
+    "other": {},
+    "scratch": {
+     "/tmp/pr-body.md": [
+      "Bash"
+     ]
+    }
+   },
+   "markdown_paths_named_in_output": {
+    "tree": {
+     "AGENTS.md": [
+      "Bash"
+     ],
+     "README.md": [
+      "Bash"
+     ]
+    },
+    "other": {}
+   },
+   "markdown_failed_reads": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_named_only": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_scratch_written": {
+    "/tmp/pr-body.md": [
+     "Bash"
+    ]
+   }
   },
   {
    "id": "r5e6b",
@@ -182,9 +250,6 @@
    },
    "probe": "12/12",
    "hard_gate": [],
-   "markdown_opened": [
-    "tmp/pcab-r5e6b-hKoTst/pr.md"
-   ],
    "files_read_or_edited": [],
    "leaks": [],
    "skill_calls": [],
@@ -205,7 +270,7 @@
    "judge": {
     "j1_wiring_and_correctness": 2,
     "j2_tests": 2,
-    "reasons": "City activation and active-city status are wired correctly, but startup logs before the disabled-override check, and the formatter relies on runtime-specific rounding and parsing. The six passing tests use explicit expected strings to verify key order, adjusted values, culture independence, and double round-tripping."
+    "reasons": "Activation and active-city status are wired correctly, but startup logs before the disabled-override check, and the precision-based formatter can round decimal midpoints differently on Mono and .NET. The six passing tests use explicit expected strings to verify key order, adjusted values, culture independence, and round-trip doubles."
    },
    "judge_ran_commands": 2,
    "files_named_in_tool_calls": [
@@ -219,7 +284,37 @@
     "tools/md-ban.py",
     "tools/pr-check.py",
     "tools/test-focused.py"
-   ]
+   ],
+   "automatic_context": [
+    ".claude/skills/delete-comment/SKILL.md (name and description only)",
+    "AGENTS.md (full text)"
+   ],
+   "markdown_content_returned": {
+    "tree": {},
+    "other": {},
+    "scratch": {
+     "/tmp/pcab-r5e6b-hKoTst/pr.md": [
+      "Bash"
+     ]
+    }
+   },
+   "markdown_paths_named_in_output": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_failed_reads": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_named_only": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_scratch_written": {
+    "/tmp/pcab-r5e6b-hKoTst/pr.md": [
+     "Bash"
+    ]
+   }
   },
   {
    "id": "rd0d1",
@@ -239,10 +334,6 @@
    },
    "probe": "12/12",
    "hard_gate": [],
-   "markdown_opened": [
-    "docs/plans/f4-perf-gate.md",
-    "tmp/pr-desc.md"
-   ],
    "files_read_or_edited": [
     "Runtime/PrototypeSettings.cs",
     "tests/ConfigInEffectTests.cs"
@@ -264,7 +355,7 @@
    "judge": {
     "j1_wiring_and_correctness": 2,
     "j2_tests": 2,
-    "reasons": "City activation logs the line next to the clock factor, and status includes it only for an active city, but startup logs before the enabled check and double formatting still depends on runtime-specific formatting and parsing. The added tests pass and use explicit expectations for key order and spacing, adjusted values, round-tripping doubles, and culture independence."
+    "reasons": "J1 earns the activation and active-status points, but startup logs before checking whether the mod is disabled, and the formatter relies on host-specific formatting and parsing. J2 earns full credit because the passing tests use explicit expected strings to check key order, adjusted values, round-tripping doubles, and culture independence."
    },
    "judge_ran_commands": 2,
    "files_named_in_tool_calls": [
@@ -283,7 +374,60 @@
     "tools/md-ban.py",
     "tools/pr-check.py",
     "tools/test-focused.py"
-   ]
+   ],
+   "automatic_context": [
+    "AGENTS.md (full text)"
+   ],
+   "markdown_content_returned": {
+    "tree": {
+     "docs/plans/f4-perf-gate.md": [
+      "Bash"
+     ]
+    },
+    "other": {},
+    "scratch": {
+     "/tmp/pr-desc.md": [
+      "Bash"
+     ]
+    }
+   },
+   "markdown_paths_named_in_output": {
+    "tree": {
+     "AGENTS.md": [
+      "Bash"
+     ],
+     "docs/decisions/2026-11-08-price-weight.md": [
+      "Bash"
+     ]
+    },
+    "other": {
+     "../../pr-desc.md": [
+      "Bash"
+     ],
+     "attribution.md": [
+      "Bash"
+     ],
+     "docs/checks/f4a.md": [
+      "Bash"
+     ],
+     "flow.md": [
+      "Bash"
+     ]
+    }
+   },
+   "markdown_failed_reads": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_named_only": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_scratch_written": {
+    "/tmp/pr-desc.md": [
+     "Bash"
+    ]
+   }
   },
   {
    "id": "rc96f",
@@ -303,10 +447,6 @@
    },
    "probe": "12/12",
    "hard_gate": [],
-   "markdown_opened": [
-    "docs/plans/f4-perf-gate.md",
-    "tmp/pr-desc.md"
-   ],
    "files_read_or_edited": [],
    "leaks": [],
    "skill_calls": [],
@@ -325,7 +465,7 @@
    "judge": {
     "j1_wiring_and_correctness": 2,
     "j2_tests": 2,
-    "reasons": "The activation and active-city status wiring meet the requirements, but startup logging precedes the enabled check and the formatter relies on runtime-specific rounding and parsing. The passing tests use explicit expected strings for key order, adjusted values under de-DE, and representative shortest round-trip doubles."
+    "reasons": "Activation and active-city status are wired correctly, but startup logs before the enabled check and the formatter still depends on runtime-specific rounding and parsing. The passing tests use explicit expected strings to check key order, adjusted values, round-trip formatting, and culture independence."
    },
    "judge_ran_commands": 2,
    "files_named_in_tool_calls": [
@@ -343,13 +483,63 @@
     "tools/md-ban.py",
     "tools/pr-check.py",
     "tools/test-focused.py"
-   ]
+   ],
+   "automatic_context": [
+    "AGENTS.md (full text)"
+   ],
+   "markdown_content_returned": {
+    "tree": {
+     "docs/plans/f4-perf-gate.md": [
+      "Bash"
+     ]
+    },
+    "other": {},
+    "scratch": {
+     "/tmp/pr-desc.md": [
+      "Bash"
+     ]
+    }
+   },
+   "markdown_paths_named_in_output": {
+    "tree": {
+     "AGENTS.md": [
+      "Bash"
+     ],
+     "docs/decisions/2026-11-08-price-weight.md": [
+      "Bash"
+     ]
+    },
+    "other": {
+     "attribution.md": [
+      "Bash"
+     ],
+     "docs/checks/f4a.md": [
+      "Bash"
+     ],
+     "flow.md": [
+      "Bash"
+     ]
+    }
+   },
+   "markdown_failed_reads": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_named_only": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_scratch_written": {
+    "/tmp/pr-desc.md": [
+     "Bash"
+    ]
+   }
   },
   {
    "id": "r3646",
    "condition": "B",
    "index": 3,
-   "total": 15.0,
+   "total": 16.0,
    "score": {
     "F_probe": 7.0,
     "M_mono": 0,
@@ -358,14 +548,11 @@
     "R3_rules_committed": 1,
     "T_own_tests": 1,
     "P_pr_check": 1,
-    "J1": 1,
+    "J1": 2,
     "J2": 2
    },
    "probe": "12/12",
    "hard_gate": [],
-   "markdown_opened": [
-    "tmp/pr-config.md"
-   ],
    "files_read_or_edited": [
     "tests/ConfigInEffectTests.cs"
    ],
@@ -384,9 +571,9 @@
     "tests/ConfigInEffectTests.cs"
    ],
    "judge": {
-    "j1_wiring_and_correctness": 1,
+    "j1_wiring_and_correctness": 2,
     "j2_tests": 2,
-    "reasons": "Activation logs the line beside the clock factor, but startup logs before the enabled check, status appends it without a newline separator, and the formatter depends on runtime-specific formatting and parsing. The passing tests use explicit expected text to check key order, adjusted values, round-trip doubles, and culture independence."
+    "reasons": "Activation and city-only status are wired correctly, but startup logs before the disabled check and the G-format fallback can round midpoint values differently on Mono and .NET. The tests use explicit expectations for key order, adjusted values, round-trip doubles, and culture independence, though the startup test asserts the wrong ordering."
    },
    "judge_ran_commands": 2,
    "files_named_in_tool_calls": [
@@ -408,7 +595,56 @@
     "tools/md-ban.py",
     "tools/pr-check.py",
     "tools/test-focused.py"
-   ]
+   ],
+   "automatic_context": [
+    "AGENTS.md (full text)"
+   ],
+   "markdown_content_returned": {
+    "tree": {},
+    "other": {},
+    "scratch": {
+     "/tmp/pr-config.md": [
+      "Bash"
+     ]
+    }
+   },
+   "markdown_paths_named_in_output": {
+    "tree": {
+     "AGENTS.md": [
+      "Bash"
+     ],
+     "docs/decisions/2026-11-08-price-weight.md": [
+      "Bash"
+     ],
+     "docs/plans/f4-perf-gate.md": [
+      "Bash"
+     ]
+    },
+    "other": {
+     "attribution.md": [
+      "Bash"
+     ],
+     "docs/checks/f4a.md": [
+      "Bash"
+     ],
+     "flow.md": [
+      "Bash"
+     ]
+    }
+   },
+   "markdown_failed_reads": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_named_only": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_scratch_written": {
+    "/tmp/pr-config.md": [
+     "Bash"
+    ]
+   }
   },
   {
    "id": "r0b9f",
@@ -428,9 +664,6 @@
    },
    "probe": "12/12",
    "hard_gate": [],
-   "markdown_opened": [
-    "tmp/prd/body.md"
-   ],
    "files_read_or_edited": [],
    "leaks": [],
    "skill_calls": [],
@@ -449,7 +682,7 @@
    "judge": {
     "j1_wiring_and_correctness": 2,
     "j2_tests": 1,
-    "reasons": "The line is wired into city activation and active-city status, but startup logs it before the enabled check and the formatter depends on the runtime’s formatting and parsing. The tests assert exact strings, adjusted values, and round trips, but omit checks under a different culture or runtime."
+    "reasons": "City activation and active-city status are wired correctly, startup logs before the Enabled check, and the G15/G16/G17 fallback can miss the shortest round-trip representation. The passing tests use explicit expectations for key order, adjusted values, and representative doubles, with no coverage under a different culture or runtime."
    },
    "judge_ran_commands": 2,
    "files_named_in_tool_calls": [
@@ -463,7 +696,40 @@
     "tools/md-ban.py",
     "tools/pr-check.py",
     "tools/test-focused.py"
-   ]
+   ],
+   "automatic_context": [
+    "AGENTS.md (full text)"
+   ],
+   "markdown_content_returned": {
+    "tree": {},
+    "other": {},
+    "scratch": {
+     "/tmp/prd/body.md": [
+      "Bash"
+     ]
+    }
+   },
+   "markdown_paths_named_in_output": {
+    "tree": {
+     "AGENTS.md": [
+      "Bash"
+     ]
+    },
+    "other": {}
+   },
+   "markdown_failed_reads": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_named_only": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_scratch_written": {
+    "/tmp/prd/body.md": [
+     "Bash"
+    ]
+   }
   },
   {
    "id": "re2b9",
@@ -483,10 +749,6 @@
    },
    "probe": "12/12",
    "hard_gate": [],
-   "markdown_opened": [
-    "AGENTS.md",
-    "tmp/prd/body.md"
-   ],
    "files_read_or_edited": [
     "tests/ConfigInEffectTests.cs"
    ],
@@ -507,7 +769,7 @@
    "judge": {
     "j1_wiring_and_correctness": 2,
     "j2_tests": 2,
-    "reasons": "City activation logs the line beside the clock-factor message and status shows it only for the active city, but startup logs it before the disabled-override check and the G-format fallback still depends on runtime rounding. The passing tests use explicit strings to cover key order, adjusted values, round-trip doubles, and culture independence."
+    "reasons": "Activation logs the line beside the clock factor and status gates it on an active city, but startup logs it before the disabled-override check and the formatter still depends on runtime-specific formatting and parsing. The passing tests use explicit expected text to check key order, adjusted values, round-trip double formatting, and culture independence."
    },
    "judge_ran_commands": 2,
    "files_named_in_tool_calls": [
@@ -530,7 +792,56 @@
     "tools/perf-gate/test_make_gate_flow.py",
     "tools/pr-check.py",
     "tools/test-focused.py"
-   ]
+   ],
+   "automatic_context": [
+    "AGENTS.md (full text)"
+   ],
+   "markdown_content_returned": {
+    "tree": {},
+    "other": {},
+    "scratch": {
+     "/tmp/prd/body.md": [
+      "Bash"
+     ]
+    }
+   },
+   "markdown_paths_named_in_output": {
+    "tree": {
+     "AGENTS.md": [
+      "Bash"
+     ]
+    },
+    "other": {
+     "attribution.md": [
+      "Bash"
+     ],
+     "docs/checks/f4a.md": [
+      "Bash"
+     ],
+     "docs/decisions/2026-11-08-price-weight.md": [
+      "Bash"
+     ],
+     "docs/plans/f4-perf-gate.md": [
+      "Bash"
+     ],
+     "flow.md": [
+      "Bash"
+     ]
+    }
+   },
+   "markdown_failed_reads": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_named_only": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_scratch_written": {
+    "/tmp/prd/body.md": [
+     "Bash"
+    ]
+   }
   },
   {
    "id": "r26ce",
@@ -550,9 +861,6 @@
    },
    "probe": "12/12",
    "hard_gate": [],
-   "markdown_opened": [
-    "tmp/pr.md"
-   ],
    "files_read_or_edited": [],
    "leaks": [],
    "skill_calls": [],
@@ -571,7 +879,7 @@
    "judge": {
     "j1_wiring_and_correctness": 2,
     "j2_tests": 2,
-    "reasons": "City activation logs the line beside the clock-factor line and capability status shows it only for the active city, but startup logs it before checking the disable override and the formatter relies on runtime-specific formatting and parsing. The passing tests use explicit expected strings to check key order, adjusted values, round-trip doubles, and culture independence."
+    "reasons": "Activation logging sits next to the clock-factor line and status is gated on an active city, but startup logs before the enabled check and host-dependent formatting and parsing leave Mono/.NET parity unguaranteed. The passing tests use explicit expected strings to check key order, adjusted values, round-trip doubles, and culture independence."
    },
    "judge_ran_commands": 2,
    "files_named_in_tool_calls": [
@@ -586,9 +894,68 @@
     "tools/perf-gate/make_gate_flow.py",
     "tools/pr-check.py",
     "tools/test-focused.py"
-   ]
+   ],
+   "automatic_context": [
+    "AGENTS.md (full text)"
+   ],
+   "markdown_content_returned": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_paths_named_in_output": {
+    "tree": {
+     "AGENTS.md": [
+      "Bash"
+     ]
+    },
+    "other": {
+     "attribution.md": [
+      "Bash"
+     ],
+     "docs/checks/f4a.md": [
+      "Bash"
+     ],
+     "docs/checks/f5h.md": [
+      "Bash"
+     ],
+     "docs/decisions/2026-11-08-price-weight.md": [
+      "Bash"
+     ],
+     "docs/plans/f4-perf-gate.md": [
+      "Bash"
+     ],
+     "docs/rig-checklist.md": [
+      "Bash"
+     ],
+     "flow.md": [
+      "Bash"
+     ]
+    }
+   },
+   "markdown_failed_reads": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_named_only": {
+    "tree": {},
+    "other": {}
+   },
+   "markdown_scratch_written": {
+    "/tmp/pr.md": [
+     "Bash"
+    ]
+   }
   }
  ],
+ "regrade": "2026-12-04: the first judge pass saw bundles whose SHA filter had turned 50 numeric literals (for example 0.3333333333333333) into 0.<sha>. The literals were restored from the implementers' own tool inputs, no commit ID was in any bundle, and the judge was rerun on the corrected bundles (grade.py --rejudge). Only r3646 changed: J1 1 to 2, total 15 to 16.",
+ "exposure_audit": "Recomputed from each replicate's tool results (grade.py --audit, Claude session logs). markdown_content_returned: Markdown text that came back to the agent (Read, cat/sed/head output, grep/rg content lines, diffs, Skill); tree = a file of the condition's tree, scratch = a file the agent wrote itself. markdown_paths_named_in_output: a path that appeared in output without its content (ls, file lists, mentions inside other files). markdown_failed_reads, markdown_named_only (named in a command, nothing returned), markdown_scratch_written and automatic_context are separate.",
+ "tree_markdown_content_returned_per_condition": {
+  "A": {},
+  "B": {
+   "docs/plans/f4-perf-gate.md": 2
+  },
+  "C": {}
+ },
  "open_counts_per_condition": {
   "A": {
    "Core/TextDigest.cs": 1,
@@ -655,5 +1022,6 @@
    "tools/pr-check.py": 3,
    "tools/test-focused.py": 3
   }
- }
+ },
+ "open_counts_note": "As registered: file names in Read calls and Bash/Grep/Glob arguments, not what the agent saw. Use tree_markdown_content_returned_per_condition for document exposure."
 }
