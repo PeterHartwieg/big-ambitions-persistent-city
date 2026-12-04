@@ -54,6 +54,9 @@ public sealed class PrCheckTests : IDisposable
         Commit("Add B tests\n\nRefs #12");
         Assert.Equal(0, Run(repo, "base", "Adds B tests.\n\nRefs #12\n").Code);
         Assert.Equal(1, Run(repo, "base", "Adds B tests.\n\nFixes #12\n").Code);
+        Assert.Equal(0, Run(repo, "base", "Adds B tests.\n\n## In-game checks\n\nNone.\n").Code);
+        Assert.Equal(0, Run(repo, "base", "Adds B tests.\n\n## In-game checks\n\nNo in-game effect: only tests and a tool script change here.\n").Code);
+        Assert.Equal(1, Run(repo, "base", "Adds B tests.\n\n## In-game checks\n\nLater.\n").Code);
     }
 
     [Theory]

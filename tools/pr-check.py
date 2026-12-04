@@ -56,7 +56,7 @@ def body_failures(body, paths):
         return failures
     items = list(ITEM.finditer(section))
     if not items:
-        if behaviour or not (NO_EFFECT.search(section) if simulation else re.search(r"\bnone\b", section, re.I)):
+        if behaviour or not (NO_EFFECT.search(section) or (not simulation and re.search(r"\bnone\b", section, re.I))):
             failures.append("PR description: \"In-game checks\" has no numbered checks"
                             + ("" if behaviour or not simulation else " and no \"No in-game effect: <why>\" explanation"))
         return failures
