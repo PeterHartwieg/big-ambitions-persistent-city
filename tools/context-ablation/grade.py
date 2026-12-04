@@ -100,6 +100,12 @@ LONG_PLAIN = {"--count", "--count-matches", "--quiet", "--silent", "--files", "-
               "--dereference-recursive", "--only-matching", "--no-messages", "--heading", "--no-heading", "--hidden",
               "--no-ignore", "--multiline", "--pcre2", "--null", "--text", "--binary", "--follow", "--byte-offset",
               "--column", "--vimgrep", "--trim", "--no-config", "--unrestricted", "--color", "--colour", "--stats"}
+OMITTED = re.compile(r"^(?:\S*?[:-])?(?:\d+[:-])*\[Omitted long (?:matching |context )?line\]$")
+
+
+def placeholders_only(out):
+    lines = [l.strip() for l in out.splitlines() if l.strip() and l.strip() != "--"]
+    return bool(lines) and all(OMITTED.match(l) for l in lines)
 
 
 def pipelines(command):
@@ -238,7 +244,12 @@ def exposure(calls, repo, tree_md, automatic):
                     single = sum(program(q[0]) not in SILENT for q in parsed) == 1 and not prefixed and not unsure
                     for path in md:
                         held.add(path)
-                        add("content_returned" if single else "ambiguous", path, "Bash" if single else "Bash: verify in transcript")
+                        if placeholders_only(out):
+                            add("counts_only", path, "Bash: omitted-line placeholders only")
+                        elif single and i == len(p) - 1:
+                            add("content_returned", path, "Bash")
+                        else:
+                            add("ambiguous", path, "Bash: verify in transcript")
             for p in parsed or []:
                 if counts_only(p[-1]) and len(p) == 1 and program(p[0]) in SEARCHERS:
                     for path in search_inputs(p[0]):

@@ -39,6 +39,13 @@ class SearchExposureTests(unittest.TestCase):
     def test_unprefixed_lines_from_several_files_need_transcript_check(self):
         self.assertEqual(seen("grep -nh Gate %s %s" % (DOC, OTHER), "13:Gate"), {"markdown_ambiguous": [OTHER, DOC]})
 
+    def test_omitted_line_placeholders_return_no_content(self):
+        for output in ("30:[Omitted long matching line]", "[Omitted long matching line]\n31-[Omitted long context line]"):
+            self.assertEqual(seen("rg -n --max-columns 10 'Gate crowd' %s" % DOC, output), {"markdown_counts_only": [DOC]}, output)
+
+    def test_downstream_stage_output_needs_transcript_check(self):
+        self.assertEqual(seen("rg -n --max-count 1 'Gate crowd' %s | cut -d : -f 1" % DOC, "30"), {"markdown_ambiguous": [DOC]})
+
 
 if __name__ == "__main__":
     unittest.main()
