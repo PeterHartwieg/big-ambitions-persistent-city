@@ -33,23 +33,34 @@ def start(replicate, task, model):
     return process
 
 
+def group_alive(pgid):
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def stop(process, grace=10):
-    if process.poll() is not None:
-        return
     for sig in (signal.SIGTERM, signal.SIGKILL):
+        if process.poll() is not None and not group_alive(process.pid):
+            return True
         try:
             os.killpg(process.pid, sig)
         except ProcessLookupError:
-            return
-        try:
-            process.wait(grace)
-            return
-        except subprocess.TimeoutExpired:
-            continue
+            pass
+        deadline = time.time() + grace
+        while time.time() < deadline:
+            if process.poll() is not None and not group_alive(process.pid):
+                return True
+            time.sleep(0.2)
+    return process.poll() is not None and not group_alive(process.pid)
 
 
 def run_batch(replicates, task, model, cap):
-    children, ends, capped = {}, {}, set()
+    children, ends, capped, survivors = {}, {}, set(), set()
 
     def interrupted(signum, frame):
         raise KeyboardInterrupt
@@ -72,10 +83,14 @@ def run_batch(replicates, task, model, cap):
         for rid, (process, _) in children.items():
             if rid not in ends:
                 capped.add(rid)
-                stop(process)
+                if not stop(process):
+                    survivors.add(rid)
                 ends[rid] = time.time()
+            elif not stop(process):
+                survivors.add(rid)
         signal.signal(signal.SIGTERM, previous)
-    return {rid: {"start": began, "end": ends[rid], "returncode": process.returncode, "capped": rid in capped}
+    return {rid: {"start": began, "end": ends[rid], "returncode": process.returncode, "capped": rid in capped,
+                  "group_survived": rid in survivors}
             for rid, (process, began) in children.items()}
 
 
@@ -94,11 +109,13 @@ def main():
     if missing:
         sys.exit("run: unknown replicate ids " + ", ".join(sorted(missing)))
     state = json.load(open(args.state, encoding="utf-8")) if os.path.exists(args.state) else {}
-    state.update(run_batch(replicates, task, args.model, args.cap))
+    batch = run_batch(replicates, task, args.model, args.cap)
+    state.update(batch)
     json.dump(state, open(args.state, "w", encoding="utf-8"), indent=1)
     for rid, entry in sorted(state.items()):
-        print(rid, "%.0fs" % (entry["end"] - entry["start"]), "exit", entry.get("returncode"))
-    return 0
+        print(rid, "%.0fs" % (entry["end"] - entry["start"]), "exit", entry.get("returncode"),
+              "PROCESS GROUP STILL RUNNING" if entry.get("group_survived") else "")
+    return 1 if any(entry["group_survived"] for entry in batch.values()) else 0
 
 
 if __name__ == "__main__":

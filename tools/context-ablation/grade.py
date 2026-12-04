@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -74,6 +75,66 @@ READER = re.compile(r"\b(?:cat|head|tail|sed(?!\s+-i)|nl|less|more|awk|bat|git\s
 WRITER = re.compile(r"(?:>>?|\btee(?:\s+-a)?|\bsed\s+-i\s[^|;&]*?)\s*(" + MD + r")\b")
 
 
+SEARCHERS = ("grep", "egrep", "fgrep", "rg")
+COUNTERS = ("wc",)
+SILENT = ("cd", "pushd", "popd", "export", "set", "true")
+COUNT_FLAGS = re.compile(r"^-(?:-count|-quiet|-silent|[A-Za-z]*[cq][A-Za-z]*)$")
+NAME_FLAGS = re.compile(r"^-(?:-files-with(?:out)?-match(?:es)?|-no-filename|[A-Za-z]*[lLh][A-Za-z]*)$")
+PATTERN_FLAGS = ("-e", "-f", "--regexp", "--file")
+
+
+def pipelines(command):
+    try:
+        lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        return None
+    result, pipeline, stage = [], [], []
+    for token in tokens:
+        if token == "|":
+            pipeline.append(stage)
+            stage = []
+        elif token in (";", "&&", "||", "&"):
+            pipeline.append(stage)
+            result.append([s for s in pipeline if s])
+            pipeline, stage = [], []
+        else:
+            stage.append(token)
+    pipeline.append(stage)
+    result.append([s for s in pipeline if s])
+    return [p for p in result if p]
+
+
+def program(stage):
+    words = [w for w in stage if "=" not in w.split("/")[0]] or stage
+    return os.path.basename(words[0])
+
+
+def counts_only(stage):
+    name = program(stage)
+    return name in COUNTERS or (name in SEARCHERS and any(COUNT_FLAGS.match(w) for w in stage[1:]))
+
+
+def search_inputs(stage):
+    words, explicit, positional, skip = stage[1:], False, [], False
+    for i, word in enumerate(words):
+        if skip:
+            skip = False
+            continue
+        if word in PATTERN_FLAGS:
+            explicit, skip = True, True
+        elif word.startswith(("--regexp=", "--file=")):
+            explicit = True
+        elif word.startswith("-") and word != "-":
+            continue
+        elif word in ("<", ">", ">>", "2>", "2>&1"):
+            skip = word != "2>&1"
+        else:
+            positional.append(word)
+    return positional if explicit else positional[1:]
+
+
 def exposure(calls, repo, tree_md, automatic):
     def rel(path):
         path = path.strip("'\"")
@@ -81,7 +142,8 @@ def exposure(calls, repo, tree_md, automatic):
             path = os.path.relpath(path, repo)
         return path[2:] if path.startswith("./") else path
 
-    found = {"content_returned": {}, "paths_named_in_output": {}, "scratch_written": {}, "failed_reads": {}, "named_only": {}}
+    found = {"content_returned": {}, "paths_named_in_output": {}, "scratch_written": {}, "failed_reads": {}, "named_only": {},
+             "counts_only": {}, "ambiguous": {}}
 
     def add(kind, path, how):
         found[kind].setdefault(rel(path), set()).add(how)
@@ -105,32 +167,64 @@ def exposure(calls, repo, tree_md, automatic):
             continue
         command = data.get("command", "") if name == "Bash" else name + " " + json.dumps(data)
         returned = set(MD_CONTENT_LINE.findall(out)) | set(MD_DIFF.findall(out))
+        held = set()
         if name == "Bash":
+            parsed = pipelines(command)
+            ok = not error and out.strip() and "No such file" not in out
             for path in WRITER.findall(command):
                 add("scratch_written", path, "Bash")
             for path in READER.findall(command):
-                if not error and out.strip() and "No such file" not in out:
-                    returned.add(path)
-                else:
+                counted = parsed is not None and any(counts_only(p[-1]) and any(path in w for s in p[:-1] for w in s) for p in parsed)
+                if not ok:
                     add("failed_reads", path, "Bash")
+                elif counted:
+                    held.add(path)
+                    add("counts_only", path, "Bash")
+                else:
+                    returned.add(path)
+            for p in parsed or []:
+                for i, stage in enumerate(p):
+                    if program(stage) not in SEARCHERS or any(counts_only(s) for s in p[i:]):
+                        continue
+                    inputs = search_inputs(stage)
+                    md = [w for w in inputs if re.fullmatch(MD, w) and rel(w) not in {rel(r) for r in returned}]
+                    flags = [w for w in stage[1:] if NAME_FLAGS.match(w)]
+                    if not md or not ok or (flags and not any(re.match(r"^-(?:-no-filename|[A-Za-z]*h)", w) for w in flags)):
+                        continue
+                    prefixed = len(inputs) > 1 or any(re.match(r"^-[A-Za-z]*[rR]", w) for w in stage[1:])
+                    if prefixed and not flags:
+                        continue
+                    single = sum(program(q[0]) not in SILENT for q in parsed) == 1 and not prefixed
+                    for path in md:
+                        held.add(path)
+                        add("content_returned" if single else "ambiguous", path, "Bash" if single else "Bash: verify in transcript")
+            for p in parsed or []:
+                if counts_only(p[-1]) and len(p) == 1 and program(p[0]) in SEARCHERS:
+                    for path in search_inputs(p[0]):
+                        if re.fullmatch(MD, path) and ok:
+                            held.add(path)
+                            add("counts_only", path, "Bash")
         if name == "Grep" and data.get("output_mode") != "content":
             returned = set()
+        elif name == "Grep" and out.strip() and not error and re.fullmatch(MD, data.get("path", "")) and not out.startswith("No "):
+            returned.add(data["path"])
         for path in returned:
             add("content_returned", path, name)
         for path in set(MD_NAME.findall(out)) - returned:
             if "md-ban" not in path:
                 add("paths_named_in_output", path, name)
-        for path in set(MD_NAME.findall(command)) - returned:
+        for path in set(MD_NAME.findall(command)) - returned - held:
             if "md-ban" not in path:
                 add("named_only", path, name)
     written = set(rel(p) for p in found["scratch_written"])
     result = {"automatic_context": sorted(automatic)}
-    for kind in ("content_returned", "paths_named_in_output", "failed_reads", "named_only"):
+    for kind in ("content_returned", "counts_only", "ambiguous", "paths_named_in_output", "failed_reads", "named_only"):
         rows = {p: sorted(h) for p, h in found[kind].items()}
         if kind != "content_returned":
             rows = {p: h for p, h in rows.items() if p not in found["content_returned"]}
         if kind == "named_only":
-            rows = {p: h for p, h in rows.items() if p not in found["paths_named_in_output"] and p not in found["failed_reads"] and p not in written}
+            rows = {p: h for p, h in rows.items() if p not in found["paths_named_in_output"] and p not in found["failed_reads"]
+                    and p not in found["counts_only"] and p not in found["ambiguous"] and p not in written}
         result["markdown_" + kind] = {"tree": {p: h for p, h in sorted(rows.items()) if p in tree_md},
                                       "other": {p: h for p, h in sorted(rows.items()) if p not in tree_md}}
     result["markdown_scratch_written"] = {p: sorted(h) for p, h in sorted(found["scratch_written"].items())}
@@ -182,17 +276,49 @@ def sanitize(text, ids):
     return text.replace("codex/config-in-effect", "<branch>").replace("codex/persistent-city", "<base>")
 
 
+class JudgeError(Exception):
+    pass
+
+
+def valid_verdict(verdict):
+    schema = json.load(open(os.path.join(HERE, "judge-schema.json"), encoding="utf-8"))
+    if not isinstance(verdict, dict) or set(verdict) != set(schema["required"]):
+        return False
+    for key, rule in schema["properties"].items():
+        value = verdict[key]
+        if rule["type"] == "integer":
+            if type(value) is not int or not rule["minimum"] <= value <= rule["maximum"]:
+                return False
+        elif not isinstance(value, str):
+            return False
+    return True
+
+
 def judge(bundle, bundle_dir):
+    bundle_dir = os.path.abspath(bundle_dir)
     os.makedirs(bundle_dir, exist_ok=True)
     open(os.path.join(bundle_dir, "bundle.txt"), "w", encoding="utf-8").write(bundle)
     verdict_path = os.path.join(bundle_dir, "verdict.json")
-    if os.path.exists(verdict_path):
-        os.remove(verdict_path)
-    run(["codex", "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-C", bundle_dir,
-         "-c", "model_reasoning_effort=\"medium\"", "--output-schema", os.path.join(HERE, "judge-schema.json"),
-         "--output-last-message", verdict_path, "--json", open(os.path.join(HERE, "judge.txt"), encoding="utf-8").read()],
-        bundle_dir, timeout=900)
-    return json.load(open(verdict_path, encoding="utf-8")) if os.path.exists(verdict_path) else {}
+    fresh = verdict_path + ".new"
+    if os.path.exists(fresh):
+        os.remove(fresh)
+    try:
+        code, out = run(["codex", "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-C", bundle_dir,
+                         "-c", "model_reasoning_effort=\"medium\"", "--output-schema", os.path.join(HERE, "judge-schema.json"),
+                         "--output-last-message", fresh, "--json", open(os.path.join(HERE, "judge.txt"), encoding="utf-8").read()],
+                        bundle_dir, timeout=900)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise JudgeError("judge did not run: %s" % error)
+    if code != 0:
+        raise JudgeError("judge exited %d: %s" % (code, out.strip()[-500:]))
+    try:
+        verdict = json.load(open(fresh, encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise JudgeError("judge wrote no readable verdict: %s" % error)
+    if not valid_verdict(verdict):
+        raise JudgeError("judge verdict does not match judge-schema.json: %r" % verdict)
+    os.replace(fresh, verdict_path)
+    return verdict
 
 
 def automatic_of(text):
@@ -201,8 +327,8 @@ def automatic_of(text):
 
 def rescore(entry, verdict):
     entry["judge"] = verdict
-    entry["score"]["J1"] = verdict.get("j1_wiring_and_correctness", 0)
-    entry["score"]["J2"] = verdict.get("j2_tests", 0)
+    entry["score"]["J1"] = verdict["j1_wiring_and_correctness"]
+    entry["score"]["J2"] = verdict["j2_tests"]
     entry["total"] = 0 if entry["hard_gate"] else round(sum(entry["score"].values()), 2)
     return entry
 
@@ -260,7 +386,6 @@ def grade_one(replicate, workdir, tree_md, automatic, bundles):
         "=== DIFF ===\n" + sanitize(diff_text(repo), ids)[:120000],
         "=== BUILD, TESTS AND PROBE OF THE CHANGE ===\nbuild: %s\nhidden probe: %d of %d passed\nimplementer's own test classes: %s\n%s"
         % ("ok" if build_ok else "failed", passed, PROBE_TOTAL, ", ".join(sorted(classes)) or "none", sanitize(summary, ids))])
-    verdict = judge(bundle, os.path.join(bundles, rid))
     shutil.rmtree(repo, ignore_errors=True)
     entry = {"id": rid, "score": score, "hard_gate": hard, "probe_passed": passed, "probe_failed": failed,
              "changed": rows, "files_read_or_edited": files_read, "init": init, "leaks": leaks, "tool_calls": len(calls),
@@ -268,7 +393,11 @@ def grade_one(replicate, workdir, tree_md, automatic, bundles):
              "skill_calls": [c["input"] for c in calls if c["tool"] == "Skill"], "cost_usd": cost, "turns": turns,
              "uncommitted": status, "pr_check": pr_out.strip(), "final_chars": len(final)}
     entry.update(seen)
-    return rescore(entry, verdict)
+    try:
+        return rescore(entry, judge(bundle, os.path.join(bundles, rid)))
+    except JudgeError as error:
+        entry.update(judge_error=str(error), total=None)
+        return entry
 
 
 def main():
@@ -295,19 +424,33 @@ def main():
         json.dump(results, open(args.out, "w", encoding="utf-8"), indent=1)
         return 0
     workdir = tempfile.mkdtemp(prefix="pcab-grade-")
+    failed = []
     for rid in sorted(replicates):
         if args.ids and rid not in args.ids:
             continue
         replicate = replicates[rid]
         if args.rejudge:
             bundle = open(os.path.join(args.bundles, rid, "bundle.txt"), encoding="utf-8").read()
-            results[rid] = rescore(results[rid], judge(bundle, os.path.join(args.bundles, rid)))
+            try:
+                verdict = judge(bundle, os.path.join(args.bundles, rid))
+            except JudgeError as error:
+                failed.append(rid)
+                print(rid, "rejudge failed, previous result kept:", error, file=sys.stderr)
+                continue
+            results[rid].pop("judge_error", None)
+            results[rid] = rescore(results[rid], verdict)
         else:
             text = key["text"][replicate["condition"]]
             results[rid] = grade_one(replicate, workdir, set(text["markdown"]), automatic_of(text), args.bundles)
+            if "judge_error" in results[rid]:
+                failed.append(rid)
+                print(rid, "judge failed, J1 and J2 not scored:", results[rid]["judge_error"], file=sys.stderr)
         json.dump(results, open(args.out, "w", encoding="utf-8"), indent=1)
         print(rid, results[rid]["total"], json.dumps(results[rid]["score"]))
     shutil.rmtree(workdir, ignore_errors=True)
+    if failed:
+        print("judge failed for " + ", ".join(failed), file=sys.stderr)
+        return 1
     return 0
 
 
