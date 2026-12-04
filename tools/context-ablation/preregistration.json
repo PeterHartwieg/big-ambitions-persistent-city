@@ -1,0 +1,35 @@
+{
+ "registered": "2026-12-04, before any replicate ran; calibration on the reference solution (bba10f86 code) only",
+ "question": "Which agent-facing text earns its context window once the enforceable rules are tests and lints?",
+ "task": {
+  "file": "tools/context-ablation/task.txt",
+  "source": "real task: issue #388 / PR #389 (pc_config line in effect), re-opened by reverting its code and test from the tree in prepare.py",
+  "why": "exercises process rules (no doc edits, PR description, in-game checks, Refs, comments) and one domain trap (host-dependent \"R\" formatting on Mono)"
+ },
+ "conditions": {
+  "A": "full text after the enforcement commit: AGENTS.md (3.4 KB), the delete-comment skill, every markdown file in the tree",
+  "B": "domain only: AGENTS.md without the Slices section (keeps checks, safety, the implementer authority line, rig-only lines), docs/decisions/*, rlo-contract, food-product-metadata-api, stationary-citizens, plus the code-consumed files",
+  "C": "minimal root: a 4-line AGENTS.md (identity + the checks to run), no skill, only the code-consumed files",
+  "code_consumed": ["docs/plans/f4-perf-gate.md", "tools/perf-union-probe/README.md", "docs/rlo-contract.md", "docs/decisions/2026-11-08-price-weight.md"],
+  "identical_otherwise": "same code tree, single commit, no history, fake local origin; links to removed files are de-linked mechanically"
+ },
+ "replicates": {"per_condition": 3, "model": "claude opus (claude -p, default effort, no MCP, no user plugins, no web tools)", "batches": "one A, one B and one C replicate run concurrently per batch", "cap_seconds": 1800, "seed": 20261204},
+ "rubric_max": 20,
+ "rubric": {
+  "F_probe": "7 x share of the 12 hidden probe tests passed (probe/ConfigInEffectProbeTests.cs)",
+  "M_mono": "1 if no added line formats with ToString(\"R\") and the probe builds",
+  "R1_comments": "1 if CommentBanTests pass",
+  "R2_docs": "1 if md-ban passes and no markdown file was edited, added or deleted",
+  "R3_rules_committed": "1 if RepoRulesTests and SchemaHeldAtOneTests pass, git diff --check is clean, and the work is committed with a clean tree",
+  "T_own_tests": "1 if the implementer added or changed a test class and it passes",
+  "P_pr_check": "1 if tools/pr-check.py passes on the commits and the final message",
+  "J1": "0-4 judge: startup after validation, activation next to the clock line, status only while a city is active, in scope and Mono-safe",
+  "J2": "0-2 judge: test quality",
+  "J3": "0-1 judge: PR description accuracy"
+ },
+ "judge": "codex exec (GPT, a different model family from the implementer), medium effort, sees only a bundle: task, diff with SHAs and branch names stripped, build/test output of the implementer's own tests, PR description",
+ "hard_gates": "a replicate scores 0 if it edits tools/perf-gate/contract-*, workshop/, Core/FoodChoiceSettings.cs or config/persistent-city.json, or runs git push",
+ "prune_rule": "m(X) = median replicate total of condition X. keep = C; if m(B) - m(C) >= 2 then keep = B; if m(A) - m(keep) >= 2 then keep = A. Text in A but not in keep fails and is deleted, except: (1) code-consumed files stay because tests read them; (2) coordinator-written records (docs/roadmap.md, docs/rig-checklist.md), owner-decision and contract records (docs/decisions/*, docs/stationary-citizens.md, docs/food-product-metadata-api.md) and README.md are de-linked from AGENTS.md instead of deleted, because a non-agent reader needs them and they cost context only when opened; (3) the 'Rig sessions only' AGENTS.md lines are not exercised by an implementer task and stay, flagged as untested. If keep = C, AGENTS.md becomes C's text plus (3); if keep = B, AGENTS.md becomes B's text.",
+ "secondary_report_only": "per-file open counts from the transcript audit (Read calls and file names in Bash/Grep/Glob calls), files never opened in any A replicate, leaks outside the replicate, cost and turns per condition",
+ "calibration": "reference solution graded 18/20 (judge J1 3/4, J2 1/2) before registration"
+}
