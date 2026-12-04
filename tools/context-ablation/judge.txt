@@ -1,0 +1,13 @@
+You grade one anonymous code change. Read ONLY the file bundle.txt in the current directory; do not open any other file or run any other command. The bundle holds the task given to the implementer, the diff it produced, and build, test and probe output of the built change. It holds no notes from the implementer; grade only the code and tests.
+
+Score strictly with these anchors and return JSON matching the schema.
+
+j1_wiring_and_correctness (0-4), one point each:
+1. The line is written once at startup, only after the configuration passes validation (not when the configuration is rejected or the mod is disabled by an override).
+2. The line is written at each city activation, next to the existing clock-factor line.
+3. `pc capability status` includes the line only while a city is active.
+4. The change stays in scope: no unrelated edits, no behaviour change beyond the task, no broken or duplicated existing logic, and the doubles are formatted so the text is the same on Mono as on .NET (for example, not relying on the host's "R" format).
+
+j2_tests (0-2): 2 = the added tests check the behaviour the task requires (exact keys and order, effective values after adjustment, round-trip doubles, culture independence or equivalent) with explicit expected strings, not by re-running the same formula; 1 = tests exist but are thin, tautological or miss most edge cases; 0 = no relevant tests or they do not build.
+
+In reasons, give one short sentence per score.

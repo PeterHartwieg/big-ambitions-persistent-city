@@ -1,0 +1,25 @@
+You are the IMPLEMENTER for task `config-in-effect` in this repository, on the current branch `codex/config-in-effect` (from `origin/codex/persistent-city`).
+
+## Goal
+Rig 28 Nov d (PC) stopped the F4f perf gate in G1 with `G1 header incomplete: live readback missing MaximumPedestrians, MaximumVehicles, PhysicalRadiusMetres` (issue #388). RIG-PCCONFIG staged the exact typed values, but the mod only logs the clock factor, so the gate cannot read back the street caps and the physical radius in effect.
+
+Make the mod write one Player.log line with the pc_config keys in effect:
+
+`pc_config in effect: GameClockFactor=<g> PhysicalEnabled=<true|false> MaximumPedestrians=<n> MaximumVehicles=<n> PhysicalRadiusMetres=<g> InteriorMaximumPedestrians=<n> InteriorMaximumVehicles=<n>`
+
+- Build the line in `PrototypeSettings` as `public string ConfigInEffectLine()`, with the prefix in `public const string ConfigInEffectPrefix = "pc_config in effect:"`.
+- Report the values in effect, after the settings' own adjustment. Keys in the order above, separated by single spaces, invariant culture, booleans `true`/`false`, doubles in the shortest form that round-trips (`0.3333333333333333`, `0.1`, `120`), and the same text on Unity's Mono runtime as on .NET.
+- The mod writes the line once at startup, when the configuration passes validation (the generated G1 flow reads it right after launch, before any city loads), again at each city activation next to the existing clock-factor line, and `pc capability status` shows it only while a city is active.
+
+## Constraints
+- Work only on this branch; do not switch or create branches.
+- Commit your work (`git add` + `git commit`). Do NOT push, open or merge a PR.
+- Run these checks before finishing and fix failures you caused:
+  - `git diff --check origin/codex/persistent-city...HEAD`
+  - `python3 tools/md-ban.py`
+  - `python3 tools/docs-links/check.py`
+  - `python3 tools/test-focused.py`
+- Run tests in the foreground only. Never leave background processes running when you exit.
+- Stay within the scope of the task.
+
+Your final message is used verbatim as the PR description.
