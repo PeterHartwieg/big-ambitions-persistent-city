@@ -7,6 +7,8 @@ import sys
 BASE = "origin/codex/persistent-city"
 CLOSING = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#\d+", re.I)
 IN_GAME = ("Runtime/", "Compatibility/", "config/")
+SIMULATION = ("Core/", "Persistence/")
+NO_EFFECT = re.compile(r"\bno in-game effect:\s*(\S+(?:\s+\S+){5,})", re.I)
 HEADING = re.compile(r"^\s*(?:#+\s*|\*\*)?In-game checks\b", re.I | re.M)
 ITEM = re.compile(r"^\s*(\d+)[.)]\s+", re.M)
 NEXT_HEADING = re.compile(r"^\s*(?:#+\s|\*\*[^*]+\*\*\s*$)", re.M)
@@ -46,15 +48,17 @@ def body_failures(body, paths):
     failures = closing(body, "PR description")
     section = in_game_section(body)
     behaviour = [p for p in paths if p.startswith(IN_GAME)]
+    simulation = [p for p in paths if p.startswith(SIMULATION) and p.endswith(".cs")]
     if section is None:
-        if behaviour:
-            failures.append("PR description: changes to %s need an \"In-game checks\" section of numbered checks with setup, steps and expected result"
-                            % ", ".join(behaviour[:3]))
+        if behaviour or simulation:
+            failures.append("PR description: changes to %s need an \"In-game checks\" section of numbered checks with setup, steps and expected result%s"
+                            % (", ".join((behaviour + simulation)[:3]), "" if behaviour else ", or \"No in-game effect: <why>\""))
         return failures
     items = list(ITEM.finditer(section))
     if not items:
-        if behaviour or not re.search(r"\bnone\b", section, re.I):
-            failures.append("PR description: \"In-game checks\" has no numbered checks")
+        if behaviour or not (NO_EFFECT.search(section) if simulation else re.search(r"\bnone\b", section, re.I)):
+            failures.append("PR description: \"In-game checks\" has no numbered checks"
+                            + ("" if behaviour or not simulation else " and no \"No in-game effect: <why>\" explanation"))
         return failures
     for i, item in enumerate(items):
         text = section[item.start():items[i + 1].start() if i + 1 < len(items) else len(section)]
