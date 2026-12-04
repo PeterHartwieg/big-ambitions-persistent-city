@@ -36,5 +36,5 @@ Not released. Implemented work and its proof state, including what is verified b
 
 - [AGENTS.md](AGENTS.md): rules for implementers and reviewers.
 - [Decisions in force](docs/decisions/2026-11-10-city-direction.md) and the [price weight](docs/decisions/2026-11-08-price-weight.md) decision.
-- Contracts: [RLO](docs/rlo-contract.md), [food product metadata API](docs/food-product-metadata-api.md). Reader corpus: [tests/ReaderCorpus](tests/ReaderCorpus/README.md).
+- Contracts: [RLO](docs/rlo-contract.md), [food product metadata API](docs/food-product-metadata-api.md). Reader corpus: [tests/ReaderCorpus](https://github.com/PeterHartwieg/big-ambitions-persistent-city/blob/88b3a60c8107cef42b436fb50e94560f5e0dbf0e/tests/ReaderCorpus/README.md).
 - Older records are in the tag [`docs-history-2026-11-10`](https://github.com/PeterHartwieg/big-ambitions-persistent-city/tree/docs-history-2026-11-10).

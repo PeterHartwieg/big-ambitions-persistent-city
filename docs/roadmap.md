@@ -1,6 +1,6 @@
 # Persistent City roadmap
 
-What is left before the single release. Decisions in force, including Peter's 10 November city direction and the 12 November RLO overlap rule, are in the [decision register](decisions/2026-11-10-city-direction.md). Open slices, their dependencies and the reserved questions are in [next tracks](plans/next-tracks.md). There is no interim release.
+What is left before the single release. Decisions in force, including Peter's 10 November city direction and the 12 November RLO overlap rule, are in the [decision register](decisions/2026-11-10-city-direction.md). Open slices, their dependencies and the reserved questions are in [next tracks](https://github.com/PeterHartwieg/big-ambitions-persistent-city/blob/88b3a60c8107cef42b436fb50e94560f5e0dbf0e/docs/plans/next-tracks.md). There is no interim release.
 
 Principles: bounded state, no extra route searches per decision, saved state replays identically after a reload, native accounting stays authoritative, nothing is written to rivals, every person on the street is a named resident or visitor (through-traffic cars are the one anonymous exception).
 
@@ -8,7 +8,7 @@ Principles: bounded state, no extra route searches per decision, saved state rep
 
 | Area | Status | Evidence |
 | --- | --- | --- |
-| Prove a sale (S1 reading, S2 probe, first-sale fix) | implemented; 15 targeted rows verified by rig at `060a7947` | [12b report](checks/rig-2026-11-12b-mac-results.md). That build predates GR-3, GR-4, GR-6 to GR-9 and #239. |
+| Prove a sale (S1 reading, S2 probe, first-sale fix) | implemented; 15 targeted rows verified by rig at `060a7947` | [12b report](https://github.com/PeterHartwieg/big-ambitions-persistent-city/blob/88b3a60c8107cef42b436fb50e94560f5e0dbf0e/docs/checks/rig-2026-11-12b-mac-results.md). That build predates GR-3, GR-4, GR-6 to GR-9 and #239. |
 | Track X (entry docs, tree cleanup, test kit, code map) | implemented | #220 |
 | Track P: P1 single-pass save, P2/P5 spikes and scans, P3 one path per leg | implemented | #223, #219, #221. The 40 ms p95 save target at 3,000 persons is not yet measured in game. |
 | Track P: P4 Mono GC measurement (P-D) | planned | Needs a rig capability. |
@@ -16,7 +16,7 @@ Principles: bounded state, no extra route searches per decision, saved state rep
 | GR-6 to GR-9: evenings and households, workplaces and feedback, through-traffic, bodies and own cars | implemented | #237, #238 |
 | RLO 1.0 overlap: Persistent City overrules where they overlap | implemented | #239, [RLO contract](rlo-contract.md) |
 | GR-5: residents in homes the player cannot rent, visitor tuning table | planned | Waits on P-D and in-game evidence for GR-4. |
-| E6 carts and food trucks | partial: PC side (E6b to E6f) implemented; E6a Street Food API planned | [E6 plan](plans/e6-carts-food-trucks.md) |
+| E6 carts and food trucks | partial: PC side (E6b to E6f) implemented; E6a Street Food API planned | [E6 plan](https://github.com/PeterHartwieg/big-ambitions-persistent-city/blob/88b3a60c8107cef42b436fb50e94560f5e0dbf0e/docs/plans/e6-carts-food-trucks.md) |
 
 "Implemented" means merged after review. Only the rows a rig report names are verified by rig, and only at that report's build.
 
