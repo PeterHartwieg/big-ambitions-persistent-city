@@ -33,8 +33,8 @@ public sealed class MarkdownBanTests : IDisposable
     {
         string? pr = Environment.GetEnvironmentVariable("PC_MD_BAN_PR");
         var (code, output) = string.IsNullOrEmpty(pr)
-            ? Run(Root(), "origin/codex/persistent-city")
-            : Run(Root(), "origin/codex/persistent-city", "--pr", pr);
+            ? Run(Root(), "origin/main")
+            : Run(Root(), "origin/main", "--pr", pr);
         Assert.True(code == 0, output);
     }
 
@@ -130,7 +130,7 @@ public sealed class MarkdownBanTests : IDisposable
     {
         var (code, output) = Run(repo, "origin/missing");
         Assert.Equal(1, code);
-        Assert.Contains("git fetch origin codex/persistent-city", output);
+        Assert.Contains("git fetch origin main", output);
     }
 
     void AssertFails(string path)

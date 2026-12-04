@@ -47,7 +47,7 @@ def dotnet():
 
 def main():
     parser = argparse.ArgumentParser(prog="test-focused.py", description=DESCRIPTION)
-    parser.add_argument("--base", default="origin/codex/persistent-city")
+    parser.add_argument("--base", default="origin/main")
     parser.add_argument("--list", action="store_true", help="print the filter and exit")
     args = parser.parse_args()
 

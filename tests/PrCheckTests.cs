@@ -31,7 +31,7 @@ public sealed class PrCheckTests : IDisposable
     [Fact]
     public void TheBranchCommitsUseRefs()
     {
-        var (code, output) = Run(Root(), "origin/codex/persistent-city", null);
+        var (code, output) = Run(Root(), "origin/main", null);
         Assert.True(code == 0, output);
     }
 
