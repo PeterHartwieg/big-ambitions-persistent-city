@@ -213,8 +213,9 @@ def exposure(calls, repo, tree_md, automatic):
         if name not in ("Bash", "Grep", "Glob"):
             continue
         command = data.get("command", "") if name == "Bash" else name + " " + json.dumps(data)
-        returned = set(MD_CONTENT_LINE.findall(out)) | set(MD_DIFF.findall(out))
-        held = set()
+        visible = "\n".join(l for l in out.splitlines() if not OMITTED.match(l.strip()))
+        returned = set(MD_CONTENT_LINE.findall(visible)) | set(MD_DIFF.findall(visible))
+        held, read = set(), set()
         if name == "Bash":
             parsed = pipelines(command)
             ok = not error and out.strip() and "No such file" not in out
@@ -229,24 +230,27 @@ def exposure(calls, repo, tree_md, automatic):
                     add("counts_only", path, "Bash")
                 else:
                     returned.add(path)
+                    read.add(rel(path))
             for p in parsed or []:
                 for i, stage in enumerate(p):
                     if program(stage) not in SEARCHERS or any(counts_only(s) for s in p[i:]):
                         continue
                     inputs, options, unsure = search_parse(stage)
-                    md = [w for w in inputs if re.fullmatch(MD, w) and rel(w) not in {rel(r) for r in returned}]
+                    md = [w for w in inputs if re.fullmatch(MD, w) and rel(w) not in read]
                     flags = [w for w in options if NAME_FLAGS.match(w)]
                     if not md or not ok or (flags and not any(w in ("--no-filename", "-h") for w in flags)):
                         continue
+                    last = i == len(p) - 1
                     prefixed = len(inputs) > 1 or any(w in ("-r", "-R", "--recursive") for w in options)
-                    if prefixed and not flags and not unsure:
+                    if prefixed and not flags and not unsure and last:
                         continue
                     single = sum(program(q[0]) not in SILENT for q in parsed) == 1 and not prefixed and not unsure
                     for path in md:
                         held.add(path)
+                        returned = {r for r in returned if rel(r) != rel(path)}
                         if placeholders_only(out):
                             add("counts_only", path, "Bash: omitted-line placeholders only")
-                        elif single and i == len(p) - 1:
+                        elif single and last:
                             add("content_returned", path, "Bash")
                         else:
                             add("ambiguous", path, "Bash: verify in transcript")
@@ -262,7 +266,7 @@ def exposure(calls, repo, tree_md, automatic):
             returned.add(data["path"])
         for path in returned:
             add("content_returned", path, name)
-        for path in set(MD_NAME.findall(out)) - returned:
+        for path in set(MD_NAME.findall(out)) - returned - held:
             if "md-ban" not in path:
                 add("paths_named_in_output", path, name)
         for path in set(MD_NAME.findall(command)) - returned - held:

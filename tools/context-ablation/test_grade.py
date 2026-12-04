@@ -46,6 +46,23 @@ class SearchExposureTests(unittest.TestCase):
     def test_downstream_stage_output_needs_transcript_check(self):
         self.assertEqual(seen("rg -n --max-count 1 'Gate crowd' %s | cut -d : -f 1" % DOC, "30"), {"markdown_ambiguous": [DOC]})
 
+    def test_filename_prefixed_placeholders_return_no_content(self):
+        output = "%s:30:[Omitted long matching line]" % DOC
+        self.assertEqual(seen("rg -n -H --max-columns 10 'Gate crowd' %s" % DOC, output), {"markdown_counts_only": [DOC]})
+
+    def test_filename_prefixed_downstream_output_needs_transcript_check(self):
+        command = "rg -n -H --column --max-count 1 'Gate crowd' %s | cut -d : -f 1,2,3" % DOC
+        self.assertEqual(seen(command, "%s:30:3" % DOC), {"markdown_ambiguous": [DOC]})
+        command = "grep -n Gate %s %s | cut -d : -f 1,2" % (DOC, OTHER)
+        self.assertEqual(seen(command, "%s:30" % DOC), {"markdown_ambiguous": [OTHER, DOC]})
+
+    def test_filename_prefixed_content_is_returned(self):
+        self.assertEqual(seen("rg -n -H 'Gate crowd' %s" % DOC, "%s:30:Gate crowd" % DOC), {"markdown_content_returned": [DOC]})
+        self.assertEqual(seen("grep -n Gate %s %s" % (DOC, OTHER), "%s:30:Gate crowd" % DOC), {"markdown_content_returned": [DOC], "markdown_named_only": [OTHER]})
+        output = "%s:30:Gate crowd\n%s:31:[Omitted long matching line]" % (DOC, OTHER)
+        self.assertEqual(seen("grep -n Gate %s %s" % (DOC, OTHER), output),
+                         {"markdown_content_returned": [DOC], "markdown_paths_named_in_output": [OTHER]})
+
 
 if __name__ == "__main__":
     unittest.main()
