@@ -13,7 +13,7 @@ namespace PersistentCity.Tests;
 
 public sealed class FirstRoutineSpreadTests
 {
-    private const double ClockRate = 1.0 / 3, Walking = 6;
+    private const double ClockRate = 1.0 / 3;
     private const int Morning = 1440 + 480;
     private readonly ITestOutputHelper output;
     public FirstRoutineSpreadTests(ITestOutputHelper output) { this.output = output; }
@@ -21,26 +21,27 @@ public sealed class FirstRoutineSpreadTests
     private sealed class Planner : ICitizenRoutePlanner, ICommuteTimingPlanner, IFoodWalkingPace
     {
         private readonly List<Place> stations;
-        private readonly double detour;
+        private readonly double detour, walking, riding;
         private readonly double? fixedMetres;
         public readonly SortedDictionary<int, int> PerMinute = new();
         public Planner(CityState state, double detour, double? fixedMetres = null)
-        { stations = state.Places.Where(PortalPlaces.Is).ToList(); this.detour = detour; this.fixedMetres = fixedMetres; }
-        public double WalkingMetresPerMinute => Walking;
+        { stations = state.Places.Where(PortalPlaces.Is).ToList(); this.detour = detour; this.fixedMetres = fixedMetres;
+            walking = 2 / state.TravelClockRate; riding = TravelTiming.SubwayMetresPerScaledSecond / state.TravelClockRate; }
+        public double WalkingMetresPerMinute => walking;
         public Route? Plan(Place from, Place to, double minute, TravelPreferences preferences)
         {
             PerMinute[(int)minute] = PerMinute.GetValueOrDefault((int)minute) + 1;
             double Metres(Position a, Position b) => fixedMetres ?? Math.Max(1, Position.Distance(a, b) * detour);
             double best = double.PositiveInfinity, direct = Metres(from.Position, to.Position);
-            if (direct <= preferences.WalkingToleranceMetres) best = direct / 6;
+            if (direct <= preferences.WalkingToleranceMetres) best = direct / walking;
             if (preferences.AllowTransit && stations.Count > 1)
                 foreach (var a in stations.OrderBy(s => Position.Distance(from.Position, s.Position)).Take(2))
                     foreach (var b in stations.OrderBy(s => Position.Distance(to.Position, s.Position)).Take(2))
                     {
                         double walked = Metres(from.Position, a.Position) + Metres(b.Position, to.Position);
-                        if (a != b && walked <= preferences.WalkingToleranceMetres) best = Math.Min(best, walked / 6 + 3 + Metres(a.Position, b.Position) / 30);
+                        if (a != b && walked <= preferences.WalkingToleranceMetres) best = Math.Min(best, walked / walking + 3 + Metres(a.Position, b.Position) / riding);
                     }
-            if (preferences.OwnsCar) best = Math.Min(best, 10 + direct / 12);
+            if (preferences.OwnsCar) best = Math.Min(best, 10 + direct / (2 * walking));
             return double.IsPositiveInfinity(best) ? null
                 : new Route { Legs = { new RouteLeg { From = from.Position, To = to.Position, Mode = TravelMode.Walk, Minutes = best } } };
         }
@@ -54,7 +55,7 @@ public sealed class FirstRoutineSpreadTests
         public Route? Plan(Place from, Place to, double minute, TravelPreferences preferences) => planner.Plan(from, to, minute, preferences);
     }
 
-    private static CityState City(int start, int seed = 77, int homes = 300, double size = 2500)
+    private static CityState City(int start, int seed = 77, int homes = 300, double size = 2500, int nightclubs = 0, int clubOpens = 0, int clubCloses = 1440, double clockRate = ClockRate)
     {
         var random = new Random(seed);
         Position At() => new(random.NextDouble() * size, 0, random.NextDouble() * size);
@@ -67,10 +68,11 @@ public sealed class FirstRoutineSpreadTests
         }
         Add("home:", homes, PlaceKind.Home, 6); Add("work:", 150, PlaceKind.Work, 20); Add("study:", 4, PlaceKind.Study, 300);
         Add("shop:", 60, PlaceKind.Shop, 20, 480, 1320); Add("leisure:", 20, PlaceKind.Leisure, 50, 480, 1380);
+        foreach (var club in places.Where(p => p.Kind == PlaceKind.Work).Take(nightclubs)) { club.BusinessType = "ba:businesstype_nightclub"; club.OpenMinute = clubOpens; club.CloseMinute = clubCloses; }
         var people = Enumerable.Range(0, homes * 3).Select(i => new CitizenIdentity { Id = "c" + i.ToString("0000"), Name = "Person " + i,
             Persona = (Persona)(i % 8), Age = i % 8 == (int)Persona.Student ? 20 : i % 8 == (int)Persona.Retiree ? 70 : 30 + i % 15 });
         var state = Population.CreateFromHousing(people, places, "first-routines", "0.45.0", seed, start);
-        TravelTiming.Apply(state, 2, ClockRate);
+        TravelTiming.Apply(state, 2, clockRate);
         PortalPlaces.Add(state, Enumerable.Range(0, 12).Select(i => new PortalStation("subway:" + i, At())));
         return state;
     }
@@ -143,6 +145,54 @@ public sealed class FirstRoutineSpreadTests
             return state;
         }
         Punctual(1440 + minute, Start(Walkers(), 0, metres: 900).City, Start(Walkers(), FirstRoutines.DefaultSpreadMinutes, metres: 900).City, 50);
+    }
+
+    public static IEnumerable<object[]> NightCities()
+    {
+        var clocks = new[] { "21:00", "21:50", "23:50", "00:10", "02:50", "03:20", "03:35", "03:50", "03:59", "04:00", "04:10", "05:50", "07:40", "08:25", "11:55" };
+        foreach (string clock in clocks)
+        {
+            yield return new object[] { clock, ClockRate, 0, 1440 };
+            if (string.CompareOrdinal(clock, "02:50") < 0 || string.CompareOrdinal(clock, "04:00") > 0) continue;
+            yield return new object[] { clock, ClockRate, 1425, 475 };
+            yield return new object[] { clock, .1, 0, 1440 };
+        }
+    }
+
+    [Theory] [MemberData(nameof(NightCities))]
+    public void ANightCityAttendsEveryShiftItWouldHaveAttendedWithoutTheSpread(string clock, double clockRate, int opens, int closes)
+    {
+        int minute = int.Parse(clock.Substring(0, 2)) * 60 + int.Parse(clock.Substring(3)), start = 1440 * (minute < 720 ? 2 : 1) + minute;
+        CitySimulator Night(int spread) => Start(City(start, nightclubs: 50, clubOpens: opens, clubCloses: closes, clockRate: clockRate), spread).City;
+        var plain = ShiftArrivals(Night(0), start + 1440);
+        var inProgress = plain.Keys.Where(k => k.EndsAt - 480 <= start).ToList();
+        var city = Night(FirstRoutines.DefaultSpreadMinutes);
+        int atOnce = city.DuePersonEventsAtOrBefore(start);
+        int busiest = city.State.Citizens.Concat(city.State.VisitorRoutines).Where(p => p.NextEventMinute > start)
+            .GroupBy(p => (int)p.NextEventMinute).Select(g => g.Count()).DefaultIfEmpty(0).Max();
+        var kept = ShiftArrivals(city, start + 1440);
+        var lost = plain.Keys.Where(k => !kept.ContainsKey(k)).ToList();
+        int late = plain.Count(p => p.Value <= p.Key.EndsAt - 480 && kept.TryGetValue(p.Key, out double now) && now > p.Key.EndsAt - 480);
+        int lostNow = lost.Count(k => k.EndsAt - 480 <= start);
+        string line = "created " + clock + ", clock rate " + clockRate.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + ", clubs " + opens + "-" + closes
+            + ": lost " + lostNow + " of " + inProgress.Count + " in progress, " + (lost.Count - lostNow) + " of " + (plain.Count - inProgress.Count)
+            + " later; newly late " + late + "; due at once " + atOnce + ", busiest later minute " + busiest;
+        output.WriteLine(line);
+        Assert.True(plain.Count > 300, "attendances " + plain.Count);
+        Assert.True(clock != "03:50" || inProgress.Count > 200, "in progress " + inProgress.Count);
+        Assert.True(lost.Count + late == 0, line);
+    }
+
+    private static Dictionary<(string Id, double EndsAt), double> ShiftArrivals(CitySimulator city, double until)
+    {
+        var arrivals = new Dictionary<(string Id, double EndsAt), double>();
+        city.ActivityObserved += (id, person, minute) =>
+        {
+            if (person.Phase == CitizenPhase.AtPlace && person.Activity is Activity.Work or Activity.Study && person.ActivityUntilMinute <= until)
+                arrivals.TryAdd((id, person.ActivityUntilMinute), minute);
+        };
+        Advance(city, until);
+        return arrivals;
     }
 
     private void Punctual(int start, CitySimulator before, CitySimulator after, int enough)
