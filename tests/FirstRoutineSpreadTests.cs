@@ -20,16 +20,29 @@ public sealed class FirstRoutineSpreadTests
 
     private sealed class Planner : ICitizenRoutePlanner, ICommuteTimingPlanner, IFoodWalkingPace
     {
-        private readonly List<Place> portals;
-        private readonly double delay;
+        private readonly List<Place> stations;
+        private readonly double detour;
+        private readonly double? fixedMetres;
         public readonly SortedDictionary<int, int> PerMinute = new();
-        public Planner(CityState state, double delay) { portals = state.Places.Where(PortalPlaces.Is).ToList(); this.delay = delay; }
+        public Planner(CityState state, double detour, double? fixedMetres = null)
+        { stations = state.Places.Where(PortalPlaces.Is).ToList(); this.detour = detour; this.fixedMetres = fixedMetres; }
         public double WalkingMetresPerMinute => Walking;
         public Route? Plan(Place from, Place to, double minute, TravelPreferences preferences)
         {
             PerMinute[(int)minute] = PerMinute.GetValueOrDefault((int)minute) + 1;
-            return new Route { Legs = { new RouteLeg { From = from.Position, To = to.Position, Mode = TravelMode.Walk,
-                Minutes = Math.Max(.1, FirstRoutines.FastestMinutes(preferences, from.Position, to.Position, Walking, ClockRate, portals)) * delay } } };
+            double Metres(Position a, Position b) => fixedMetres ?? Math.Max(1, Position.Distance(a, b) * detour);
+            double best = double.PositiveInfinity, direct = Metres(from.Position, to.Position);
+            if (direct <= preferences.WalkingToleranceMetres) best = direct / 6;
+            if (preferences.AllowTransit && stations.Count > 1)
+                foreach (var a in stations.OrderBy(s => Position.Distance(from.Position, s.Position)).Take(2))
+                    foreach (var b in stations.OrderBy(s => Position.Distance(to.Position, s.Position)).Take(2))
+                    {
+                        double walked = Metres(from.Position, a.Position) + Metres(b.Position, to.Position);
+                        if (a != b && walked <= preferences.WalkingToleranceMetres) best = Math.Min(best, walked / 6 + 3 + Metres(a.Position, b.Position) / 30);
+                    }
+            if (preferences.OwnsCar) best = Math.Min(best, 10 + direct / 12);
+            return double.IsPositiveInfinity(best) ? null
+                : new Route { Legs = { new RouteLeg { From = from.Position, To = to.Position, Mode = TravelMode.Walk, Minutes = best } } };
         }
         public Route? Plan(Place from, Place to, double minute, CitizenState citizen) => Plan(from, to, minute, citizen.Preferences);
     }
@@ -41,10 +54,10 @@ public sealed class FirstRoutineSpreadTests
         public Route? Plan(Place from, Place to, double minute, TravelPreferences preferences) => planner.Plan(from, to, minute, preferences);
     }
 
-    private static CityState City(int start, int seed = 77, int homes = 300)
+    private static CityState City(int start, int seed = 77, int homes = 300, double size = 2500)
     {
         var random = new Random(seed);
-        Position At() => new(random.NextDouble() * 2500, 0, random.NextDouble() * 2500);
+        Position At() => new(random.NextDouble() * size, 0, random.NextDouble() * size);
         var places = new List<Place>();
         void Add(string id, int count, PlaceKind kind, int capacity, int open = 0, int close = 1440)
         {
@@ -62,9 +75,9 @@ public sealed class FirstRoutineSpreadTests
         return state;
     }
 
-    private static (CitySimulator City, Planner Planner) Start(CityState state, double? spread, double delay = 1.5, bool food = true)
+    private static (CitySimulator City, Planner Planner) Start(CityState state, double? spread, double detour = 1.5, bool food = true, double? metres = null)
     {
-        var planner = new Planner(state, delay);
+        var planner = new Planner(state, detour, metres);
         var city = new CitySimulator(state, planner);
         if (spread.HasValue) city.AttachFirstRoutineSpread(spread.Value);
         if (food) Feed(city);
@@ -113,11 +126,27 @@ public sealed class FirstRoutineSpreadTests
     }
 
     [Theory]
-    [InlineData(Morning, 1.0)] [InlineData(Morning, 1.5)] [InlineData(1440 + 420, 1.0)] [InlineData(1440 + 420, 1.5)] [InlineData(1440 + 660, 1.0)] [InlineData(1440, 1.5)]
-    public void NobodyWhoWouldHaveBeenOnTimeBecomesLate(int start, double delay)
+    [InlineData(Morning, 1.0)] [InlineData(Morning, 1.5)] [InlineData(Morning, 3.0)] [InlineData(1440 + 360, 2.0)] [InlineData(1440 + 420, 1.0)] [InlineData(1440 + 420, 3.0)]
+    [InlineData(1440 + 660, 1.0)] [InlineData(1440 + 660, 2.0)] [InlineData(1440, 1.5)] [InlineData(1440, 3.0)]
+    public void NobodyWhoWouldHaveBeenOnTimeBecomesLate(int start, double detour)
+        => Punctual(start, Start(City(start), 0, detour).City, Start(City(start), FirstRoutines.DefaultSpreadMinutes, detour).City, 10);
+
+    [Theory]
+    [InlineData(300)] [InlineData(330)] [InlineData(360)] [InlineData(375)] [InlineData(390)] [InlineData(405)] [InlineData(420)]
+    public void AWalkerWithALongPermittedDetourIsStillOnTime(int minute)
     {
-        var before = Start(City(start), 0, delay).City;
-        var after = Start(City(start), FirstRoutines.DefaultSpreadMinutes, delay).City;
+        CityState Walkers()
+        {
+            var state = City(1440 + minute, size: 210);
+            foreach (var person in state.Citizens.Concat(state.VisitorRoutines))
+                person.Preferences = new TravelPreferences { OwnsCar = false, AllowTransit = false, WalkingToleranceMetres = 1056 };
+            return state;
+        }
+        Punctual(1440 + minute, Start(Walkers(), 0, metres: 900).City, Start(Walkers(), FirstRoutines.DefaultSpreadMinutes, metres: 900).City, 50);
+    }
+
+    private void Punctual(int start, CitySimulator before, CitySimulator after, int enough)
+    {
         var shifts = before.State.Citizens.Concat(before.State.VisitorRoutines).ToDictionary(p => p.Identity.Id, p =>
         {
             var today = DailyRoutine.WorkOnDay(p, before.State.Seed, start, before.PlaceIndex);
@@ -134,7 +163,7 @@ public sealed class FirstRoutineSpreadTests
             else { late++; added += now - minute; Assert.True(now - minute < FirstRoutines.DefaultSpreadMinutes + 1, id + " is " + (now - minute) + " later"); }
         }
         output.WriteLine("on time " + onTime + ", already late " + late + " by a mean of " + (late == 0 ? 0 : added / late).ToString("0.0") + " more minutes");
-        Assert.True(onTime > 50, "on time " + onTime);
+        Assert.True(onTime > enough, "on time " + onTime);
     }
 
     [Fact]

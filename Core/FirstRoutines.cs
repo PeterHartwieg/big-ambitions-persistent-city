@@ -28,18 +28,34 @@ namespace PersistentCity.Core
             var slot = DailyRoutine.At(person, seed, minute, places);
             double limit = Math.Min(spread, (slot.EndsAt - minute) * (slot.Activity == Activity.Home ? 1 : MaximumActivityShare));
             if (slot.Activity == Activity.Work || slot.Activity == Activity.Study)
-                return Math.Min(limit, Slack(person, places[slot.PlaceId], slot.EndsAt - minute, walking, places));
+                return Math.Min(limit, BeforeShiftEnds(person, places[slot.PlaceId], slot.EndsAt - minute, walking, clockRate, places));
             var next = DailyRoutine.NextWork(person, seed, minute, places);
             if (!next.HasValue || next.Value.PlaceId == person.HomeId) return limit;
             var work = places[next.Value.PlaceId];
             double available = next.Value.StartsAt - minute, left = next.Value.EndsAt - minute;
             if (available >= FastestMinutes(person.Preferences, places[person.HomeId].Position, work.Position, walking, clockRate, portals))
-                return Math.Min(limit, Slack(person, work, available, walking, places));
-            return Math.Min(slot.Activity == Activity.Home ? Math.Min(spread, left * MaximumActivityShare) : limit, Slack(person, work, left, walking, places));
+                return Math.Min(limit, Math.Max(DailyRoutine.CommutePreparationAt(person, seed, next.Value, 0) - minute,
+                    BeforeShiftStarts(person, slot.Activity, available, walking)));
+            return Math.Min(slot.Activity == Activity.Home ? Math.Min(spread, left * MaximumActivityShare) : limit,
+                BeforeShiftEnds(person, work, left, walking, clockRate, places));
         }
 
-        private static double Slack(CitizenState person, Place work, double available, double walking, IReadOnlyDictionary<string, Place> places)
-            => available - CautiousDetour * Position.Distance(places[person.HomeId].Position, work.Position) / walking - CautiousMarginMinutes;
+        private static double BeforeShiftStarts(CitizenState person, Activity activity, double available, double walking)
+            => person.Preferences.OwnsCar || person.Preferences.AllowTransit ? 0
+                : available - (activity == Activity.Home ? 1 : 3) * person.Preferences.WalkingToleranceMetres / walking - CautiousMarginMinutes;
+
+        private static double BeforeShiftEnds(CitizenState person, Place work, double left, double walking, double clockRate, IReadOnlyDictionary<string, Place> places)
+        {
+            double walked = person.Preferences.WalkingToleranceMetres, longest = walked / walking;
+            if (person.Preferences.OwnsCar || person.Preferences.AllowTransit)
+            {
+                double metres = Position.Distance(places[person.HomeId].Position, work.Position);
+                longest = Math.Max(CautiousDetour * metres / walking, longest + CautiousDetour * (metres + walked) / Ride(walking, clockRate));
+            }
+            return left - longest - CautiousMarginMinutes;
+        }
+
+        private static double Ride(double walking, double clockRate) => Math.Max(TravelTiming.SubwayMetresPerScaledSecond / clockRate, walking);
 
         internal static double FastestMinutes(TravelPreferences preferences, Position from, Position to, double walking, double clockRate,
             IReadOnlyList<Place> portals)
@@ -50,8 +66,7 @@ namespace PersistentCity.Core
             if (preferences.AllowTransit)
             {
                 double access = portals.Count == 0 ? 0 : Nearest(from, portals) + Nearest(to, portals);
-                double ride = Math.Max(TravelTiming.SubwayMetresPerScaledSecond / clockRate, walking);
-                fastest = Math.Min(fastest, TransportComposition.SubwayWaitMinutes + access / walking + Math.Max(0, metres - access) / ride);
+                fastest = Math.Min(fastest, TransportComposition.SubwayWaitMinutes + access / walking + Math.Max(0, metres - access) / Ride(walking, clockRate));
             }
             return fastest;
         }
