@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **24 December, Mac (rig 24a), build `b656707e`**. PR #412 first-routine spread reduced the opening hold from 76.347 to 43.156 s. Save/reload and both mod-work windows passed. Paired commuter punctuality remains open. [24a results](#rig-results---24-december-2026-mac-rig-24a-pr-412-first-routine-spread-beforeafter-at-b656707e).
 - **29 November, Mac (rig 29g), build `36611487`**. PR #398 check 5 passed after #408. The Burger shop moved to Persistent City at the first clear boundary and stayed managed. The Burger strict scan flagged one RLO/native teardown exception. [29g results](#rig-results---29-november-2026-mac-rig-29g-pr-398-check-5-after-408-at-36611487).
 - **29 November, Mac (rig 29f), build `ef78ea05`**. PR #398 after #406 recorded 2 PASS / 0 PARTIAL / 1 FAIL / 1 NOT RUN. The grill refusal named the missing countertop attachment. After attachment the refusal cleared, but acquisition missed the expected boundary. Phase-armed street p95 was 2.2332 ms with zero spikes ≥30 ms. The strict scan failed on the Burger session. [29f results](#rig-results---29-november-2026-mac-rig-29f-pr-398-check-55b-and-street-spike-after-406-at-ef78ea05).
 - **29 November, Mac (rig 29e), build `d3d87a49`**. PR #398 after #404 recorded 2 PASS / 0 PARTIAL / 1 FAIL / 1 NOT RUN. The hold line appeared before attachment. Burger admission stayed excluded across two boundaries. FastForward, catch-up and street met the p95 gate, with one street spike. The strict scan failed on the Burger session. [29e results](#rig-results---29-november-2026-mac-rig-29e-pr-398-checks-5-9a-and-6-after-404-at-d3d87a49).
@@ -29151,3 +29152,93 @@ All three players quit through the bridge after the clock read Normal at 1× wit
 Raw evidence is in the local `persistent-city-rig-2026-11-29g-mac` run directory.
 
 Refs #398 #408
+
+## Rig results - 24 December 2026 (Mac, rig 24a): PR #412 first-routine spread before/after at b656707e
+
+**4 PASS / 1 PARTIAL / 0 FAIL / 1 NOT RUN.** Counts include the optional #396 latch check. The post-quit gate has a verdict for each player session below.
+
+| Check | Verdict | Evidence |
+| --- | --- | --- |
+| 1. Baseline, 0 minutes | PASS | Native 08:00, all 2,000 first routines due at the opening boundary and 76.347 s longest recovery. The 09:10 checkpoint recorded 155 on-time admissions. |
+| 2. Spread, 60 minutes | PARTIAL | 1,143 first starts moved past 08:00 and longest recovery fell to 43.156 s. The precise full-minute total and paired commuter punctuality remain unverified. |
+| 3. Save and reload | PASS | The spread checkpoint reloaded in PID 24631, with matching state and epoch hashes, zero newly shifted routines and the clock advancing normally. |
+| 4. Street 1× and native FastForward | PASS | Provisional mod-work p95 of 3.8119 and 3.5673 ms, with zero ≥30 ms spikes. |
+| 5. Strict post-quit scan | PASS | Baseline and spread sessions had zero post-quit exception headers. |
+| #396 check 4, Living Population Unknown latch | NOT RUN | `rlo_option` accepts Boolean values. This check needs an op that forces the in-city Living Population read to Unknown. |
+
+The fetched `origin/main` tip was `b656707e58f5eeff1db4709f857ce1fdb0d8e168`. The two launches ran the same rebuilt DLL, compiled against the isolated Mac player's Managed assemblies. Each arm staged a copy with `install-mac.py --stage-mod PersistentCity`, using receipt backups `20261223T233044Z` and `20261223T233835Z`. The live staged-mod lines matched the package. Game build 3682 ran RLO 1.0.35 and Street Food 0.10.12. FoodChoicePriceWeight was 1.2. Pointer, hover, click and visual checks are NOT RUN by design.
+
+| Input | SHA-256 |
+| --- | --- |
+| Rebuilt and staged `PersistentCity.dll` | `c5339dda038102aaaaebff407f7fc2177f6d51e719e4181e4b30a1acab482f1c` |
+| Previously staged `PersistentCity.dll` | `ecc28228b99bc53ff0185d7b911c641a61f07912de052e56bcab46595a283bae` |
+| Live `AgentRigOps.dll`, checkout `63c27ce42810ea81b3aa6e82c432308d44951497` | `ebf6d964c5623976ffc958d7a03dc284b042429ca29f5075ff4c97473d40fca5` |
+| `RealLifeOverhaul.dll` | `626e9f8e4f4f95d735711635b9c269f33ad356897d3d943af929a7d965ba97ba` |
+
+### Opening hold and first routine load
+
+Both arms used a fresh Normal FT city at day 1 08:00, with 1,000 residents and 1,000 visitors. The bridge saved and paused each new city at 08:00. Normal 1× started about 38 s after the first attached read in each process. The baseline trace has a 22 s gap while paused before the observer resumed. AccountingDiagnostics was sampled about once per second through the first advancing, zero-wait read and for another 15 s.
+
+| Setting | First routine starts still due at exactly 08:00 | Peak pending count observed at 08:00 after unpause | Unpause to release | maxRecoverySeconds | Release (CET) |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 0 min | 2,000 | 1,487 | 76.652 s | 76.347269 s | 00:34:12.958 |
+| 60 min | 857 | 730 | 43.658 s | 43.1562284 s | 00:41:18.220 |
+
+The 60-minute arm moved 57.15% of first routine starts out of the 08:00 boundary and cut the longest recovery by 33.191 s (43.5%). The exact-boundary count is the logged total minus starts delayed past 08:00. The sampled count is work still pending when read. The rig exposed neither a cumulative count over 08:00–08:01 nor a route-request count for that minute.
+
+- Baseline startup, line captured by 00:32:55.314 CET. `[Mod:PersistentCity] First routines: 0 of 2000 persons start later than 08:00, spread over up to 0 game minutes.`
+- Spread startup, line captured at 00:39:55.616 CET. `[Mod:PersistentCity] First routines: 1143 of 2000 persons start later than 08:00, spread over up to 60 game minutes.`
+- Baseline at 00:32:56.757 CET. `Persistent City: calendar held 0 s while 1487 residents start the 08:00 plans; routes are being planned. Ctrl+F8: details.`
+- Spread at 00:40:35.201 CET. `Persistent City: calendar held 0 s while 730 residents start the 08:00 plans; routes are being planned. Ctrl+F8: details.`
+
+The 76 baseline and 43 spread positive samples at exactly 08:00 all showed a nonempty held line. The first release reads hid the line and advanced beyond 08:00. Later samples covered through 00:34:28.108 and 00:41:33.291 CET respectively.
+
+### Commute punctuality at the 09:10 cutoff
+
+The rig matched saved day-one work or study plans starting from 08:00 through 09:10 with recorded admissions to the plan's destination. The table counts a matching admission on or before the scheduled start as on time. Visitor state retains only the last admission, and absent records can also indicate a commute still underway at the cutoff.
+
+| Arm | Cohort | Eligible saved plans | On time | Late admission | No matching admission by cutoff |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 0 min | Residents | 228 | 41 | 65 | 122 |
+| 0 min | Commuter visitors | 379 | 114 | 114 | 151 |
+| 60 min | Residents | 226 | 43 | 55 | 128 |
+| 60 min | Commuter visitors | 324 | 113 | 51 | 160 |
+
+The two fresh cities had different seeds and population keys. The aggregate comparison found 155 and 156 on-time admissions respectively. The join on person, home, destination and shift found zero comparable rows. Preservation of punctuality for an individual commuter remains unverified. A `new_game` option that reproduces the same seed and work roster in both arms would let the rig make that comparison. Full first-minute throughput would require `pcstate read AccountingDiagnostics` to expose cumulative first starts and route requests for 08:00–08:01.
+
+### Save and same-process reload
+
+At 09:10 game time the accounting read was caught up. The rig saved `FT RIGTMP-24a-spread-0910` with schema 1 and SHA-256 `f38cc18e64a2ce43228d05479540dfbcc507a7e39119eea84cefd17715255a84`. The bridge requested the same-process reload at 00:45:39 CET and returned `done` after 89.0 s. PID 24631 was identical before and after the load. Live key hashes matched byte for byte, including the state (`52b465afde40f0bce2ae0b2e432afd0363336f306a50b238edb56069afacbec4`) and epoch (`45a4567ba6bd8f853f88aa0751b7e34760b1a5d77a14597ae78626d7ae9e9b8d`). The accounting-stop key was absent.
+
+The reload logged `[Mod:PersistentCity] First routines: 0 of 2000 persons start later than 09:10, spread over up to 60 game minutes.` It brought back 1,000 residents and 1,000 visitors. By 00:47:49 CET the clock had reached 09:15.452, with logical minute 1995.4446, zero wait and no accounting refusal or stop. Reload recovery peaked at 15.133 s.
+
+### Mod-work performance
+
+The spread city was outdoors at (215, 0), with the live crowd config at 256 pedestrians, 64 vehicles and 120 m. The Persistent City GC sampler and frame recorder were off. FastForward was native time scale 6 with the bridge multiplier at 1×. Both `modwork` windows had complete coverage and valid frames. Shared-Mac numbers are provisional.
+
+| Window | Native clock | Duration / valid frames | Mod-work p95 / max (ms) | Mod-work spikes ≥30 ms, listed / total | Load before → after |
+| --- | --- | ---: | ---: | ---: | --- |
+| Street 1× | 09:18 → 09:36 | 60.327 s / 2,182 | 3.8119 / 13.6194 | 0 / 0 | 5.85/6.63/7.93 → 5.96/6.49/7.78 |
+| Native FastForward | 09:36 → 10:48 | 60.350 s / 2,489 | 3.5673 / 24.7434 | 0 / 0 | 5.96/6.49/7.78 → 5.82/6.32/7.62 |
+
+Both windows meet the <5 ms p95 gate. Neither spike list was truncated.
+
+| Window | Whole-frame p95 / max (ms) | Mean FPS |
+| --- | ---: | ---: |
+| Street 1× | 36.5773 / 281.3014 | 36.21 |
+| Native FastForward | 24.0245 / 361.6006 | 41.36 |
+
+Original native autosave preferences were 5 minutes, 3 saves and `prevent_autosave: false`. The process-local `--rig-test` guard showed `suppressed: true` in both launches, after the spread reload and before and after each window. Both save-counter brackets showed zero attempts and zero allowed saves.
+
+### Restore and strict post-quit scan
+
+| Session | PID | Quit interval (CET) | Standard rig checker, full and post-quit | Strict post-quit scan |
+| --- | ---: | --- | --- | --- |
+| Baseline | 85509 | 00:38:24–00:38:34 | PASS, exit 0 | PASS, zero exceptions |
+| Spread, reload, perf and cleanup | 24631 | 00:51:52–00:52:01 | PASS, exit 0 | PASS, zero exceptions |
+
+Both sessions quit through the bridge after readback of native Normal at 1× and the new-game start disarmed and unpatched. The sealed fixture was loaded for cleanup under the save guard. All four disposable FT saves and sidecars were deleted, along with their two empty character directories. The original staging receipt, config, isolated test settings and autosave preferences were restored and verified. All 2,425 SaveGames and ModsLocal file hashes and 147 SaveGames directories matched the pre-run inventory. The previous Persistent City, AgentRigOps and RLO DLL hashes matched. Final status was stopped with lease `held: false, pending: 0`.
+
+Raw evidence is in the local `persistent-city-rig-2026-12-24a-mac` run directory.
+
+Refs #412 #413
