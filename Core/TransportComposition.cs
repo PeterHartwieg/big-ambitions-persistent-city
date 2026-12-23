@@ -9,6 +9,7 @@ namespace PersistentCity.Core
         public const int MaximumLegs = 512;
         public const double CarPreparationMinutes = 2;
         public const double CarParkingMinutes = 2;
+        public const double SubwayWaitMinutes = 3;
         public static Route? Join(params Route[] parts) => Join(new Parts(parts));
 
         public static Route? Join(Route? first, Route? second, Route? third) => Join(new Parts(3, first, second, third, null, null));
@@ -222,7 +223,7 @@ namespace PersistentCity.Core
             if (!Position.Finite(gameMinutesPerScaledSecond) || gameMinutesPerScaledSecond <= 0)
                 throw new ArgumentOutOfRangeException(nameof(gameMinutesPerScaledSecond));
             if (mode == TravelMode.Subway)
-                return 3 + Position.Distance(from, to) / Math.Max(10 / gameMinutesPerScaledSecond, walkingSpeed);
+                return SubwayWaitMinutes + Position.Distance(from, to) / Math.Max(10 / gameMinutesPerScaledSecond, walkingSpeed);
             if (mode == TravelMode.Car)
             {
                 double maxSpeed = Math.Max(40.0 / 3.6 / gameMinutesPerScaledSecond, walkingSpeed);

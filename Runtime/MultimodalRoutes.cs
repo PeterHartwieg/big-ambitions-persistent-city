@@ -27,7 +27,6 @@ namespace PersistentCity.Runtime
         private readonly IRouteObjectSource? objects;
         private int objectRevision = -1;
         public string LastDiscoveryGateChange { get; private set; } = "";
-        private const double SubwayWaitMinutes = 3;
         private readonly WalkingRoutes walking;
         public NativeRouteMetrics Metrics => walking.Metrics;
         private readonly double walkingSpeed;
@@ -764,7 +763,7 @@ namespace PersistentCity.Runtime
             }
             points.Add(to.Platform); points.Add(to.Entrance.Position);
             var route = new Route();
-            route.Legs.Add(new RouteLeg { From = points[0], To = points[0], Mode = TravelMode.Subway, Minutes = SubwayWaitMinutes, ServiceId = "native:subway" });
+            route.Legs.Add(new RouteLeg { From = points[0], To = points[0], Mode = TravelMode.Subway, Minutes = TransportComposition.SubwayWaitMinutes, ServiceId = "native:subway" });
             Position previous = points[0];
             for (int i = 1; i < points.Count; i++)
             {

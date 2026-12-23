@@ -174,6 +174,7 @@ namespace PersistentCity.Core
             logicalWorkplaceClosures = source.logicalWorkplaceClosures;
             venueFeedback = source.venueFeedback; throughTraffic = source.throughTraffic?.Fresh();
             HouseholdOutingsEnabled = source.HouseholdOutingsEnabled;
+            firstRoutineSpread = source.firstRoutineSpread; FirstRoutinesSpread = source.FirstRoutinesSpread;
             weatherSource = source.weatherSource; weatherSettings = source.weatherSettings;
             fillCatalogue = source.fillCatalogue; fillPlan = source.fillPlan; MeasurementPersonTarget = source.MeasurementPersonTarget;
             if (source.fillPlan != null) source.fillPlan.Factory = null;

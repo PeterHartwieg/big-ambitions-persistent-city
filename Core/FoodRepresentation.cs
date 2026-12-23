@@ -97,7 +97,7 @@ namespace PersistentCity.Core
             if (records.Count != 0 && state.RepresentationFactor != 1) throw new InvalidOperationException("A saved roster has one own record per person.");
             if (records.Count == 0 && city.Visitors.Count == 0
                 && VisitorSchedules.Create(city, VisitorSchedules.FreshVisitors(city.Citizens.Count, state.RepresentationFactor)).Count != 0)
-                this.city.ScheduleVisitors();
+            { this.city.ScheduleVisitors(); this.city.SpreadQueued(city.VisitorRoutines); }
             state.RepresentationFactor = 1;
             var persons = new HashSet<string>(StringComparer.Ordinal);
             foreach (var person in city.Citizens)
