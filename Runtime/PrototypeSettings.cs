@@ -182,6 +182,13 @@ namespace PersistentCity.Runtime
         public bool PhysicalEnabled { get; set; } = true;
         public bool NeedPurchasesEnabled { get; set; }
         public bool HouseholdOutingsEnabled { get; set; } = true;
+        private int firstRoutineSpreadMinutes = FirstRoutines.DefaultSpreadMinutes;
+        [JsonConverter(typeof(FoodMemoryIntegerConverter), 0, FirstRoutines.MaximumSpreadMinutes)]
+        public int FirstRoutineSpreadMinutes
+        {
+            get => firstRoutineSpreadMinutes;
+            set => firstRoutineSpreadMinutes = value == int.MinValue ? FirstRoutines.DefaultSpreadMinutes : Math.Max(0, Math.Min(FirstRoutines.MaximumSpreadMinutes, value));
+        }
         private double throughTrafficShare = ThroughTrafficSettings.DefaultShare;
         public double ThroughTrafficShare
         {

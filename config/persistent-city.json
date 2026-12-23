@@ -26,6 +26,7 @@
   "OptionalStopChoicePercentage": 25,
   "ThroughTrafficShare": 0.1,
   "HouseholdOutingsEnabled": true,
+  "FirstRoutineSpreadMinutes": 60,
   "StreetLifeBreakMaximumMinutes": 10,
   "StreetLifeChatMaximumMinutes": 30,
   "StreetLifeWindowShoppingMaximumMinutes": 3,

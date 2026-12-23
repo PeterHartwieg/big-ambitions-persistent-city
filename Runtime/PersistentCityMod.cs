@@ -1159,6 +1159,7 @@ namespace PersistentCity.Runtime
             simulation.AttachWeather(new FrameWeatherSource(()=>UnityEngine.Time.frameCount,()=>stopEnvironment.Raining),settings.Weather);
             simulation.AttachThroughTraffic(new ThroughTrafficSettings(settings.ThroughTrafficShare));
             simulation.HouseholdOutingsEnabled = settings.HouseholdOutingsEnabled;
+            simulation.AttachFirstRoutineSpread(settings.FirstRoutineSpreadMinutes);
             seenPlanningRequests = seenEventRestarts = seenInlineRestarts = 0;
             if (state.Food == null)
                 state.Food = new FoodCommerceState { MealRhythmVersion = MealRhythm.PolicyVersion, HouseholdFinanceVersion = HouseholdFinance.PolicyVersion,
@@ -1186,6 +1187,8 @@ namespace PersistentCity.Runtime
             log?.Info("City clock factor=" + settings.GameClockFactor.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
                 + "; Driven Rides coordinated=" + NativeCityClock.CoordinatesDrivenRides + ". Movement speed unchanged.");
             log?.Info(settings.ConfigInEffectLine());
+            log?.Info("First routines: " + simulation.FirstRoutinesSpread + " of " + (state.Citizens.Count + state.Visitors.Count)
+                + " persons start later than " + CalendarHold.Clock(state.Minute) + ", spread over up to " + settings.FirstRoutineSpreadMinutes + " game minutes.");
             LogActivationLines();
             ResetAdvanceDiagnostics();
             if (saveEpoch == null || !saveEpoch.BoundTo(save) || saveEpoch.Sequence != prepared.EpochSequence)

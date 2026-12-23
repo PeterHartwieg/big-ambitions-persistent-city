@@ -171,6 +171,7 @@ namespace PersistentCity.Core
             foreach (var (visitor, routine) in added)
             {
                 int index = State.Visitors.BinarySearch(visitor, VisitorOrder);
+                SpreadFirstRoutine(routine);
                 var item = new Due(~index) { Citizen = routine, Minute = routine.NextEventMinute };
                 if (!due.Add(item)) throw new InvalidOperationException("Duplicate citizen event.");
                 citizenEvents.Add(visitor.Id, item);
