@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **24 December, Mac (rig 24b), build `5a2c4872`**. #396 check 4 passed. The Unknown latch and toggle count reset on a same-process reload, and the owned coffee shop persisted. Both strict quit scans flagged an RLO teardown exception. [24b Mac results](#rig-results---24-december-2026-mac-rig-24b-396-check-4-living-population-unknown-latch-at-5a2c4872).
 - **24 December, PC (rig 24b), build `c712956c`**. Overnight attendance and paired punctuality passed. Both opening holds were below the 24a references. Exact cross-build shifted-count parity remains unverified. [24b results](#rig-results---24-december-2026-pc-rig-24b-pr-414-night-shift-checks-and-pr-412-check-2-paired-punctuality-at-c712956c).
 - **24 December, Mac (rig 24a), build `b656707e`**. PR #412 first-routine spread reduced the opening hold from 76.347 to 43.156 s. Save/reload and both mod-work windows passed. Paired commuter punctuality remains open. [24a results](#rig-results---24-december-2026-mac-rig-24a-pr-412-first-routine-spread-beforeafter-at-b656707e).
 - **29 November, Mac (rig 29g), build `36611487`**. PR #398 check 5 passed after #408. The Burger shop moved to Persistent City at the first clear boundary and stayed managed. The Burger strict scan flagged one RLO/native teardown exception. [29g results](#rig-results---29-november-2026-mac-rig-29g-pr-398-check-5-after-408-at-36611487).
@@ -29338,3 +29339,50 @@ The standard final log checker and the independent post-quit scan both passed fo
 The isolated `--rig-test` guard suppressed autosaves. Native preferences read 5 minutes, 3 saves and `prevent_autosave: false`. The rig ran each staging receipt's printed rollback with the player stopped, restored the original receipt and test-profile files byte for byte, and removed 153 disposable save files after verifying the source hashes. All 1,012 paths in the pre-stage manifest matched, including the original Persistent City package, isolated saves, AgentRigOps and overlay files. The game was closed and agent1 finished `held: false, pending: 0`. Save schema was 1 and FoodChoicePriceWeight was 1.2.
 
 Refs #412 #413 #414
+
+## Rig results - 24 December 2026 (Mac, rig 24b): #396 check 4 Living Population Unknown latch at 5a2c4872
+
+**1 PASS / 0 PARTIAL / 0 FAIL / 0 NOT RUN** for the requested check. Both strict post-quit scans failed on the same RLO/native teardown exception.
+
+The Mac built the fetched `origin/main` tip `5a2c4872b10bd83252df9f4a6f6d3fce93207dbb` against the isolated player's Managed assemblies. Game build 3682 loaded RLO 1.0.35 and Street Food 0.10.12. The agent-rig checkout was `21d24dbd20bcbb9cd0e98898c97b3bb482f4afb4`, one Windows staging commit newer than `f0b2067` (#147). The live Mac overlay matched the #147 pin.
+
+| Input | SHA-256 |
+| --- | --- |
+| Candidate `PersistentCity.dll` | `5dca79072cf8acd05acb467428189f98e0e9c4628dc3afc4569471848abb4a07` |
+| Previously staged `PersistentCity.dll` | `ecc28228b99bc53ff0185d7b911c641a61f07912de052e56bcab46595a283bae` |
+| Live `AgentRigOps.dll` | `82276eb8922168bcd8a97ec47ec9594355b0dd07dc3062c5cce4f20d67d31628` |
+| `RealLifeOverhaul.dll` | `626e9f8e4f4f95d735711635b9c269f33ad356897d3d943af929a7d965ba97ba` |
+| `FoodTrucks.dll` | `7771637dcfcc254544548c72d8a84de56acb6f4863a4c47111f0376c3494c0f4` |
+| Sealed `FT-E6-Vendors-base` | `4bf00a225b1e4ed20eb66ae2095752c0e77bcc138ff57ba476bdbb330e1ff796` |
+| `FT RIGTMP-24b-Checkout`, day 1 09:15 checkpoint | `bdb4502b70aecfa616f3def1e85023a19b95222f934eae68b6d95cf2d7cd959c` |
+
+`install-mac.py --stage-mod PersistentCity` verified the candidate DLL with receipt backups `20261224T040922Z` (original staging) and `20261224T041103Z` (256/64/120 crowd settings for the check). The setup session used the package defaults and created the disposable with `call save`. The check session loaded that copy and saved its day 1 09:15 checkpoint after the coffee shop at 18 4th Avenue entered the owned food scope. Save schema was 1 and FoodChoicePriceWeight was 1.2.
+
+### Check 4 evidence
+
+| Check | Verdict | Evidence (CET) |
+| --- | --- | --- |
+| #396 check 4, Living Population Unknown latch | PASS | At 05:13:53 the city A log latched Unknown. At 05:16:40 the rig confirmed release. City A still reported Unknown at 05:16:42. Main Menu and native Continue reloaded the checkpoint in PID 20634. City B read Living Population On at activation at 05:18:31. |
+| Plain per-city reset, part of check 4 | PASS | Both cities owned the same coffee shop. A logged two On/Off transitions. B had zero carried toggles and active `food.checkout.shop`. |
+
+- **05:13:52, city A, day 1 09:15.** `Persistent City RLO overrule: Living population on, 2 toggle(s) this session`. The rig had toggled Living Population off and restored its original value (`stored: null, live: true, original_saved: false`) before forcing Unknown.
+- **05:13:53, city A.** `[Mod:PersistentCity] RLO Living population on -> Living population unknown (forced by agent-rig.rlo-living-unknown) during play; Persistent City keeps owning its shops, crowds and traffic, and takes no further shop over this session (shops it owns keep selling).` `force_living_unknown` and `read_living_unknown` confirmed `forced: true, patched: true`.
+- **05:16:39–05:16:42, city A, day 1 10:02.** The same coffee shop remained in `FoodFeedbackOverview` after the hour boundary. `release_living_unknown` and a separate read confirmed `forced: false, patched: false`. Persistent City still logged `Persistent City RLO overrule: Living population unknown (forced by agent-rig.rlo-living-unknown), 2 toggle(s) this session`.
+- **05:17:08–05:18:34, city B, day 1 09:15.** `menu to_main` confirmed scene `menu`. `menu continue` selected `FT RIGTMP-24b-Checkout` and returned to scene `city` on PID 20634. The activation log began `[Mod:PersistentCity] Persistent City RLO overrule: Living population on; shops: owned food shops take no native draw, batch or customer; Persistent City tickets are the only sales there`. The status read then printed `Persistent City RLO overrule: Living population on` and `food.checkout.shop optional active | scope: shop ownership`. The coffee shop at 18 4th Avenue was still in the owned scope. The activation line records B's fresh read. The separate `at city load` change line only prints when the new tracker's initial and refreshed reads differ.
+
+The first setup-menu `save read` returned `{"error":"ops_hook_not_ready","reply":{"detail":{"published":false}}}`. The same read succeeded once the city loaded. All three Unknown ops and both native menu ops completed in the check session.
+
+### Strict post-quit gate and restoration
+
+| Session | PID | Quit marker (CET) | Strict scan |
+| --- | ---: | --- | --- |
+| Fixture setup | 17810 | 05:10:56, line 2540 | FAIL, one `ArgumentNullException: Value cannot be null.` at 05:10:59 |
+| Latch and reload | 20634 | 05:20:08, line 6088 | FAIL, one `ArgumentNullException: Value cannot be null.` at 05:20:12 |
+
+Both standard log checks exited 0 on their always-on rules. Both independent strict scans exited 1. Each exception names `Parameter name: key` in the native `CustomerEntriesHelper.GetBusinessCustomerEntries` call reached from RLO `CustomerDraw` and `PopulationDirector.OnDestroy` during teardown. The stacks showed RLO and game frames.
+
+The `--rig-test` guard reported `suppressed: true` after each load and before the boundary observation. Native autosave preferences read 5 minutes, 3 saves and `prevent_autosave: false` before and after the check. Cleanup verified the Unknown patch released, Living Population restored to its original option, native clock at Normal 1× and new-game clock arming off. The delete op removed the three files for the disposable checkpoint and reported `after.exists: false` with no files. Both players stopped through the bridge.
+
+Rollback restored the original isolated Persistent City folder, config and install receipt. All 2,435 SaveGames and ModsLocal file hashes and 147 SaveGames directories matched the pre-run inventory. The isolated preferences and PlayerSettings matched, the previous Persistent City DLL hash was restored, and the AgentRigOps hash matched before and after. The lease finished `held: false, pending: 0`. Raw evidence is in the local run directory `persistent-city-rig-2026-12-24b-mac`.
+
+Refs #396
