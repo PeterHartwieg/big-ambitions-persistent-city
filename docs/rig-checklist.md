@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **24 December, PC (rig 24b), build `c712956c`**. Overnight attendance and paired punctuality passed. Both opening holds were below the 24a references. Exact cross-build shifted-count parity remains unverified. [24b results](#rig-results---24-december-2026-pc-rig-24b-pr-414-night-shift-checks-and-pr-412-check-2-paired-punctuality-at-c712956c).
 - **24 December, Mac (rig 24a), build `b656707e`**. PR #412 first-routine spread reduced the opening hold from 76.347 to 43.156 s. Save/reload and both mod-work windows passed. Paired commuter punctuality remains open. [24a results](#rig-results---24-december-2026-mac-rig-24a-pr-412-first-routine-spread-beforeafter-at-b656707e).
 - **29 November, Mac (rig 29g), build `36611487`**. PR #398 check 5 passed after #408. The Burger shop moved to Persistent City at the first clear boundary and stayed managed. The Burger strict scan flagged one RLO/native teardown exception. [29g results](#rig-results---29-november-2026-mac-rig-29g-pr-398-check-5-after-408-at-36611487).
 - **29 November, Mac (rig 29f), build `ef78ea05`**. PR #398 after #406 recorded 2 PASS / 0 PARTIAL / 1 FAIL / 1 NOT RUN. The grill refusal named the missing countertop attachment. After attachment the refusal cleared, but acquisition missed the expected boundary. Phase-armed street p95 was 2.2332 ms with zero spikes ≥30 ms. The strict scan failed on the Burger session. [29f results](#rig-results---29-november-2026-mac-rig-29f-pr-398-check-55b-and-street-spike-after-406-at-ef78ea05).
@@ -29242,3 +29243,98 @@ Both sessions quit through the bridge after readback of native Normal at 1× and
 Raw evidence is in the local `persistent-city-rig-2026-12-24a-mac` run directory.
 
 Refs #412 #413
+
+## Rig results - 24 December 2026 (PC, rig 24b): PR #414 night-shift checks and PR #412 Check 2 paired punctuality at c712956c
+
+**2 PASS / 1 PARTIAL / 0 FAIL / 0 NOT RUN.**
+
+| Check | Verdict | Result |
+| --- | --- | --- |
+| #414 check 1, overnight shifts | PASS | Both candidate arms admitted the same 49 workers by 06:30. The 60-minute arm scheduled zero of the 55 overnight workers at or after 04:00. |
+| #414 check 2, opening hold | PARTIAL | The PC holds were below both 24a references. The 60-minute count was 1,052 on the PC and 1,143 on the Mac. Exact same-city count parity remains unverified. |
+| #412 check 2, paired punctuality | PASS | All 559 eligible plans paired. The same 139 commuters arrived on time in both arms. |
+
+Run `persistent-city-rig-2026-12-24b-pc`. Both DLLs were rebuilt on Windows against the Steam Managed assemblies in detached worktrees. The isolated game was build 3682, with RLO 1.0.35 and Street Food 0.10.12. Agent-rig CLI was `f0b2067b8ae387dcc18b82da09e7f19c4695bc5a`. Installed overlay build was `reviewed-live5-cb48714`. Raw player logs, mod inventory, save extractions, trace samples and rollback receipts are in the local run directory.
+
+| Input | SHA-256 |
+| --- | --- |
+| Candidate `PersistentCity.dll`, `c712956c8cbc9c1113e25f90a3ab40fa3f79129e` | `5dca79072cf8acd05acb467428189f98e0e9c4628dc3afc4569471848abb4a07` |
+| Pre-#414 `PersistentCity.dll`, `b656707e58f5eeff1db4709f857ce1fdb0d8e168` | `c5339dda038102aaaaebff407f7fc2177f6d51e719e4181e4b30a1acab482f1c` |
+| Original isolated `PersistentCity.dll` | `ecc28228b99bc53ff0185d7b911c641a61f07912de052e56bcab46595a283bae` |
+| Installed `AgentRigOps.dll` | `8d9d18ddcf3748302cb96b3ea75eee07e6b866b95f3b1d05f6c76ff54f8f7b8d` |
+| Installed game-build manifest | `8c1652a740c8540d3891859b8cde82e089a9dc810515cfeeffd7e9ec579ca4b1` |
+
+### PR #414 check 1. Overnight shift preservation
+
+The legacy `new_game` op has no start-time parameter. The bridge advanced a city with Persistent City disabled and saved it paused on Tuesday at 03:50. The generated venue hours left the sampled clubs closed at the opening boundary. The rig set Monday 22:00–24:00 and Tuesday 00:00–08:00 using the existing `rival hours` operation on a disposable copy. It verified all 21 venues' revised hours before saving the state-free source. Two accelerated trials retimed journeys and were excluded from the attendance count. The three comparison arms ran at 1× with live `GameClockFactor=0.1`.
+
+The staffed source save SHA-256 was `d74c79112dc373049959de5ff164fb54e87a788ca82944e29ec7da45a117fba6`. A native extraction of the pre-activation save copy found zero `persistentcity:` keys. Each arm started from the same source bytes and produced population key `rlo:0.40.4:3393babfaface6ad6d0327f36fa00b612dfdb4e61bf7750ac17f1c5c96c0456e`. The candidate baseline showed 55 workers scheduled in the overnight shift at 18 open venues. Admission records from the 04:25, 05:05, 05:55 and 06:30 saves preserve visits that ended before the cutoff.
+
+| Build and spread | At work by 04:25 | By 05:05 | By 06:30 | Scheduled first routines at or after 04:00 | Latest scheduled first routine |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `c712956c`, 0 minutes | 38 | 49 | 49 | 0 | 03:50:21 |
+| `c712956c`, 60 minutes | 36 | 49 | 49 | 0 | 03:59:36 |
+| `b656707e`, 60 minutes | 17 | 48 | 49 | 32 | 04:47:51 |
+
+Every arm recorded the same 49 worker IDs by 06:30. The two arrivals that crossed the 04:25 checkpoint with spread enabled were delayed by 1.64 and 3.91 game minutes. The pre-#414 build reproduced the schedule crossing. Its completed attendance set matched the candidate's in this fixture.
+
+- Candidate at 0 minutes. `[Mod:PersistentCity] First routines: 0 of 2000 persons start later than 03:50, spread over up to 0 game minutes.`
+- Candidate and pre-#414 at 60 minutes. `[Mod:PersistentCity] First routines: 756 of 2000 persons start later than 03:50, spread over up to 60 game minutes.`
+
+### PR #414 check 2. First-hour hold at 08:00
+
+Both candidate arms loaded a copy of the same state-free Tuesday 08:00 source, SHA-256 `7964d19e846ac24a60047d64dde3f8a694ab2272d17d646db90c2eeb4ce59d0e`. They ran at 1× through 09:00 with `GameClockFactor=0.3333333333333333`, 256 pedestrians, 64 vehicles and a 120 m radius. `AccountingDiagnostics.maxRecoverySeconds` gives the longest hold.
+
+| Spread | Later starts on the PC | Longest hold on the PC | 24a Mac hold on `b656707e` | PC native save attempts / allowed through 09:00 |
+| --- | ---: | ---: | ---: | ---: |
+| 0 minutes | 0 of 2,000 | 49.171 s | 76.347 s | 23 / 0 |
+| 60 minutes | 1,052 of 2,000 | 38.933 s | 43.156 s | 0 / 0 |
+
+- 0 minutes. `[Mod:PersistentCity] First routines: 0 of 2000 persons start later than 08:00, spread over up to 0 game minutes.`
+- 60 minutes. `[Mod:PersistentCity] First routines: 1052 of 2000 persons start later than 08:00, spread over up to 60 game minutes.`
+
+Both measured holds were below their Mac references. The 60-minute arm also reduced the PC hold by 10.237 s. The Mac used a separate day-one city and reported 1,143 shifted starts. Exact same-city count parity with the pre-#414 build remains unverified. [Rig 24a](#rig-results---24-december-2026-mac-rig-24a-pr-412-first-routine-spread-beforeafter-at-b656707e).
+
+### PR #412 check 2. Paired commuter punctuality
+
+The rig made one fresh city with spread set to 0, waited for all 2,000 people, then saved before unpausing. The native save reported day 1, 08:00.000, with 1,000 residents and 1,000 visitors still unplanned. The source save SHA-256 was `796f2b1a0e681123f17602e95e25e49cb4ab2d32ba6edc6495299748ec367a85` and the saved state SHA-256 was `ad444eaf42443b70f0a014c2e2a6e0cb3f496becfd715b377061fe6aa694a181`. The population key was `rlo:0.40.4:0b1397acdb2bfde31e834af191af706f7b7c9dfd5a1ee52683adf9c16745833a`.
+
+A separate `flow run --fixture` probe loaded a disposable copy. At 04:37:05 CET after unpause, the live clock stayed at 08:00.000 and `AccountingDiagnostics` returned `Persistent City: calendar held 7 s while 2000 residents start the 08:00 plans. Ctrl+F8: details.` The probe passed and quit cleanly.
+
+The two `flow run --fixture` arms used separate disposable copies. Native and saved-state hashes matched the source in both copies. Each live population-key check returned `result=match` on attempt 1 with 400/400 identities. The reloads logged 0 and 1,200 shifted starts, respectively. Both flows completed 15 steps, reached 09:10 paused and extracted a caught-up checkpoint. Cutoff state SHA-256 values were `3bb833e5a3c5255b68eb9c0e5b52903f27729218c69e0e32ac112455744ed27c` at 0 minutes and `1805c3a3dd79c1c2fca2719584b968d23102134733c6b779b6653c6b996ea52a` at 60 minutes.
+
+The comparison joined on person ID, home or origin, destination and shift boundaries. For plans starting from 08:00 through 09:10, an admission at the day's destination on or before the scheduled start counted as on time.
+
+| Cohort | Paired plans | On time at 0 / 60 | Late admission at 0 / 60 | No matching admission by 09:10 at 0 / 60 |
+| --- | ---: | ---: | ---: | ---: |
+| Residents | 191 | 39 / 39 | 62 / 45 | 90 / 107 |
+| Commuter visitors | 368 | 100 / 100 | 115 / 71 | 153 / 197 |
+| Total | 559 | 139 / 139 | 177 / 116 | 243 / 304 |
+
+Zero commuters gained or lost on-time status. The spread arm had 61 fewer recorded late admissions and 61 more plans without a matching admission by 09:10. Visitor snapshots retain their last admission. The cutoff leaves later arrivals unverified.
+
+### Strict log gate and restoration
+
+The standard final log checker and the independent post-quit scan both passed for all 15 sessions. The strict scan ran from each `Test bridge: quitting the game.` marker to end of file.
+
+| Session | Quit marker line | Post-quit exception headers | Rollback receipt (UTC) |
+| --- | ---: | ---: | --- |
+| `night-native` | 6556 | 0 | `20261224T010400Z` |
+| `night-0` | 6954 | 0 | `20261224T010638Z` |
+| `night-60` | 6900 | 0 | `20261224T011259Z` |
+| `night-0-normal` | 8642 | 0 | `20261224T011836Z` |
+| `night-source-staffed` | 6090 | 0 | `20261224T013933Z` |
+| `night-open-0-normal` | 9958 | 0 | `20261224T014126Z` |
+| `night-open-60-normal` | 10350 | 0 | `20261224T021109Z` |
+| `night-open-before-normal` | 10210 | 0 | `20261224T024419Z` |
+| `morning-source` | 6804 | 0 | `20261224T032210Z` |
+| `morning-0` | 5592 | 0 | `20261224T032331Z` |
+| `morning-60` | 5922 | 0 | `20261224T032906Z` |
+| `paired-fixture` | 5300 | 0 | `20261224T033424Z` |
+| `paired-probe` | 2641 | 0 | `20261224T033537Z` |
+| `paired-0` | 2926 | 0 | `20261224T033735Z` |
+| `paired-60` | 2889 | 0 | `20261224T034427Z` |
+
+The isolated `--rig-test` guard suppressed autosaves. Native preferences read 5 minutes, 3 saves and `prevent_autosave: false`. The rig ran each staging receipt's printed rollback with the player stopped, restored the original receipt and test-profile files byte for byte, and removed 153 disposable save files after verifying the source hashes. All 1,012 paths in the pre-stage manifest matched, including the original Persistent City package, isolated saves, AgentRigOps and overlay files. The game was closed and agent1 finished `held: false, pending: 0`. Save schema was 1 and FoodChoicePriceWeight was 1.2.
+
+Refs #412 #413 #414
