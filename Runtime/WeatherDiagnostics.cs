@@ -4,6 +4,24 @@ namespace PersistentCity.Runtime
 {
     public sealed partial class PopulationRuntime
     {
+        public object? RainReactions()
+        {
+            if(simulation==null) return null;
+            var people=simulation.State.Citizens.Concat(simulation.State.VisitorRoutines);
+            int outdoors=0,leaving=0,rainedOff=0,resuming=0;
+            foreach(var person in people)
+            {
+                if(person.Phase==Core.CitizenPhase.AtPlace && person.Activity==Core.Activity.Leisure && Core.OutdoorVenues.IsId(person.PlaceId)) outdoors++;
+                string words=Core.RainWords.For(person,simulation.State.Minute);
+                if(words==Core.RainWords.LeavingSoon) leaving++;
+                else if(words==Core.RainWords.StayedIn) rainedOff++;
+                else if(words==Core.RainWords.GoingOutSoon) resuming++;
+            }
+            var rain=simulation.Rain;
+            return new {simulation.State.Minute,Weather=simulation.SettledWeather.ToString(),PeopleAtOutdoorPlaces=outdoors,LeavingSoon=leaving,
+                StayedInNow=rainedOff,GoingOutSoon=resuming,SinceLoading=new {rain.StayedIn,rain.ChoseIndoors,rain.ShelteredIndoors,rain.WentHome,rain.WentOutAfterRain}};
+        }
+
         public object? Weather(string residentId)
         {
             var state=simulation?.State;if(state==null) return null;

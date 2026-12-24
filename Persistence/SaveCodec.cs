@@ -719,10 +719,9 @@ namespace PersistentCity.Persistence
                 Require(identity.Age >= 0 && identity.Age <= 130, "Invalid citizen age."); Known(identity.Persona, "Persona");
                 if(citizen.W!=null)
                 {
-                    Minute(citizen.W.Boundary,"Weather boundary");Dense((int)citizen.W.Weather,2,"resident weather");
-                    Require(citizen.W.Queue ? citizen.W.Value>=2 && citizen.W.Value<=10 : citizen.W.Value==0 || citizen.W.Value==1,"Invalid weather commitment value.");
-                    Require(citizen.W.Queue || citizen.W.Weather==WeatherSample.Rain || citizen.W.Value==1,"Nonneutral dry/unknown outing capture.");
-                    Require(citizen.W.Queue ? citizen.W.Boundary<=citizen.ActivityUntilMinute : citizen.W.Boundary<=state.Minute,"Invalid resident weather boundary.");
+                    Minute(citizen.W.Boundary,"Weather boundary");
+                    string? fault=citizen.W.Fault(state.Minute,citizen.ActivityUntilMinute);
+                    Require(fault==null,fault ?? "");
                     Charge(ref embeddedRecords);
                 }
                 Traits(citizen.Traits, "resident");

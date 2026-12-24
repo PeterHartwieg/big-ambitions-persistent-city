@@ -85,6 +85,14 @@ namespace PersistentCity.Core
         internal DayPlan WithItems(string workplaceId, PlanItem[] replacement, byte[] replacementMarks, PlanItem? nextWork)
             => new DayPlan(Day, Seed, Shift, DaysOff, workplaceId, replacement, replacementMarks, nextWork);
 
+        internal DayPlan WithVenue(int index, string venueId)
+        {
+            var replacement = (PlanItem[])items.Clone();
+            var item = replacement[index];
+            replacement[index] = new PlanItem(item.Kind, item.Activity, venueId, item.EarliestStart, item.LatestStart, item.EndsAt, item.Priority, item.Meal);
+            return WithItems(WorkplaceId, replacement, (byte[])marks.Clone(), NextWork);
+        }
+
         public bool SameAs(DayPlan other)
         {
             if (other == null || other.Day != Day || other.Seed != Seed || other.Shift != Shift || other.DaysOff != DaysOff
@@ -620,6 +628,59 @@ namespace PersistentCity.Core
                 plan.Set(i, state, cause);
                 return;
             }
+        }
+
+        private static int OptionalIndex(DayPlan? plan, Activity activity, double endsAt)
+        {
+            if (plan != null)
+                for (int i = 0; i < plan.Items.Count; i++)
+                {
+                    var item = plan.Items[i];
+                    if (item.EndsAt == endsAt && item.Activity == activity
+                        && (item.Kind == PlanItemKind.Need || item.Kind == PlanItemKind.Leisure || item.Kind == PlanItemKind.Outing)) return i;
+                }
+            return -1;
+        }
+
+        internal static PlanItem? OptionalItem(CitizenState person, Activity activity, double endsAt)
+        {
+            int index = OptionalIndex(person.Plan, activity, endsAt);
+            return index < 0 ? null : person.Plan!.Items[index];
+        }
+
+        private static int CalledOffIndex(DayPlan? plan, double endsAt)
+        {
+            int index = OptionalIndex(plan, Activity.Leisure, endsAt);
+            if (index < 0 || plan!.StateOf(index) != PlanItemState.Cancelled) index = OptionalIndex(plan, Activity.Shop, endsAt);
+            return index >= 0 && plan!.StateOf(index) == PlanItemState.Cancelled ? index : -1;
+        }
+
+        internal static bool IsCalledOff(CitizenState person, double endsAt) => CalledOffIndex(person.Plan, endsAt) >= 0;
+
+        internal static PlanItem? CalledOff(CitizenState person, double at, double endsAt)
+        {
+            int index = CalledOffIndex(person.Plan, endsAt);
+            if (index < 0) return null;
+            var item = person.Plan!.Items[index];
+            return at >= item.EarliestStart && at < item.EndsAt ? item : null;
+        }
+
+        internal static PlanItem? Reopen(CitizenState person, double endsAt, double now)
+        {
+            int index = CalledOffIndex(person.Plan, endsAt);
+            if (index < 0) return null;
+            var item = person.Plan!.Items[index];
+            if (item.Kind == PlanItemKind.Outing && now > item.LatestStart) return null;
+            person.Plan.Restore(index, PlanItemState.Pending, PlanMissCause.None);
+            return item;
+        }
+
+        internal static void MoveOuting(CitizenState person, double endsAt, string venueId)
+        {
+            var plan = person.Plan;
+            int index = OptionalIndex(plan, Activity.Leisure, endsAt);
+            if (index < 0 || plan!.Items[index].Kind != PlanItemKind.Outing || plan.Items[index].VenueId == venueId) return;
+            person.Plan = plan.WithVenue(index, venueId);
         }
 
         internal static PlanMissCause CauseOf(string reason)
