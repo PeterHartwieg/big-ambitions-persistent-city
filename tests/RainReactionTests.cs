@@ -121,7 +121,7 @@ public sealed class RainReactionTests
 
     private static WeatherSample Dry(double _) => WeatherSample.Dry;
     private static Func<double, WeatherSample> RainBetween(double from, double until) => at => at >= from && at < until ? WeatherSample.Rain : WeatherSample.Dry;
-    private static double Busiest() 
+    private static double Busiest()
     {
         var town = new Town(People(), Dry); double best = 0; int most = 0;
         for (double at = Morning; at < Midnight; at += 5) { town.Run(at + 5); int now = town.Outdoors.Count(); if (now > most) { most = now; best = town.State.Minute; } }
