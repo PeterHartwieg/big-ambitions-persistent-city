@@ -28,7 +28,8 @@ namespace PersistentCity.Core
             var slot = DailyRoutine.At(person, seed, minute, places);
             double limit = Math.Min(spread, (slot.EndsAt - minute) * (slot.Activity == Activity.Home ? 1 : MaximumActivityShare));
             if (slot.Activity == Activity.Work || slot.Activity == Activity.Study)
-                return Math.Min(limit, BeforeShiftEnds(person, places[slot.PlaceId], slot.EndsAt - minute, walking, clockRate, places));
+                return Math.Min(Math.Min(limit, BeforeOvernightPlanEnds(person, seed, minute, places)),
+                    BeforeShiftEnds(person, places[slot.PlaceId], slot.EndsAt - minute, walking, clockRate, places));
             var next = DailyRoutine.NextWork(person, seed, minute, places);
             if (!next.HasValue || next.Value.PlaceId == person.HomeId) return limit;
             var work = places[next.Value.PlaceId];
@@ -38,6 +39,14 @@ namespace PersistentCity.Core
                     BeforeShiftStarts(person, slot.Activity, available, walking)));
             return Math.Min(slot.Activity == Activity.Home ? Math.Min(spread, left * MaximumActivityShare) : limit,
                 BeforeShiftEnds(person, work, left, walking, clockRate, places));
+        }
+
+        private static double BeforeOvernightPlanEnds(CitizenState person, int seed, double minute, IReadOnlyDictionary<string, Place> places)
+        {
+            double left = Math.Floor(minute / 1440) * 1440 + DayPlanner.DayBoundaryMinute - minute;
+            if (left <= 0 || minute < 1440) return double.PositiveInfinity;
+            var yesterday = DailyRoutine.WorkOnDay(person, seed, minute - 1440, places);
+            return yesterday.HasValue && yesterday.Value.EndsAt > minute ? left : double.PositiveInfinity;
         }
 
         private static double BeforeShiftStarts(CitizenState person, Activity activity, double available, double walking)
