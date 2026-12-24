@@ -258,7 +258,7 @@ public sealed class WeatherTests
         Assert.Equal(13,after.Length-before.Length);
         Assert.Equal(22,"\"W\":\"".Length+state.Citizens[0].W!.ToWire().Length+2);
         var charged=SaveCodec.CountRecords(state,after);Assert.Equal(count.Streaming+1,charged.Streaming);Assert.Equal(count.Semantic+1,charged.Semantic);
-        foreach(string damage in new[] {"1O00AAAAAAAAAAA","2O21AAAAAAAAAAA","1O91AAAAAAAAAAA","1O22AAAAAAAAAAA","1Q21AAAAAAAAAAA","1O21AAAAAAAAAA/"})
+        foreach(string damage in new[] {"1O00AAAAAAAAAAA","2O21AAAAAAAAAAA","1O91AAAAAAAAAAA","1O23AAAAAAAAAAA","1Q21AAAAAAAAAAA","1O21AAAAAAAAAA/"})
         {var token=SaveWire.Parse(after);token["Citizens"]![0]!["W"]=damage;Assert.Equal(SaveReadStatus.Invalid,DevelopmentChain.Read(token.ToString()).Status);}
         Assert.Equal(after,DevelopmentChain.Write(Read(after)));
     }

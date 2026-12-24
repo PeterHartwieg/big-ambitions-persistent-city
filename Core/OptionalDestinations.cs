@@ -42,24 +42,38 @@ namespace PersistentCity.Core
                 : StableRandom.Append(state, endsAt.ToString("R", CultureInfo.InvariantCulture));
         }
 
-        private IEnumerable<RouteRequest> ChooseOptionalDestination(CitizenState person, RoutineSlot proposed, double now, OptionalChoice choice)
+        private IEnumerable<RouteRequest> ChooseOptionalDestination(CitizenState person, RoutineSlot proposed, double now, OptionalChoice choice,
+            bool reacting)
         {
             choice.Slot = proposed; choice.Route = null; choice.Selected = false;
             var origin = places[person.PlaceId];
             var kind = proposed.Activity == Activity.Shop ? PlaceKind.Shop : PlaceKind.Leisure;
             uint key = OptionalKeyState(person.Identity.Id, proposed.Activity, proposed.EndsAt, State.Seed);
-            var weather=CaptureOuting(person,now,key);
-            if(weather.Value==0)
+            uint rainKey = RainKey(person, proposed.Activity, proposed.EndsAt);
+            var weather = reacting ? person.W! : CaptureOuting(person, now, rainKey, proposed.Activity == Activity.Leisure);
+            bool sheltering = weather.Kind == WeatherCaptureKind.Shelter;
+            if (sheltering && weather.Value == WeatherCommitment.HeadsHome)
+            {
+                choice.Slot = new RoutineSlot(person.HomeId, Activity.Home, proposed.EndsAt);
+                rainOutcome = RainOutcome.WentHome;
+                ObserveRoutine(person, proposed, now, "weather-sheltered", "heads-home");
+                yield break;
+            }
+            if(weather.RainedOff)
             {
                 choice.Slot=new RoutineSlot(person.HomeId,Activity.Home,proposed.EndsAt);
+                rainOutcome = RainOutcome.StayedIn;
                 DayPlanExecutor.Mark(person,proposed.Activity,proposed.EndsAt,PlanItemState.Cancelled);
                 ObserveRoutine(person,proposed,now,"weather-declined","captured-rain");
                 yield break;
             }
+            if (weather.Weather == WeatherSample.Rain) key = rainKey;
+            bool indoors = sheltering || weather.Kind == WeatherCaptureKind.Outing && weather.Value == WeatherCommitment.IndoorsOnly;
+            bool avoided = indoors && outdoorPlaces.Contains(proposed.PlaceId);
             var candidates = choice.Candidates; candidates.Clear();
-            if (places.TryGetValue(proposed.PlaceId, out var preferred) && preferred.Kind == kind && preferred.Capacity > 0)
+            if (!avoided && places.TryGetValue(proposed.PlaceId, out var preferred) && preferred.Kind == kind && preferred.Capacity > 0)
                 candidates.Add(preferred);
-            DestinationChoice.Shortlist(optionalPlaces, origin, kind, key, choice.Ranked);
+            DestinationChoice.Shortlist(indoors ? indoorPlaces : optionalPlaces, origin, kind, key, choice.Ranked);
             foreach (var ranked in choice.Ranked)
                 if (ranked.Place.Id != proposed.PlaceId && candidates.Count < 8) candidates.Add(ranked.Place);
             choice.Ranked.Clear();
@@ -97,7 +111,22 @@ namespace PersistentCity.Core
                 if (!UsefulOpening(candidate, arrival, slot.EndsAt, stay).HasValue)
                 { if (first) cause = PlanMissCause.Late; ObserveRoutine(person, slot, now, "route-rejected", "arrival-no-useful-opening"); continue; }
                 choice.Slot = slot; choice.Route = route; choice.Selected = true;
+                if (avoided && !sheltering) DayPlanExecutor.MoveOuting(person, slot.EndsAt, slot.PlaceId);
+                rainOutcome = sheltering ? RainOutcome.ShelteredIndoors : avoided ? RainOutcome.ChoseIndoors
+                    : weather.Kind == WeatherCaptureKind.Resume ? RainOutcome.WentOutAfterRain : RainOutcome.None;
                 ObserveRoutine(person, slot, now, "selected", candidate.Id == proposed.PlaceId ? "preferred-feasible" : "alternative-feasible");
+                yield break;
+            }
+            if (avoided)
+            {
+                choice.Slot = new RoutineSlot(person.HomeId, Activity.Home, proposed.EndsAt); choice.Route = null; choice.Selected = false;
+                rainOutcome = sheltering ? RainOutcome.WentHome : RainOutcome.StayedIn;
+                if (!sheltering)
+                {
+                    person.W = new WeatherCommitment(now, WeatherSample.Rain, false);
+                    DayPlanExecutor.Mark(person, proposed.Activity, proposed.EndsAt, PlanItemState.Cancelled);
+                }
+                ObserveRoutine(person, proposed, now, sheltering ? "weather-sheltered" : "weather-declined", "no-indoor-venue");
                 yield break;
             }
             MissRoutine(person, proposed, now, routeCalls == 2 ? "optional-search-exhausted" : "no-feasible-optional-venue", cause);

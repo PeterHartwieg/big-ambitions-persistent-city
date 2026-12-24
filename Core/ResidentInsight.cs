@@ -315,6 +315,8 @@ namespace PersistentCity.Core
                 heading = "Not travelling: " + ActivityAt(person.Activity, label(person.PlaceId));
                 reason = stop != null && stop.ActiveAt(now) ? StopWords(stop.Kind) + " until " + Clock(stop.EndMinute)
                     : person.ActivityUntilMinute > now && person.ActivityUntilMinute - now < 1440 ? "stays until " + Clock(person.ActivityUntilMinute) : "";
+                string weather = RainWords.For(person, now);
+                if (weather.Length > 0) reason = reason.Length == 0 ? weather : weather + "; " + reason;
                 return;
             }
             string destination = label(person.DestinationId);
@@ -338,6 +340,8 @@ namespace PersistentCity.Core
                     case Activity.Leisure: reason = "for some free time" + until; break;
                     default: reason = "to go home"; break;
                 }
+            string rain = RainWords.For(person, now);
+            if (rain.Length > 0) reason += "; " + rain;
             if (person.Phase == CitizenPhase.WaitingForOpening) reason += "; waiting for it to open";
             else if (person.Phase == CitizenPhase.WaitingForRoute) reason += "; waiting for a route";
             if (stop != null && stop.ActiveAt(now)) reason += "; " + StopWords(stop.Kind) + " on the way";

@@ -13,7 +13,7 @@ Peter approved these on 28 October 2026 (DECISIONS-2 and DECISIONS-3) and set th
 ## Policy
 
 - Any rain cancels every optional stop, audiences included.
-- Stops use existing eligible visits only. No minimum crowd, anonymous audience, extra nightlife outing or replacement citizen is created. Native anonymous stationary zones stay suppressed. Hour and rain street crowds stay unchanged; weather- and time-aware routines are a separate future feature.
+- Stops use existing eligible visits only. No minimum crowd, anonymous audience, extra nightlife outing or replacement citizen is created. Native anonymous stationary zones stay suppressed. Rain changes where people spend their free time (`Core/RainReactions.cs`), not who may stop; time-aware street crowds are a separate future feature.
 - `OptionalStopChoicePercentage` in `persistent-city.json` (default 25, clamped 0–100) is the **target share of eligible visits that get a real stop**, capped by feasibility. It is not a per-visit probability. 0 means no new stops; 100 means every eligible visit with a feasible stop gets one.
 - A visit's choice is saved and never re-rolled on reload, camera movement or route rebuilds. A changed setting applies only to newly admitted visits.
 - Stops overlay the existing activity. They never extend its deadline, create travel or move money.

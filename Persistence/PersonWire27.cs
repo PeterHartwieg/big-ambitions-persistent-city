@@ -188,7 +188,7 @@ namespace PersistentCity.Persistence
                 var parsed = WeatherCommitment.Parse(parts[15].Substring(comma + 1));
                 double boundary = ParseR27(parts[15].Substring(0, comma), "visitor weather boundary");
                 Require(parsed.ToWire() == parts[15].Substring(comma + 1), "Noncanonical visitor weather commitment.");
-                r.W = parsed.Queue ? new WeatherCommitment(boundary, parsed.Weather, parsed.Value) : new WeatherCommitment(boundary, parsed.Weather, parsed.Value == 1);
+                r.W = parsed.At(boundary);
                 Require(r.W.ToWire() == parsed.ToWire(), "Noncanonical visitor weather commitment.");
             }
             return r;
@@ -361,10 +361,9 @@ namespace PersistentCity.Persistence
                     "Invalid visitor lifecycle clock.");
                 if (routine.W != null)
                 {
-                    Minute(routine.W.Boundary, "Weather boundary"); Dense((int)routine.W.Weather, 2, "visitor weather");
-                    Require(routine.W.Queue ? routine.W.Value >= 2 && routine.W.Value <= 10 : routine.W.Value == 0 || routine.W.Value == 1, "Invalid weather commitment value.");
-                    Require(routine.W.Queue || routine.W.Weather == WeatherSample.Rain || routine.W.Value == 1, "Nonneutral dry/unknown outing capture.");
-                    Require(routine.W.Queue ? routine.W.Boundary <= routine.ActivityUntilMinute : routine.W.Boundary <= state.Minute, "Invalid visitor weather boundary.");
+                    Minute(routine.W.Boundary, "Weather boundary");
+                    string? fault = routine.W.Fault(state.Minute, routine.ActivityUntilMinute);
+                    Require(fault == null, fault ?? "");
                 }
                 Traits(routine.Traits, "visitor");
                 ValidateCommutePreparation(routine, places, state.Minute);

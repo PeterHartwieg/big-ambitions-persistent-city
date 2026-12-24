@@ -16,7 +16,7 @@ namespace PersistentCity.Core
             internal double Now;
             internal RouteRequest? Request;
             internal RoutineSlot? MissedArrival;
-            internal bool PaidRefusedArrival, Arrived, Attending, CommittedWait, HomeFallback, EarlyCommute, OptionalSelected;
+            internal bool PaidRefusedArrival, Arrived, Attending, CommittedWait, HomeFallback, EarlyCommute, OptionalSelected, RainReaction;
             internal IEnumerator<Place>? Candidates;
             internal Place? Candidate;
             internal RoutineSlot Slot;
@@ -67,7 +67,7 @@ namespace PersistentCity.Core
             private void Clear()
             {
                 Person = null!; Request = null; MissedArrival = null; Candidate = null; Destination = null;
-                PaidRefusedArrival = Arrived = Attending = CommittedWait = HomeFallback = EarlyCommute = OptionalSelected = false;
+                PaidRefusedArrival = Arrived = Attending = CommittedWait = HomeFallback = EarlyCommute = OptionalSelected = RainReaction = false;
                 Slot = default; Commute = default; CommuteRoute = OptionalRoute = null; CommuteAt = double.PositiveInfinity;
                 Choice.Slot = default; Choice.Route = null; Choice.Selected = false; Choice.Candidates.Clear(); Choice.Ranked.Clear();
             }

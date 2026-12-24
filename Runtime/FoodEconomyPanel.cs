@@ -236,6 +236,8 @@ namespace PersistentCity.Runtime
             if (food.MealRhythmVersion != 0) text.AppendLine("Breakfast, lunch and dinner follow each resident's waking hours and preferences. All meals share one wallet; eating at home remains an option.");
             text.AppendLine(PopulationWords.Lines(city.VisitorCount, city.PortalCount));
             text.AppendLine("Workplaces and travel patterns shape nearby demand.");
+            string rain = simulation.Rain.Text();
+            if (rain.Length > 0) text.AppendLine(rain);
             int uncertain = money.Uncertain;
             if (uncertain > 0) text.AppendLine(uncertain + " purchases await confirmation. Their funds remain held; other consumers continue normally.");
             int blockedReturns = money.BlockedReturns;

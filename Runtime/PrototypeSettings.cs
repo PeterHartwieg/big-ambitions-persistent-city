@@ -113,6 +113,8 @@ namespace PersistentCity.Runtime
         [JsonConverter(typeof(AwarenessNumberConverter))]
         public double WeatherRainOptionalOutingMultiplier { get => Weather.RainOptionalOutingMultiplier; set => Weather.RainOptionalOutingMultiplier=value; }
         [JsonConverter(typeof(AwarenessNumberConverter))]
+        public double WeatherRainOutdoorShare { get => Weather.RainOutdoorShare; set => Weather.RainOutdoorShare=value; }
+        [JsonConverter(typeof(AwarenessNumberConverter))]
         public double WeatherRainTravelWeightMultiplier { get => Weather.RainTravelWeightMultiplier; set => Weather.RainTravelWeightMultiplier=value; }
         [JsonConverter(typeof(WeatherLeadConverter))]
         public int WeatherQueueRainLeadMinutes { get => Weather.QueueRainLeadMinutes; set => Weather.QueueRainLeadMinutes=value; }

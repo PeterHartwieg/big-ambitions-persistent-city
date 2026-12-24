@@ -31,6 +31,7 @@ namespace PersistentCity.Core
         private bool invalidEnabled;
         public void SetEnabled(bool? value) { Enabled=value ?? true;invalidEnabled=!value.HasValue; }
         public double RainOptionalOutingMultiplier { get; set; }=.7;
+        public double RainOutdoorShare { get; set; }=.1;
         public double RainTravelWeightMultiplier { get; set; }=1.3;
         public int QueueRainLeadMinutes { get; set; }=5;
         public void Clamp(Action<string>? log=null)
@@ -43,6 +44,7 @@ namespace PersistentCity.Core
                 return result;
             }
             RainOptionalOutingMultiplier=C(RainOptionalOutingMultiplier,0,1,.7,"WeatherRainOptionalOutingMultiplier");
+            RainOutdoorShare=C(RainOutdoorShare,0,1,.1,"WeatherRainOutdoorShare");
             RainTravelWeightMultiplier=C(RainTravelWeightMultiplier,1,2,1.3,"WeatherRainTravelWeightMultiplier");
             if(QueueRainLeadMinutes==int.MinValue) { log?.Invoke("WeatherQueueRainLeadMinutes defaulted to 5");QueueRainLeadMinutes=5; }
             QueueRainLeadMinutes=(int)C(QueueRainLeadMinutes,DwellPlanner.MinimumQueueLeadMinutes,Math.Min(10,DwellPlanner.MaximumQueueLeadMinutes),5,"WeatherQueueRainLeadMinutes");
@@ -62,27 +64,70 @@ namespace PersistentCity.Core
             => weather!=WeatherSample.Rain || (draw+.5)/4294967296.0<rainMultiplier;
     }
 
+    public enum WeatherCaptureKind { Outing, Queue, Shelter, Resume }
+
     public sealed class WeatherCommitment
     {
+        public const int StayedIn=0, GoesOut=1, IndoorsOnly=2;
+        public const int Pending=1, SeeksIndoors=2, HeadsHome=3, GoesOutAgain=2;
+        public const double MaximumReactionMinutes=60;
+        private const string KindCodes="OQSR";
+        private WeatherCommitment(WeatherCaptureKind kind,double boundary,WeatherSample weather,int value)
+        { Kind=kind;Boundary=boundary;Weather=weather;Value=value; }
         public WeatherCommitment(double boundary,WeatherSample weather,bool admitted)
-        { Boundary=boundary;Weather=weather;Value=admitted ? 1 : 0; }
+            : this(WeatherCaptureKind.Outing,boundary,weather,admitted ? GoesOut : StayedIn) { }
         public WeatherCommitment(double boundary,WeatherSample weather,int queueLead)
-        { Boundary=boundary;Weather=weather;Queue=true;Value=queueLead; }
+            : this(WeatherCaptureKind.Queue,boundary,weather,queueLead) { }
+        public static WeatherCommitment IndoorOuting(double boundary)
+            => new WeatherCommitment(WeatherCaptureKind.Outing,boundary,WeatherSample.Rain,IndoorsOnly);
+        public static WeatherCommitment Shelter(double boundary,int value=Pending)
+            => new WeatherCommitment(WeatherCaptureKind.Shelter,boundary,WeatherSample.Rain,value);
+        public static WeatherCommitment Resume(double boundary,int value=Pending)
+            => new WeatherCommitment(WeatherCaptureKind.Resume,boundary,WeatherSample.Dry,value);
+        public WeatherCaptureKind Kind { get; }
         public double Boundary { get; }
         public WeatherSample Weather { get; }
-        public bool Queue { get; }
         public int Value { get; }
-        public string ToWire() => "1"+(Queue ? "Q" : "O")+(char)('0'+(int)Weather)+MemoryWire.Alphabet[Value]
+        public bool Queue => Kind==WeatherCaptureKind.Queue;
+        public bool Reaction => Kind==WeatherCaptureKind.Shelter || Kind==WeatherCaptureKind.Resume;
+        public bool Awaiting => Reaction && Value==Pending;
+        public bool RainedOff => Kind==WeatherCaptureKind.Outing && Value==StayedIn;
+        public WeatherCommitment At(double boundary) => new WeatherCommitment(Kind,boundary,Weather,Value);
+
+        public string? Fault(double minute,double activityUntil)
+        {
+            if((uint)Weather>2) return "Unknown weather sample.";
+            switch(Kind)
+            {
+                case WeatherCaptureKind.Queue:
+                    if(Value<2 || Value>10) return "Invalid weather commitment value.";
+                    return Boundary<=activityUntil ? null : "Invalid weather boundary.";
+                case WeatherCaptureKind.Outing:
+                    if(Value<StayedIn || Value>IndoorsOnly) return "Invalid weather commitment value.";
+                    if(Weather!=WeatherSample.Rain && Value!=GoesOut) return "Nonneutral dry/unknown outing capture.";
+                    break;
+                case WeatherCaptureKind.Shelter:
+                    if(Weather!=WeatherSample.Rain || Value<Pending || Value>HeadsHome) return "Invalid rain shelter capture.";
+                    break;
+                default:
+                    if(Weather!=WeatherSample.Dry || Value<Pending || Value>GoesOutAgain) return "Invalid resumed outing capture.";
+                    break;
+            }
+            return Boundary<=minute+(Awaiting ? MaximumReactionMinutes : 0) ? null : "Invalid weather boundary.";
+        }
+
+        public string ToWire() => "1"+KindCodes[(int)Kind]+(char)('0'+(int)Weather)+MemoryWire.Alphabet[Value]
             +Convert.ToBase64String(BitConverter.GetBytes(Boundary)).Substring(0,11);
         public static WeatherCommitment Parse(string wire)
         {
-            if(wire.Length!=15 || wire[0]!='1' || (wire[1]!='O' && wire[1]!='Q') || wire[2]<'0' || wire[2]>'2') throw new FormatException("Invalid weather capture.");
-            int value=MemoryWire.Alphabet.IndexOf(wire[3]);bool queue=wire[1]=='Q';
-            if(value<0 || (queue ? value<2 || value>10 : value>1)) throw new FormatException("Invalid weather commitment.");
-            if(!queue && wire[2]!='2' && value!=1) throw new FormatException("Nonneutral dry/unknown outing capture.");
+            int kind=wire.Length==15 ? KindCodes.IndexOf(wire[1]) : -1;
+            if(kind<0 || wire[0]!='1' || wire[2]<'0' || wire[2]>'2') throw new FormatException("Invalid weather capture.");
+            int value=MemoryWire.Alphabet.IndexOf(wire[3]);
             double at=BitConverter.ToDouble(Convert.FromBase64String(wire.Substring(4)+"="),0);
             if(!Position.Finite(at) || at<0 || at>1e9) throw new FormatException("Invalid weather boundary.");
-            var capture=queue ? new WeatherCommitment(at,(WeatherSample)(wire[2]-'0'),value) : new WeatherCommitment(at,(WeatherSample)(wire[2]-'0'),value==1);
+            var capture=new WeatherCommitment((WeatherCaptureKind)kind,at,(WeatherSample)(wire[2]-'0'),value);
+            string? fault=value<0 ? "Invalid weather commitment value." : capture.Fault(at,at);
+            if(fault!=null) throw new FormatException(fault);
             if(capture.ToWire()!=wire) throw new FormatException("Noncanonical weather capture.");
             return capture;
         }
@@ -97,17 +142,23 @@ namespace PersistentCity.Core
         internal WeatherSample CaptureWeather(double at) => weatherSettings.Enabled && (int)(at/1440)>=State.WeatherStartsDay
             ? WeatherPolicy.Sample(weatherSource) : WeatherSample.Unknown;
         internal double RainTravelMultiplier(WeatherSample weather) => weather==WeatherSample.Rain ? weatherSettings.RainTravelWeightMultiplier : 1;
-        private WeatherCommitment CaptureOuting(CitizenState person,double now,uint keyState)
+        private WeatherCommitment CaptureOuting(CitizenState person,double now,uint keyState,bool leisure)
         {
             var capture=person.W;
-            if(capture==null || capture.Queue || capture.Boundary!=now)
+            if(capture==null || capture.Kind!=WeatherCaptureKind.Outing || capture.Boundary!=now)
             {
                 var sample=CaptureWeather(now);
-                capture=new WeatherCommitment(now,sample,sample!=WeatherSample.Rain || WeatherPolicy.Admit(WeatherPolicy.AdmissionDraw(keyState),sample,weatherSettings.RainOptionalOutingMultiplier));
-                citizenEvents[person.Identity.Id].Citizen.W=capture;
-                person.W=capture;
+                bool admitted=sample!=WeatherSample.Rain || WeatherPolicy.Admit(WeatherPolicy.AdmissionDraw(keyState),sample,weatherSettings.RainOptionalOutingMultiplier);
+                capture=admitted && leisure && sample==WeatherSample.Rain && outdoorPlaces.Count!=0 && !MindsNoRain(keyState)
+                    ? WeatherCommitment.IndoorOuting(now) : new WeatherCommitment(now,sample,admitted);
+                CommitCapture(person,capture);
             }
             return capture;
+        }
+        private void CommitCapture(CitizenState person,WeatherCommitment capture)
+        {
+            citizenEvents[person.Identity.Id].Citizen.W=capture;
+            person.W=capture;
         }
         internal WeatherCommitment CaptureQueueWeather(CitizenState person,double now)
         {

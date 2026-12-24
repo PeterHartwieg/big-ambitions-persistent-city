@@ -175,7 +175,7 @@ namespace PersistentCity.Core
             venueFeedback = source.venueFeedback; throughTraffic = source.throughTraffic?.Fresh();
             HouseholdOutingsEnabled = source.HouseholdOutingsEnabled;
             firstRoutineSpread = source.firstRoutineSpread; FirstRoutinesSpread = source.FirstRoutinesSpread;
-            weatherSource = source.weatherSource; weatherSettings = source.weatherSettings;
+            weatherSource = source.weatherSource; weatherSettings = source.weatherSettings; settledWeather = source.settledWeather; rainTally = source.rainTally;
             fillCatalogue = source.fillCatalogue; fillPlan = source.fillPlan; MeasurementPersonTarget = source.MeasurementPersonTarget;
             if (source.fillPlan != null) source.fillPlan.Factory = null;
         }
@@ -208,7 +208,7 @@ namespace PersistentCity.Core
             {
                 if (VendorNames.IsVendorPlace(place.Id)) throw new ArgumentException("A city place uses the vendor place prefix.");
                 places.Add(place.Id, place);
-                if (place.Kind == PlaceKind.Shop || place.Kind == PlaceKind.Leisure) optionalPlaces.Add(place);
+                if (place.Kind == PlaceKind.Shop || place.Kind == PlaceKind.Leisure) CatalogueOptionalPlace(place);
             }
             RestoreVendorPlaces();
             yield return false;
@@ -347,7 +347,7 @@ namespace PersistentCity.Core
             return true;
         }
         private bool NoEventsThrough(double targetMinute, bool inspectSavedFood = false)
-            => (ordinaryOwnership?.Pending != true || inspectSavedFood)
+            => reactionCursor == 0 && (ordinaryOwnership?.Pending != true || inspectSavedFood)
             && (food?.HasPendingCampaignPublication != true || inspectSavedFood)
             && (research == null || inspectSavedFood || !research.HoldsThrough(targetMinute))
             && (pending == null || inspectSavedFood && pending.Item.Minute > targetMinute)
@@ -374,8 +374,10 @@ namespace PersistentCity.Core
                 while (pending != null) completed = ContinuePlanning(double.PositiveInfinity);
                 if (completed) count++;
             }
+            var weather = outdoorPlaces.Count == 0 ? settledWeather : CaptureWeather(State.Minute);
             while (count < eventBudget)
             {
+                if (WeatherUnsettled(weather)) { SettleWeather(weather); count++; continue; }
                 if (ordinaryOwnership?.Pending == true)
                 { ordinaryOwnership.Continue(); count++; continue; }
                 if (food?.HasPendingCampaignPublication == true)
@@ -480,6 +482,7 @@ namespace PersistentCity.Core
 
         private bool RunEvent(Due item, bool inline)
         {
+            rainOutcome = RainOutcome.None;
             var working = EventCopy(item.Citizen);
             var shell = spareEvent ?? new PendingEvent(this); spareEvent = null;
             var evt = shell.Start(item, working, item.Minute);
@@ -563,6 +566,7 @@ namespace PersistentCity.Core
             ReleaseEventInputs(evt);
             var item = evt.Item; var working = evt.Working; var live = item.Citizen;
             evt.Steps.Dispose();
+            AnticipateWeather(live, working);
             if (!Position.Finite(working.NextEventMinute) || working.NextEventMinute <= State.Minute)
             {
                 if (!due.Add(item)) throw new InvalidOperationException("An invalid event lost its queue slot.");
@@ -588,6 +592,7 @@ namespace PersistentCity.Core
             RecordVisitFeedback(live, working);
             CommitOrdinaryArrival(live, working);
             CommitEvent(live, working);
+            rainTally.Count(rainOutcome);
             if (needVisit != null) CommitNeedPurchase(live, needVisit);
             if (departed) ImpulseOnDeparture(live);
             food?.EmploymentChanged(live);
@@ -883,7 +888,9 @@ namespace PersistentCity.Core
             }
             if (person.CommutePreparation.PlaceId != person.DayPlaceId)
                 person.CommutePreparation = CommutePreparation.Reset(person.CommutePreparation);
-            bool attending = !s.PaidRefusedArrival && person.Phase == CitizenPhase.AtPlace && person.Activity != Activity.Home
+            bool reacting = TakeRainReaction(s);
+            s.RainReaction = reacting;
+            bool attending = !reacting && !s.PaidRefusedArrival && person.Phase == CitizenPhase.AtPlace && person.Activity != Activity.Home
                 && !(person.Activity == Activity.Work && person.Accrual.Shift == EmploymentWages.Closed)
                 && now < person.ActivityUntilMinute;
             double? currentClose = attending ? DailyRoutine.NextClose(places[person.PlaceId], now) : null;
@@ -895,9 +902,9 @@ namespace PersistentCity.Core
             bool committedWait = (person.Phase == CitizenPhase.WaitingForRoute || person.Phase == CitizenPhase.WaitingForOpening)
                 && person.DestinationId != "" && now < person.ActivityUntilMinute
                 && !(person.DestinationActivity == Activity.Work && person.Accrual.Shift == EmploymentWages.Closed);
-            bool homeFallback = IsHomeRoutineFallback(person, now);
+            bool homeFallback = !reacting && IsHomeRoutineFallback(person, now);
             s.Attending = attending; s.CommittedWait = committedWait; s.HomeFallback = homeFallback;
-            s.Slot = committedWait
+            if (!reacting) s.Slot = committedWait
                 ? new RoutineSlot(person.DestinationId, person.DestinationActivity, person.ActivityUntilMinute)
                 : attending || homeFallback ? new RoutineSlot(person.HomeId, Activity.Home, person.ActivityUntilMinute)
                 : DailyRoutine.At(person, State.Seed, now, State.Places, places.TryGetValue(person.HomeId, out var home) ? home : null, places);
@@ -951,7 +958,7 @@ namespace PersistentCity.Core
                 && (slot.Activity == Activity.Shop || slot.Activity == Activity.Leisure))
             {
                 s.Choice.Slot = slot; s.Choice.Route = null; s.Choice.Selected = false;
-                s.Optional = ChooseOptionalDestination(person, slot, now, s.Choice).GetEnumerator();
+                s.Optional = ChooseOptionalDestination(person, slot, now, s.Choice, s.RainReaction).GetEnumerator();
                 return StepNextOptional(s);
             }
             return StepAfterOptional(s);
