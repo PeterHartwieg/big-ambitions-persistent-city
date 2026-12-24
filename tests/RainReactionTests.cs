@@ -312,6 +312,54 @@ public sealed class RainReactionTests
         Assert.Equal(shelter ? RainWords.GettingOut : RainWords.RainStopped, RainWords.For(moved, at));
     }
 
+    [Theory] [InlineData(true)] [InlineData(false)]
+    public void AReactionInterruptedMidPlanningReplaysIdenticallyWhenTheWeatherHolds(bool shelter)
+    {
+        double start = Busiest() - (shelter ? 0 : 20);
+        Func<double, WeatherSample> weather = at => at >= start == shelter ? WeatherSample.Rain : WeatherSample.Dry;
+        WeatherSettings Settings() => shelter ? new WeatherSettings() : new WeatherSettings { RainOptionalOutingMultiplier = 0 };
+        var whole = new Town(People(), weather, Settings()); whole.Run(Midnight); string expected = DevelopmentChain.Write(whole.State);
+        var town = new Town(People(), weather, Settings()); town.Run(start);
+        var kind = shelter ? WeatherCaptureKind.Shelter : WeatherCaptureKind.Resume;
+        bool Committed(CitizenState p) => p.W?.Kind == kind && !p.W.Awaiting && p.W.Boundary == town.State.Minute;
+        town.Walk.Fails = _ => town.State.Citizens.Any(Committed);
+        Assert.Throws<InvalidOperationException>(() => town.Run(start + 60));
+        var person = town.State.Citizens.Single(Committed); double at = town.State.Minute;
+        var next = new Town(Reload(town.State), weather, Settings()); next.City.AdvanceTo(at);
+        var moved = next.State.Citizens.Single(p => p.Identity.Id == person.Identity.Id);
+        Assert.Equal(CitizenPhase.Travelling, moved.Phase); Assert.Equal(at, moved.DepartureMinute);
+        next.Run(Midnight); Assert.Equal(expected, DevelopmentChain.Write(next.State));
+    }
+
+    [Fact]
+    public void AnOutingCalledOffAwayFromHomeResumesOnArrivalWhetherOrNotTheCityIsReloaded()
+    {
+        const double window = Day * 1440 + 870, stops = window + 8;
+        Func<double, WeatherSample> weather = at => at < stops ? WeatherSample.Rain : WeatherSample.Dry;
+        var settings = new WeatherSettings { RainOutdoorShare = 0, RainOptionalOutingMultiplier = 0 };
+        CityState Away()
+        {
+            var state = People(2, 2);
+            state.Places.Add(new Place { Id = "shop", Name = "Shop", Kind = PlaceKind.Shop, Capacity = 10, Position = new(1600, 0, 0) });
+            var early = new Town(state, weather, settings); early.Run(Day * 1440 + 800);
+            var person = state.Citizens[0]; Assert.True(ResidentLifecycle.IsSafelyHome(person));
+            person.PlaceId = "shop"; person.Activity = Activity.Shop; person.NextEventMinute = person.ActivityUntilMinute = window;
+            return Reload(state);
+        }
+        var whole = new Town(Away(), weather, settings); whole.Run(stops + 1);
+        var walking = whole.State.Citizens[0];
+        Assert.Equal(CitizenPhase.Travelling, walking.Phase); Assert.True(walking.W!.RainedOff); double home = walking.NextEventMinute;
+        whole.Run(home + 1); Assert.Equal(RainWords.GoingOutSoon, RainWords.For(walking, whole.State.Minute));
+        whole.Run(home + 30); Assert.Contains(walking.RecentVisits, v => v.Activity == Activity.Leisure && v.AtMinute > home);
+        whole.Run(Midnight); string expected = DevelopmentChain.Write(whole.State);
+        for (double cut = window - 1; cut < home + 30; cut += 3)
+        {
+            var before = new Town(Away(), weather, settings); before.Run(cut);
+            var after = new Town(Reload(before.State), weather, settings); after.Run(Midnight);
+            Assert.Equal(expected, DevelopmentChain.Write(after.State));
+        }
+    }
+
     [Fact]
     public void DisabledOrUnknownWeatherChangesNothing()
     {

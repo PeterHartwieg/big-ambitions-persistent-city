@@ -144,7 +144,7 @@ namespace PersistentCity.Core
 
         private bool PlanShelter(CitizenState person, bool arriving)
         {
-            if (!OutInTheOpen(person) || person.W?.Kind == WeatherCaptureKind.Shelter && person.W.Awaiting) return false;
+            if (!OutInTheOpen(person) || person.W?.Kind == WeatherCaptureKind.Shelter && (person.W.Awaiting || person.W.Boundary >= State.Minute)) return false;
             uint key = RainKey(person, Activity.Leisure, person.ActivityUntilMinute);
             if (MindsNoRain(key)) return false;
             double at = arriving ? RainReactions.TurnBackAt(key, State.Minute) : RainReactions.ShelterAt(key, State.Minute);
@@ -171,6 +171,9 @@ namespace PersistentCity.Core
             if (working.Phase != CitizenPhase.AtPlace || working.MealOuting != null) return;
             if (live.Phase == CitizenPhase.Travelling && OutInTheOpen(working) && CaptureWeather(State.Minute) == WeatherSample.Rain)
                 PlanShelter(working, true);
+            else if (live.Phase == CitizenPhase.Travelling && outdoorPlaces.Count != 0 && working.W?.RainedOff == true
+                && ResidentLifecycle.IsSafelyHome(working) && CaptureWeather(State.Minute) == WeatherSample.Dry)
+                PlanResume(working);
             var capture = working.W;
             if (capture == null || !capture.Awaiting) return;
             if (capture.Kind == WeatherCaptureKind.Shelter ? OutInTheOpen(working) : ResidentLifecycle.IsSafelyHome(working))
