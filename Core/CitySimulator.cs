@@ -347,7 +347,8 @@ namespace PersistentCity.Core
             return true;
         }
         private bool NoEventsThrough(double targetMinute, bool inspectSavedFood = false)
-            => reactionCursor == 0 && (ordinaryOwnership?.Pending != true || inspectSavedFood)
+            => (reactionCursor == 0 || inspectSavedFood && State.Minute > targetMinute)
+            && (ordinaryOwnership?.Pending != true || inspectSavedFood)
             && (food?.HasPendingCampaignPublication != true || inspectSavedFood)
             && (research == null || inspectSavedFood || !research.HoldsThrough(targetMinute))
             && (pending == null || inspectSavedFood && pending.Item.Minute > targetMinute)
