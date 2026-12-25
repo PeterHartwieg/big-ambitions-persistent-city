@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **25 December, PC (rig 25b), build `0b264ab6`**. PR #422 rain reactions recorded 4 PASS / 2 PARTIAL / 0 FAIL / 1 NOT RUN. Parks emptied, new outings went indoors, and outings resumed after the rain. Mod-work p95 was 2.675 ms dry and 3.076 ms across a rain start and stop. The live rain counters could not be read, and the panel text needs a key press. [25b results](#rig-results---25-december-2026-pc-rig-25b-pr-422-rain-reactions-at-0b264ab6).
 - **24 December, Mac (rig 24b), build `5a2c4872`**. #396 check 4 passed. The Unknown latch and toggle count reset on a same-process reload, and the owned coffee shop persisted. Both strict quit scans flagged an RLO teardown exception. [24b Mac results](#rig-results---24-december-2026-mac-rig-24b-396-check-4-living-population-unknown-latch-at-5a2c4872).
 - **24 December, PC (rig 24b), build `c712956c`**. Overnight attendance and paired punctuality passed. Both opening holds were below the 24a references. Exact cross-build shifted-count parity remains unverified. [24b results](#rig-results---24-december-2026-pc-rig-24b-pr-414-night-shift-checks-and-pr-412-check-2-paired-punctuality-at-c712956c).
 - **24 December, Mac (rig 24a), build `b656707e`**. PR #412 first-routine spread reduced the opening hold from 76.347 to 43.156 s. Save/reload and both mod-work windows passed. Paired commuter punctuality remains open. [24a results](#rig-results---24-december-2026-mac-rig-24a-pr-412-first-routine-spread-beforeafter-at-b656707e).
@@ -29386,3 +29387,136 @@ The `--rig-test` guard reported `suppressed: true` after each load and before th
 Rollback restored the original isolated Persistent City folder, config and install receipt. All 2,435 SaveGames and ModsLocal file hashes and 147 SaveGames directories matched the pre-run inventory. The isolated preferences and PlayerSettings matched, the previous Persistent City DLL hash was restored, and the AgentRigOps hash matched before and after. The lease finished `held: false, pending: 0`. Raw evidence is in the local run directory `persistent-city-rig-2026-12-24b-mac`.
 
 Refs #396
+
+## Rig results - 25 December 2026 (PC, rig 25b): PR #422 rain reactions at 0b264ab6
+
+**4 PASS / 2 PARTIAL / 0 FAIL / 1 NOT RUN.**
+
+| Check | Verdict | Result |
+| --- | --- | --- |
+| 1, parks empty when rain starts | PARTIAL | Of the 24 people outdoors when rain began, 2 remained at 15:45, and everyone who left walked away. The citywide count was still 9 because people already on their way kept arriving. The camera park held 5 people, below the required 10. |
+| 2, new outings go indoors | PASS | At 15:30, 107 residents had stayed in, 297 people had chosen an indoor place and 2 were outdoors. |
+| 3, outings resume after rain | PASS | `GoingOutSoon` rose to 71 one minute after the rain stopped. All 71 had gone out by 15:05. Outdoor places went from 1 to 3 people by 15:10 and 15 by 16:00. |
+| 4, save and reload in a shower | PASS | `LeavingSoon` was 23 before and after, and the saved state was identical. The count fell to 4 by 15:50 after the rig turned the rain back on. |
+| 5, no hitch at a weather change | PASS | Mod-work p95 was 2.675 ms dry and 3.076 ms with one rain start and stop. There were no spikes of 30 ms or more. |
+| 6, inspector and panel text | NOT RUN | Input-only. The panel opens with Ctrl+F8 and the rig has no key-press op. |
+| 7, off switch | PARTIAL | Outdoor counts matched the pre-#422 build at every reading and no rain decision was saved. The live `SinceLoading` counters could not be read. |
+
+Run `persistent-city-rig-2026-12-25b-pc`. Both DLLs were built in detached worktrees. The isolated game was build 3682 with RLO 1.0.35. The live config line in the candidate sessions was `[Mod:PersistentCity] pc_config in effect: GameClockFactor=0.3333333333333333 PhysicalEnabled=true MaximumPedestrians=256 MaximumVehicles=64 PhysicalRadiusMetres=120 InteriorMaximumPedestrians=24 InteriorMaximumVehicles=12`. The agent-rig CLI was `c05653b` for every completed session. Raw logs, saves and samples are in the local run directory.
+
+| Input | SHA-256 |
+| --- | --- |
+| Candidate `PersistentCity.dll`, `0b264ab6810d85767aca4e3f351424a007c1fe20` | `d39187be532f9f68981107339c92ef8cb2853ad6bebd253584dc312f605cb222` |
+| Pre-#422 `PersistentCity.dll`, `85ee5663` | `5dca79072cf8acd05acb467428189f98e0e9c4628dc3afc4569471848abb4a07` |
+| Original isolated `PersistentCity.dll` | `ecc28228b99bc53ff0185d7b911c641a61f07912de052e56bcab46595a283bae` |
+| Installed `AgentRigOps.dll` | `7e90be2b2e3a75158180fd01e9acba004b0945153c6f5cf7fc3e590d5032167a` |
+| Installed game-build manifest | `8c1652a740c8540d3891859b8cde82e089a9dc810515cfeeffd7e9ec579ca4b1` |
+
+### Setup and missing capabilities
+
+The city was made with Persistent City disabled and saved on Saturday (day 6) at 10:00. The candidate then ran it dry to 13:20 and 14:50. It had 1,000 residents and 1,000 visitors. Each check used a disposable copy of the 13:20 or 14:50 save. The city has five outdoor leisure places: three parks, a beach and a pier. Rain was set with the installed `weather` op.
+
+- **No op reads `RainReactions()`.** It is a method, and `pcstate read` reads only public properties whose names end in `Diagnostics` or `Overview`. The four current counts below come from paused checkpoint saves, decoded with the shipped `SaveCodec` and counted with the shipped `Core` rules.
+- **No op reads the `SinceLoading` counters.** The equivalents below count distinct rain decisions found in the saves. They are lower bounds. They can show that a counter rose, but cannot prove that it stayed at 0.
+- **No op presses a key.** Check 6 needs Ctrl+F8.
+
+### Check 1. Parks empty when rain starts
+
+Rain started at 15:00 in both arms.
+
+| Time | Outdoors, `0b264ab6` | `LeavingSoon` | Still there from the first 24 | Outdoors, `85ee5663` |
+| --- | ---: | ---: | ---: | ---: |
+| 15:00 | 24 | 0 | 24 | 24 |
+| 15:10 | 25 | 23 | 24 | 27 |
+| 15:20 | 16 | 14 | 14 | 30 |
+| 15:30 | 6 | 4 | 5 | 31 |
+| 15:40 | 10 | 7 | 2 | 40 |
+| 15:45 | 9 | 6 | 2 | 40 |
+
+Everyone who left between two readings was travelling at the later one. The five tracked bodies left the park on continuous paths. For example, `pc:522` moved 1, 41, 69 and then 142 m from its starting point. Nobody left an outdoor place in the pre-#422 arm. A dialog from another mod covered the centre of the screenshots, so the position tracks are the evidence for walking away.
+
+### Check 2. New outings go indoors
+
+Rain started at 13:30.
+
+| Time | Stayed in | Chose indoors | Outdoors |
+| --- | ---: | ---: | ---: |
+| 14:00 | 41 | 103 | 0 |
+| 14:15 | 71 | 205 | 0 |
+| 15:00 | 107 | 297 | 2 |
+| 15:30 | 107 | 297 | 2 |
+
+The dry city had 24 people outdoors at 15:00.
+
+### Check 3. Outings resume after the rain
+
+Rain ran from 13:30 to 14:40.
+
+| Time | `StayedInNow` | `GoingOutSoon` | Went out after rain | Outdoors |
+| --- | ---: | ---: | ---: | ---: |
+| 14:40, before the stop | 71 | 0 | 0 | 1 |
+| 14:41 | 0 | 71 | 0 | 1 |
+| 14:46 | 0 | 58 | 13 | 1 |
+| 14:50 | 0 | 37 | 34 | 1 |
+| 15:00 | 0 | 1 | 70 | 2 |
+| 15:05 | 0 | 0 | 71 | 3 |
+
+At 15:10 one of the three people outdoors was a resumed outing, at the skate park. Most of the 71 went to indoor places. The rig continued from the 15:10 save because trips take about 40 minutes. Outdoor places held 10 people at 15:40, 12 at 15:50 and 15 at 16:00.
+
+### Check 4. Save and reload during a shower
+
+The rig saved check 1 at 15:10 and reloaded it in the same process. The save loaded without errors. All 2,000 people and the full saved state were identical, with `LeavingSoon` at 23 on both sides. Outdoor counts then ran 16, 6, 10 and 4 from 15:20 to 15:50. The first three match the uninterrupted run.
+
+The game's weather was `clear` after the reload, because the rig-set shower was not in the native save. The rig turned rain on again before unpausing. Reloading during a naturally scheduled shower was not tested.
+
+### Check 5. Performance at a weather change
+
+All windows ran at 1x with autosave suppressed and 0 save attempts. Rain started at 15:03 and stopped at 15:18.
+
+| Window | Mod-work p95 / max, ms | Mod-work spikes >= 30 ms | `AdvancePopulation` p95 / max, ms | Whole-frame p95 / max, ms | Whole frames >= 30 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dry, 15:00 to 15:30 | 2.675 / 12.023 | 0 | 1.613 / 3.287 | 27.389 / 368.229 | 177 of 4,956 |
+| Rain, 15:00 to 15:30 | 3.076 / 7.791 | 0 | 1.495 / 3.231 | 36.715 / 612.758 | 411 of 3,717 |
+| Before rain, 3 min | 4.433 / 11.253 | 0 | 2.401 / 4.099 | 60.710 / 593.471 | 259 of 757 |
+| Rain start, 4 min | 3.615 / 5.194 | 0 | 0.330 / 2.624 | 98.150 / 583.624 | 180 of 338 |
+| Rain stop, 4 min | 3.076 / 8.050 | 0 | 0.140 / 1.910 | 44.084 / 1077.996 | 176 of 383 |
+| After rain, 4 min | 2.714 / 8.000 | 0 | 0.111 / 3.275 | 40.397 / 590.193 | 153 of 385 |
+
+The four short windows came from a separate load. `SettleWeather` ran once per change and took at most 1.197 ms. `AdvancePopulation` as a whole was no slower at a change than in the dry window. The recorder did not split it into its separate units.
+
+The longest whole frame, 1,078 ms, was the seventh frame of the rain-stop window. Mod work never exceeded 8.050 ms in that window. The cause of the long frame was not isolated.
+
+Other work kept the PC at 65 to 94% CPU, so the whole-frame figures are not a clean benchmark. The caps were 256/64/120, but only 11 to 31 walkers were within 120 m of the camera. These results do not cover a full crowd.
+
+### Check 7. Off switch
+
+With `WeatherEnabled` set to false and rain from 15:00, outdoor counts were 24, 27, 30, 31, 40 and 40. These equal the pre-#422 arm. `LeavingSoon` was 0 at all six readings.
+
+### Log gate and restoration
+
+All 12 completed sessions had 0 exception headers after the quit marker. The standard log gate passed for 11.
+
+| Session | Quit marker line | Exception headers after it | Standard gate | Rollback receipt (UTC) |
+| --- | ---: | ---: | --- | --- |
+| `native` | 11910 | 0 | pass | `20261225T072807Z` |
+| `warm` | 9756 | 0 | pass | `20261225T075508Z` |
+| `warm2` | 5934 | 0 | pass | `20261225T084456Z` |
+| `warm3` | 4456 | 0 | fail, slow load | `20261225T090500Z` |
+| `warm4` | 8328 | 0 | pass | `20261225T091930Z` |
+| `c1tip` (checks 1 and 4) | 12338 | 0 | pass | `20261225T094809Z` |
+| `c1before` | 7284 | 0 | pass | `20261225T101229Z` |
+| `c7off` | 7068 | 0 | pass | `20261225T102323Z` |
+| `c2` | 7066 | 0 | pass | `20261225T103005Z` |
+| `c3` | 6712 | 0 | pass | `20261225T104000Z` |
+| `c3ext` | 5724 | 0 | pass | `20261225T104950Z` |
+| `c5` | 17964 | 0 | pass | `20261225T105528Z` |
+
+- `warm3` failed the standard gate because the bridge reported `not in the city with it after 300 seconds`. The city finished loading just after that.
+- `native`, with Persistent City disabled, logged 30 `NullReferenceException: Object reference not set to an instance of an object` headers at lines 7574 to 11892, all before the quit marker. The stack is `EstimatedWeeklyIncomeHelper.GetEstimatedWeeklyIncome` from `CompetitionHelper.UpdateDailyValuation`. Persistent City does not patch that method. A stricter scan from the quit request, a little before the marker, counts 12 of them.
+- `c1tip`, `c1before` and `c7off` logged 3, 2 and 2 `NullReferenceException` headers in `CullingGroupController.Update` during play. They also occur in the pre-#422 build.
+
+Three earlier start attempts timed out while the PC was overloaded. Each was rolled back before the next. The rig raised its own game process to AboveNormal priority, which ended with the process.
+
+Native autosave preferences read 5 minutes, 3 saves and `prevent_autosave: false`, and the `--rig-test` guard suppressed autosaves. Every session's staging was rolled back, and 358 disposable save files were removed. The first restore pass left the install receipt with the same contents in a different order. Restoring the original receipt backup fixed that. All 1,012 paths in the pre-stage manifest then matched, including Persistent City, the saves, AgentRigOps and the overlay. The game was closed and agent1 finished `held: false, pending: 0`. Save schema was 1 and FoodChoicePriceWeight was 1.2.
+
+Refs #422 #423
