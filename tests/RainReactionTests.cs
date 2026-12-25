@@ -281,6 +281,61 @@ public sealed class RainReactionTests
         town.Run(Midnight, budget: 1); Assert.Equal(expected, DevelopmentChain.Write(town.State));
     }
 
+    private static WeatherCaptureKind WaitingKind(bool rainEnds) => rainEnds ? WeatherCaptureKind.Resume : WeatherCaptureKind.Shelter;
+    private static int Waiting(Town town, bool rainEnds) => town.State.Citizens.Count(p => p.W?.Awaiting == true && p.W.Kind == WaitingKind(rainEnds));
+    private static Town AtWeatherChange(bool rainEnds, int people, double change)
+    {
+        var settings = new WeatherSettings { RainOutdoorShare = 0, RainOptionalOutingMultiplier = rainEnds ? 0 : 1 };
+        var town = new Town(People(people), at => at >= change == rainEnds ? WeatherSample.Dry : WeatherSample.Rain, settings);
+        town.Run(Math.Ceiling(change) - 1);
+        return town;
+    }
+
+    [Theory] [InlineData(false, 133, 99)] [InlineData(false, 298, 230)] [InlineData(true, 167, 99)] [InlineData(true, 376, 230)]
+    public void AWeatherChangeSpreadOverFramesKeepsTheAccountingEpoch(bool rainEnds, int people, int reactions)
+    {
+        double change = Busiest() - (rainEnds ? 20 : 0), end = change + 60;
+        var town = AtWeatherChange(rainEnds, people, change); var city = town.City; Assert.Equal(0, Waiting(town, rainEnds));
+        double native = Math.Floor(change) - .5; int hour = (int)(native / 60); float minute = (float)(native % 60);
+        var after = rainEnds ? WeatherSample.Dry : WeatherSample.Rain; var waiting = new List<int>(); int partial = 0;
+        while (town.State.Minute < end)
+        {
+            minute += AccountingClock.Limit(city.IsCaughtUpTo(AccountingClock.Target(native)), native, .25f);
+            if (minute >= 60) { minute -= 60; hour++; }
+            native = hour * 60.0 + minute;
+            Assert.True(city.BeginAccountingObservations(native), "Accounting input epoch was lost with " + Waiting(town, rainEnds) + " of " + reactions + " reactions planned.");
+            bool scanning = native >= change && city.SettledWeather != after; int before = Waiting(town, rainEnds);
+            city.AdvanceFrameSlice(Math.Max(town.State.Minute, AccountingClock.Target(native)), 1);
+            if (!scanning) continue;
+            waiting.Add(Waiting(town, rainEnds)); Assert.InRange(waiting[^1] - before, 0, CitySimulator.ReactionsPerUnit);
+            if (city.SettledWeather == after) continue;
+            partial++; Assert.Equal(change, town.State.Minute); Assert.False(city.IsCaughtUpTo(AccountingClock.Target(native)));
+        }
+        Assert.Equal(reactions / CitySimulator.ReactionsPerUnit, partial); Assert.Equal(reactions, waiting[^1]);
+        Assert.Equal(0, Waiting(town, rainEnds)); Assert.Equal(after, city.SettledWeather);
+        if (rainEnds) Assert.InRange(city.Rain.WentOutAfterRain, CitySimulator.ReactionsPerUnit + 1, reactions);
+        else Assert.InRange(city.Rain.ShelteredIndoors + city.Rain.WentHome, CitySimulator.ReactionsPerUnit + 1, long.MaxValue);
+        var whole = AtWeatherChange(rainEnds, people, change); whole.Run(Midnight); town.Run(Midnight);
+        Assert.Equal(whole.City.Rain, city.Rain); Assert.Equal(DevelopmentChain.Write(whole.State), DevelopmentChain.Write(town.State));
+    }
+
+    [Theory] [InlineData(false, 133)] [InlineData(true, 167)]
+    public void AnUnfinishedWeatherScanStillLosesTheEpochWhenItsMinuteEnds(bool rainEnds, int people)
+    {
+        double change = Busiest() - (rainEnds ? 20 : 0), last = AccountingClock.PreviousEpochTarget(change + 1), fence = change + 1 - 1.0 / 262144;
+        Assert.Equal(last, AccountingClock.Target(fence));
+        foreach (double at in new[] { change, change + .5, last })
+        {
+            var town = AtWeatherChange(rainEnds, people, at); while (town.State.Minute < at) town.City.AdvanceFrameSlice(at, 1);
+            while (Waiting(town, rainEnds) == 0) town.City.AdvanceFrameSlice(at, 1);
+            Assert.Equal(CitySimulator.ReactionsPerUnit, Waiting(town, rainEnds)); Assert.Equal(at, town.State.Minute);
+            Assert.True(town.City.IsAccountingEpochDrained(change)); Assert.True(town.City.BeginAccountingObservations(fence));
+            Assert.False(town.City.IsAccountingEpochDrained(change + 1)); Assert.False(town.City.BeginAccountingObservations(change + 1));
+            while (!town.City.AdvanceFrameSlice(last, 1).CaughtUp) { }
+            Assert.True(town.City.BeginAccountingObservations(change + 1));
+        }
+    }
+
     [Fact]
     public void ARouteRebuildMidShowerKeepsPendingReactionsAndCounts()
     {
