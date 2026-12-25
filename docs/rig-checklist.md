@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **25 December, PC (rig 25c), build `e59a333d`**. PR #422 checks 7 and 1 passed with the live `RainReactions` read. With the off switch, every rain counter stayed 0 and outdoor counts equalled the pre-#422 build. **New failure:** with default settings, Persistent City stopped with `Accounting input epoch was lost` in 2 of 2 attempts when the rain ended with 99 outings waiting. [25c results](#rig-results---25-december-2026-pc-rig-25c-pr-422-check-7-off-switch-with-the-rainreactions-read-at-e59a333d).
 - **25 December, PC (rig 25b), build `0b264ab6`**. PR #422 rain reactions recorded 4 PASS / 2 PARTIAL / 0 FAIL / 1 NOT RUN. Parks emptied, new outings went indoors, and outings resumed after the rain. Mod-work p95 was 2.675 ms dry and 3.076 ms across a rain start and stop. The live rain counters could not be read, and the panel text needs a key press. [25b results](#rig-results---25-december-2026-pc-rig-25b-pr-422-rain-reactions-at-0b264ab6).
 - **24 December, Mac (rig 24b), build `5a2c4872`**. #396 check 4 passed. The Unknown latch and toggle count reset on a same-process reload, and the owned coffee shop persisted. Both strict quit scans flagged an RLO teardown exception. [24b Mac results](#rig-results---24-december-2026-mac-rig-24b-396-check-4-living-population-unknown-latch-at-5a2c4872).
 - **24 December, PC (rig 24b), build `c712956c`**. Overnight attendance and paired punctuality passed. Both opening holds were below the 24a references. Exact cross-build shifted-count parity remains unverified. [24b results](#rig-results---24-december-2026-pc-rig-24b-pr-414-night-shift-checks-and-pr-412-check-2-paired-punctuality-at-c712956c).
@@ -29520,3 +29521,126 @@ Three earlier start attempts timed out while the PC was overloaded. Each was rol
 Native autosave preferences read 5 minutes, 3 saves and `prevent_autosave: false`, and the `--rig-test` guard suppressed autosaves. Every session's staging was rolled back, and 358 disposable save files were removed. The first restore pass left the install receipt with the same contents in a different order. Restoring the original receipt backup fixed that. All 1,012 paths in the pre-stage manifest then matched, including Persistent City, the saves, AgentRigOps and the overlay. The game was closed and agent1 finished `held: false, pending: 0`. Save schema was 1 and FoodChoicePriceWeight was 1.2.
 
 Refs #422 #423
+
+## Rig results - 25 December 2026 (PC, rig 25c): PR #422 check 7 off switch with the RainReactions read at e59a333d
+
+**2 PASS / 0 PARTIAL / 0 FAIL / 1 NOT RUN, and one new failure outside the listed checks.**
+
+**New failure: Persistent City can stop for good when the rain changes.** With the default settings it stopped in both of two attempts when rain ended with 99 called-off outings waiting. [Details](#new-failure-persistent-city-stops-during-a-rain-scan).
+
+| Check | Verdict | Result |
+| --- | --- | --- |
+| 7, off switch | PASS | With `WeatherEnabled` false, every `SinceLoading` counter was 0 in all 229 reads. Outdoor counts equalled the pre-#422 build and a dry day at every sample. With it on, the same setup fell from 27 people outdoors to 6. |
+| 1, parks empty when rain starts | PASS | At a park with 12 residents, 3 remained after 45 minutes. Citywide the count fell from 42 to 3. Residents walked away. |
+| 6, inspector and panel text | NOT RUN | Input-only, left for a playtest. |
+
+Run `persistent-city-rig-2026-12-25c-pc`. The tip only adds docs to #422 (`0b264ab6`), and its DLL is byte-identical to the one 25b tested. The isolated game had RLO 1.0.35. The live config line in every session with Persistent City enabled was `[Mod:PersistentCity] pc_config in effect: GameClockFactor=0.3333333333333333 PhysicalEnabled=true MaximumPedestrians=256 MaximumVehicles=64 PhysicalRadiusMetres=120 InteriorMaximumPedestrians=24 InteriorMaximumVehicles=12`. That line does not show `WeatherEnabled`, so it was read from the staged config file. The agent-rig checkout moved from `2ee9dc5` to `7dbb3d0` at 12:58, as the setup session started. This run did not move it, and the installed overlay did not change.
+
+| Input | SHA-256 |
+| --- | --- |
+| Candidate `PersistentCity.dll`, `e59a333d` | `d39187be532f9f68981107339c92ef8cb2853ad6bebd253584dc312f605cb222` |
+| Pre-#422 `PersistentCity.dll`, `85ee5663`, the package built for 25b | `5dca79072cf8acd05acb467428189f98e0e9c4628dc3afc4569471848abb4a07` |
+| Original isolated `PersistentCity.dll` | `ecc28228b99bc53ff0185d7b911c641a61f07912de052e56bcab46595a283bae` |
+| Installed `AgentRigOps.dll` | `63e29e860a8ee94378c8bf6bd02f70daab242cff6eeec90813c7108aa40c6230` |
+| Installed game-build manifest | `8c1652a740c8540d3891859b8cde82e089a9dc810515cfeeffd7e9ec579ca4b1` |
+
+### Setup
+
+The 25b saves had been deleted, so this is a new city made the same way: Persistent City disabled until Saturday (day 6) 10:00, then run dry with the candidate. It has 1,000 residents and 1,000 visitors. Its counts cannot be compared with the 25b city. Each arm loaded a disposable copy of the same 13:20, 14:50 or 15:10 save.
+
+**The `RainReactions` read works in game.** `pcstate list` returned `"methods": ["RainReactions"]`. At all 30 samples that also had a checkpoint save, the four current counts matched the counts decoded from the save. On `85ee5663` the read was refused with `ops_pcstate_method_missing`, as documented, so that arm uses save counts.
+
+### Check 7. Off switch
+
+Rain started at 15:00 in the three rain arms. The dry day is the setup session with `WeatherEnabled` true and no rain.
+
+| Time | Off | Pre-#422 | Dry day | On | On: `LeavingSoon` | On: `ShelteredIndoors` | On: `WentHome` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 15:00 | 27 | 27 | 27 | 27 | 0 | 0 | 0 |
+| 15:10 | 38 | 38 | 38 | 35 | 31 | 1 | 2 |
+| 15:20 | 42 | 42 | 42 | 18 | 14 | 8 | 16 |
+| 15:30 | 47 | 47 | 47 | 11 | 7 | 9 | 27 |
+| 15:40 | 49 | 49 | 49 | 6 | 2 | 9 | 34 |
+| 15:45 | 50 | 50 | 50 | 6 | 2 | 11 | 34 |
+
+The off, pre-#422 and dry arms had the same people outdoors at each sample, not just the same number. The last off reading was:
+
+`{"Minute": 9585.01, "Weather": "Unknown", "PeopleAtOutdoorPlaces": 50, "LeavingSoon": 0, "StayedInNow": 0, "GoingOutSoon": 0, "SinceLoading": {"StayedIn": 0, "ChoseIndoors": 0, "ShelteredIndoors": 0, "WentHome": 0, "WentOutAfterRain": 0}}`
+
+`StayedIn`, `ChoseIndoors` and `WentOutAfterRain` stayed at 0 in the on arm too, because those outings had been decided before 15:00. A second pair therefore had rain from 13:30 to 14:40:
+
+| Time | Off: outdoors | Off: all counters | On: outdoors | On: `StayedIn` | On: `ChoseIndoors` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 13:45 | 0 | 0 | 0 | 2 | 0 |
+| 14:00 | 0 | 0 | 0 | 50 | 10 |
+| 14:15 | 0 | 0 | 0 | 99 | 15 |
+| 14:30 | 6 | 0 | 0 | 99 | 15 |
+| 14:40, rain stops | 16 | 0 | 0 | 99 | 15 |
+| 15:05 | 32 | 0 | stopped | stopped | stopped |
+
+`WentOutAfterRain` was never seen to move, because Persistent City stopped before anyone could go out again. In 25b, counts from saves showed 71 people resuming.
+
+### New failure: Persistent City stops during a rain scan
+
+The rain was turned off while the game was paused at 14:40. Before the clock moved again, the log said:
+
+`[Mod:PersistentCity] Persistent City stopped: Load a synchronized pre-failure checkpoint or another city to restart Persistent City. This stopped save stays refused; native time continues. Accounting input epoch was lost.`
+
+| Attempt | `StayedInNow` at the stop | `GoingOutSoon` at the stop | `stoppedAfterAccountingFailure` |
+| --- | ---: | ---: | --- |
+| 1 | 67 | 32 | true |
+| 2 | 35 | 64 | true |
+
+Both stops fall on a multiple of 32, which is the size of one scan unit (`RainReactions.ReactionsPerUnit`). From the source:
+
+1. `SettleWeather` handles 32 reactions, then returns with `reactionCursor` above 0.
+2. `NoEventsThrough` treats that as an undrained epoch (`Core/CitySimulator.cs:350`).
+3. The next frame starts with `BeginAccountingObservations`, which calls `StopAccounting` when the epoch is not drained (`Runtime/AccountingRecovery.cs:32`).
+
+So a weather change with more than 32 reactions stops Persistent City if a frame ends between two scan units. A throwaway offline probe agreed. With 230 people reacting, `BeginAccountingObservations` returned false after each partial unit and true again once the scan finished. With 17 it never returned false. The probe used a rain start, so a busy park is exposed as well as the end of a shower. The rain starts in this run did not trigger it. In 25b, 71 reactions finished without a stop. Why that run escaped was not isolated. The rig's `weather` op ended the rain here; the end of a natural shower was not tested.
+
+To reproduce: a weekend day, dry until 13:30, rain to 14:40, then stop the rain. `WeatherEnabled` false avoids it. The 13:20 save is kept in the local run directory.
+
+### Check 1. Parks empty when rain starts
+
+The camera was at the skate park and rain started at 15:20, when 12 residents were there.
+
+| Time | Outdoors | Dry day | `LeavingSoon` | At the skate park | Skate park, dry day |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 15:20 | 42 | 42 | 0 | 12 | 12 |
+| 15:30 | 44 | 47 | 32 | 13 | 15 |
+| 15:40 | 30 | 49 | 18 | 11 | 17 |
+| 15:50 | 20 | 48 | 12 | 8 | 17 |
+| 16:00 | 7 | 37 | 3 | 4 | 16 |
+| 16:05 | 3 | not sampled | 2 | 3 | not sampled |
+
+- **Some of the fall is ordinary.** At 15:30, 12 of the 44 people outdoors were not reacting: they do not mind rain, or would have saved under 10 minutes. Eleven of them had left by 16:05 at their planned time. The dry-day columns show how many would have stayed.
+- **People already on their way explain the later arrivals.** All 12 people seen arriving after the rain began were already travelling there at 15:20. Of the last 3, two were such arrivals about to leave and one was due to leave at 16:07.
+- **The same holds for rain at 15:00.** Of the 6 people outdoors at 15:45, 4 had never been due to leave because of the rain and 2 had just arrived.
+- **Nobody vanished in the park.** Of the 51 departures between samples, 50 people were travelling at the next sample and 1 was waiting for a route. Of the 12 tracked bodies, 11 left on foot and were last seen 24 to 76 m from their starting point. One reading of `pc:429` returned `ops_view_resident_absent` before that body was seen again 3 m away.
+
+A dialog from another mod covered the centre of the screenshots again, so the tracks are the evidence.
+
+### Log gate and restoration
+
+| Session | Quit marker line | Exception headers after it | Standard gate | Rollback receipt (UTC) |
+| --- | ---: | ---: | --- | --- |
+| `native` | 17466 | 2 | pass | `20261225T115732Z` |
+| `warm` | 7454 | 0 | pass | `20261225T120154Z` |
+| `warm2` (dry day) | 8310 | 0 | pass | `20261225T121937Z` |
+| `c7off` | 7582 | 0 | pass | `20261225T124714Z` |
+| `c7on` | 7678 | 0 | pass | `20261225T130558Z` |
+| `c7before` | 7834 | 0 | pass | `20261225T132038Z` |
+| `c1crowd` | 6638 | 0 | pass | `20261225T134317Z` |
+| `c7earlyoff` | 6430 | 2 | pass | `20261225T140149Z` |
+| `c7earlyon` | 7768 | 0 | pass | `20261225T141603Z` |
+| `c7earlyon2` | 5930 | 0 | pass | `20261225T150124Z` |
+
+- **The strict scan flagged two sessions.** The four headers are `NullReferenceException: Object reference not set to an instance of an object` at `AiCarRescueCheck.OnEnable`, called from `RealLifeOverhaul.TrafficAccidents.OnDisable` while the city unloads. `native` had Persistent City disabled and shows the same stack.
+- **The standard gate does not catch the stop.** It passed both sessions in which Persistent City stopped.
+- **During play**, `native` logged 15 headers from the game's `EstimatedWeeklyIncomeHelper`. `c7off`, `c7on` and `c7before` logged 3, 2 and 3 from `CullingGroupController.Update`. 25b saw both.
+- **`warm` ended early** at 12:41 when one `pcstate` read returned `ops_failed_IOException`. `warm2` resumed from the 12:40 save, and the harness then retried that code for reads.
+
+The `--rig-test` guard suppressed autosaves in every session. Every session's staging was rolled back, and 207 disposable save files were removed. All 1,027 paths in the pre-stage manifest matched afterwards, including Persistent City and its config, the saves, AgentRigOps and the overlay. The game was closed and agent1 finished `held: false, pending: 0`. Save schema was 1 and FoodChoicePriceWeight was 1.2.
+
+Refs #422
