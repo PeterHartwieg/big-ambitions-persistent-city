@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **26 December, Mac (rig 26b), build `87f5714a`**. PR #428 checks 3 and 4 passed, which closes the two items 26a left open. Mod-work p95 was 2.909 ms dry and 3.032 ms across a rain end with 114 outings waiting, and the panel showed 67 outings resumed. An earlier dry window on an overloaded Mac missed the 5 ms gate at 7.242 ms. The crowd was small and the Mac was shared. **New finding:** changing the clock multiplier during rain drops the called-off outings. [26b results](#rig-results---26-december-2026-mac-rig-26b-pr-428-check-3-rain-end-perf--check-4-panel-at-87f5714a).
 - **26 December, PC (rig 26a), build `87f5714a`**. The PR #428 fix held: Persistent City did not stop in 2 of 2 rain ends with 99 outings waiting, or at a rain start whose scan spanned two frames. Dry mod-work p95 was 1.887 ms with one 72.302 ms spike. **Still open:** the performance window across a rain end, and the panel text, which needs the agent-rig #157 overlay. [26a results](#rig-results---26-december-2026-pc-rig-26a-pr-428-rain-scan-epoch-fix-at-87f5714a).
 - **25 December, PC (rig 25c), build `e59a333d`**. PR #422 checks 7 and 1 passed with the live `RainReactions` read. With the off switch, every rain counter stayed 0 and outdoor counts equalled the pre-#422 build. **New failure:** with default settings, Persistent City stopped with `Accounting input epoch was lost` in 2 of 2 attempts when the rain ended with 99 outings waiting. [25c results](#rig-results---25-december-2026-pc-rig-25c-pr-422-check-7-off-switch-with-the-rainreactions-read-at-e59a333d).
 - **25 December, PC (rig 25b), build `0b264ab6`**. PR #422 rain reactions recorded 4 PASS / 2 PARTIAL / 0 FAIL / 1 NOT RUN. Parks emptied, new outings went indoors, and outings resumed after the rain. Mod-work p95 was 2.675 ms dry and 3.076 ms across a rain start and stop. The live rain counters could not be read, and the panel text needs a key press. [25b results](#rig-results---25-december-2026-pc-rig-25b-pr-422-rain-reactions-at-0b264ab6).
@@ -29755,5 +29756,100 @@ The bridge answered `Unknown command 'key'.` The installed `AgentRigInput.dll` p
 - **`c2s1` was closed by a replacement script** because the first one hung on a Windows process query. The log scan was the same.
 
 The `--rig-test` guard suppressed autosaves in every session. Every staging was rolled back and 91 disposable save files were removed. All 1,041 paths in the pre-stage manifest matched afterwards, including Persistent City and its config, the saves, AgentRigOps and the overlay. The game was closed and agent1 finished `held: false, pending: 0`. Save schema was 1 and FoodChoicePriceWeight was 1.2.
+
+Refs #428 #422
+
+## Rig results - 26 December 2026 (Mac, rig 26b): PR #428 check 3 rain-end perf + check 4 panel at 87f5714a
+
+**2 PASS / 0 PARTIAL / 0 FAIL / 0 NOT RUN, and one new finding outside the listed checks.** Persistent City did not stop. The log contains no `Persistent City stopped`.
+
+| Check | Verdict | Result |
+| --- | --- | --- |
+| #428 check 3, no hitch at the weather change | PASS | Mod-work p95 was 2.909 ms dry and 3.032 ms across the rain end. No rain-end frame reached 30 ms of mod work. An earlier dry window on an overloaded Mac missed the gate at 7.242 ms. |
+| #428 check 4 and #422 check 6, Ctrl+F8 panel text | PASS | The panel shows `67 outings resumed after the rain` and no stopped message. The resident inspector half of #422 check 6 stays with the playtest. |
+
+**New finding: changing the clock multiplier during rain loses the called-off outings.** [Details](#new-finding-a-clock-rate-change-drops-called-off-outings).
+
+Run `persistent-city-rig-2026-12-26b-mac`, one windowed session with RLO 1.0.35 and Street Food 0.10.12. The live config line was `[Mod:PersistentCity] pc_config in effect: GameClockFactor=0.3333333333333333 PhysicalEnabled=true MaximumPedestrians=256 MaximumVehicles=64 PhysicalRadiusMetres=120 InteriorMaximumPedestrians=24 InteriorMaximumVehicles=12`. All other settings, including `WeatherEnabled` true, were the package defaults. The agent-rig checkout was `7dbb3d0`. `origin/main` moved to `6cfd1556` during the run, which only adds the 26a results.
+
+| Input | SHA-256 |
+| --- | --- |
+| Candidate `PersistentCity.dll`, `87f5714a`, identical to the 26a PC build | `58afe2149bf044d400d201e57bc37b6542e6ec8a43b56c54938eb26e8c2f1c91` |
+| Previously staged `PersistentCity.dll` | `ecc28228b99bc53ff0185d7b911c641a61f07912de052e56bcab46595a283bae` |
+| Installed `AgentRigOps.dll` | `c6e524eb954f5ac75009cca5ebbf69df217477ad608bf902faefedfe89de6eef` |
+| Installed `AgentRigInput.dll` | `eb0d4fd5f33f5488e8b2a62008bdb70cbc086911d3803158e1c7e120fc54374a` |
+| `RealLifeOverhaul.dll` | `626e9f8e4f4f95d735711635b9c269f33ad356897d3d943af929a7d965ba97ba` |
+| Source save `FT playtest a8 d13`, no Persistent City state | `4d12fc849d726f2d2c33d10ad3a0fddad78515cf3e7a01cb73e165233812468c` |
+| `FT RIGTMP-26b-Sat1320`, the start of every arm | `ef484a2bf571582cd4490bc16160bb3ac864003b84da35ba4f5ae9b42a08bef3` |
+
+The source save is a Saturday (day 13) at 07:00. Persistent City created 1,000 residents and 1,000 visitors in it, and the city ran dry to 13:20. Each arm loaded that 13:20 save. Rain ran from 13:30 to 14:40 and was stopped while the clock was running at 1x.
+
+### Check 3. Performance across the rain end
+
+All windows ran at 1x. The dry and rain-end rows cover 14:30 to 15:30 and stayed at 1x from the load on.
+
+| Window | Mod work p95 / p99 / max, ms | Mod work >= 30 ms | Whole frame p95 / p99 / max, ms | Whole frames >= 30 ms | Load average, start to end |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dry | 2.909 / 6.199 / 51.569 | 1 of 7,055 | 36.813 / 182.820 / 451.599 | 1,571 | 14.4 to 8.9 |
+| Rain end | 3.032 / 6.662 / 28.978 | 0 of 7,299 | 37.054 / 165.839 / 718.944 | 995 | 11.4 to 6.8 |
+| Repeat, 14:30 to 14:37, rain | 1.790 / 6.036 / 10.627 | 0 of 802 | 35.784 / 174.771 / 218.355 | 187 | 11.1 to 10.3 |
+| Repeat, 14:37 to 14:50, rain end | 3.046 / 6.680 / 15.618 | 0 of 1,267 | 48.075 / 188.304 / 236.808 | 527 | 10.3 to 9.1 |
+| Repeat, 14:50 to 15:30 | 3.096 / 6.122 / 39.335 | 1 of 4,800 | 41.655 / 162.536 / 429.221 | 1,258 | 9.1 to 9.1 |
+| Discarded dry window | 7.242 / 17.490 / 227.492 | 16 of 4,738 | 250.245 / 580.360 / 1450.501 | 4,675 | 21.8 to 11.2 |
+| Discarded rain window | 4.396 / 11.842 / 38.020 | 4 of 5,552 | 79.804 / 266.991 / 1199.179 | 3,167 | 15.4 to 17.4 |
+
+- **The scan spanned frames, as in the old failure.** At the rain end `SettleWeather` ran 4 times for 114 reactions. Its slowest frame took 2.876 ms of a 3.513 ms total, so the calls fell in at least two frames. In the repeat all 4 ran in one frame, in 1.452 ms.
+- **Why two windows were discarded.** Both reached 14:27 at 20x. In the rain one, all 124 called-off outings had already been lost, so nothing was left to resume. The dry one ran while unrelated builds overloaded the Mac: it averaged 88 ms a frame, against 28 ms in the dry window above. That overload is the likely reason it missed the gate, but nothing else was ruled out.
+- **Spikes in the accepted windows.** The recorder's `physical_population` part dominated both, 51.569 ms at 14:30 to 15:00 dry and 39.335 ms after 14:50 in the repeat.
+- **The crowd was small.** The caps were 256/64/120, but only 11 to 31 walkers were within 120 m of the player. This does not cover a full crowd.
+- **Autosave.** The native setting stayed at 5 minutes and 3 saves, and `--rig-test` reported `suppressed: true` after each load and before and after each arm. No save was written in a window. The game kept retrying its overdue autosave, 3,595 to 7,649 refused attempts per arm. Their cost to whole-frame time was not measured.
+- Every window was valid with complete entry-point coverage. The numbers are provisional because the Mac was shared.
+
+`RainReactions` in the rain-end arm:
+
+| Time | `StayedInNow` | `GoingOutSoon` | `WentOutAfterRain` | Outdoors |
+| --- | ---: | ---: | ---: | ---: |
+| 14:40, before the stop | 114 | 0 | 0 | 0 |
+| 14:40, after the stop | 0 | 114 | 0 | 0 |
+| 14:43 | 0 | 111 | 3 | 0 |
+| 14:46 | 0 | 93 | 15 | 0 |
+| 14:50 | 0 | 62 | 33 | 0 |
+| 15:00 | 0 | 1 | 67 | 0 |
+| 15:30 | 0 | 0 | 67 | 5 |
+
+The last reading was `"PeopleAtOutdoorPlaces": 5, "LeavingSoon": 0, "StayedInNow": 0, "GoingOutSoon": 0, "SinceLoading": {"StayedIn": 114, "ChoseIndoors": 11, "ShelteredIndoors": 0, "WentHome": 0, "WentOutAfterRain": 67}`. The repeat ended at 66. So 47 and 48 of the 114 outings did not resume. 26a saw the same with 31 of 99, and the cause is still not traced.
+
+### Check 4. Panel text
+
+At 15:30 in the rain-end arm, `call key '{"chord":"ctrl+f8"}'` returned `delivered: true` and `release_observed: true` with the window unfocused. `EconomyPanelDiagnostics` went from `panelOpen: false` to `true`, and a second chord closed it. The panel read:
+
+`Rain since loading: 114 outings called off, 11 moved indoors before leaving, 0 parks or beaches left for somewhere indoors, 0 left for home, 67 outings resumed after the rain.`
+
+- The line wraps to three rows and fits the panel. The counts match `RainReactions`.
+- While the rig had the game paused at 15:30, the panel also said `Calendar held now for 211.9 s while the 15:30 city events finish.` The wait was the pause.
+- **Rig note:** an unfocused `op capture` leaves out this kind of panel. The text came from a second capture after `mac-agent window front`, with no click.
+
+### New finding: a clock-rate change drops called-off outings
+
+During rain, changing the clock multiplier set `StayedInNow` to 0 within seconds. Those people never went out after the rain.
+
+| Step | `StayedInNow` |
+| --- | ---: |
+| First attempt, 14:27, arrived at 20x and paused | 124 |
+| Same minute, seconds after resuming at 1x | 30, then 0 |
+| Controlled repeat, loaded at 14:27, 1x to 14:31 | 114 throughout |
+| Then 20x, at 14:32 | 0 |
+
+In the first attempt the rain stopped at 14:40 and `GoingOutSoon` and `WentOutAfterRain` stayed 0 to 15:30.
+
+Both drops came with a `Clock retime` log line. The likely cause, from the source only, is `Core/TravelTiming.cs:441`: a retime makes everyone who is safely at home take their next event at once. **The game's own fast-forward is probably not affected.** It ran for 15 s without triggering a retime. A mod or tool that changes the minutes multiplier would trigger one.
+
+To reproduce, load a weekend city at 14:27 with rain since 13:30, turn the rain on again before unpausing, then set the bridge speed to 20. Both 14:27 rain saves and the 13:20 save are kept in the local run directory.
+
+### Log gate and restoration
+
+One session, PID 31488. The standard log gate passed for the full log and after the quit marker. The strict scan found 0 exception headers after it. `Persistent City stopped` and `epoch was lost` appear 0 times.
+
+Receipt `20261226T192021Z` was rolled back. Five disposable saves were deleted, plus two rig captures and one thumbnail the game had made for the source save. All 2,438 SaveGames and ModsLocal hashes and 147 SaveGames directories then matched the pre-run inventory. The preferences, install receipt and rig, RLO and Street Food DLLs also matched. The game was closed and the lease finished `held: false, pending: 0`. Save schema was 1 and FoodChoicePriceWeight was 1.2.
 
 Refs #428 #422
