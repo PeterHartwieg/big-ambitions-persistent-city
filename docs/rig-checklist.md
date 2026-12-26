@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **26 December, PC (rig 26a), build `87f5714a`**. The PR #428 fix held: Persistent City did not stop in 2 of 2 rain ends with 99 outings waiting, or at a rain start whose scan spanned two frames. Dry mod-work p95 was 1.887 ms with one 72.302 ms spike. **Still open:** the performance window across a rain end, and the panel text, which needs the agent-rig #157 overlay. [26a results](#rig-results---26-december-2026-pc-rig-26a-pr-428-rain-scan-epoch-fix-at-87f5714a).
 - **25 December, PC (rig 25c), build `e59a333d`**. PR #422 checks 7 and 1 passed with the live `RainReactions` read. With the off switch, every rain counter stayed 0 and outdoor counts equalled the pre-#422 build. **New failure:** with default settings, Persistent City stopped with `Accounting input epoch was lost` in 2 of 2 attempts when the rain ended with 99 outings waiting. [25c results](#rig-results---25-december-2026-pc-rig-25c-pr-422-check-7-off-switch-with-the-rainreactions-read-at-e59a333d).
 - **25 December, PC (rig 25b), build `0b264ab6`**. PR #422 rain reactions recorded 4 PASS / 2 PARTIAL / 0 FAIL / 1 NOT RUN. Parks emptied, new outings went indoors, and outings resumed after the rain. Mod-work p95 was 2.675 ms dry and 3.076 ms across a rain start and stop. The live rain counters could not be read, and the panel text needs a key press. [25b results](#rig-results---25-december-2026-pc-rig-25b-pr-422-rain-reactions-at-0b264ab6).
 - **24 December, Mac (rig 24b), build `5a2c4872`**. #396 check 4 passed. The Unknown latch and toggle count reset on a same-process reload, and the owned coffee shop persisted. Both strict quit scans flagged an RLO teardown exception. [24b Mac results](#rig-results---24-december-2026-mac-rig-24b-396-check-4-living-population-unknown-latch-at-5a2c4872).
@@ -29644,3 +29645,115 @@ A dialog from another mod covered the centre of the screenshots again, so the tr
 The `--rig-test` guard suppressed autosaves in every session. Every session's staging was rolled back, and 207 disposable save files were removed. All 1,027 paths in the pre-stage manifest matched afterwards, including Persistent City and its config, the saves, AgentRigOps and the overlay. The game was closed and agent1 finished `held: false, pending: 0`. Save schema was 1 and FoodChoicePriceWeight was 1.2.
 
 Refs #422
+
+## Rig results - 26 December 2026 (PC, rig 26a): PR #428 rain-scan epoch fix at 87f5714a
+
+**2 PASS / 1 PARTIAL / 0 FAIL / 1 NOT RUN.** Persistent City did not stop in any session. No log contains `Persistent City stopped`.
+
+| Check | Verdict | Result |
+| --- | --- | --- |
+| #428 check 1, rain ends with more than 32 outings called off | PASS | Two attempts with 99 outings waiting, on the save that stopped twice in 25c. `GoingOutSoon` reached 99 and `WentOutAfterRain` reached 68 both times. |
+| #428 check 2, rain starts with more than 32 people outdoors | PASS | 40 people were outdoors and 36 reacted at once. The scan ran over two frames and the city kept running. Outdoor places emptied from 43 to 4. |
+| #428 check 3, no hitch at the weather change | PARTIAL | Dry window: mod-work p95 1.887 ms, with one 72.302 ms spike. The matching window across a rain end was not recorded. |
+| #428 check 4 and #422 check 6, Ctrl+F8 panel text | NOT RUN | The installed rig overlay has no `key` command. |
+
+Run `persistent-city-rig-2026-12-26a-pc`. The isolated game had RLO 1.0.35 and `WeatherEnabled` true. Every session with Persistent City enabled logged `[Mod:PersistentCity] pc_config in effect: GameClockFactor=0.3333333333333333 PhysicalEnabled=true MaximumPedestrians=256 MaximumVehicles=64 PhysicalRadiusMetres=120 InteriorMaximumPedestrians=24 InteriorMaximumVehicles=12`. The agent-rig checkout was `7dbb3d0`.
+
+| Input | SHA-256 |
+| --- | --- |
+| Candidate `PersistentCity.dll`, `87f5714a` | `58afe2149bf044d400d201e57bc37b6542e6ec8a43b56c54938eb26e8c2f1c91` |
+| Original isolated `PersistentCity.dll` | `ecc28228b99bc53ff0185d7b911c641a61f07912de052e56bcab46595a283bae` |
+| Installed `AgentRigOps.dll` | `63e29e860a8ee94378c8bf6bd02f70daab242cff6eeec90813c7108aa40c6230` |
+| Installed `AgentRigInput.dll` | `09a9d7d060246ddd0da1ddbd593a62a11ad1ed0b53f1c00331c27467be2746c6` |
+| Installed game-build manifest | `8c1652a740c8540d3891859b8cde82e089a9dc810515cfeeffd7e9ec579ca4b1` |
+| Check 1 save, Saturday 13:20, kept from 25c | `c986cb57cbc1e3668425f48fd70e9ace8e0b2401e4d66abfafa5fce887d46de5` |
+| Checks 2 and 3 save, Saturday 13:20, new city | `6119c74ca16e8af34fca8aacf919458d010b59e5067a16e2ae712247a0bc5b58` |
+
+Check 1 used the 25c city with 1,000 residents and 1,000 visitors. Checks 2 and 3 used a new city with 1,000 residents and 2,000 visitors, the population of the F4f gate fixture.
+
+### Check 1. Rain ends with 99 outings called off
+
+It was dry until 13:30 and rained until 14:40. The rig stopped the rain while the game was paused, as in 25c. Both attempts gave the same counts:
+
+| Time | `StayedInNow` | `GoingOutSoon` | `WentOutAfterRain` | Outdoors |
+| --- | ---: | ---: | ---: | ---: |
+| 14:40, before the stop | 99 | 0 | 0 | 0 |
+| 14:40, after the stop | 0 | 99 | 0 | 0 |
+| 14:43 | 0 | 94 | 3 | 0 |
+| 14:46 | 0 | 71 | 24 | 1 |
+| 14:50 | 0 | 47 | 41 | 2 |
+| 15:00 | 0 | 0 | 68 | 2 |
+| 15:30 | 0 | 0 | 68 | 9 |
+
+- **Attempt 2 did not reproduce the old trigger.** All four scan units ran in one frame, so that attempt would probably have passed before the fix too. Attempt 1 was not measured. Check 2 is the evidence for a scan that spans frames.
+- **31 of the 99 did not go out.** The end saves show that all 99 took the resume step and that the same 31 people stayed home in both attempts. They had about as much time left as the others (median 60 against 64 minutes). The cause was not traced. In 25b all 71 went out.
+
+### Check 2. Rain starts with 40 people outdoors
+
+Rain started at 15:10 on a dry Saturday.
+
+| Time | Outdoors | `LeavingSoon` | `ShelteredIndoors` | `WentHome` |
+| --- | ---: | ---: | ---: | ---: |
+| 15:10, before the rain | 40 | 0 | 0 | 0 |
+| 15:10, after the scan | 40 | 36 | 0 | 0 |
+| 15:13 | 43 | 39 | 0 | 0 |
+| 15:20 | 41 | 37 | 2 | 2 |
+| 15:30 | 27 | 22 | 6 | 18 |
+| 15:40 | 12 | 7 | 7 | 35 |
+| 15:55 | 4 | 3 | 9 | 44 |
+
+- **The scan spanned two frames.** `SettleWeather` was called twice. Its slowest frame took 1.932 ms and its total was 2.183 ms, so the two calls fell in different frames. Before the fix this state stopped the city.
+- **Nobody vanished.** All 45 people who left an outdoor place between saves were travelling in the next save.
+- **The crowd was only slightly above 32.** This was the busiest rain start available in these cities.
+
+### Check 3. Performance
+
+Both rows cover the same frames of one dry window, 14:30 to 15:00 at 1x, with autosave suppressed and no save written.
+
+| Dry window | p95 / p99 / max, ms | Frames >= 30 ms |
+| --- | ---: | ---: |
+| Mod work | 1.887 / 3.461 / 72.302 | 1 of 4,464 |
+| Whole frame | 26.117 / 147.914 / 3984.067 | 160 of 4,464 |
+
+- **The mod-work spike is unattributed.** `AdvancePopulation` took 70.445 ms of it, in a 503 ms frame at 14:59 with no garbage collection. Persistent City's own log listed no single step over 5 ms. A 3,984 ms whole-frame stall followed 6 frames later.
+- **The rain-end window is missing.** The second load in the same process stayed on the loading screen for over 300 seconds. The next start failed after 91.1 s with `no verified game process appeared in time`. A third attempt hung on a Windows query before the game started. Too little time was left after that.
+- **Only two short probes cover a weather change.** Mod-work maximum was 3.214 ms over 14 frames at the rain end in check 1 and 3.984 ms over 35 frames at the rain start in check 2. Neither had a spike of 30 ms. They are too short to judge p95.
+- **The crowd was small.** The caps were 256/64/120, but only 6 to 13 walkers were within 120 m of the camera.
+- **The PC was busy.** Unrelated jobs kept the CPU at 61 to 68% around the window and up to 100% later. The whole-frame figures are not a benchmark.
+
+Persistent City's own log also recorded advances of 30 ms or more outside the measured window. They occurred in dry and rainy periods, and none was attributed:
+
+| Session | Advances >= 30 ms (log time, ms) |
+| --- | --- |
+| Setup | 23:19, 160.3 |
+| Check 1, attempt 1 | 13:38, 121.3; 14:51, 61.8; 15:00, 128.7; 15:06, 490.5 |
+| Check 1, attempt 2 | 13:32, 242.0; 14:00, 178.6; 14:11, 226.8; 14:42, 117.4; 15:06, 48.9 |
+| Check 3, dry | 13:35, 154.0 |
+| Check 2 | 15:08, 578.8; 15:10, 33.0 |
+
+The game clock was held for up to 74.7 s in attempt 1, at 15:00, and 21.3 s in attempt 2.
+
+To finish check 3, load the 13:20 save of the new city, which is kept in the local run directory, and record 14:30 to 15:00 with rain from 13:30 to 14:40.
+
+### Check 4. Panel text
+
+The bridge answered `Unknown command 'key'.` The installed `AgentRigInput.dll` predates agent-rig #157. `EconomyPanelDiagnostics` read `panelOpen: false` before and after.
+
+### Log gate and restoration
+
+| Session | Quit marker line | Exception headers after quit | Standard gate | Rollback receipt (UTC) |
+| --- | ---: | ---: | --- | --- |
+| `nativefri` (setup, Persistent City off) | 12568 | 0 | pass | `20261226T160604Z` |
+| `warmfri` (setup) | 8114 | 0 | pass | `20261226T161239Z` |
+| `c1a` (check 1, attempt 1) | 6352 | 0 | pass | `20261226T153109Z` |
+| `c1b` (check 1, attempt 2) | 6734 | 0 | pass | `20261226T154710Z` |
+| `c3` (check 3, dry) | 6814 | 23 | fail | `20261226T162049Z` |
+| `c2s1` (check 2) | 7204 | 0 | pass | `20261226T174129Z` |
+
+- **`c3` failed because of the stuck load.** All 23 headers are `NullReferenceException: Object reference not set to an instance of an object` at the game's `ItemController.Awake`, while the half-loaded city was closed. Persistent City is not in the stack.
+- **`nativefri` logged 24 exceptions during play**, from the game's `EstimatedWeeklyIncomeHelper`, as in 25b and 25c.
+- **`c2s1` was closed by a replacement script** because the first one hung on a Windows process query. The log scan was the same.
+
+The `--rig-test` guard suppressed autosaves in every session. Every staging was rolled back and 91 disposable save files were removed. All 1,041 paths in the pre-stage manifest matched afterwards, including Persistent City and its config, the saves, AgentRigOps and the overlay. The game was closed and agent1 finished `held: false, pending: 0`. Save schema was 1 and FoodChoicePriceWeight was 1.2.
+
+Refs #428 #422
