@@ -20,15 +20,19 @@ public sealed class RainReactionTests
         public WeatherSample ReadWeather() { Reads++; return Now(); }
     }
 
-    private sealed class Walk : IRoutePlanner
+    private const double Speed1 = 1.0 / 3, WalkMetresPerSecond = 2;
+
+    private sealed class CommuterWalk : Walk, ICommuteTimingPlanner { }
+
+    private class Walk : IRoutePlanner
     {
-        public Func<Place, bool> Fails = _ => false; public int Calls;
+        public Func<Place, bool> Fails = _ => false; public int Calls; public double MetresPerMinute = 80;
         public Route Plan(Place from, Place to, double at, TravelPreferences preferences)
         {
             Calls++;
             if (Fails(to)) throw new InvalidOperationException("interrupted");
             return new Route { Legs = new() { new RouteLeg { From = from.Position, To = to.Position, Mode = TravelMode.Walk,
-                Minutes = Math.Max(1, Position.Distance(from.Position, to.Position) / 80) } } };
+                Minutes = Math.Max(1, Position.Distance(from.Position, to.Position) / MetresPerMinute) } } };
         }
     }
 
@@ -76,10 +80,10 @@ public sealed class RainReactionTests
 
     private sealed class Town
     {
-        public readonly CityState State; public readonly CitySimulator City; public readonly Sky Sky = new(); public readonly Walk Walk = new();
-        public Town(CityState state, Func<double, WeatherSample> weather, WeatherSettings? settings = null, bool outings = false)
+        public readonly CityState State; public CitySimulator City; public readonly Sky Sky = new(); public Walk Walk;
+        public Town(CityState state, Func<double, WeatherSample> weather, WeatherSettings? settings = null, bool outings = false, Walk? walk = null)
         {
-            State = state; City = new CitySimulator(state, Walk) { HouseholdOutingsEnabled = outings };
+            Walk = walk ?? new Walk(); State = state; City = new CitySimulator(state, Walk) { HouseholdOutingsEnabled = outings };
             Sky.Now = () => weather(State.Minute);
             City.AttachWeather(Sky, settings ?? new WeatherSettings { RainOutdoorShare = 0 });
         }
@@ -92,6 +96,19 @@ public sealed class RainReactionTests
                 while (!City.AdvanceFrameSlice(target, budget).CaughtUp) { }
             }
         }
+        public void Retime(double rate)
+        {
+            var driver = new ClockRetimeDriver(); ClockRetimeOutcome outcome;
+            do outcome = driver.Update(State, rate, false, WalkMetresPerSecond, ClockRetimeStages.SliceMilliseconds);
+            while (outcome != ClockRetimeOutcome.Committed && outcome != ClockRetimeOutcome.None);
+            Assert.Equal(ClockRetimeOutcome.Committed, outcome);
+            Walk = new Walk { MetresPerMinute = TravelTiming.WalkingMetresPerMinute(WalkMetresPerSecond, rate) };
+            var rebuild = City.BeginRebuildRoutes(Walk, driver.TakeRetimedTraffic());
+            while (!rebuild.Step(0)) { }
+            City = rebuild.Result!;
+        }
+        public Dictionary<string, double> Saying(string words) => State.Citizens.Where(p => RainWords.For(p, State.Minute) == words)
+            .ToDictionary(p => p.Identity.Id, p => p.ActivityUntilMinute);
         public IEnumerable<CitizenState> Outdoors => State.Citizens.Where(p => p.Phase == CitizenPhase.AtPlace && p.Activity == Activity.Leisure && OutdoorVenues.IsId(p.PlaceId));
     }
 
@@ -334,6 +351,103 @@ public sealed class RainReactionTests
             while (!town.City.AdvanceFrameSlice(last, 1).CaughtUp) { }
             Assert.True(town.City.BeginAccountingObservations(change + 1));
         }
+    }
+
+    private static Town AtClockSpeed(double rate, double stops, int people = 240)
+    {
+        var state = People(people); TravelTiming.Apply(state, WalkMetresPerSecond, rate);
+        return new Town(state, at => at < stops ? WeatherSample.Rain : WeatherSample.Dry, new WeatherSettings { RainOutdoorShare = 0, RainOptionalOutingMultiplier = 0 },
+            walk: new Walk { MetresPerMinute = TravelTiming.WalkingMetresPerMinute(WalkMetresPerSecond, rate) });
+    }
+
+    [Theory] [InlineData(1, 1, 20)] [InlineData(33, 20, 1)] [InlineData(33, 1, 20, 1)]
+    public void AClockSpeedChangeWhileItRainsKeepsCalledOffOutings(int leastResumed, params int[] speeds)
+    {
+        const double stops = Day * 1440 + 862;
+        var town = AtClockSpeed(speeds[0] * Speed1, stops); town.Run(stops - 5);
+        var home = town.Saying(RainWords.StayedIn); Assert.True(home.Count > 100, home.Count + " outings were called off.");
+        for (int i = 1; i < speeds.Length; i++)
+        {
+            town.Retime(speeds[i] * Speed1); town.Run(town.State.Minute + 2);
+            var kept = town.Saying(RainWords.StayedIn);
+            Assert.True(kept.Count == home.Count, "StayedInNow went from " + home.Count + " to " + kept.Count + " after " + speeds[i - 1] + "x to " + speeds[i] + "x.");
+            Assert.Equal(home, kept);
+        }
+        Assert.Equal(0, town.City.Rain.WentOutAfterRain);
+        town.Run(stops + 1); Assert.Equal(home, town.Saying(RainWords.GoingOutSoon));
+        town.Run(stops + 25);
+        Assert.Empty(town.Saying(RainWords.GoingOutSoon));
+        Assert.True(town.City.Rain.WentOutAfterRain >= leastResumed, "WentOutAfterRain is " + town.City.Rain.WentOutAfterRain + ".");
+        Assert.Equal(home.Count, town.City.Rain.WentOutAfterRain + town.City.Rain.MissedAfterRain);
+    }
+
+    [Theory] [InlineData(1, 20, 1)] [InlineData(20, 1, 33)]
+    public void AClockSpeedChangeAfterTheRainKeepsPeopleWhoAreAboutToGoOut(int from, int to, int leastResumed)
+    {
+        const double stops = Day * 1440 + 862;
+        var town = AtClockSpeed(from * Speed1, stops); town.Run(stops + 1);
+        var leaving = town.State.Citizens.Where(p => p.W?.Kind == WeatherCaptureKind.Resume && p.W.Awaiting).ToDictionary(p => p.Identity.Id, p => p.W!.Boundary);
+        Assert.True(leaving.Count > 100); town.Retime(to * Speed1); town.Run(stops + 1.5);
+        foreach (var person in town.State.Citizens.Where(p => leaving.TryGetValue(p.Identity.Id, out double at) && at > stops + 2.5))
+            Assert.Equal(leaving[person.Identity.Id], person.NextEventMinute);
+        town.Run(stops + 25);
+        Assert.Equal(leaving.Count, town.City.Rain.WentOutAfterRain + town.City.Rain.MissedAfterRain);
+        Assert.True(town.City.Rain.WentOutAfterRain >= leastResumed);
+    }
+
+    [Fact]
+    public void ASecondShowerBeforePeopleLeaveKeepsTheirOutingsForTheNextDrySpell()
+    {
+        const double first = Day * 1440 + 856;
+        var settings = new WeatherSettings { RainOutdoorShare = 0, RainOptionalOutingMultiplier = 0 };
+        var town = new Town(People(240), at => at < first || at >= first + 1.5 && at < first + 25 ? WeatherSample.Rain : WeatherSample.Dry, settings);
+        town.Run(first - 1); var home = town.Saying(RainWords.StayedIn); Assert.True(home.Count > 100);
+        town.Run(first + 1); Assert.Equal(home, town.Saying(RainWords.GoingOutSoon));
+        town.Run(first + 24); Assert.Equal(home, town.Saying(RainWords.StayedIn)); Assert.Equal(0, town.City.Rain.WentOutAfterRain);
+        town.Run(first + 50); Assert.True(town.City.Rain.WentOutAfterRain > 100);
+    }
+
+    [Fact]
+    public void PlanningTomorrowsCommuteDuringTheRainKeepsACalledOffOuting()
+    {
+        const double evening = 8 * 1440 + 1000;
+        var state = People(240);
+        for (int i = 0; i < 12; i++) state.Places.Add(new Place { Id = "work" + i.ToString("00"), Name = "Work", Kind = PlaceKind.Work, Capacity = 20, Position = new(i * 30, 0, 100) });
+        for (int i = 0; i < state.Citizens.Count; i++) state.Citizens[i].DayPlaceId = "work" + (i / 20).ToString("00");
+        var town = new Town(state, at => at >= evening ? WeatherSample.Rain : WeatherSample.Dry, new WeatherSettings { RainOutdoorShare = 0, RainOptionalOutingMultiplier = 0 }, walk: new CommuterWalk());
+        town.Run(evening);
+        var waiting = new Dictionary<string, (double Until, string Preparation)>(); int prepared = 0;
+        string Preparation(CitizenState p) => p.CommutePreparation.PlaceId + p.CommutePreparation.WorkStartsAt;
+        for (double at = evening + 1; at < 9 * 1440 - 60; at++)
+        {
+            town.Run(at);
+            foreach (var person in state.Citizens)
+            {
+                bool stays = RainWords.For(person, at) == RainWords.StayedIn;
+                if (waiting.TryGetValue(person.Identity.Id, out var known) && at < known.Until)
+                {
+                    Assert.True(stays, person.Identity.Id + " lost the outing that ends at " + known.Until + " by " + at + ".");
+                    if (Preparation(person) != known.Preparation) { prepared++; waiting[person.Identity.Id] = (known.Until, Preparation(person)); }
+                }
+                else if (stays) waiting[person.Identity.Id] = (person.ActivityUntilMinute, Preparation(person));
+            }
+        }
+        Assert.True(waiting.Count > CitySimulator.ReactionsPerUnit); Assert.True(prepared > 0, "Nobody prepared a commute while staying in.");
+    }
+
+    [Fact]
+    public void AfterTheRainEveryoneAboutToGoEitherGoesOrHasNoVenueInReach()
+    {
+        const double stops = Day * 1440 + 880;
+        var slow = AtClockSpeed(Speed1, stops); var quick = AtClockSpeed(Speed1, stops); quick.Walk.MetresPerMinute = 80; var seen = new List<RoutineDiagnostic>();
+        slow.Run(stops + 1); quick.Run(stops + 1);
+        int leaving = slow.Saying(RainWords.GoingOutSoon).Count; Assert.True(leaving > 100); Assert.Equal(leaving, quick.Saying(RainWords.GoingOutSoon).Count);
+        slow.City.RoutineObserved += seen.Add; slow.Run(stops + 25); quick.Run(stops + 25);
+        var late = seen.Where(d => d.Outcome == "missed").Select(d => d.CitizenId).ToHashSet();
+        Assert.Equal(leaving, slow.City.Rain.WentOutAfterRain + slow.City.Rain.MissedAfterRain); Assert.Equal(late.Count, slow.City.Rain.MissedAfterRain);
+        Assert.InRange(slow.City.Rain.MissedAfterRain, 10, leaving - 10);
+        Assert.All(late, id => Assert.Contains(seen, d => d.CitizenId == id && d.Outcome == "route-rejected" && d.Reason == "arrival-no-useful-opening"));
+        Assert.Equal((long)leaving, quick.City.Rain.WentOutAfterRain); Assert.Equal(0, quick.City.Rain.MissedAfterRain);
     }
 
     [Fact]

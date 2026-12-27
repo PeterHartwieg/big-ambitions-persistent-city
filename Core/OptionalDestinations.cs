@@ -129,6 +129,7 @@ namespace PersistentCity.Core
                 ObserveRoutine(person, proposed, now, sheltering ? "weather-sheltered" : "weather-declined", "no-indoor-venue");
                 yield break;
             }
+            if (weather.Kind == WeatherCaptureKind.Resume) rainOutcome = RainOutcome.MissedAfterRain;
             MissRoutine(person, proposed, now, routeCalls == 2 ? "optional-search-exhausted" : "no-feasible-optional-venue", cause);
             choice.Slot = new RoutineSlot(person.HomeId, Activity.Home, proposed.EndsAt);
             choice.Route = null; choice.Selected = false;
