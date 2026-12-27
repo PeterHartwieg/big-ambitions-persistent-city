@@ -19,7 +19,7 @@ namespace PersistentCity.Runtime
             }
             var rain=simulation.Rain;
             return new {simulation.State.Minute,Weather=simulation.SettledWeather.ToString(),PeopleAtOutdoorPlaces=outdoors,LeavingSoon=leaving,
-                StayedInNow=rainedOff,GoingOutSoon=resuming,SinceLoading=new {rain.StayedIn,rain.ChoseIndoors,rain.ShelteredIndoors,rain.WentHome,rain.WentOutAfterRain}};
+                StayedInNow=rainedOff,GoingOutSoon=resuming,SinceLoading=new {rain.StayedIn,rain.ChoseIndoors,rain.ShelteredIndoors,rain.WentHome,rain.WentOutAfterRain,rain.MissedAfterRain}};
         }
 
         public object? Weather(string residentId)

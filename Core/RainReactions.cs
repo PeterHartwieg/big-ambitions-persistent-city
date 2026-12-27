@@ -24,6 +24,12 @@ namespace PersistentCity.Core
         internal static double ShelterAt(uint key, double now) => now + ShelterFromMinutes + ShelterSpreadMinutes * Fraction(key, ":rain-shelter");
         internal static double TurnBackAt(uint key, double now) => now + TurnBackFromMinutes + TurnBackSpreadMinutes * Fraction(key, ":rain-shelter");
         internal static double ResumeAt(uint key, double now) => now + ResumeFromMinutes + ResumeSpreadMinutes * Fraction(key, ":rain-resume");
+        internal static bool HoldsCalledOffOuting(CitizenState person, double now)
+        {
+            var capture = person.W;
+            return capture != null && (capture.RainedOff || capture.Kind == WeatherCaptureKind.Resume && capture.Awaiting)
+                && now < person.ActivityUntilMinute && ResidentLifecycle.IsSafelyHome(person) && DayPlanExecutor.IsCalledOff(person, person.ActivityUntilMinute);
+        }
     }
 
     public static class RainWords
@@ -41,9 +47,7 @@ namespace PersistentCity.Core
                 if (now >= person.ActivityUntilMinute) return "";
                 if (person.Activity == Activity.Leisure && OutdoorVenues.IsId(person.PlaceId))
                     return capture.Kind == WeatherCaptureKind.Shelter && capture.Awaiting ? LeavingSoon : "";
-                if (!ResidentLifecycle.IsSafelyHome(person) || !capture.RainedOff && !(capture.Kind == WeatherCaptureKind.Resume && capture.Awaiting)
-                    || !DayPlanExecutor.IsCalledOff(person, person.ActivityUntilMinute)) return "";
-                return capture.RainedOff ? StayedIn : GoingOutSoon;
+                return !RainReactions.HoldsCalledOffOuting(person, now) ? "" : capture.RainedOff ? StayedIn : GoingOutSoon;
             }
             if (person.Phase != CitizenPhase.Travelling || person.DepartureMinute != capture.Boundary) return "";
             return capture.Kind == WeatherCaptureKind.Shelter ? GettingOut : capture.Kind == WeatherCaptureKind.Resume ? RainStopped
@@ -51,11 +55,11 @@ namespace PersistentCity.Core
         }
     }
 
-    public enum RainOutcome { None, StayedIn, ChoseIndoors, ShelteredIndoors, WentHome, WentOutAfterRain }
+    public enum RainOutcome { None, StayedIn, ChoseIndoors, ShelteredIndoors, WentHome, WentOutAfterRain, MissedAfterRain }
 
     public struct RainTally
     {
-        public long StayedIn, ChoseIndoors, ShelteredIndoors, WentHome, WentOutAfterRain;
+        public long StayedIn, ChoseIndoors, ShelteredIndoors, WentHome, WentOutAfterRain, MissedAfterRain;
 
         internal void Count(RainOutcome outcome)
         {
@@ -66,10 +70,11 @@ namespace PersistentCity.Core
                 case RainOutcome.ShelteredIndoors: ShelteredIndoors++; break;
                 case RainOutcome.WentHome: WentHome++; break;
                 case RainOutcome.WentOutAfterRain: WentOutAfterRain++; break;
+                case RainOutcome.MissedAfterRain: MissedAfterRain++; break;
             }
         }
 
-        public long Total => StayedIn + ChoseIndoors + ShelteredIndoors + WentHome + WentOutAfterRain;
+        public long Total => StayedIn + ChoseIndoors + ShelteredIndoors + WentHome + WentOutAfterRain + MissedAfterRain;
 
         public string Text()
         {

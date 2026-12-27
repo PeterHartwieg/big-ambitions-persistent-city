@@ -909,6 +909,8 @@ namespace PersistentCity.Core
                 ? new RoutineSlot(person.DestinationId, person.DestinationActivity, person.ActivityUntilMinute)
                 : attending || homeFallback ? new RoutineSlot(person.HomeId, Activity.Home, person.ActivityUntilMinute)
                 : DailyRoutine.At(person, State.Seed, now, State.Places, places.TryGetValue(person.HomeId, out var home) ? home : null, places);
+            if (!reacting && s.Slot.Activity == Activity.Home && s.Slot.EndsAt > person.ActivityUntilMinute && RainReactions.HoldsCalledOffOuting(person, now))
+                s.Slot = new RoutineSlot(person.HomeId, Activity.Home, person.ActivityUntilMinute);
             s.CommuteRoute = null;
             s.EarlyCommute = false;
             s.CommuteAt = double.PositiveInfinity;
