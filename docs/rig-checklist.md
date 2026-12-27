@@ -17,6 +17,7 @@ Every GR-5 rig run from now on must:
 
 ## Latest evidence
 
+- **27 December, Mac (rig 27a), build `dd265be5`**. PR #433 checks 1 to 5 passed, which closes the 26b finding. Called-off outings survived 20x to 1x (126 before and after) and 1x to 20x and back (113 throughout). After each rain end, `WentOutAfterRain` plus `MissedAfterRain` equalled the number waiting. Mod-work p95 was 2.086 ms dry and 2.296 ms across a rain end. The crowd was small and the Mac was shared. **Still open:** check 6, the inspector text, which needs the playtest. [27a results](#rig-results---27-december-2026-mac-rig-27a-pr-433-checks-1-5-at-dd265be5).
 - **26 December, Mac (rig 26b), build `87f5714a`**. PR #428 checks 3 and 4 passed, which closes the two items 26a left open. Mod-work p95 was 2.909 ms dry and 3.032 ms across a rain end with 114 outings waiting, and the panel showed 67 outings resumed. An earlier dry window on an overloaded Mac missed the 5 ms gate at 7.242 ms. The crowd was small and the Mac was shared. **New finding:** changing the clock multiplier during rain drops the called-off outings. [26b results](#rig-results---26-december-2026-mac-rig-26b-pr-428-check-3-rain-end-perf--check-4-panel-at-87f5714a).
 - **26 December, PC (rig 26a), build `87f5714a`**. The PR #428 fix held: Persistent City did not stop in 2 of 2 rain ends with 99 outings waiting, or at a rain start whose scan spanned two frames. Dry mod-work p95 was 1.887 ms with one 72.302 ms spike. **Still open:** the performance window across a rain end, and the panel text, which needs the agent-rig #157 overlay. [26a results](#rig-results---26-december-2026-pc-rig-26a-pr-428-rain-scan-epoch-fix-at-87f5714a).
 - **25 December, PC (rig 25c), build `e59a333d`**. PR #422 checks 7 and 1 passed with the live `RainReactions` read. With the off switch, every rain counter stayed 0 and outdoor counts equalled the pre-#422 build. **New failure:** with default settings, Persistent City stopped with `Accounting input epoch was lost` in 2 of 2 attempts when the rain ended with 99 outings waiting. [25c results](#rig-results---25-december-2026-pc-rig-25c-pr-422-check-7-off-switch-with-the-rainreactions-read-at-e59a333d).
@@ -29853,3 +29854,105 @@ One session, PID 31488. The standard log gate passed for the full log and after 
 Receipt `20261226T192021Z` was rolled back. Five disposable saves were deleted, plus two rig captures and one thumbnail the game had made for the source save. All 2,438 SaveGames and ModsLocal hashes and 147 SaveGames directories then matched the pre-run inventory. The preferences, install receipt and rig, RLO and Street Food DLLs also matched. The game was closed and the lease finished `held: false, pending: 0`. Save schema was 1 and FoodChoicePriceWeight was 1.2.
 
 Refs #428 #422
+
+## Rig results - 27 December 2026 (Mac, rig 27a): PR #433 checks 1-5 at dd265be5
+
+**5 PASS / 0 PARTIAL / 0 FAIL / 0 NOT RUN.** Called-off outings now survive clock-speed changes in the rain. Persistent City did not stop. PR #433 check 6 (inspector text) was not part of this run and stays with the playtest.
+
+| Check | Verdict | Result |
+| --- | --- | --- |
+| 1. 20x to 1x in the rain | PASS | `StayedInNow` was 126 before and after the change. In 26b it fell from 124 to 0. After the rain 76 went out and 50 found no venue in reach. |
+| 2. 1x to 20x in the rain, and back | PASS | `StayedInNow` stayed at 113 through both changes. In 26b it fell from 114 to 0. After the rain 67 went out and 46 found no venue. |
+| 3. Outings that do not resume | PASS | 113 were waiting at the rain end: 69 went out and 44 found no venue in reach. The gap is 0. |
+| 4. Work evening | PASS | 187 were waiting at 19:45. Every person who dropped out of the count had reached the outing's end time. 13 went out after the rain. |
+| 5. Performance across a rain end | PASS | Mod-work p95 was 2.086 ms dry and 2.296 ms across the rain end, with no mod-work frame of 30 ms or more. |
+
+**The 47 of 114 outings that never resumed in 26b are most likely explained.** The new `MissedAfterRain` counter accounts for every outing that did not resume in checks 1 to 4. Those people tried to go after the rain and found no venue they could reach in time.
+
+Run `persistent-city-rig-2026-12-27a-mac`, one windowed session (PID 94565) with RLO 1.0.35 and Street Food 0.10.12. The live config line was `[Mod:PersistentCity] pc_config in effect: GameClockFactor=0.3333333333333333 PhysicalEnabled=true MaximumPedestrians=256 MaximumVehicles=64 PhysicalRadiusMetres=120 InteriorMaximumPedestrians=24 InteriorMaximumVehicles=12`. All other settings, including `WeatherEnabled` true, were the package defaults. The agent-rig checkout was `7dbb3d0`.
+
+| Input | SHA-256 |
+| --- | --- |
+| Candidate `PersistentCity.dll`, `dd265be5` | `df3eda41d869e6f7e95913204a5d7e34c3fd78c7495326dc211b9aeccd82d657` |
+| Previously staged `PersistentCity.dll` | `ecc28228b99bc53ff0185d7b911c641a61f07912de052e56bcab46595a283bae` |
+| Installed `AgentRigOps.dll` | `c6e524eb954f5ac75009cca5ebbf69df217477ad608bf902faefedfe89de6eef` |
+| Installed `AgentRigInput.dll` | `eb0d4fd5f33f5488e8b2a62008bdb70cbc086911d3803158e1c7e120fc54374a` |
+| `RealLifeOverhaul.dll` | `626e9f8e4f4f95d735711635b9c269f33ad356897d3d943af929a7d965ba97ba` |
+| Weekend source `FT playtest a8 d13`, no Persistent City state | `4d12fc849d726f2d2c33d10ad3a0fddad78515cf3e7a01cb73e165233812468c` |
+| `FT RIGTMP-27a-Sat1320`, dry, Saturday 13:20 | `c5e77b09110034e9268d3c52eb6b704c6d1f7bd8bdfaf1451576e64887347d99` |
+| `FT RIGTMP-27a-Rain1427`, rain since 13:30, only ever at 1x since the 13:20 load | `0b1cb2bdb9edea8f839f54e23e0dca18f0f47d41c35dcea9421460fcce1109e2` |
+| Weekday source `FT playtest a8 d10`, no Persistent City state | `645e16f12d89e198fb4c8447e1b7513215bc1983ab177f5b8c7d4d6ec9c1de73` |
+
+Each source got 1,000 residents and 1,000 visitors.
+
+### Checks 1 to 3. Weekend rain, 13:30 to 14:40
+
+| Reading | Check 1, 20x to 1x | Check 2, 1x to 20x to 1x | Check 3, 1x only |
+| --- | --- | --- | --- |
+| Before the change | 14:29, 20x: `StayedInNow` 126 | 14:31, 1x: 113 | no change |
+| After the `Clock retime` line | 14:30, 1x: 126 | 14:37, 20x: 113 | |
+| After the second retime | | 14:38, 1x: 113 | |
+| Rain stopped at 14:40, `GoingOutSoon` | 126 | 113 | 113 |
+| 14:50, `GoingOutSoon` / `WentOutAfterRain` / `MissedAfterRain` | 76 / 31 / 19 | 64 / 29 / 20 | 57 / 36 / 20 |
+| 15:00, same | 2 / 76 / 48 | 1 / 67 / 45 | 0 / 69 / 44 |
+| End, same | 15:10: 0 / 76 / 50 | 15:10: 0 / 67 / 46 | 15:30: 0 / 69 / 44 |
+
+- **No outing got lost.** From the rain end on, the three counts added up to the number waiting (126, 113 and 113) at every reading in this table.
+- Nobody left for work instead, so check 3 needs no correction.
+- Last reading in check 3: `"PeopleAtOutdoorPlaces": 4, "LeavingSoon": 0, "StayedInNow": 0, "GoingOutSoon": 0, "SinceLoading": {"StayedIn": 113, "ChoseIndoors": 14, "ShelteredIndoors": 0, "WentHome": 0, "WentOutAfterRain": 69, "MissedAfterRain": 44}`.
+- **Timing differs slightly from the PR.** Check 1 changed speed at 14:30 rather than 14:27, and check 2 read 20x at 14:37 rather than 14:33, because the clock moves several minutes between two reads at 20x.
+- **One check 2 attempt was repeated.** The bridge resets the multiplier to 1x when a `run_until` arrives, so the driver waited for a retime that had already happened and stopped the rain at 15:00 instead of 14:40. `StayedInNow` was still 113 at 14:33, after both retimes. One of 142 people was not resumed at 15:00. The likely reason, from the source, is that an outing with less than 30 minutes left is not resumed.
+
+### Check 4. Work evening
+
+Wednesday, dry from 13:00, rain from 18:00 to 19:45, all at 1x. Natural rain that morning was cleared at 13:00. The 41 outings it had called off were over by then and are not counted below.
+
+| Time | `StayedInNow` | Called off since 18:00 |
+| --- | ---: | ---: |
+| 18:10 | 5 | 13 |
+| 18:20 | 11 | 31 |
+| 18:30 | 0 | 34 |
+| 18:40 | 0 | 34 |
+| 18:50 | 36 | 70 |
+| 19:00 | 80 | 115 |
+| 19:10 | 130 | 168 |
+| 19:20 | 163 | 203 |
+| 19:30 | 176 | 217 |
+| 19:40 | 186 | 231 |
+| 19:45, before the stop | 187 | 233 |
+
+After the stop, `StayedInNow` was 151 and `GoingOutSoon` 36. By 19:59 those 36 had become 13 `WentOutAfterRain` and 23 `MissedAfterRain`. `StayedInNow` then fell to 82 at 20:10 and 2 at 20:30.
+
+A save at each reading, and at 19:47, 20:10 and 20:30, was decoded and compared person by person. The decoded count matched `StayedInNow` in all 14 saves.
+
+- **It only fell at end times.** 198 people left the count between saves: 162 had reached their outing's end time and 36 were resumed at the rain end. The drop to 0 at 18:30 was a batch of 45-minute errands that ended between 18:13 and 18:29.
+- **Events at home no longer lose the outing.** 12 people had an earlier event while waiting and kept their outing. This is the case PR #433 also fixed for commute planning. Which event each one had was not traced.
+- **The two totals differ for a known reason.** 28 of the 233 were on their way home when their errand was called off, and 5 were home but their errand had ended by the next save.
+- **Most evening outings are not resumed, by design.** 151 of 187 stayed home. 149 had 15 to 45 minutes left, and the mod needs at least 30 minutes after a delay of 2 to 20. The other 2 were household outings that must start by 20:00. The individual delays were not recomputed.
+
+### Check 5. Performance across the rain end
+
+Both windows ran from 14:30 to 15:30 at 1x and stayed at 1x from the load on. The rain-end window is the check 3 arm.
+
+| Window | Mod work p95 / p99 / max, ms | Mod work >= 30 ms | Whole frame p95 / p99 / max, ms | Whole frames >= 30 ms | Load average, start to end |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dry | 2.086 / 3.683 / 12.892 | 0 of 7,832 | 24.137 / 159.445 / 281.242 | 217 | 3.9 to 3.8 |
+| Rain end | 2.296 / 6.126 / 13.158 | 0 of 7,666 | 34.306 / 149.431 / 187.449 | 712 | 5.1 to 3.6 |
+
+- **The crowd was small.** The caps were 256/64/120, but only 12 to 19 walkers were within 120 m of the player when the windows started and ended. This does not cover a full crowd.
+- **The rain scan ran in one frame.** `SettleWeather` was called 4 times for 113 reactions and took 0.555 ms in total. So this run does not retest the multi-frame case from PR #428.
+- **Autosave.** The native setting stayed at 5 minutes and 3 saves. `--rig-test` reported `suppressed: true` after each load and before and after each window. No save was written in a window. The game retried its overdue autosave 8,186 and 8,043 times, all refused. Their cost to whole-frame time was not measured.
+- **Speed changes outside the windows were slower.** 3 of the session's 11 clock retimes had an update of 30 ms or more: 30.8 ms in routes and 40.6 ms in body release while setting up the Saturday save, and 69.6 ms in journey retime at 13:20 in check 1, before the rain. The retimes in the rain peaked at 9.7 ms.
+- Both windows were valid with complete entry-point coverage. The numbers are provisional because the Mac was shared.
+
+### Rig notes
+
+No capability was missing. `pcstate read` of `RainReactions` returns `MissedAfterRain`, although the agent-rig docs do not list it yet. To hold 20x in a check, set the speed without `run_until`.
+
+### Log gate and restoration
+
+The standard log gate passed for the full log and after the quit marker. The strict scan found 0 exception headers after it. `Persistent City stopped` and `epoch was lost` appear 0 times in the session log.
+
+Receipt `20261227T035159Z` was rolled back. Six disposable saves were deleted, plus two thumbnails the game had made for the source saves. All 2,438 SaveGames and ModsLocal hashes and 147 SaveGames directories then matched the pre-run inventory. The preferences, install receipt and rig, RLO and Street Food DLLs also matched. The game was closed and the lease finished `held: false, pending: 0`. Save schema was 1 and FoodChoicePriceWeight was 1.2.
+
+Refs #433 #431 #428
