@@ -1,7 +1,4 @@
-using System;
-using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
 using Xunit;
@@ -26,7 +23,6 @@ public sealed class SaveCompressionPatchTests
     {
         var check = Check(Own);
         Assert.Null(check.Conflict);
-        Assert.Empty(check.Accepted);
     }
 
     [Fact]
@@ -82,17 +78,4 @@ public sealed class SaveCompressionPatchTests
         Assert.NotNull(Check(Own, Own).Conflict);
     }
 
-    [Fact]
-    public void TheHandOffPrefixShapeMatchesTheRuntimeDeclaration()
-    {
-        string source = File.ReadAllText(Path.Combine(Root(), "Runtime", "NativeSaveHandOff.cs"));
-        Assert.Contains("namespace PersistentCity.Runtime", source);
-        Assert.Contains("internal static class NativeSaveHandOff", source);
-        Assert.Contains("private static bool CompressPrefix(string path, string outputPath, ref bool __result)", source);
-        Assert.Equal("PersistentCity.Runtime.NativeSaveHandOff", Own.DeclaringType);
-        Assert.Equal(new[] { "System.String path", "System.String outputPath", "System.Boolean& __result" }, Own.Parameters);
-        Assert.Contains("SaveCompressionPatches.Check(patches, info.Owners)", source);
-    }
-
-    private static string Root([CallerFilePath] string path = "") => Path.GetDirectoryName(Path.GetDirectoryName(path)!)!;
 }

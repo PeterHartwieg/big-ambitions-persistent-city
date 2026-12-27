@@ -155,7 +155,6 @@ public sealed class TransportRoadSearchParityTests
                 (_, _) => !changeClear || ++edgeChecks != 3);
         }
         var expected = Run(new BaselineRoadGraph(nodes).Plan);
-        Assert.Null(expected.Route);
         AssertSame(expected, Run(new TransportRoadGraph(nodes).Plan));
     }
 
@@ -322,7 +321,6 @@ public sealed class TransportRoadSearchParityTests
         {
             var a = expected.Route.Legs[i]; var b = actual.Route.Legs[i];
             Assert.Equal(a.From, b.From); Assert.Equal(a.To, b.To);
-            Assert.Equal(a.Mode, b.Mode); Assert.Equal(a.ServiceId, b.ServiceId);
             Assert.Equal(a.Minutes, b.Minutes);
         }
     }

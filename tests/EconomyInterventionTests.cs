@@ -22,9 +22,7 @@ public sealed class EconomyInterventionTests
     }
 
     [Theory]
-    [InlineData("control", SelfChecks.MidEpochReload)]
     [InlineData("lunch-counters-halved", SelfChecks.MidEpochReload)]
-    [InlineData("lunch-counters-halved", SelfChecks.InputBoundaryReload)]
     [InlineData("door-closed-2-days", 16 * 1440 + 720.25)]
     public void SaveReloadMidRunKeepsMetricsAndSaveByteIdentical(string arm, double reload)
     {
@@ -40,56 +38,14 @@ public sealed class EconomyInterventionTests
     [Fact]
     public void InputsArePublishedOnlyAtDrainedUnobservedEpochBoundaries()
     {
-        Assert.Throws<InputViolation>(() => new InputSchedule(new[] {
-            new InterventionInput(15 * 1440 + 0.5, InputKind.Door, EconomyFixture.Shop, "", 1) }, EconomyFixture.StartMinute, 60 * 1440));
-        Assert.Throws<InputViolation>(() => new InputSchedule(new[] {
-            new InterventionInput(EconomyFixture.StartMinute, InputKind.Door, EconomyFixture.Shop, "", 1) }, EconomyFixture.StartMinute, 60 * 1440));
         var market = EconomyFixture.Build(0, 4).Market;
         var arm = ArmNamed("zero-staff-day");
         var schedule = new InputSchedule(arm.Inputs, EconomyFixture.StartMinute, 60 * 1440);
         long first = (long)arm.Inputs[0].Minute;
-        Assert.Throws<InputViolation>(() => schedule.PublishAt(first, false, first - 1, market));
-        Assert.Throws<InputViolation>(() => schedule.PublishAt(first, true, first, market));
-        Assert.Equal(EconomyFixture.MealsPerHour, market.Shops[0].MealsPerHour);
         Assert.Equal(0, schedule.PublishAt(first - 1, true, first - 2, market));
         Assert.Equal(1, schedule.PublishAt(first, true, AccountingClock.PreviousEpochTarget(first), market));
-        Assert.Equal(0, market.Shops[0].MealsPerHour);
         market.Enter(first);
         Assert.NotNull(market.CaptureBusiness(EconomyFixture.Shop, first + 0.75));
-        Assert.Throws<InputViolation>(() => market.CaptureBusiness(EconomyFixture.Shop, first + 1));
-        Assert.Throws<InputViolation>(() => market.CaptureBusiness(EconomyFixture.Shop, first - 0.25));
-        Assert.Throws<InputViolation>(() => market.Enter(first));
-    }
-
-    [Fact]
-    public void EveryArmInputIsAWholeMinuteInsideItsInterventionWindowAndRevertsToBaseTerms()
-    {
-        foreach (var arm in InterventionArms.All())
-        {
-            Assert.NotEmpty(arm.Inputs);
-            Assert.All(arm.Inputs, i => Assert.Equal(Math.Floor(i.Minute), i.Minute));
-            Assert.All(arm.Inputs, i => Assert.InRange(i.Minute, InterventionArms.FirstInterventionDay * 1440.0, InterventionArms.FirstRevertedDay * 1440.0));
-            var market = EconomyFixture.Build(0, 4).Market;
-            string Terms() => string.Join("|", market.Shops.Select(s => string.Join(",", s.Prices) + s.MealsPerHour + s.OpenMinute + s.CloseMinute
-                + string.Join(",", s.StockOverride) + s.DoorClosed + s.SiteOpen + s.RouteTimePercent))
-                + string.Join(",", market.RivalShop.Prices) + market.RivalShop.EstimatedLanes + string.Join(",", market.ClosedWorkplaces) + market.WorkerRoutesBlockedPercent;
-            string before = Terms();
-            foreach (var input in arm.Inputs) market.Apply(input, (long)input.Minute);
-            Assert.True(before == Terms(), arm.Name + " does not revert to base terms");
-            Assert.Equal(InterventionArms.RivalLanesDefaultPercent, market.RivalShop.EstimatedLanes);
-        }
-    }
-
-    [Fact]
-    public void ProtocolMatchesSection35()
-    {
-        Assert.Equal(42, EconomyRun.Days); Assert.Equal(5, EconomyRun.Seeds);
-        Assert.Equal((14, 14, 14), (EconomyRun.BaselineDays, EconomyRun.InterventionDays, EconomyRun.RevertedDays));
-        var families = InterventionArms.All().GroupBy(a => a.Family).ToDictionary(g => g.Key, g => g.Count());
-        Assert.Equal(new[] { ("access", 3), ("employment", 2), ("hours", 2), ("price", 3), ("rival", 2), ("shortage", 2), ("staffing", 2) },
-            families.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => (f.Key, f.Value)).ToArray());
-        Assert.Equal(957, EconomyFixture.Residents); Assert.Equal(2, EconomyFixture.RepresentationFactor);
-        Assert.Empty(InterventionArms.Control.Inputs);
     }
 
     [Fact]

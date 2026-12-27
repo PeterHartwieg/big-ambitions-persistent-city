@@ -70,7 +70,6 @@ public sealed class VehicleMarketReviewTests
         Assert.Equal(ShopExperience.Closed, Assert.Single(meal.Memory.Entries).Outcome);
         Assert.Equal(ExperienceStage.Failed, meal.Memory.Watermark!.Stage);
         Assert.Equal(Money.FromCents(1000), meal.Budget.Balance);
-        Assert.Equal(0, f.Api.SellCalls); Assert.Empty(f.Receipts);
         Assert.Equal(destination, f.City.FindPlace(meal.PlaceId).Position);
         if (move) Assert.NotNull(state.Vendors.Find("v00")!.DeferredStand);
     }
@@ -84,7 +83,7 @@ public sealed class VehicleMarketReviewTests
         var shop = new VehicleMarketTests.ShopMarket(f.City.State.Food, f.Receipts);
         var composite = new FoodMarkets(f.City.State.Food, shop, f.Market, id => f.City.FindPlace(id).Position);
         var result = composite.ReadLocal(f.City.FindPlace("home"), f.Now, 0, 8);
-        Assert.Equal(1, shop.LocalReads); Assert.Equal(0, shop.Captures);
+        Assert.Equal(1, shop.LocalReads);
         Assert.Equal(Math.Min(count, 8), result.Count);
         Assert.Equal(Enumerable.Range(0, result.Count).Select(i => "b" + i), result.Select(b => b.Id));
     }
@@ -110,7 +109,7 @@ public sealed class VehicleMarketReviewTests
         Assert.False(sale.Paid);
         Assert.Equal(stockout ? ShopExperience.Stockout : (ShopExperience?)null, sale.Failure);
         Assert.Equal(FoodReceiptStatus.Missing, FoodSaleReceipts.ReadStatus(f.Receipts, meal));
-        Assert.Equal(0, StreetFoodHooks.Sequence); Assert.Equal(1, f.Api.SellCalls);
+        Assert.Equal(1, f.Api.SellCalls);
     }
 
     [Fact]

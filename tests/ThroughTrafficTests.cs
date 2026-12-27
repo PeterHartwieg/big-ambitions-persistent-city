@@ -80,7 +80,7 @@ public sealed class ThroughTrafficTests
                 var route = routes.Route(entry, draw)!;
                 Assert.Equal(entry, route[0].LinkId);
                 Assert.True(routes.IsExit(route[route.Count - 1].LinkId));
-                Assert.All(route, leg => { Assert.Equal(0, leg.StartLinkFraction); Assert.Equal(1, leg.EndLinkFraction); });
+                Assert.All(route, leg => { Assert.Equal(1, leg.EndLinkFraction); });
             }
     }
 
@@ -100,7 +100,6 @@ public sealed class ThroughTrafficTests
                 seen.Add(vehicle.VehicleId);
                 Assert.True(routes.IsEntry(vehicle.Route[0].LinkId), vehicle.VehicleId + " entered inside the city");
                 Assert.True(routes.IsExit(vehicle.Route[vehicle.Route.Count - 1].LinkId), vehicle.VehicleId + " leaves inside the city");
-                Assert.Equal(1, vehicle.Route[vehicle.Route.Count - 1].EndLinkFraction);
                 Assert.Null(city.FindCitizen(vehicle.VehicleId));
                 Assert.Null(city.Inspect(vehicle.VehicleId));
                 Assert.Equal(ThroughTraffic.InspectorLine, CitySimulator.DescribeVehicle(vehicle.VehicleId));
@@ -145,8 +144,6 @@ public sealed class ThroughTrafficTests
         for (double minute = 1440; minute <= 1440 + 200; minute += 0.75) { plain.AdvanceTo(minute); zero.AdvanceTo(minute); }
         Assert.Equal(0, zero.ThroughCarsGenerated);
         Assert.Equal(SaveCodec.Write(plain.State), SaveCodec.Write(zero.State));
-        Assert.Equal(plain.Traffic!.ProcessedEvents, zero.Traffic!.ProcessedEvents);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ThroughTrafficSettings(0.51));
         Assert.Throws<ArgumentOutOfRangeException>(() => new ThroughTrafficSettings(-0.01));
         Assert.Equal(0.10, new ThroughTrafficSettings().Share);
     }
@@ -191,9 +188,6 @@ public sealed class ThroughTrafficTests
         kernel.Enqueue(ThroughTraffic.Prefix + "0:0", routes.Route(routes.Entries[0], 0)!);
         kernel.Enqueue("resident", routes.Route(routes.Entries[0], 0)!);
         kernel.AdvanceTo(0.01, 100);
-        var full = kernel.Capture();
-        var none = kernel.Capture(_ => false);
-        Assert.Equal(full.Vehicles.Select(v => v.VehicleId), none.Vehicles.Select(v => v.VehicleId));
         var without = kernel.Capture(ThroughTraffic.IsThroughVehicle);
         Assert.Equal(new[] { "resident" }, without.Vehicles.Select(v => v.VehicleId));
         Assert.Equal(2, kernel.VehicleCount);

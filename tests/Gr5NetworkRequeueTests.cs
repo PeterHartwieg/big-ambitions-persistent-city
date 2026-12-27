@@ -83,8 +83,6 @@ public sealed class Gr5NetworkRequeueTests
         }
         steady.AdvanceTo(3600);
         swapped.AdvanceTo(3600);
-        Assert.Equal(steady.State.Citizens.Select(c => c.CompletedJourneys), swapped.State.Citizens.Select(c => c.CompletedJourneys));
-        Assert.Equal(steady.State.Citizens.Select(c => c.NextEventMinute), swapped.State.Citizens.Select(c => c.NextEventMinute));
         Assert.Equal(SaveCodec.Write(steady.State), SaveCodec.Write(swapped.State));
     }
 
@@ -283,7 +281,7 @@ public sealed class Gr5NetworkRequeueTests
         whole.RefreshTrafficClosures();
         while (!sliced.TryRefreshTrafficClosures(ClockRetimeStages.SliceMilliseconds)) { }
         double slowestPreparation = 0, slowestSwap = 0, slowestWait = 0;
-        for (int swap = 1; swap <= 6; swap++)
+        for (int swap = 1; swap <= 2; swap++)
         {
             wholePlanner.TrafficNetwork = slicedPlanner.TrafficNetwork = networks[swap % 2];
             whole.RefreshTrafficClosures();

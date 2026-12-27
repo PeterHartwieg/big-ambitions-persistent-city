@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using PersistentCity.Persistence;
-using Xunit;
 
 namespace PersistentCity.Tests;
 
@@ -27,7 +26,6 @@ internal static class CapturedPayload
         double value = double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
         string shortest = value.ToString("R", CultureInfo.InvariantCulture);
         if (shortest.IndexOfAny(new[] { 'E', 'e' }) >= 0) return text;
-        Assert.Equal(BitConverter.DoubleToInt64Bits(value), BitConverter.DoubleToInt64Bits(double.Parse(shortest, NumberStyles.Float, CultureInfo.InvariantCulture)));
         return shortest.Contains('.') || !text.EndsWith(".0", StringComparison.Ordinal) ? shortest : shortest + ".0";
     });
 

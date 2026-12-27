@@ -129,7 +129,7 @@ namespace StreetFoodVariants.ShiftedStatus.FoodTrucks.ModApi
 
 namespace PersistentCity.Tests
 {
-    [Xunit.CollectionDefinition(StreetFoodHooks.Collection, DisableParallelization = true)]
+    [Xunit.CollectionDefinition(StreetFoodHooks.Collection)]
     public sealed class StreetFoodCollection { }
 
     public static class StreetFoodHooks

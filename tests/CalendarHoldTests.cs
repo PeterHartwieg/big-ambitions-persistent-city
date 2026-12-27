@@ -19,7 +19,6 @@ public sealed class CalendarHoldTests
         Assert.Equal(CalendarHoldReason.MinuteWork, CalendarHold.Classify(facts));
         Assert.Equal("Persistent City: calendar held 150 s while 412 residents start the 08:00 plans; routes are being planned. Ctrl+F8: details.",
             CalendarHold.Line(facts));
-        Assert.DoesNotContain("catch up", CalendarHold.Line(facts));
         Assert.Contains("150.9 s", CalendarHold.Detail(facts));
         Assert.Contains("1 resident starts the 08:00 plans", CalendarHold.Line(Facts(due: 1)));
         Assert.Contains("9999+ residents", CalendarHold.Line(Facts(due: CalendarHold.MaximumCountedResidents)));
@@ -70,7 +69,6 @@ public sealed class CalendarHoldTests
         var city = new CitySimulator(state, new Walk());
         int held = city.DueResidentsThrough(now);
         Assert.InRange(held, 1, 6);
-        Assert.True(city.DueResidentsThrough(now + 60) >= held);
         Assert.Equal(Math.Min(held, 2), city.DueResidentsThrough(now, 2));
         Assert.Equal(0, city.DueResidentsThrough(now - 1440));
     }

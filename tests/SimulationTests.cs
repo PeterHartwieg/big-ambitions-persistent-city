@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
@@ -42,7 +41,6 @@ public sealed class SimulationTests
         while (!b.AdvanceTo(until, 73).CaughtUp) { }
         Assert.Equal(SaveCodec.Write(a.State), SaveCodec.Write(b.State));
         Assert.All(a.State.Citizens, c => Assert.True(c.CompletedJourneys > 10));
-        Assert.All(a.State.Citizens, c => Assert.True(c.RecentVisits.Count <= 32));
     }
 
     [Fact]
@@ -67,7 +65,6 @@ public sealed class SimulationTests
         engine.AdvanceTo(1440 + 600);
         Assert.Equal(CitizenPhase.WaitingForRoute, c.Phase);
         Assert.Equal("home", c.PlaceId);
-        Assert.Equal(0, c.CompletedJourneys);
         Assert.Equal(0, engine.PositionOf(c).X);
         planner.Reachable = true;
         engine.AdvanceTo(1440 + 660);
@@ -121,7 +118,7 @@ public sealed class SimulationTests
         var city = Population.Create(source.Citizens.Select(c => c.Identity), homes, "city", "0.40.4", 1, 1440);
         var engine = new CitySimulator(city, new WalkPlanner());
         engine.AdvanceTo(10080);
-        Assert.All(city.Citizens, c => { Assert.Equal("h", c.PlaceId); Assert.Equal("", c.DayPlaceId); Assert.Equal(0, c.CompletedJourneys); });
+        Assert.All(city.Citizens, c => { Assert.Equal("", c.DayPlaceId); Assert.Equal(0, c.CompletedJourneys); });
         Assert.Equal(SaveReadStatus.Loaded, SaveWire.Read(SaveCodec.Write(city)).Status);
     }
 

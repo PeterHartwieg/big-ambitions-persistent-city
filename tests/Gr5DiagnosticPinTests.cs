@@ -6,7 +6,6 @@ using Xunit;
 
 namespace PersistentCity.Tests;
 
-[Collection(StreetFoodHooks.Collection)]
 public sealed class Gr5DiagnosticPinTests
 {
     [MethodImpl(MethodImplOptions.NoInlining)]

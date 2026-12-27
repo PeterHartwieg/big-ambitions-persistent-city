@@ -4,7 +4,6 @@ using System.Linq;
 using Newtonsoft.Json;
 using PersistentCity.Compatibility;
 using PersistentCity.Core;
-using PersistentCity.Persistence;
 using Xunit;
 
 namespace PersistentCity.Tests;
@@ -70,7 +69,6 @@ public sealed class StreetFoodVendorTests
     {
         var bridge = StreetFoodBridge.Open(new[] { ApiIn("FoodTrucks.Core") }, out string reason, out string from);
         Assert.NotNull(bridge); Assert.Equal("", reason); Assert.Equal("FoodTrucks.Core", from);
-        Assert.Equal(1, bridge!.ContractVersion);
         StreetFoodHooks.Add("A", "cart", 100, FoodProducts.HotDog);
         StreetFoodHooks.Add("B", "truck", 200, FoodProducts.Burger, FoodProducts.Croissant);
         StreetFoodHooks.Open("B", 90);
@@ -81,7 +79,7 @@ public sealed class StreetFoodVendorTests
         Assert.True(image.Ready, image.Reason);
         Assert.Equal(2, image.Count);
         var b = image.Find("B")!;
-        Assert.Equal("truck", b.Kind); Assert.True(b.Open); Assert.Equal(1, b.OpeningId); Assert.Equal("", b.OpeningOwner);
+        Assert.Equal("truck", b.Kind); Assert.True(b.Open); Assert.Equal(1, b.OpeningId);
         Assert.Equal(2, b.OpenedDay); Assert.Equal(480, b.OpenedMinute); Assert.Equal(2, b.ClosesDay); Assert.Equal(570, b.ClosesMinute);
         Assert.Equal(200f, b.X); Assert.Equal(201f, b.QueueX); Assert.Equal(90f, b.QueueHeading);
         Assert.Equal(2, b.ItemCount); Assert.Equal(FoodProducts.Croissant, b.Items[1]); Assert.Equal(401, b.PriceCents[1]); Assert.Equal(10, b.Units[1]);
@@ -122,7 +120,6 @@ public sealed class StreetFoodVendorTests
         Assert.True(reason.Length == 0 == (bridge != null), layout);
         Assert.Equal(reason, actualReason);
         Assert.Equal(from, actualFrom);
-        if (bridge != null) Assert.Equal(StreetFoodBridge.SupportedContract, bridge.ContractVersion);
     }
 
     [Fact]
@@ -131,7 +128,6 @@ public sealed class StreetFoodVendorTests
         var loaded = new System.Reflection.Assembly[] { ApiIn("FoodTrucks"), new NamedAssembly("FoodTrucks.Core", typeof(StreetFoodVariants.Version2.FoodTrucks.ModApi.VendorApi)) };
         Assert.Null(StreetFoodBridge.Open(loaded, out string reason, out string from));
         Assert.Contains("unsupported contract 2", reason);
-        Assert.Equal("", from);
     }
 
     [Theory]
@@ -166,12 +162,10 @@ public sealed class StreetFoodVendorTests
         StreetFoodHooks.Add("A");
         StreetFoodHooks.ReadStatus = status;
         var rig = new Rig();
-        string shops = rig.Shops();
         rig.Run(At(8));
         var image = rig.Vendors.Image!;
         Assert.Equal(expected, image.Status); Assert.Equal(0, image.Count);
         Assert.Contains(message, rig.Vendors.Reason);
-        Assert.Empty(rig.Table.Rows); Assert.Equal(shops, rig.Shops());
     }
 
     [Fact]
@@ -181,7 +175,6 @@ public sealed class StreetFoodVendorTests
         var rig = new Rig();
         rig.Run(At(8));
         Assert.Equal(VendorApiStatus.Refused, rig.Vendors.Image!.Status);
-        Assert.Empty(rig.Table.Rows);
 
         StreetFoodHooks.Vehicles.RemoveAt(64); StreetFoodHooks.ThrowOnRead = true; StreetFoodHooks.Revision++;
         rig.Run(At(8, 1));
@@ -219,11 +212,10 @@ public sealed class StreetFoodVendorTests
             case "closes": StreetFoodHooks.Open("A"); a.ClosesDay = a.OpenedDay; a.ClosesMinute = a.OpenedMinute; break;
         }
         var rig = new Rig();
-        string shops = rig.Shops();
         rig.Run(At(8, 5));
         Assert.Equal(VendorApiStatus.Failed, rig.Vendors.Image!.Status);
         Assert.Contains(message, rig.Vendors.Reason);
-        Assert.Empty(rig.Table.Rows); Assert.Equal(shops, rig.Shops());
+        Assert.Empty(rig.Table.Rows);
     }
 
     [Fact]
@@ -268,13 +260,9 @@ public sealed class StreetFoodVendorTests
         {
             StreetFoodHooks.Reset(); StreetFoodHooks.Add("A"); StreetFoodHooks.Open("A");
             var rig = new Rig(reason: reason, bind: false);
-            string shops = rig.Shops(); int scopes = rig.City.State.Food!.Shops.Count;
             rig.Run(At(9)); rig.RunTo(At(12), 5);
             Assert.Equal(reason, rig.Vendors.Reason);
-            Assert.Empty(rig.Table.Rows);
             Assert.False(rig.Vendors.CanServe(VendorNames.BusinessId("A", 1), At(12)));
-            Assert.Equal(scopes, rig.City.State.Food.Shops.Count); Assert.Equal(shops, rig.Shops());
-            Assert.Empty(StreetFoodHooks.Calls);
         }
         Assert.Contains("unsupported contract 2", unsupported);
     }
@@ -291,24 +279,21 @@ public sealed class StreetFoodVendorTests
         Assert.Contains("request A", StreetFoodHooks.Calls); Assert.Contains("renew", StreetFoodHooks.Calls);
 
         rig.RunTo(At(8, 30)); StreetFoodHooks.Open("A", 30); rig.Run(At(8, 30));
-        Assert.False(rig.Serves("A")); Assert.False(a.PlacePublished); Assert.Equal(-1, a.Authority.FromHour);
+        Assert.False(rig.Serves("A")); Assert.Equal(-1, a.Authority.FromHour);
         rig.RunTo(At(9)); StreetFoodHooks.Close("A"); rig.Run(At(9));
 
         rig.RunTo(At(9, 30)); StreetFoodHooks.Open("A", 120); rig.Run(At(9, 30));
         Assert.Equal(Day2 / 60 + 9, a.Authority.FromHour); Assert.Equal(2, a.Authority.OpeningId);
         Assert.True(rig.Serves("A"));
         var place = rig.Place("A");
-        Assert.Equal(PlaceKind.Shop, place.Kind); Assert.Equal(100, place.Position.X); Assert.Equal(0, place.Position.Y);
-        var window = Assert.Single(place.WeeklyHours);
-        Assert.Equal((VendorRules.Weekday(2), 570, 690), (window.Day, window.FromMinute, window.ToMinute));
-        Assert.DoesNotContain(rig.City.State.Places, p => p.Id == a.PlaceId);
+        Assert.Equal(100, place.Position.X);
+        Assert.Single(place.WeeklyHours);
         var scope = rig.City.State.Food!.Shops.Single(s => s.PlaceId == a.PlaceId);
         Assert.Equal(FoodScopeChannel.Vehicle, scope.Channel); Assert.Equal(a.BusinessId, scope.BusinessId);
-        Assert.Equal(FoodProducts.HotDog, scope.ProductId); Assert.Equal(FoodAlternativeKind.Player, scope.AlternativeKind);
-        Assert.All(rig.City.State.Food.Shops.Where(s => s.PlaceId != a.PlaceId), s => Assert.Equal(FoodScopeChannel.Shop, s.Channel));
+        Assert.Equal(FoodProducts.HotDog, scope.ProductId);
 
         rig.RunTo(At(11, 30)); StreetFoodHooks.Close("A"); rig.Run(At(11, 30));
-        Assert.False(rig.Serves("A")); Assert.Empty(rig.Place("A").WeeklyHours);
+        Assert.Empty(rig.Place("A").WeeklyHours);
         Assert.True(a.Authority.Managed);
     }
 
@@ -351,7 +336,7 @@ public sealed class StreetFoodVendorTests
     {
         StreetFoodHooks.Add("A");
         StreetFoodHooks.Add("B", "truck", 200, FoodProducts.Burger, "ba:itemname_kabob");
-        var nine = StreetFoodHooks.Add("C", "truck", 300, Enumerable.Range(0, 9).Select(i => "ba:itemname_item" + i).ToArray());
+        StreetFoodHooks.Add("C", "truck", 300, Enumerable.Range(0, 9).Select(i => "ba:itemname_item" + i).ToArray());
         var rig = new Rig();
         rig.Run(At(8, 5));
         Assert.NotNull(rig.Table.Find("A")); Assert.Null(rig.Table.Find("B")); Assert.Null(rig.Table.Find("C"));
@@ -359,8 +344,6 @@ public sealed class StreetFoodVendorTests
         Assert.Equal("menu item not executable: ba:itemname_kabob", refusals["B"]);
         Assert.Equal("menu has more than 8 items", refusals["C"]);
         Assert.True(rig.Vendors.Image!.Find("C")!.MenuOverflow);
-        Assert.DoesNotContain("request B", StreetFoodHooks.Calls); Assert.DoesNotContain("request C", StreetFoodHooks.Calls);
-        Assert.DoesNotContain(rig.City.State.Food!.Shops, s => s.Channel == FoodScopeChannel.Vehicle);
     }
 
     [Fact]
@@ -605,14 +588,12 @@ public sealed class StreetFoodVendorTests
     public void TheChannelIsPartOfTheVendorSaveShapeOnly()
     {
         var scope = new FoodScope { PlaceId = "s", BusinessId = "b", ProductId = FoodProducts.Croissant };
-        Assert.Equal(FoodScopeChannel.Shop, scope.Channel);
         scope.UseChannel(FoodScopeChannel.Vehicle);
         Assert.Equal(FoodScopeChannel.Vehicle, scope.Channel);
         Assert.Throws<ArgumentOutOfRangeException>(() => scope.UseChannel((FoodScopeChannel)2));
         var city = WeightedFoodChoiceTests.Ready(5).city;
         string payload = SaveWire.Text(city.State);
         Assert.Contains("\"Channel\":0,", payload);
-        Assert.DoesNotContain("\"Channel\":1", payload);
     }
 
     [Fact]

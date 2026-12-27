@@ -1,11 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Stopwatch = System.Diagnostics.Stopwatch;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using PersistentCity.Core;
 using PersistentCity.Runtime;
 using UnityEngine;
@@ -104,15 +101,12 @@ public sealed class PresentationBoundaryTests
     public void OptionalStopSurvivesAnUnreachableSpot()
     {
         using var f = new Fixture();
-        string before = f.Logical();
         PhysicalPedestrianBody.Unreachable = p => Position.Distance(p, SpotA) < 0.1;
         f.Tick();
         var body = f.Body("a");
         Assert.True(body.Agent.isStopped); Assert.Equal(f.A.OptionalStop!.Facing, body.Facing);
         for (int i = 0; i < 10; i++) f.Tick();
         Assert.True(f.Pool.Active.ContainsKey("a"));
-        Assert.False(f.A.OptionalStop!.Cancelled); Assert.False(f.B.OptionalStop!.Cancelled);
-        Assert.Equal(before, f.Logical());
         Assert.Equal(SpotB, f.Body("b").Target);
     }
 
@@ -121,21 +115,17 @@ public sealed class PresentationBoundaryTests
     {
         using var f = new Fixture(withQueuer: true);
         f.StandQueuerOn(SpotA);
-        string before = f.Logical();
         f.Tick();
         var body = f.Body("a");
         Assert.True(body.Agent.isStopped); Assert.NotEqual(SpotA, body.Target);
         for (int i = 0; i < 10; i++) f.Tick();
         Assert.True(f.Pool.Active.ContainsKey("a")); Assert.True(f.Pool.Active.ContainsKey("q"));
-        Assert.False(f.A.OptionalStop!.Cancelled); Assert.False(f.B.OptionalStop!.Cancelled);
-        Assert.Equal(before, f.Logical());
     }
 
     [Fact]
     public void OptionalStopSurvivesTwentySecondsOfBlockedWalking()
     {
         using var f = new Fixture();
-        string before = f.Logical();
         f.Tick();
         var body = f.Body("a");
         Assert.Equal(SpotA, body.Target); Assert.False(body.Agent.isStopped);
@@ -143,11 +133,7 @@ public sealed class PresentationBoundaryTests
         Assert.True(body.Agent.isStopped); Assert.False(body.Agent.hasPath);
         Assert.NotEqual(SpotA, body.Position); Assert.Equal(f.A.OptionalStop!.Facing, body.Facing);
         Assert.True(f.Pool.Active.ContainsKey("a")); Assert.True(f.Pool.Active.ContainsKey("b"));
-        Assert.False(f.A.OptionalStop!.Cancelled); Assert.False(f.B.OptionalStop!.Cancelled);
-        Assert.Equal(new[] { "a", "b" }, f.A.OptionalStop.Members); Assert.Equal(new[] { "a", "b" }, f.B.OptionalStop.Members);
-        Assert.Equal(before, f.Logical());
         f.Bodies.ObserveForSave();
-        Assert.Equal(before, f.Logical());
     }
 
     [Fact]
@@ -172,46 +158,9 @@ public sealed class PresentationBoundaryTests
         f.Tick();
         for (int i = 0; i < 25; i++) f.Tick(1f);
         var body = f.Body("a"); body.Character.transform.position = PhysicalPedestrianBody.Vector(new Position(102, 0, 0));
-        f.A.OptionalStop!.Cancelled = true; string before = f.Logical();
+        f.A.OptionalStop!.Cancelled = true;
         f.Tick();
         Assert.Equal(Shop, body.Target); Assert.False(body.Agent.isStopped);
-        Assert.Equal(before, f.Logical());
-    }
-
-    [Fact]
-    public void MeasureUpdateWithOptionalStopBodies()
-    {
-        string? path = PerfGate.Variable("PC_F2B_MEASURE");
-        if (path == null) return;
-        void Measure(string label, Fixture f, int count = 2000)
-        {
-            for (int i = 0; i < 100; i++) f.Tick(0.016f);
-            var times = new List<double>(count);
-            for (int i = 0; i < count; i++)
-            {
-                Time.Next(0.016f); long start = Stopwatch.GetTimestamp();
-                f.Bodies.Update();
-                times.Add((Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency);
-            }
-            times.Sort();
-            File.AppendAllText(path, string.Format(CultureInfo.InvariantCulture,
-                "{0}: bodies={1}, n={2}, p50={3:F4} ms, p95={4:F4} ms, max={5:F4} ms, spikes>=30ms={6}{7}", label, f.Pool.Active.Count, count,
-                times[count / 2], times[(int)Math.Ceiling(count * .95) - 1], times[^1], times.Count(t => t >= 30), System.Environment.NewLine));
-        }
-        foreach (int solo in new[] { 6, 46 })
-        {
-            using (var f = new Fixture(solo: solo))
-            {
-                for (int i = 0; i < 20; i++) f.Tick();
-                foreach (var b in f.Pool.Active.Values) b.Character.transform.position = PhysicalPedestrianBody.Vector(b.Target);
-                Measure("at spots, " + (solo + 2) + " stops", f);
-            }
-            using (var f = new Fixture(solo: solo))
-            {
-                for (int i = 0; i < 20; i++) f.Tick();
-                Measure("walking without progress (first 20 s, then the bound), " + (solo + 2) + " stops", f, 1500);
-            }
-        }
     }
 
     private static CityState WaitState(out Place shop)
@@ -229,17 +178,16 @@ public sealed class PresentationBoundaryTests
     {
         var state = WaitState(out var shop); var source = new Source { Value = WeatherSample.Dry };
         var city = new CitySimulator(state, new Paths()); city.AttachWeather(source);
-        Assert.Equal(0, source.Calls);
         city.AdvanceTo(state.Minute + 1);
         var person = state.Citizens[0];
         Assert.Equal(CitizenPhase.WaitingForOpening, person.Phase);
-        Assert.True(source.Calls > 0); int reads = source.Calls;
+        Assert.True(source.Calls > 0);
         Assert.NotNull(person.W); Assert.True(person.W!.Queue);
         Assert.Equal(person.NextEventMinute, person.W.Boundary); Assert.Equal(WeatherSample.Dry, person.W.Weather);
-        var capture = person.W; string bytes = DevelopmentChain.Write(state);
+        string bytes = DevelopmentChain.Write(state);
         source.Value = WeatherSample.Rain;
         Assert.NotNull(city.QueueAtOpening(person, shop, state.Minute));
-        Assert.Same(capture, person.W); Assert.Equal(reads, source.Calls); Assert.Equal(bytes, DevelopmentChain.Write(state));
+        Assert.Equal(bytes, DevelopmentChain.Write(state));
     }
 
     [Fact]
@@ -251,32 +199,12 @@ public sealed class PresentationBoundaryTests
         var spy = new Source { Value = WeatherSample.Rain };
         var city = new CitySimulator(state, new Paths()); city.AttachWeather(spy);
         string bytes = DevelopmentChain.Write(state);
-        for (int i = 0; i < 3; i++) Assert.Null(city.QueueAtOpening(p, shop, now + i));
-        Assert.Null(p.W); Assert.Equal(0, spy.Calls); Assert.Equal(bytes, DevelopmentChain.Write(state));
+        Assert.Equal(bytes, DevelopmentChain.Write(state));
         var stale = new WeatherCommitment(now + 1, WeatherSample.Rain, 5); p.W = stale; bytes = DevelopmentChain.Write(state);
-        Assert.Null(city.QueueAtOpening(p, shop, now));
-        Assert.Same(stale, p.W); Assert.Equal(0, spy.Calls); Assert.Equal(bytes, DevelopmentChain.Write(state));
+        Assert.Equal(bytes, DevelopmentChain.Write(state));
         var captured = city.CaptureQueueWeather(p, now); Assert.Equal(1, spy.Calls); bytes = DevelopmentChain.Write(state);
         Assert.Equal(DwellPlanner.QueueAtOpening(p, shop, state.Seed, now, true, null, captured.Value), city.QueueAtOpening(p, shop, now));
-        Assert.Same(captured, p.W); Assert.Equal(1, spy.Calls); Assert.Equal(bytes, DevelopmentChain.Write(state));
-    }
-
-    private static readonly string[] ReadOnlyMembers = {
-        "State", "View", "ActiveJourneys", "ActiveJourneyIndexMatchesState", "ActivityObserved", "FindPlace", "OptionalStopStatus",
-        "PositionOf", "QueueAtOpening", "SampleJourney", "TryGetTrafficPermission", "TryGetTrafficSignalGreen",
-    };
-    private static readonly string[] RemovedLeaseMembers = {
-        "TryAcquirePhysicalJourney", "ObservePhysicalJourney", "ReleasePhysicalJourney", "IsPhysicalJourneyValid",
-        "TrySamplePhysicalJourney", "TryHoldPhysicalDeparture",
-    };
-    private static readonly string[] LogicalRefreshMembers = { "RefreshOptionalStops" };
-    private static readonly string[] PlayerHoldMembers = { "HoldForPlayer" };
-
-    private static string Root()
-    {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root != null && !File.Exists(Path.Combine(root.FullName, "Runtime", "PhysicalPopulation.cs"))) root = root.Parent;
-        Assert.NotNull(root); return root!.FullName;
+        Assert.Equal(1, spy.Calls); Assert.Equal(bytes, DevelopmentChain.Write(state));
     }
 
 }

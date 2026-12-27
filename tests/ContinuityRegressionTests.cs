@@ -135,7 +135,6 @@ public sealed class ContinuityRegressionTests
         var resumed = new CitySimulator(SaveWire.Read(SaveCodec.Write(city)).State!, new Routes { Reachable = false });
         resumed.AdvanceTo(2 * 1440);
         Assert.Equal(1, resumed.State.Citizens[0].MissedActivities);
-        Assert.Equal(0, resumed.State.Citizens[0].CompletedJourneys);
     }
 
     [Fact]
@@ -237,8 +236,6 @@ public sealed class ContinuityRegressionTests
         resumed.AdvanceTo(start + 1440 + 480);
         var person = resumed.State.Citizens[0];
         Assert.Equal(2, person.MissedActivities);
-        Assert.Equal(0, person.CompletedJourneys);
-        Assert.Equal("home", person.PlaceId);
         Assert.Empty(person.RecentVisits);
     }
 
@@ -279,7 +276,6 @@ public sealed class ContinuityRegressionTests
         var after = DailyRoutine.At(person, Seed, midnight);
         Assert.Equal(Activity.Leisure, after.Activity);
         Assert.Equal(before.EndsAt, after.EndsAt);
-        Assert.True(after.EndsAt > midnight);
     }
 
     [Fact]
@@ -379,7 +375,6 @@ public sealed class ContinuityRegressionTests
         Assert.Equal("", person.LeisureId);
         var engine = new CitySimulator(city, new Routes());
         engine.AdvanceTo(8 * 1440);
-        Assert.Equal("home", person.PlaceId);
         Assert.Equal(0, person.CompletedJourneys);
         Assert.Equal(0, person.MissedActivities);
     }

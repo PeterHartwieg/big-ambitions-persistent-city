@@ -5,7 +5,14 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <ServerGarbageCollector>true</ServerGarbageCollector>
   </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="1503238553" />
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="4" />
+    <RuntimeHostConfigurationOption Include="System.GC.NoAffinitize" Value="true" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Remove="economy-interventions/**;movement-equivalence/**;capability-matrix/**" />
     <Compile Include="economy-interventions/EconomyFixture.cs;economy-interventions/InterventionInputs.cs;economy-interventions/EconomyRun.cs;economy-interventions/EconomyMetrics.cs;economy-interventions/InterventionArms.cs;economy-interventions/SelfChecks.cs" />
@@ -40,6 +47,7 @@
     <Compile Include="../Runtime/ResearchAgencyMenu.cs" Link="ResearchAgencyMenu.cs" />
     <Compile Include="../Runtime/ResearchReportText.cs" Link="ResearchReportText.cs" />
     <Compile Include="../Runtime/FoodReceiptEvidence.cs" Link="FoodReceiptEvidence.cs" />
+    <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="ReaderCorpus/**/*.json" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.9.2" />

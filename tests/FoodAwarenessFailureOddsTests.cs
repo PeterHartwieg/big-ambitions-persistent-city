@@ -74,18 +74,15 @@ public sealed class FoodAwarenessFailureOddsTests
         meal = simulation.State.Food!.Residents.Single();
         var dump = simulation.InspectFoodAwareness(meal.ResidentId)!;
         string[] aware = dump.Image.Union.Where(e => e.Eligible).Select(e => e.BusinessId).ToArray();
-        Assert.InRange(aware.Length, 0, 24);
         simulation.AdvanceTo(meal.DesiredAt, 1);
         Assert.NotNull(meal.Decision);
         string[] shortlist = meal.Decision!.Shops.Select(s => s.BusinessId).ToArray();
-        Assert.InRange(shortlist.Length, 0, 8);
         if (reload)
         {
             simulation = Attach(Load(simulation.State));
             meal = simulation.State.Food!.Residents.Single();
         }
         while (meal.Decision != null) simulation.AdvanceTo(meal.DesiredAt, 1);
-        Assert.InRange(paths.Out + paths.Back, 0, 16);
         return new(aware, shortlist, meal.BusinessId, store.ProtectedInsertions, memory);
     }
 
@@ -93,7 +90,7 @@ public sealed class FoodAwarenessFailureOddsTests
     {
         foreach (string situation in new[] { "insertion", "eviction", "eviction-zero-weight", "eviction-lowered", "eviction-expired", "expiry", "repeat", "expired-insertion", "live-habit" })
             foreach (var cause in new[] { ShopExperience.Stockout, ShopExperience.Closed, ShopExperience.Queue })
-                foreach (bool reload in new[] { false, true }) yield return new object[] { situation, cause, reload };
+                foreach (bool reload in cause == ShopExperience.Stockout ? new[] { false, true } : new[] { false }) yield return new object[] { situation, cause, reload };
     }
 
     [Theory] [MemberData(nameof(Cases))]

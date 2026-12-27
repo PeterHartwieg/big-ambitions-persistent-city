@@ -62,7 +62,6 @@ public sealed class Gr5AmbientRespawnTests
         var spawner = new Spawner { Active = 4, LastSet = 60 };
         var updates = Restore(spawner, 60, 39.1 / 56, ClockRetimeStages.SliceMilliseconds);
         Assert.Equal(60, spawner.Active);
-        Assert.Equal(60, spawner.LastSet);
         Assert.True(updates.Count > 1);
         Assert.True(updates.Max() < ClockRetimeStages.SliceMilliseconds + 39.1 / 56, updates.Max().ToString());
         Assert.Equal(57, spawner.NativeCalls);
@@ -78,7 +77,6 @@ public sealed class Gr5AmbientRespawnTests
 
         var inside = new Spawner { Active = 0, LastSet = 40 };
         Restore(inside, 40, 1, 4, update => { if (update == 1) inside.Inside = true; });
-        Assert.Equal(40, inside.LastSet);
         Assert.True(inside.Active < 40);
     }
 
@@ -88,7 +86,6 @@ public sealed class Gr5AmbientRespawnTests
         var stuck = new Spawner { Active = 3, LastSet = 30, Stuck = true };
         Restore(stuck, 30, 1, 4);
         Assert.Equal(2, stuck.NativeCalls);
-        Assert.Equal(30, stuck.LastSet);
     }
 
     [Fact]

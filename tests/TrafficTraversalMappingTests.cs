@@ -1,8 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using PersistentCity.Core;
-using PersistentCity.Persistence;
 using Xunit;
 
 namespace PersistentCity.Tests;
@@ -27,20 +25,6 @@ public sealed class TrafficTraversalMappingTests
         public void SetTrafficForecast(Func<int, double, TrafficLinkForecast>? forecast) { }
         public bool IsTrafficLinkClosed(int linkId) => false;
     }
-    private static (CityState State, CitizenState Citizen) State(Route route)
-    {
-        var state = Population.Create(new[] { new CitizenIdentity { Id = "slow", Name = "Slow", Age = 30, Persona = Persona.Commuter } }, new[]
-        { new Place { Id = "a", Name = "Home", Kind = PlaceKind.Home, Capacity = 1, Position = route.Legs[0].From },
-          new Place { Id = "b", Name = "Work", Kind = PlaceKind.Work, Capacity = 1, Position = route.Legs[^1].To } }, "uniform-slow-test", "0.40.4", 7, 100);
-        var citizen = state.Citizens[0]; citizen.PlaceId = citizen.HomeId = "a";
-        citizen.DestinationId = citizen.DayPlaceId = "b"; citizen.Phase = CitizenPhase.Travelling;
-        citizen.DestinationActivity = Activity.Work; citizen.ActivityUntilMinute = 500;
-        citizen.DepartureMinute = 100; citizen.NextEventMinute = 100 + route.Minutes; citizen.Journey = route;
-        citizen.Preferences.OwnsCar = true; citizen.Car = new CarState { Id = "slow:car", ParkedPosition = route.Legs[0].From };
-        state.TravelTimingVersion = 1; state.TravelClockRate = 1;
-        return (state, citizen);
-    }
-
     [Theory]
     [InlineData(.9)] [InlineData(1.7501)]
     public void FutureCanonicalSpeedupAndUnreviewedSlowdownAreRefused(double factor)

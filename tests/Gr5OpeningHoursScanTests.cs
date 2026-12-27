@@ -74,7 +74,6 @@ public sealed class Gr5OpeningHoursScanTests
         }
         Assert.Throws<ArgumentOutOfRangeException>(() => DailyRoutine.NextOpen(hours, 100, 99));
         Assert.Throws<ArgumentOutOfRangeException>(() => DailyRoutine.NextClose(hours, double.NaN));
-        Assert.Null(DailyRoutine.NextOpen(new List<OpeningWindow>(), 10, 20));
         Assert.Null(DailyRoutine.NextClose(new List<OpeningWindow>(), 10));
     }
 

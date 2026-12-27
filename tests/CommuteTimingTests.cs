@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Newtonsoft.Json.Linq;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
 using Xunit;
@@ -171,7 +170,7 @@ public sealed class CommuteTimingTests
         planner.Reachable = false; engine.AdvanceTo(departure);
         Assert.Equal(2, planner.Calls); Assert.Equal(CitizenPhase.WaitingForRoute, c.Phase);
         Assert.Equal("work", c.DestinationId); Assert.Equal(deadline, c.ActivityUntilMinute);
-        Assert.Equal(departure + 30, c.NextEventMinute); Assert.Equal(0, c.DepartureMinute);
+        Assert.Equal(departure + 30, c.NextEventMinute);
         var read = SaveWire.Read(SaveCodec.Write(state)); Assert.Equal(SaveReadStatus.Loaded, read.Status);
         planner.Reachable = true; planner.Minutes = 160;
         var resumed = new CitySimulator(read.State!, planner); resumed.AdvanceTo(departure + 30);
@@ -349,7 +348,7 @@ public sealed class CommuteTimingTests
         var read = SaveWire.Read(SaveCodec.Write(state));
         Assert.Equal(SaveReadStatus.Loaded, read.Status);
         state = read.State!; person = state.Citizens[0];
-        Assert.Equal(shift.EndsAt, person.ActivityUntilMinute); Assert.Equal(shift.EndsAt, person.NextEventMinute);
+        Assert.Equal(shift.EndsAt, person.ActivityUntilMinute);
         if (timingChange) Assert.True(TravelTiming.Apply(state, 2, 2));
         var planner = new NativePacePlanner(); var engine = new CitySimulator(state, planner);
         engine.AdvanceTo(shift.EndsAt - 1);

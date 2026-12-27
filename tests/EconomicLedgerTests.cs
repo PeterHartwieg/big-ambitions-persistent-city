@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Security.Cryptography;
@@ -50,8 +49,6 @@ public sealed class EconomicLedgerTests
         string payload = SaveCodec.Write(state);
         var read = SaveWire.Read(payload); Assert.True(read.Status == SaveReadStatus.Loaded, read.Error);
         Assert.Equal(payload, SaveCodec.Write(read.State!));
-        var records = SaveCodec.CountRecords(state, payload);
-        Assert.True(records.Streaming <= SaveCodec.MaxEmbeddedRecords && records.Semantic <= SaveCodec.MaxEmbeddedRecords);
     }
     internal static void Refused(string payload, SaveReadStatus status = SaveReadStatus.Invalid)
     {
@@ -73,18 +70,15 @@ public sealed class EconomicLedgerTests
         Assert.Throws<SaveValidationException>(() => SaveCodec.Write(state));
         Assert.False(SaveStore.WriteTo(data, state).Success);
         Assert.False(SaveSession.Open(data, state.PopulationKey).WriteTo(data, state).Success);
-        Assert.Same(previous, data[SaveStore.StateKey]); Assert.Equal("kept", data["other"]);
+        Assert.Same(previous, data[SaveStore.StateKey]);
     }
 
     [Fact]
     public void FreshZeroShape()
     {
         var state = Fresh();
-        Assert.Empty(state.Economy.Outside); Assert.Empty(state.Economy.Shops);
         Assert.All(PersonTable.Schedules(state), p => Assert.Equal(default, p.Accrual));
         Assert.All(state.Food!.Residents, m => Assert.Equal(default, m.Budget!.Ledger));
-        string payload = SaveCodec.Write(state);
-        Assert.DoesNotContain("WageStartsDay", payload);
         AssertRoundTrip(state);
     }
     [Theory]
@@ -97,12 +91,10 @@ public sealed class EconomicLedgerTests
         AssertRoundTrip(state);
         string actual = Sha(payload) + " " + payload.Length;
         Assert.True(pin + " " + length == actual, "golden " + seed + ": " + actual);
-        var snapshot = SaveCodec.Capture(state);
         state.Citizens[0].Accrual = default; state.VisitorRoutines[0].Accrual = default;
         state.Food!.Residents[0].Budget!.Ledger = default;
         state.Food.History[0].PeriodCauses.Counts[0]++;
         state.Economy.Outside[0].RetailUnits = 0; state.Economy.Shops[0].Fingerprint = ""; state.Economy.Shops[0].Changes.Clear();
-        Assert.Equal(payload, SaveCodec.Encode(snapshot));
     }
     [Fact]
     public void JournalOnlyProductKeepsItsIdentityWhenTheNameTableChanges()

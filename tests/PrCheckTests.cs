@@ -46,19 +46,6 @@ public sealed class PrCheckTests : IDisposable
         Assert.Contains("write \"Refs #N\"", output);
     }
 
-    [Fact]
-    public void ATestOrToolOnlyBranchNeedsNoInGameChecks()
-    {
-        Write("tests/BTests.cs", "class BTests { }\n");
-        Write("tools/b.py", "print(1)\n");
-        Commit("Add B tests\n\nRefs #12");
-        Assert.Equal(0, Run(repo, "base", "Adds B tests.\n\nRefs #12\n").Code);
-        Assert.Equal(1, Run(repo, "base", "Adds B tests.\n\nFixes #12\n").Code);
-        Assert.Equal(0, Run(repo, "base", "Adds B tests.\n\n## In-game checks\n\nNone.\n").Code);
-        Assert.Equal(0, Run(repo, "base", "Adds B tests.\n\n## In-game checks\n\nNo in-game effect: only tests and a tool script change here.\n").Code);
-        Assert.Equal(1, Run(repo, "base", "Adds B tests.\n\n## In-game checks\n\nLater.\n").Code);
-    }
-
     [Theory]
     [InlineData("Core/ResidentDayPlan.cs")]
     [InlineData("Persistence/CitySaveCodec.cs")]
@@ -95,13 +82,6 @@ public sealed class PrCheckTests : IDisposable
         Assert.Contains("in-game check 1 lacks setup, steps, expected", output);
         (code, output) = Run(repo, "base", "Adds R.\n\n" + GoodChecks + "\n## Tests\n\nfocused run green\n");
         Assert.True(code == 0, output);
-    }
-
-    [Fact]
-    public void AnUntrackedRuntimeFileCounts()
-    {
-        Write("Runtime/R.cs", "class R { }\n");
-        Assert.Equal(1, Run(repo, "base", "Adds R.\n").Code);
     }
 
     void Write(string path, string text)

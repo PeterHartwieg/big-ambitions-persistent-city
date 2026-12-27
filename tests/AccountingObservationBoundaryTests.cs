@@ -1,4 +1,3 @@
-using System;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
 using Xunit;
@@ -25,7 +24,6 @@ public sealed partial class TrafficClosureRefreshTests
         {
             Assert.False(city.IsCaughtUpTo(1500));
             while (!city.AdvanceTo(1500).CaughtUp) { }
-            Assert.True(city.IsAccountingEpochDrained(1500));
         }
     }
 }

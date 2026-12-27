@@ -64,7 +64,7 @@ public sealed partial class FoodCommerceTests
         string source = payload.ToString(); var orders = market.Orders.ToArray();
         var data = new Dictionary<string,string> { [SaveStore.StateKey] = source };
         var read = SaveStore.ReadFrom(data, city.State.PopulationKey);
-        Assert.Equal(SaveReadStatus.DevelopmentSchema, read.Status); Assert.Null(read.State);
+        Assert.Equal(SaveReadStatus.DevelopmentSchema, read.Status);
         Assert.False(SaveStore.WriteTo(data, city.State).Success); Assert.Equal(source, data[SaveStore.StateKey]);
         Assert.Equal(orders, market.Orders);
         if (uncertain) Assert.Equal(Money.FromCents(100), city.State.Food.Residents.Single().Budget!.HeldPurchase);

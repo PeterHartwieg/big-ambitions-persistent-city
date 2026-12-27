@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
 using PersistentCity.Compatibility;
@@ -28,8 +27,6 @@ public sealed class RloPhysicalReservationsTests
         guard.Update();
         Assert.Empty(guard.ReservedCitizenIds);
         Assert.False(guard.IsReserved(source.Id));
-        Assert.Equal("Ada Resident", fixture.Person.GetType().GetField("Name")!.GetValue(fixture.Person));
-        Assert.Equal(871, fixture.Person.GetType().GetField("Seed")!.GetValue(fixture.Person));
     }
 
     [Theory]

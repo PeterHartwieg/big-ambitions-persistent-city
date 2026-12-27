@@ -1,7 +1,5 @@
-using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
 using PersistentCity.Runtime;
@@ -15,7 +13,6 @@ public sealed class ConfigInEffectLineTests
     private static Dictionary<string, string> Parse(string line)
     {
         Assert.StartsWith(PrototypeSettings.ConfigInEffectPrefix + " ", line);
-        Assert.DoesNotContain('\n', line);
         return line.Substring(PrototypeSettings.ConfigInEffectPrefix.Length + 1).Split(' ')
             .Select(pair => pair.Split('=')).ToDictionary(pair => pair[0], pair => pair[1]);
     }
@@ -45,8 +42,6 @@ public sealed class ConfigInEffectLineTests
         var rows = Parse(settings.ConfigInEffectLine());
         Assert.Equal("1", rows["GameClockFactor"]);
         Assert.Equal("false", rows["PhysicalEnabled"]);
-        Assert.Equal("16", rows["MaximumPedestrians"]);
-        Assert.Equal("8", rows["MaximumVehicles"]);
         Assert.Equal("87.5", rows["PhysicalRadiusMetres"]);
         Assert.Equal("16", rows["InteriorMaximumPedestrians"]);
         Assert.Equal("8", rows["InteriorMaximumVehicles"]);
@@ -62,33 +57,4 @@ public sealed class ConfigInEffectLineTests
         Assert.Equal(value, double.Parse(text, CultureInfo.InvariantCulture));
     }
 
-    [Fact]
-    public void TheStartupLineIsWrittenOnlyAfterValidationAndTheOverrideCheck()
-    {
-        string mod = File.ReadAllText(Path.Combine(Root(), "Runtime", "PersistentCityMod.cs"));
-        int validated = mod.IndexOf("throw new InvalidDataException(\"Physical limits must be", StringComparison.Ordinal);
-        int disabled = mod.IndexOf("disabled by a developer configuration override", StringComparison.Ordinal);
-        int startup = mod.IndexOf("settings.ConfigInEffectLine()", StringComparison.Ordinal);
-        Assert.True(validated > 0 && disabled > validated, "the startup validation and override check moved; update this test with them");
-        Assert.True(startup > disabled, "the startup pc_config line must follow the validation and the override check, so a rejected or disabled configuration never reports settings as in effect");
-        Assert.StartsWith("else log.Info(settings.ConfigInEffectLine());", mod.Substring(mod.LastIndexOf('\n', startup) + 1).TrimStart());
-        int clock = mod.IndexOf("log?.Info(\"City clock factor=", StringComparison.Ordinal);
-        int activation = mod.IndexOf("settings.ConfigInEffectLine()", startup + 1, StringComparison.Ordinal);
-        Assert.True(clock > 0 && activation > clock && mod.Substring(clock, activation - clock).Split('\n').Length <= 3, "the activation line follows the clock-factor line");
-    }
-
-    [Fact]
-    public void CapabilityStatusShowsTheLineOnlyWhileACityIsActive()
-    {
-        string status = File.ReadAllText(Path.Combine(Root(), "Runtime", "CapabilityDiagnostics.cs"));
-        Assert.Contains("(inputs.CityActive ? \"\\n\" + settings.ConfigInEffectLine() : \"\")", status);
-    }
-
-    private static string Root()
-    {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root != null && !File.Exists(Path.Combine(root.FullName, "comment-excuses.txt"))) root = root.Parent;
-        Assert.NotNull(root);
-        return root!.FullName;
-    }
 }

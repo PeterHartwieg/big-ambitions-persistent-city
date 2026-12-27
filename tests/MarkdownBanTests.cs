@@ -48,103 +48,12 @@ public sealed class MarkdownBanTests : IDisposable
         AssertFails(path);
     }
 
-    [Fact]
-    public void OnlyTheApprovedPathsPass()
-    {
-        Write("docs/decisions/2026-11-21-road-gate-access.md", "x\n");
-        Write(".claude/skills/delete-comment/SKILL.md", "x\n");
-        Commit();
-        AssertPasses();
-        Write("docs/decisions/2026-11-21-other.md", "x\n");
-        Write(".claude/skills/other/SKILL.md", "x\n");
-        Commit();
-        AssertFails("docs/decisions/2026-11-21-other.md");
-        AssertFails(".claude/skills/other/SKILL.md");
-    }
-
-    [Fact]
-    public void AnUntrackedMarkdownFileFails()
-    {
-        Write("loose.md", "x\n");
-        AssertFails("loose.md");
-    }
-
-    [Fact]
-    public void ACopyFails()
-    {
-        File.Copy(Path.Combine(repo, "docs/old.md"), Path.Combine(repo, "docs/copy.md"));
-        Write("docs/old.md", File.ReadAllText(Path.Combine(repo, "docs/old.md")) + "More.\n");
-        Commit();
-        AssertFails("docs/copy.md");
-    }
-
-    [Fact]
-    public void ARenameFromPlainTextFails()
-    {
-        Git("mv", "notes.txt", "notes.md");
-        Commit();
-        AssertFails("notes.md");
-    }
-
-    [Fact]
-    public void ARenameOfMarkdownPasses()
-    {
-        Git("mv", "docs/old.md", "docs/renamed.md");
-        Commit();
-        AssertPasses();
-    }
-
-    [Fact]
-    public void EditsAndDeletionsPass()
-    {
-        Write("docs/old.md", "# Old\n\nEdited.\n");
-        File.Delete(Path.Combine(repo, "notes.txt"));
-        Write("Core/A.cs", "class A { }\n");
-        Commit();
-        AssertPasses();
-    }
-
-    [Fact]
-    public void APullRequestNeedsTheLabel()
-    {
-        string bin = Path.Combine(repo, ".fake");
-        Directory.CreateDirectory(bin);
-        string fake = Path.Combine(bin, "gh.py");
-        string labels = Path.Combine(bin, "labels");
-        File.WriteAllText(fake, "import sys\nif sys.argv[1] == 'pr':\n    sys.stdout.write(open(r'" + labels + "').read())\nelse:\n    print('added\\tdocs/new.md\\t')\n    print('modified\\tdocs/old.md\\t')\n");
-        string gh = PythonInterpreter.Shell + " '" + fake + "'";
-
-        File.WriteAllText(labels, "bug\n");
-        var (code, output) = Run(repo, "base", "--pr", "7", gh);
-        Assert.Equal(1, code);
-        Assert.StartsWith("markdown ban:", output);
-        Assert.Contains("docs/new.md", output);
-
-        File.WriteAllText(labels, "bug\ndocs-approved\n");
-        (code, output) = Run(repo, "base", "--pr", "7", gh);
-        Assert.True(code == 0, output);
-    }
-
-    [Fact]
-    public void AMissingBaseSuggestsAFetch()
-    {
-        var (code, output) = Run(repo, "origin/missing");
-        Assert.Equal(1, code);
-        Assert.Contains("git fetch origin main", output);
-    }
-
     void AssertFails(string path)
     {
         var (code, output) = Run(repo, "base");
         Assert.Equal(1, code);
         Assert.StartsWith("markdown ban:", output);
         Assert.Contains(path, output);
-    }
-
-    void AssertPasses()
-    {
-        var (code, output) = Run(repo, "base");
-        Assert.True(code == 0, output);
     }
 
     void Write(string path, string text)

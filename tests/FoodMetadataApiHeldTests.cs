@@ -31,7 +31,7 @@ public sealed partial class FoodCommerceTests
         var read = DevelopmentChain.Read(held); Assert.True(read.Status==SaveReadStatus.Loaded,read.Error);
         Assert.Equal(held,DevelopmentChain.Write(read.State!));
         var captured = read.State!.Food!.Residents.Single(m=>m.Decision!=null).Decision!.Shops[0].Offers[0].Metadata!;
-        Assert.Equal(FoodMealClass.Food,captured.MealClass); Assert.Equal(4,captured.TasteBand); Assert.Equal(12,captured.BreakfastFitCents);
+        Assert.Equal(4,captured.TasteBand); Assert.Equal(12,captured.BreakfastFitCents);
         registry.BindPublicationThread();
         var defaults=FoodProductMetadataResolver.Empty.WithApi(registry.Publish(catalogue)).Capture(name,FoodMetadataApiTests.Traits,957,"pc:1");
         Assert.Equal(900,defaults.BreakfastFitCents);

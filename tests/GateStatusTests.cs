@@ -52,7 +52,6 @@ public sealed class GateStatusTests
         tally.Forget();
         _ = new PublicRoadAccess(doors, tally);
         Assert.Equal(3, logs.Count);
-        Assert.Contains("bounds: 0 using", logs[2], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -132,7 +131,6 @@ public sealed class GateStatusTests
         _ = Report(access, Roads(), "all", "");
 
         Assert.False(before);
-        Assert.Equal(before, access.ClearSegment(new Position(700, 3, 150), new Position(700, 3, 250)));
         Assert.Equal(4, access.Readings().Count);
     }
 

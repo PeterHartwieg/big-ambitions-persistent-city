@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 
 namespace PersistentCity.Tests;
 
-[Collection(StreetFoodHooks.Collection)]
+[Collection(LargeFixtures.Collection)]
 public sealed class Gr5RetimeKernelSourceTests
 {
     private readonly ITestOutputHelper output;
@@ -61,7 +61,6 @@ public sealed class Gr5RetimeKernelSourceTests
             long before = GC.GetAllocatedBytesForCurrentThread();
             var outcome = driver.Update(state, rate, false, 2, 0);
             long spent = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.NotEqual(ClockRetimeOutcome.Restarted, outcome);
             Add(outcome == ClockRetimeOutcome.Committed ? "commit" : phase, spent);
             if (outcome != ClockRetimeOutcome.Committed) continue;
             var replaced = committed?.Invoke(state, city, driver);

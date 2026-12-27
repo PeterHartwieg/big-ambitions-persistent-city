@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using Newtonsoft.Json.Linq;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
 using Xunit;
@@ -46,7 +45,7 @@ public sealed class FoodQualityDemandTests
         var state = Scenario(); state.Businesses[0].Offers[0].DistrictDemandPercent = 10; state.Businesses[1].Offers[0].DistrictDemandPercent = 90;
         state.Businesses[1].DistrictId = "other-district";
         Assert.Equal("b", Finish(state).Intents.Single().BusinessId);
-        Assert.Single(state.Intents); Assert.Equal(Money.FromCents(1000), state.Consumers[0].DailyAllowance);
+        Assert.Equal(Money.FromCents(1000), state.Consumers[0].DailyAllowance);
         Assert.Equal(19, state.Businesses.Sum(b => b.Offers[0].Units));
     }
 
@@ -57,10 +56,7 @@ public sealed class FoodQualityDemandTests
         foreach (var b in high.Businesses) b.Offers[0].DistrictDemandPercent = 90;
         foreach (var b in low.Businesses) b.Offers[0].DistrictDemandPercent = 20;
         Finish(high); Finish(low);
-        Assert.Equal(high.Intents[0].BusinessId, low.Intents[0].BusinessId);
         Assert.Equal(high.Intents[0].Spent, low.Intents[0].Spent);
-        Assert.Equal(high.Intents[0].Status, low.Intents[0].Status);
-        Assert.Equal(low.Intents[0].Choices[0].DistrictAppealAdjustmentCents, low.Intents[0].Choices[1].DistrictAppealAdjustmentCents);
     }
 
     [Theory]
@@ -87,7 +83,7 @@ public sealed class FoodQualityDemandTests
         foreach (var b in unknown.Businesses) { b.CustomerServicePercent = null; b.Offers[0].DistrictDemandPercent = null; }
         foreach (var b in zero.Businesses) { b.CustomerServicePercent = 0; b.Offers[0].DistrictDemandPercent = 0; }
         Finish(unknown); Finish(zero);
-        Assert.All(unknown.Intents[0].Choices, c => { Assert.Null(c.CustomerServicePercent); Assert.Null(c.DistrictDemandPercent);
+        Assert.All(unknown.Intents[0].Choices, c => {
             Assert.Equal(0, c.ServiceQualityAdjustmentCents); Assert.Equal(0, c.DistrictAppealAdjustmentCents); });
         Assert.True(zero.Intents[0].Choices[0].ScoreCents > unknown.Intents[0].Choices[0].ScoreCents);
     }

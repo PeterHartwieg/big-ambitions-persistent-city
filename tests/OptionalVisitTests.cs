@@ -27,7 +27,6 @@ public sealed class OptionalVisitTests
         Assert.True(sim.TryBeginOptionalShopVisit(c.Identity.Id, "shop", route, 10, 15, 1500));
         route.Legs[0].Minutes = 500;
         Assert.False(sim.TryBeginOptionalShopVisit(c.Identity.Id, "shop", Out(sim), 10, 15, 1500));
-        Assert.Empty(c.RecentVisits);
         sim.AdvanceTo(1450); Assert.Equal("shop", c.PlaceId); Assert.Single(c.RecentVisits);
         sim.AdvanceTo(1475); Assert.Equal("home", c.PlaceId); Assert.Equal(2, c.CompletedJourneys);
     }

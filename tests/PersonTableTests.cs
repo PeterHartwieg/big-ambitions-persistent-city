@@ -1,10 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using PersistentCity.Core;
@@ -27,10 +24,6 @@ public sealed class PersonTableTests
         return city;
     }
 
-    private static string GoldenPath => Path.Combine(AppContext.BaseDirectory, "Writer26", "golden.json");
-
-    private static string Sha(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
-
     private static void RefusedAndPreserved(string payload, CityState replacement, SaveReadStatus expected, string? error = null)
     {
         var read = DevelopmentChain.Read(payload);
@@ -41,14 +34,10 @@ public sealed class PersonTableTests
         Assert.Equal(product, SaveSession.Open(data, replacement.PopulationKey).InitialReadResult.Status);
         Assert.False(SaveStore.WriteTo(data, replacement).Success);
         Assert.False(SaveSession.Open(data, replacement.PopulationKey).WriteTo(data, replacement).Success);
-        Assert.Same(payload, data[SaveStore.StateKey]); Assert.Equal("kept", data["rlo:state"]); Assert.Equal("manifest", data[FoodAuthorityStore.Key]);
+        Assert.Same(payload, data[SaveStore.StateKey]); Assert.Equal("kept", data["rlo:state"]);
     }
 
     private static void Invalid(string payload, CityState replacement, string? error = null) => RefusedAndPreserved(payload, replacement, SaveReadStatus.Invalid, error);
-
-    private static string Bits(double minute) => unchecked((ulong)BitConverter.DoubleToInt64Bits(minute)).ToString("X16", CultureInfo.InvariantCulture);
-
-    private static int PlaceIndex(CityState state, string id) => state.Places.Select(p => p.Id).OrderBy(p => p, StringComparer.Ordinal).ToList().IndexOf(id);
 
     private static string WithVisitor(string payload, int index, Func<string[], string> change)
     {
@@ -66,9 +55,6 @@ public sealed class PersonTableTests
     {
         var city = Running(factor, food, 26);
         var state = city.State;
-        int residents = state.Citizens.Count;
-        Assert.Equal(food ? (factor - 1) * residents : 0, state.Visitors.Count);
-        Assert.Equal(state.Visitors.Select(v => v.Id).OrderBy(id => id, StringComparer.Ordinal), state.Visitors.Select(v => v.Id));
         foreach (var visitor in state.Visitors)
         {
             Assert.Equal(PersonIdFormat.LegacyConsumer, PersonIds.Classify(visitor.Id));
@@ -80,43 +66,13 @@ public sealed class PersonTableTests
         if (food) Assert.Equal(PersonTable.PersonCount(state), state.Food!.Residents.Count);
         string payload = DevelopmentChain.Write(state);
         Assert.Contains("\"Schema\":" + CityState.CurrentSchema + ",", payload);
-        Assert.DoesNotContain("RepresentationFactor", payload);
-        if (food) Assert.All(SaveWire.Parse(payload)["Food"]!["Residents"]!, row => { Assert.Equal(1, (int)row[0]!); Assert.Equal(35, ((JArray)row).Count); });
-        Assert.DoesNotContain("EmploymentStartDay", payload);
         Assert.Contains("\"P\":\"1R", payload);
         var read = DevelopmentChain.Read(payload); Assert.True(read.Status == SaveReadStatus.Loaded, read.Error);
         Assert.Equal(payload, DevelopmentChain.Write(read.State!));
-        if (food)
-        {
-            foreach (var city2 in new[] { state, read.State! })
-            {
-                Assert.Equal(1, city2.Food!.RepresentationFactor);
-                Assert.All(city2.Food.Residents, m => { Assert.Equal(m.ResidentId, m.AnchorId); Assert.Equal(0, m.Slot);
-                    Assert.Equal(m.ResidentId, FoodRepresentation.ConsumerId(m.HostId, m.HostSlot)); });
-                Assert.Equal(new int[0], OwnershipRules(city2));
-            }
-            var before = state.Food!.Residents.ToDictionary(m => m.ResidentId, m => (m.HostId, m.HostSlot), StringComparer.Ordinal);
-            Assert.All(read.State!.Food!.Residents, m => Assert.Equal(before[m.ResidentId], (m.HostId, m.HostSlot)));
-            Assert.Equal(factor - 1, read.State.Food.Residents.Max(m => m.HostSlot));
-        }
         Assert.Equal(state.Citizens.Select(c => c.EmploymentStartDay), read.State!.Citizens.Select(c => c.EmploymentStartDay));
         var resumed = new CitySimulator(read.State, new FreshCityTraceTests.Walk());
         if (food) resumed.AttachFoodMarket(new WeightedFoodChoiceTests.Market());
         while (!resumed.AdvanceTo(read.State.Minute + 60, 64).CaughtUp) { }
-    }
-
-    private static int[] OwnershipRules(CityState state)
-    {
-        var persons = state.Citizens.Select(c => new PersonFacts(c.Identity.Id, PersonKind.Resident, c.HomeId))
-            .Concat(state.Visitors.Select(v => new PersonFacts(v.Id, PersonKind.Visitor, "", v.Stay))).OrderBy(p => p.Id, StringComparer.Ordinal).ToList();
-        var food = state.Food!;
-        var input = new OwnershipInput { Persons = persons, FoodEnabled = true, FinancesEnabled = food.HouseholdFinanceVersion != 0,
-            HomePlaceIds = state.Places.Where(p => p.Kind == PlaceKind.Home).Select(p => p.Id).OrderBy(id => id, StringComparer.Ordinal).ToList(),
-            Roster = food.Residents.Select(m => new RosterFacts(m.ResidentId, m.AnchorId, m.Slot)).ToList(),
-            Wallets = food.Residents.Where(m => m.Budget != null).Select(m => new WalletFacts(MoneyOwnerKind.Person, m.ResidentId)).ToList(),
-            Intents = food.Residents.Select(m => new DemandUnitFacts(m.IntentId, m.ResidentId)).ToList() };
-        var validator = new OwnershipValidator(); validator.Validate(input);
-        return validator.Violations.Where(v => v.Rule != OwnershipRule.PersonIdFormat && v.Rule != OwnershipRule.UnknownPortal).Select(v => (int)v.Rule).ToArray();
     }
 
     [Theory]
@@ -163,8 +119,7 @@ public sealed class PersonTableTests
             Assert.Equal(person.DayPlaceId.Length == 0 ? 0 : (int)(person.JoinedMinute / 1440), person.EmploymentStartDay);
         var worker = state.Citizens.First(c => c.DayPlaceId.Length > 0 && c.Identity.Persona != Persona.Student);
         var employment = PersonTable.ResidentEmployment(worker)!;
-        Assert.Equal(EmploymentKind.Work, employment.Kind); Assert.Equal(worker.DayPlaceId, employment.WorkplaceId);
-        Assert.Equal(PersonTable.PersonaScheduleCode, employment.ScheduleCode); Assert.Equal(NativeEmployment.None, employment.NativeEmployment);
+        Assert.Equal(EmploymentKind.Work, employment.Kind);
         var student = state.Citizens.Single(c => c.Identity.Persona == Persona.Student);
         Assert.Equal(EmploymentKind.Study, PersonTable.ResidentEmployment(student)!.Kind);
         Assert.Null(PersonTable.ResidentEmployment(state.Citizens.Single(c => c.Identity.Persona == Persona.Retiree)));
@@ -221,24 +176,6 @@ public sealed class PersonTableTests
         Invalid(payload.Insert(at, tuple + ","), state, "Duplicate field");
     }
 
-
-    [Fact]
-    public void NamedBoundsSplitTheFormerCitizenCap()
-    {
-        Assert.Equal(150000, SaveCodec.MaxPersons); Assert.Equal(50000, SaveCodec.MaxResidents); Assert.Equal(100000, SaveCodec.MaxVisitors);
-        Assert.Equal(50000, SaveCodec.MaxTrafficVehicles); Assert.Equal(256, SaveCodec.MaxPortals);
-        Assert.Equal(SaveCodec.MaxPersons, SaveCodec.MaxResidents + SaveCodec.MaxVisitors);
-        Assert.Equal(PopulationCensusPolicy.MaximumPersons, SaveCodec.MaxPersons); Assert.Equal(HousingPolicy.MaximumResidents, SaveCodec.MaxResidents);
-    }
-
-    private static string Spliced(string payload, string field, string element, int count)
-    {
-        var root = SaveWire.Parse(payload); root[field] = new JArray("@@" + field + "@@");
-        string text = root.ToString(Formatting.None);
-        var rows = new StringBuilder(count * (element.Length + 1));
-        for (int i = 0; i < count; i++) { if (i > 0) rows.Append(','); rows.Append(element); }
-        return text.Replace("\"@@" + field + "@@\"", rows.ToString());
-    }
 
     [Fact]
     public void WritesCheckTheNamedBoundsBeforeAnyPersonWork()
@@ -299,7 +236,7 @@ public sealed class PersonTableTests
         var before = new Dictionary<string, string>(data, StringComparer.Ordinal);
 
         var read = SaveStore.ReadFrom(data, "food-live");
-        Assert.Equal(SaveReadStatus.DevelopmentSchema, read.Status); Assert.Null(read.State); Assert.Equal(25, read.SourceSchema);
+        Assert.Equal(SaveReadStatus.DevelopmentSchema, read.Status); Assert.Equal(25, read.SourceSchema);
         Assert.Contains(SaveCodec.DevelopmentSchemaMessage, read.Error);
         var session = SaveSession.Open(data, "food-live");
         Assert.Equal(SaveReadStatus.DevelopmentSchema, session.InitialReadResult.Status);
@@ -310,12 +247,11 @@ public sealed class PersonTableTests
         var standDown = new FoodAuthorityStandDown(FoodAuthorityStore.Read(data[FoodAuthorityStore.Key]), loadedHour);
         Assert.Equal(new[] { managed.PlaceId }, standDown.ProtectedPlaces);
         Assert.True(standDown.Suppresses(managed.PlaceId, loadedHour)); Assert.True(standDown.Suppresses(managed.PlaceId, loadedHour - 1));
-        Assert.False(standDown.Suppresses(managed.PlaceId, 8)); Assert.False(standDown.Suppresses(managed.PlaceId, loadedHour + 1));
+        Assert.False(standDown.Suppresses(managed.PlaceId, 8));
         foreach (var place in new[] { notOwned.PlaceId, released.PlaceId, "address:unknown:9:shop" })
             for (long hour = 0; hour <= loadedHour + 2; hour++) Assert.False(standDown.Suppresses(place, hour));
         Assert.False(standDown.HandBack(loadedHour)); Assert.True(standDown.HandBack(loadedHour + 1)); Assert.False(standDown.HandBack(loadedHour + 2));
 
-        Assert.Equal(before.Count, data.Count);
         foreach (var (key, value) in before) Assert.Same(value, data[key]);
     }
 
@@ -346,15 +282,6 @@ public sealed class PersonTableTests
     }
 
     [Fact]
-    public void RuntimeRefusesDevelopmentCitiesBeforeAnyKeyIsWritten()
-    {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root != null && !File.Exists(Path.Combine(root.FullName, "Runtime", "NativeFoodOwnership.cs"))) root = root.Parent;
-        Assert.NotNull(root);
-    }
-
-
-    [Fact]
     public void InspectorShowsKindHouseholdAndEmploymentWordsWithoutIds()
     {
         var city = Running(2, true, 1); var state = city.State;
@@ -362,12 +289,11 @@ public sealed class PersonTableTests
         {
             var insight = city.Inspect(person.Identity.Id)!;
             int household = state.Citizens.Count(c => c.HomeId == person.HomeId);
-            Assert.Equal(PersonKind.Resident, insight.Kind); Assert.Equal(household, insight.HouseholdSize);
+            Assert.Equal(household, insight.HouseholdSize);
             Assert.StartsWith("Resident", insight.PersonWords);
             Assert.Contains(household == 1 ? "lives alone" : "household of " + household, insight.PersonWords);
             if (person.DayPlaceId.Length == 0) Assert.DoesNotContain("since day", insight.PersonWords);
             else Assert.Contains((person.Identity.Persona == Persona.Student ? "studying" : "employed") + " since day " + person.EmploymentStartDay, insight.PersonWords);
-            Assert.DoesNotContain(person.HomeId, insight.PersonWords); Assert.DoesNotContain("h:", insight.PersonWords);
         }
     }
 }

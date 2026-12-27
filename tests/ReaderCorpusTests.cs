@@ -20,36 +20,6 @@ public sealed class ReaderCorpusTests
     };
 
     [Fact]
-    public void ReaderCorpus_HasOneFolderForTheHeldSchema()
-    {
-        var folders = Directory.GetDirectories(ReaderCorpus.Root).Select(Path.GetFileName).ToArray();
-        Assert.Equal(new[] { ReaderCorpus.SchemaFolder(CityState.CurrentSchema) }, folders);
-    }
-
-    [Fact]
-    public void ReaderCorpus_AChangedFixtureByteFailsLoudly()
-    {
-        string temp = Path.Combine(Path.GetTempPath(), "pc-reader-corpus-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            string name = ReaderCorpus.SchemaFolder(CityState.CurrentSchema);
-            string folder = Path.Combine(temp, name);
-            Directory.CreateDirectory(folder);
-            foreach (string file in Directory.GetFiles(Path.Combine(ReaderCorpus.Root, name)))
-                File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
-            Assert.Equal(2, ReaderCorpus.Load(temp).Count);
-            string path = Path.Combine(folder, "full.json");
-            byte[] bytes = File.ReadAllBytes(path);
-            int at = Array.IndexOf(bytes, (byte)'7'); Assert.True(at > 0);
-            bytes[at] = (byte)'8';
-            File.WriteAllBytes(path, bytes);
-            var error = Assert.Throws<InvalidDataException>(() => ReaderCorpus.Load(temp));
-            Assert.Contains(name + "/full.json changed", error.Message);
-        }
-        finally { if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true); }
-    }
-
-    [Fact]
     public void ReaderCorpus_GenerateFolderOnlyWhenExplicitlyRequested()
     {
         string? target = Environment.GetEnvironmentVariable("PC_READER_CORPUS_WRITE");

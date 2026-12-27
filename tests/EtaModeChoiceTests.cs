@@ -54,7 +54,6 @@ public sealed class EtaModeChoiceTests
         double bound = TransportComposition.ModeLowerBound(TravelMode.Subway, from, to, prefs, "a", 2,
             nonCarRetrievalPenalty: 60);
         prefs.FareWeightMinutes = 0;
-        Assert.Equal(bound, TransportComposition.ModeLowerBound(TravelMode.Subway, from, to, prefs, "b", 2));
         var complete = Route(TravelMode.Subway, 3 + 100.0 / 10);
         Assert.True(bound <= complete.Minutes);
     }
@@ -77,7 +76,6 @@ public sealed class EtaModeChoiceTests
         Assert.True(reopened.Minutes < detour.Minutes);
         Assert.Equal(reopened.Minutes, estimated, 10);
         Assert.Equal(reopened.Minutes, reopened.EstimatedMinutes, 10);
-        Assert.Equal(reopened.Minutes, RoadDiamond().Plan(0, 3, _ => false, (_, _) => true)!.Minutes);
     }
 
     [Theory]

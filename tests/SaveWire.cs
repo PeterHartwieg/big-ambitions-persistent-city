@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Text;
 using Newtonsoft.Json.Linq;
 using PersistentCity.Core;
@@ -49,7 +48,5 @@ internal static class SaveWire
 
     public static JObject Parse(string payload) => JObject.Parse(payload);
     public static JObject Parse(string payload, JsonLoadSettings settings) => JObject.Parse(payload, settings);
-    public static JToken ParseToken(string payload) => JToken.Parse(payload);
-
     public static SaveReadResult Read(string? payload) => SaveCodec.Read(payload == null ? null : Payload(payload));
 }

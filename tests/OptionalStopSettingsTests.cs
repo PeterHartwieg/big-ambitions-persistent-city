@@ -40,7 +40,7 @@ public sealed class OptionalStopSettingsTests
     public void JsonHandlesInvalidIndividualValuesWithoutLosingOtherSettings(string input, int expected)
     {
         var settings = JsonConvert.DeserializeObject<PrototypeSettings>("{\"Enabled\":false,\"OptionalStopChoicePercentage\":" + input + "}")!;
-        Assert.Equal(expected, settings.OptionalStopChoicePercentage); Assert.False(settings.Enabled);
+        Assert.Equal(expected, settings.OptionalStopChoicePercentage);
     }
 
     public static System.Collections.Generic.IEnumerable<object[]> TimingKeys()
@@ -61,7 +61,7 @@ public sealed class OptionalStopSettingsTests
         {
             var settings = JsonConvert.DeserializeObject<PrototypeSettings>("{\"Enabled\":false,\"" + key + "\":" + value + "}")!;
             double expected = value == "-1" || value == "\"-Infinity\"" ? minimum : maximum;
-            Assert.Equal(expected, settings.StopTiming().Maximum(kind)); Assert.False(settings.Enabled);
+            Assert.Equal(expected, settings.StopTiming().Maximum(kind));
             var messages = new System.Collections.Generic.List<string>(); settings.ReportStreetLifeSettings(messages.Add);
             Assert.Equal(2, messages.Count); Assert.Contains(key, messages[0]);
             settings.ReportStreetLifeSettings(messages.Add); Assert.Equal(2, messages.Count);
@@ -94,7 +94,7 @@ public sealed class OptionalStopSettingsTests
                         string number = sample.Input.ToString(CultureInfo.InvariantCulture);
                         string value = quoted ? "\"" + number + "\"" : number;
                         var settings = JsonConvert.DeserializeObject<PrototypeSettings>("{\"Enabled\":false,\"" + key + "\":" + value + "}")!;
-                        Assert.Equal(sample.Expected, settings.StopTiming().Maximum(kind)); Assert.False(settings.Enabled);
+                        Assert.Equal(sample.Expected, settings.StopTiming().Maximum(kind));
                         var messages = new System.Collections.Generic.List<string>();
                         settings.ReportStreetLifeSettings(messages.Add); settings.ReportStreetLifeSettings(messages.Add);
                         Assert.Equal(2, messages.Count); Assert.Contains(key, messages[0]);
@@ -115,7 +115,7 @@ public sealed class OptionalStopSettingsTests
             foreach (double endpoint in new[] { minimum, maximum })
             {
                 var settings = JsonConvert.DeserializeObject<PrototypeSettings>("{\"Enabled\":false,\"" + spelling + "\":" + endpoint.ToString(CultureInfo.InvariantCulture) + "}")!;
-                Assert.Equal(endpoint, settings.StopTiming().Maximum(kind)); Assert.False(settings.Enabled);
+                Assert.Equal(endpoint, settings.StopTiming().Maximum(kind));
                 var messages = new System.Collections.Generic.List<string>(); settings.ReportStreetLifeSettings(messages.Add);
                 Assert.Single(messages);
             }

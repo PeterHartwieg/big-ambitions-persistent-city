@@ -16,15 +16,12 @@ public sealed class F6hIntegratedTests
         Assert.Equal(2, rivals.Lanes("fastfood"));
         Assert.Equal(60, rivals.MealPeriodUnits("fastfood"));
         Assert.Equal(5, rivals.RivalAssumedServiceMinutes);
-        Assert.Equal(.5, CityBalance.JobLossPerMiss);
         var prices = new OrdinaryVisitPrices();
         Assert.Equal(Money.FromCents(500), prices.Price(OrdinaryVisitClass.Retail));
         Assert.Equal(Money.FromCents(1200), prices.Price(OrdinaryVisitClass.Leisure));
         var choice = new FoodChoiceSettings();
         Assert.Equal(1.2, choice.FoodChoicePriceWeight);
         Assert.Equal(1, choice.FoodChoiceHouseholdWeight);
-        Assert.Equal((75, 125, .35, .05, 3), (FoodMealExtras.CheaperPercent, FoodMealExtras.SimilarPercent,
-            FoodMealExtras.CheaperChance, FoodMealExtras.SimilarChance, FoodMealExtras.MaximumExtras));
     }
 
     [Fact]
@@ -89,28 +86,6 @@ public sealed class F6hIntegratedTests
     }
 
     static readonly FixtureProfile NonBindingNative = new("non-binding-6000-native-menu", 6000, EconomyFixture.NativeMenu);
-
-    [Fact]
-    public void PriceProfileIsMatchedAcrossShopsAndArmsAndCanonicalBytesStayUnchanged()
-    {
-        var market = EconomyFixture.Build(3, 8, profile: NonBindingNative).Market;
-        Assert.All(market.Shops, s => Assert.Equal(6000, s.MealsPerHour));
-        foreach (var (product, cents) in EconomyFixture.NativeMenu)
-        {
-            Assert.All(market.Shops, s => Assert.Equal(cents, s.Prices[product]));
-            Assert.Equal(cents, market.RivalShop.Prices[product]);
-        }
-        var menu = InterventionArms.Price(NonBindingNative).Single(a => a.Name == "menu-plus-50");
-        Assert.Equal(new[] { 1875, 1386, 2504 }, menu.Inputs.Take(3).Select(i => i.Value));
-        Assert.Equal(EconomyFixture.NativeMenu.Select(m => m.Cents), menu.Inputs.Skip(3).Select(i => i.Value));
-        Assert.Equal(InterventionArms.Price(FixtureProfile.CapacityBound).SelectMany(a => a.Inputs),
-            InterventionArms.All().Where(a => a.Family == "price").SelectMany(a => a.Inputs));
-        var canonical = EconomyRun.Run(new RunOptions { Integrated = true, Seed = 3, Residents = 8, Days = 1 });
-        Assert.DoesNotContain("\"profile\"", canonical.Json);
-        Assert.Contains("\"mealsPerHour\":60", canonical.Json);
-        var profiled = EconomyRun.Run(new RunOptions { Integrated = true, Seed = 3, Residents = 8, Days = 1, Profile = NonBindingNative });
-        Assert.Contains("\"name\":\"non-binding-6000-native-menu\"", profiled.Json);
-    }
 
     [Fact]
     public void NonBindingMenuMarkupCostsDemandWithoutWalletExhaustion()

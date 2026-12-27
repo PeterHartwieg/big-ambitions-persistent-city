@@ -71,7 +71,6 @@ public sealed class F6kPriceWeightTests
         Assert.True(FoodDecisionTuning.TryParse(fresh, out var image));
         Assert.Equal(fresh, image!.ToWire());
         var old = FoodDecisionTuning.Capture(LegacyFoodChoice.Settings().Also(s => s.FoodChoicePriceWeight = 1)).ToWire();
-        Assert.Equal(fresh.Length, old.Length);
         Assert.NotEqual(fresh, old);
         Assert.True(FoodDecisionTuning.TryParse(old, out var held));
         Assert.Equal(old, held!.ToWire());

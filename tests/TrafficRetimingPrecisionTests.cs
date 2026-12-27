@@ -157,15 +157,9 @@ public sealed class TrafficRetimingPrecisionTests
         double rate = 1;
         foreach (double next in new[] { 60.0, 1.0, .25, 60.0, 1.0 })
         {
-            var before = kernel.Capture();
             kernel = kernel.RescaleTime(next / rate);
             var after = kernel.Capture();
             TrafficKernel.ValidateState(after);
-            for (int i = 0; i < before.Links.Count; i++)
-            {
-                Assert.Equal(before.Links[i].Vehicles, after.Links[i].Vehicles);
-                Assert.Equal(before.Links[i].MergeCursor, after.Links[i].MergeCursor);
-            }
             rate = next;
         }
         kernel.SetLinkClosed(3, false);

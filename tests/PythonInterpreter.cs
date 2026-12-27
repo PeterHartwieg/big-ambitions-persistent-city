@@ -12,8 +12,6 @@ public static class PythonInterpreter
 
     public static IReadOnlyList<string> Command => current.Value;
 
-    public static string Shell => string.Join(" ", current.Value);
-
     public static string[] Resolve(bool windows, Func<string, string?> locate, Func<string[], bool> works)
     {
         if (!windows) return new[] { "python3" };

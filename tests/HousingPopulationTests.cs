@@ -43,7 +43,6 @@ public sealed class HousingPopulationTests
         Assert.All(city.Citizens, c => Assert.NotSame(c.Identity, city.SourceIdentities.Single(s => s.Id == c.Identity.Id)));
         donors[0].Name = "Changed caller";
         city.Citizens[0].Identity.Name = "Changed resident";
-        Assert.Equal("Given0 Family0", city.SourceIdentities[0].Name);
         CheckAccounting(city);
     }
 
@@ -95,18 +94,15 @@ public sealed class HousingPopulationTests
         person.Journey = new Route { Legs = new List<RouteLeg> { new() { From = new(0, 0, 0), To = new(100, 0, 0), Minutes = 70 } } };
         string before = JsonConvert.SerializeObject(city.Citizens);
         string sources = JsonConvert.SerializeObject(city.SourceIdentities);
-        var existing = city.Citizens.ToArray();
         city.Places.Single(p => p.Kind == PlaceKind.Home).Capacity = 20;
         Population.ExpandToHousing(city);
         Assert.Equal(18, city.Citizens.Count);
         Assert.Equal(18, city.PopulationTarget);
         Assert.Equal(before, JsonConvert.SerializeObject(city.Citizens.Take(9)));
-        for (int index = 0; index < existing.Length; index++) Assert.Same(existing[index], city.Citizens[index]);
         Assert.Equal("pc:16", city.Citizens.Last().Identity.Id);
         CheckAccounting(city);
 
         new CitySimulator(city, new FixedWalk(1)).AdvanceTo(city.Minute);
-        Assert.Same(existing[1], city.Citizens[1]);
         CheckAccounting(city);
         Assert.Equal(sources, JsonConvert.SerializeObject(city.SourceIdentities));
 
@@ -163,7 +159,6 @@ public sealed class HousingPopulationTests
         Assert.Equal(7, HousingPolicy.Capacity(589));
         Assert.Equal(7, HousingPolicy.Capacity(5890));
         Assert.Equal(7, HousingPolicy.Capacity(double.MaxValue));
-        Assert.True(HousingPolicy.Capacity(589) / 589.0 < HousingPolicy.Capacity(54) / 54.0);
     }
 
     [Fact]

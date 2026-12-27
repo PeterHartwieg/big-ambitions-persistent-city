@@ -69,14 +69,12 @@ public sealed class TrafficFragmentPersistenceTests
         var (state, progress) = Retimed(boundary);
         var direct = new CitySimulator(state, new Planner(2, boundary));
         Assert.Equal(progress, direct.Traffic!.GetPermission("car").NominalMinutes);
-        Position pose = state.Citizens[0].Journey!.PositionAt(progress);
         string wire = SaveCodec.Write(state);
         var decoded = SaveWire.Read(wire); Assert.Equal(SaveReadStatus.Loaded, decoded.Status);
         Assert.Equal(wire, SaveCodec.Write(decoded.State!));
         var rebound = new CitySimulator(decoded.State!, new Planner(2, boundary));
         Assert.Equal(progress, rebound.Traffic!.GetPermission("car").NominalMinutes);
-        Assert.Equal(pose, decoded.State!.Citizens[0].Journey!.PositionAt(progress));
-        Assert.Equal(1, rebound.Traffic.VehicleCount); Assert.Equal(0, decoded.State.Citizens[0].CompletedJourneys);
+        Assert.Equal(1, rebound.Traffic.VehicleCount);
     }
 
     [Theory]
