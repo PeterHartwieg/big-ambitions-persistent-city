@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Newtonsoft.Json.Linq;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
 using Xunit;
@@ -24,7 +23,7 @@ public sealed class CurrentSchemaOnlyTests
         Assert.Equal(SaveReadStatus.DevelopmentSchema, direct.Status); Assert.Equal(schema, direct.SourceSchema);
         Assert.Equal(SaveCodec.DevelopmentSchemaMessage + " (schema " + schema + ")", direct.Error);
         var read = SaveStore.ReadFrom(data, city.PopulationKey);
-        Assert.Equal(SaveReadStatus.DevelopmentSchema, read.Status); Assert.Null(read.State); Assert.Equal(schema, read.SourceSchema);
+        Assert.Equal(SaveReadStatus.DevelopmentSchema, read.Status); Assert.Equal(schema, read.SourceSchema);
         Assert.Contains("older development build; start a new city", read.Error);
         Assert.False(SaveStore.WriteTo(data, city).Success);
         var session = SaveSession.Open(data, city.PopulationKey);

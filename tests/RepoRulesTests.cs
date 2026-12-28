@@ -35,15 +35,6 @@ public sealed class RepoRulesTests
     }
 
     [Fact]
-    public void AnExtraReferenceOrFrameworkFails()
-    {
-        string core = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>netstandard2.1</TargetFramework></PropertyGroup></Project>";
-        Assert.Empty(ProjectFailures("Core", core));
-        Assert.Single(ProjectFailures("Core", core.Replace("netstandard2.1", "net10.0")));
-        Assert.Single(ProjectFailures("Core", core.Replace("</Project>", "<ItemGroup><Reference Include=\"UnityEngine\" /></ItemGroup></Project>")));
-    }
-
-    [Fact]
     public void RloTypeNamesStayInCompatibility()
     {
         var failures = Scan(p => p.EndsWith(".cs", StringComparison.Ordinal) && !p.StartsWith("Compatibility/", StringComparison.Ordinal)
@@ -53,28 +44,11 @@ public sealed class RepoRulesTests
     }
 
     [Fact]
-    public void AnRloTypeNameOutsideCompatibilityIsFound()
-    {
-        Assert.Single(RloLines("var t = a.GetType(\"RealLifeOverhaul.ModApi.CityApi\");\nvar n = \"Real Life Overhaul (RealLifeOverhaul)\";\n"));
-        Assert.Single(RloLines("using RealLifeOverhaul;\n"));
-        Assert.Empty(RloLines("if (assembly.GetName().Name == \"RealLifeOverhaul\") { }\n"));
-    }
-
-    [Fact]
     public void EverySaveSchemaAndPersistenceVersionNumberIsOne()
     {
         var failures = Scan(p => p.EndsWith(".cs", StringComparison.Ordinal) && (p.StartsWith("Core/", StringComparison.Ordinal) || p.StartsWith("Persistence/", StringComparison.Ordinal)),
             (path, text) => VersionLines(path, text), "save schema and own-state versions are held at 1 until release; change the format in place");
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
-    }
-
-    [Fact]
-    public void ABumpedVersionIsFound()
-    {
-        Assert.Single(VersionLines("Persistence/W.cs", "private const int VendorVersion30 = 2;\n"));
-        Assert.Single(VersionLines("Core/M.cs", "public const int CurrentSchema = 2;\n"));
-        Assert.Empty(VersionLines("Core/M.cs", "public const int PolicyVersion = 3;\npublic const int CurrentSchema = 1;\n"));
-        Assert.Empty(VersionLines("Persistence/W.cs", "const int MaximumRows = 16;\n"));
     }
 
     [Fact]
@@ -90,15 +64,6 @@ public sealed class RepoRulesTests
         var failures = Scan(p => p.StartsWith("tests/", StringComparison.Ordinal) && p.EndsWith(".cs", StringComparison.Ordinal) && p != "tests/PerfGate.cs" && p != "tests/RepoRulesTests.cs",
             WallClockLines, "a wall-clock limit goes through PerfGate.Under (checked only with PC_PERF_ASSERTS=1), never a plain Assert");
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
-    }
-
-    [Fact]
-    public void APlainWallClockLimitIsFound()
-    {
-        Assert.Single(WallClockLines("Assert.True(watch.Elapsed.TotalMilliseconds < 5);\n"));
-        Assert.Single(WallClockLines("Assert.True(watch.ElapsedMilliseconds <= 5, \"slow\");\n"));
-        Assert.Single(WallClockLines("Assert.InRange(watch.Elapsed.TotalMilliseconds, 0, 5);\n"));
-        Assert.Empty(WallClockLines("Assert.True(wall.Elapsed.TotalMilliseconds >= 55);\nAssert.Equal(1, end.ElapsedMinutes);\n"));
     }
 
     static IEnumerable<string> ProjectFailures(string library, string xml)

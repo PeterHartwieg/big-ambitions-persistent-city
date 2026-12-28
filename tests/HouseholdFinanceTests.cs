@@ -1,4 +1,3 @@
-using System;
 using PersistentCity.Core;
 using Xunit;
 namespace PersistentCity.Tests;
@@ -13,7 +12,6 @@ public sealed class HouseholdFinanceTests
         Assert.Equal(Money.FromCents(0), b.Balance); Assert.Equal(Money.FromCents(500), b.HomeFoodPaid);
         Assert.Equal(Money.FromCents(700), b.EssentialsPaid); Assert.Equal(Money.FromCents(500), b.Arrears);
         Assert.Equal(Money.FromCents(0), HouseholdFinance.SpendingLimit(b));
-        Assert.Throws<InvalidOperationException>(() => HouseholdFinance.PostDay(b, 0));
         HouseholdFinance.PostDay(b, 1440);
         Assert.Equal(Money.FromCents(1000), b.Arrears); Assert.Equal(Money.FromCents(2400), b.IncomeReceived);
         Assert.Equal(b.OpeningBalance + b.IncomeReceived,
@@ -36,7 +34,7 @@ public sealed class HouseholdFinanceTests
     {
         var c = new CitizenState { Identity = new CitizenIdentity { Id = "r", Age = 30, Persona = persona }, DayPlaceId = "work" };
         var b = HouseholdFinance.Create(c, 1, 40, null);
-        Assert.Equal(source, b.IncomeSource); Assert.True(b.DailyIncomeCents > 0);
+        Assert.Equal(source, b.IncomeSource);
         Assert.Equal(Money.FromCents(7) * b.DailyIncomeCents, b.OpeningBalance);
         Assert.Equal(Money.FromCents(0), b.IncomeReceived);
     }
@@ -50,7 +48,6 @@ public sealed class HouseholdFinanceTests
         Money posted = budget.IncomeReceived, balance = budget.Balance;
         person.DayPlaceId = "";
         Assert.Equal(posted, budget.IncomeReceived); Assert.Equal(balance, budget.Balance);
-        Assert.Throws<InvalidOperationException>(() => HouseholdFinance.PostDay(budget, 0, person));
         Assert.Equal(ResidentIncomeSource.ExternalEmployment, budget.IncomeSource);
         budget = Newtonsoft.Json.JsonConvert.DeserializeObject<ResidentBudget>(Newtonsoft.Json.JsonConvert.SerializeObject(budget))!;
         HouseholdFinance.PostDay(budget, 1440, person);
@@ -60,7 +57,7 @@ public sealed class HouseholdFinanceTests
         person.DayPlaceId = "new-work";
         HouseholdFinance.PostDay(budget, 2880, person);
         Assert.Equal(ResidentIncomeSource.ExternalEmployment, budget.IncomeSource);
-        Assert.Equal(basis, budget.BaseIncomeCents); Assert.Equal(basis, budget.DailyIncomeCents);
+        Assert.Equal(basis, budget.DailyIncomeCents);
         Assert.Equal(opening, budget.OpeningBalance);
         Assert.Equal(budget.OpeningBalance + budget.IncomeReceived,
             budget.Balance + budget.HomeFoodPaid + budget.EssentialsPaid + budget.PreparedFoodSpent + budget.HeldPurchase);

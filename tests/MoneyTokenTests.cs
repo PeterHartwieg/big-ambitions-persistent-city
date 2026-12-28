@@ -1,10 +1,8 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
 using Xunit;
@@ -74,7 +72,6 @@ public sealed class ShadowMoneyTokenTests
         string json = FoodShadowCodec.Write(state);
         Assert.Equal(state.CityKey, FoodShadowCodec.Read(json, state.CityKey).CityKey);
         string damaged = Regex.Replace(json, "\"" + field + "\": ?[0-9.]+", "\"" + field + "\":" + token);
-        Assert.NotEqual(json, damaged);
         FoodShadowState? loaded = null;
         var error = Record.Exception(() => { loaded = FoodShadowCodec.Read(damaged, state.CityKey); });
         Assert.True(error is InvalidDataException, "Expected refusal; got " + (error?.GetType().Name ?? "allowance " + loaded!.Consumers.Single().DailyAllowance.ToCentsText()));

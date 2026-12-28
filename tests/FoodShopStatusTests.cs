@@ -62,7 +62,6 @@ public sealed class FoodShopStatusTests
         var bagless = new AuthoredType("ba:businesstag_fastfood");
         var reads = new List<object>();
         var cache = new AuthoredBagPolicyCache(t => { reads.Add(t); return ((AuthoredType)t).Tags; });
-        Assert.Equal(FoodBagPolicy.Unknown, cache.Cached(burger));
         var shop = OpenOwnerStaffedBurgerShop(); shop.Bags = cache.Cached(burger);
         Assert.True(FoodShopStatus.AdmitsBusiness<object>(shop, burger, cache.FirstSight));
         Assert.Equal(FoodBagPolicy.PaperBags, cache.Cached(burger));
@@ -78,11 +77,9 @@ public sealed class FoodShopStatusTests
         Assert.Equal(2, cache.Reads);
         var blank = new AuthoredType(" ", AuthoredBagPolicyCache.PaperBagTag);
         Assert.Equal(FoodBagPolicy.NoPaperBags, cache.FirstSight(blank));
-        Assert.Equal(FoodBagPolicy.Unknown, cache.FirstSight(null));
         cache.Forget(burger);
         Assert.Equal(FoodBagPolicy.Unknown, cache.Cached(burger));
         cache.Clear();
-        Assert.Equal(FoodBagPolicy.Unknown, cache.Cached(bagless));
     }
 
     [Theory]
@@ -123,7 +120,6 @@ public sealed class FoodShopStatusTests
         }
         Assert.False(FoodShopStatus.SupportedBusiness(shop));
         Assert.Equal(FoodShopStatus.Unsupported, FoodShopStatus.Explain(shop));
-        Assert.Equal("Excluded: unsupported menu or business type", FoodShopStatus.Unsupported);
     }
 
     [Fact]

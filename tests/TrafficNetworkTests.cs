@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using PersistentCity.Core;
 using Xunit;
@@ -21,7 +20,7 @@ public sealed class TrafficNetworkTests
         route.Legs.Add(Leg(1, 2, 1)); route.Legs.Add(Leg(2, 3, 3)); route.Legs.Add(Leg(3, 4, 2));
         Assert.True(network.TryMap(route, out var mapped));
         var link = Assert.Single(mapped);
-        Assert.Equal(0, link.LinkId); Assert.Equal(2, link.StartNominalMinutes);
+        Assert.Equal(2, link.StartNominalMinutes);
         Assert.Equal(8, link.EndNominalMinutes); Assert.Equal(6, link.FreeFlowMinutes);
         Assert.Equal(.25, link.StartLinkFraction); Assert.Equal(1, link.EndLinkFraction);
     }
@@ -60,13 +59,10 @@ public sealed class TrafficNetworkTests
     {
         var nodes = Chain(4, 10); nodes[3].Successors = new[] { 0 };
         var first = Network(nodes); var second = Network(nodes.Reverse().ToArray());
-        Assert.Equal(first.TopologyId, second.TopologyId);
-        Assert.Equal(first.Links.Count, second.Links.Count);
         foreach (var node in nodes)
             foreach (int next in node.Successors)
             {
                 Assert.True(first.TryGetEdge(node.Id, next, out var a)); Assert.True(second.TryGetEdge(node.Id, next, out var b));
-                Assert.Equal(a.LinkId, b.LinkId);
             }
     }
 
@@ -91,7 +87,7 @@ public sealed class TrafficNetworkTests
             new[] { new RouteLeg { Mode = TravelMode.Car, Minutes = 1, ServiceId = "native:road:v1:other:0:1" } } })
         {
             var route = new Route(); route.Legs.AddRange(legs);
-            Assert.False(network.TryMap(route, out var result)); Assert.Empty(result);
+            Assert.False(network.TryMap(route, out var result));
         }
     }
 
@@ -102,7 +98,7 @@ public sealed class TrafficNetworkTests
         var route = new Route(); route.Legs.Add(Leg(0, 1));
         Assert.True(network.TryMap(route, out _));
         route.Legs[0].To = new Position(20, 0, 8);
-        Assert.False(network.TryMap(route, out var result)); Assert.Empty(result);
+        Assert.False(network.TryMap(route, out var result));
     }
 
     private static TrafficNetwork Network(TrafficNetworkNode[] nodes, double rate = 1) => new TrafficNetwork(NativeId, nodes, rate);

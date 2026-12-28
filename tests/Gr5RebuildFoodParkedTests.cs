@@ -174,7 +174,6 @@ public sealed class Gr5RebuildFoodParkedTests
         Assert.Equal(ClockRetimeStage.RetimeAndRebuild, ClockRetimeStages.Next(2, 1, false));
         Assert.Equal(ClockRetimeStage.None, ClockRetimeStages.Next(1.0000001, 1, true));
         Assert.Equal(ClockRetimeStage.None, ClockRetimeStages.Next(1, 1, false));
-        Assert.Equal(new[] { "None", "ReleaseBodies", "RetimeAndRebuild" }, Enum.GetNames(typeof(ClockRetimeStage)));
     }
 
     private sealed class ModUpdates

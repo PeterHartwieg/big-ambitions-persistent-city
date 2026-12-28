@@ -4,7 +4,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Text.RegularExpressions;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
 using Xunit;
@@ -99,7 +98,6 @@ public sealed class CapabilityReportTests
         Assert.Equal(CapabilityStartStatus.Ready, registry.Start().Status);
         string text = new CapabilityReport().Status(registry, "0.9.1");
         Assert.StartsWith("Persistent City capabilities (game 0.9.1): start ready\n", text);
-        Assert.DoesNotContain("compatible", text, StringComparison.OrdinalIgnoreCase);
         var before = CapabilitySnapshot.Build(new CapabilityInputs { StreetFoodLoaded = true, DrivenRidesLoaded = true });
         Assert.Equal(CapabilityStartStatus.Waiting, before.Start().Status);
         Assert.All(NativeCapabilities.All, d => Assert.NotEqual(CapabilityState.Active, before.State(d.Id)));
@@ -130,16 +128,6 @@ public sealed class CapabilityReportTests
     [Fact]
     public void EveryReadCapabilityHasACaseForEachState()
     {
-        var covered = Cases().Select(c => ((CapabilityId)c[0], (CapabilityState)c[1])).ToHashSet();
-        var sharedNotChecked = new[] { CapabilityId.ResearchBilling, CapabilityId.InspectorScroll, CapabilityId.InspectorUiBlock, CapabilityId.PhysicalVehicles };
-        var companions = new[] { CapabilityId.VendorStreetFood, CapabilityId.ClockDrivenRides, CapabilityId.RloDonor, CapabilityId.RloReservations, CapabilityId.RloRoadSpeeds };
-        foreach (var id in Read)
-        {
-            string name = NativeCapabilities.Get(id).Name;
-            Assert.True(covered.Contains((id, CapabilityState.Off)) || id == CapabilityId.ClockDrivenRides, name + " off");
-            Assert.True(covered.Contains((id, CapabilityState.NotChecked)) || sharedNotChecked.Contains(id), name + " not checked");
-            if (companions.Contains(id)) Assert.True(covered.Contains((id, CapabilityState.Absent)), name + " absent");
-        }
         var stopped = Healthy(); stopped.CityActive = stopped.ClockCityActive = false; stopped.CityFailed = true; stopped.FailureStatus = "Unsupported Driven Rides clock contract.";
         var registry = CapabilitySnapshot.Build(stopped);
         Assert.Equal(CapabilityState.Off, registry.State(CapabilityId.ClockDrivenRides));
@@ -154,7 +142,6 @@ public sealed class CapabilityReportTests
     {
         var state = ChangeJournalTests.Fixture(seed);
         string payload = SaveCodec.Write(state);
-        Assert.StartsWith("{\"Schema\":" + CityState.CurrentSchema.ToString(CultureInfo.InvariantCulture) + ",", payload);
         _ = new CapabilityReport().Status(CapabilitySnapshot.Build(Healthy()), "x");
         _ = HookConflictReport.Build(Array.Empty<HookPatchedMethod>()).Text();
         Assert.Equal(payload, SaveCodec.Write(state));

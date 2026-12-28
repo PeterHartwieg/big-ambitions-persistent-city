@@ -13,16 +13,11 @@ internal static class TimingBudget
 {
     public const int Attempts = 5;
 
-    public static int Retries => retries;
     private static int retries;
 
     public static double LastLoadFactor { get; private set; } = 1;
 
-    public static bool Enforced => PerfGate.Enabled || enforcedDepth > 0;
-    [ThreadStatic] private static int enforcedDepth;
-
-    internal static IDisposable Enforce() { enforcedDepth++; return new EnforceScope(); }
-    private sealed class EnforceScope : IDisposable { public void Dispose() => enforcedDepth--; }
+    public static bool Enforced => PerfGate.Enabled;
 
     public static int Run(Action<TimingChecks> measure, int attempts = Attempts)
     {

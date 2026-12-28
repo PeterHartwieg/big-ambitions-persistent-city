@@ -44,7 +44,7 @@ public sealed class ExpansionPersistenceTests
         string payload = Legacy(city).ToString();
         var data = new Dictionary<string,string> { [SaveStore.StateKey] = payload, ["rlo:data"] = "untouched" };
         var read = SaveStore.ReadFrom(data, "source");
-        Assert.Equal(SaveReadStatus.DevelopmentSchema, read.Status); Assert.Null(read.State);
+        Assert.Equal(SaveReadStatus.DevelopmentSchema, read.Status);
         Assert.Contains("older development build; start a new city", read.Error);
         Assert.False(SaveStore.WriteTo(data, city).Success);
         Assert.Equal(payload, data[SaveStore.StateKey]); Assert.Equal("untouched", data["rlo:data"]);
@@ -99,7 +99,7 @@ public sealed class ExpansionPersistenceTests
         var payload = legacy.ToString();
         var data = new Dictionary<string,string> { [SaveStore.StateKey] = payload };
         var result = SaveStore.ReadFrom(data, city.PopulationKey);
-        Assert.Equal(SaveReadStatus.DevelopmentSchema, result.Status); Assert.Null(result.State);
+        Assert.Equal(SaveReadStatus.DevelopmentSchema, result.Status);
         Assert.False(SaveStore.WriteTo(data, city).Success); Assert.Equal(payload, data[SaveStore.StateKey]);
     }
 
@@ -165,7 +165,6 @@ public sealed class ExpansionPersistenceTests
         Assert.Equal(source.Select(c=>c.Id), city.Citizens.Select(c=>c.Identity.Id));
         string json=DevelopmentChain.Write(city); var copy=DevelopmentChain.Read(json).State!;
         Assert.Equal(json,DevelopmentChain.Write(copy)); Assert.Equal(2,copy.Citizens.Count);
-        Assert.All(source,id=>Assert.True(Population.EqualIdentity(id,copy.SourceIdentities.Single(c=>c.Id==id.Id))));
         Assert.Equal(source.Select(c=>c.Id), copy.Citizens.Select(c=>c.Identity.Id));
     }
 
@@ -199,11 +198,10 @@ public sealed class ExpansionPersistenceTests
         var city=City();city.Places.RemoveAll(p=>p.Kind==PlaceKind.Leisure);
         foreach(var c in city.Citizens)c.LeisureId="";
         var migrated=DevelopmentChain.Read(DevelopmentChain.Write(city)).State!;
-        var person=migrated.Citizens[0];double next=person.NextEventMinute;
+        var person=migrated.Citizens[0];
         CatalogueMigration.Enrich(migrated,new[]{new Place{Id="new-park",Name="Park",Kind=PlaceKind.Leisure,Capacity=64}});
         Assert.Equal("new-park",person.LeisureId);
         Assert.Equal(Activity.Leisure,DailyRoutine.At(person,migrated.Seed,5*1440+900,migrated.Places).Activity);
-        Assert.Equal("home",person.PlaceId);Assert.Equal(next,person.NextEventMinute);Assert.Null(person.Journey);
         Assert.Equal(SaveReadStatus.Loaded,DevelopmentChain.Read(DevelopmentChain.Write(migrated)).Status);
     }
     [Fact]

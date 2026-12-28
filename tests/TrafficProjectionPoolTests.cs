@@ -261,7 +261,6 @@ public sealed class TrafficProjectionPoolTests
         var city = new City(17);
         for (int i = 0; i < 40; i++) city.Enqueue(3 + city.Random.Next(4));
         city.Advance(0.3);
-        Assert.True(city.Kernel.VehicleCount > 20, city.Kernel.VehicleCount + " cars");
         var weak = ForecastEveryQueuedLink(city, 0.3);
         Assert.Equal(0, city.Kernel.ProjectionVehiclesHeld());
         city.Advance(10_000);

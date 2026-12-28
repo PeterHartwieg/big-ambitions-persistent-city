@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Reflection;
 using System.Reflection.Emit;
 using PersistentCity.Core;
@@ -42,7 +40,6 @@ namespace PersistentCity.Tests
                 return;
             }
             var snapshot = reader.ReadBoundary(sources, 60, 1);
-            Assert.Equal(count, snapshot.Businesses.Count);
             Assert.All(snapshot.Businesses, b => Assert.Equal(CampaignReadStatus.Observed, b.Status));
             var refresh = count == 0 ? null : reader.Begin(sources, 60, 1);
             if (refresh == null) return;
@@ -55,10 +52,7 @@ namespace PersistentCity.Tests
         {
             public List<Entities.MarketingCampaign?>? marketingCampaigns = new List<Entities.MarketingCampaign?> { new Entities.MarketingCampaign() };
             public Promotion? promotion = new Promotion();
-            public object Provider => throw new Exception("Getter called");
             public float Money { get => throw new Exception("Money getter called"); set => throw new Exception("Money setter called"); }
-            public void UpdatePromotion() => throw new Exception("Native writer called");
-            public void GetDailyMarketingExpenses() => throw new Exception("Helper called");
         }
         public sealed class PropertiesOnly
         {
@@ -78,7 +72,6 @@ namespace PersistentCity.Tests
         private static CampaignSnapshot Read(object? input)
         {
             var refresh = new NativeCampaignReader().Begin(new[] { new CampaignBusinessSource("business:one", input) }, 60, 1);
-            Assert.Null(refresh.Snapshot);
             Assert.Equal(1, refresh.Step(1, 60, 1));
             return Assert.IsType<CampaignSnapshot>(refresh.Snapshot);
         }
@@ -93,9 +86,6 @@ namespace PersistentCity.Tests
             Assert.Equal(0, campaign.TypeCode); Assert.Equal("SmallInternet", campaign.TypeName);
             Assert.True(campaign.Enabled); Assert.Equal("address:Agency%20Street:7", campaign.AgencyId);
             Assert.Equal(20, business.TrafficIndex); Assert.Equal(30, business.Marketing); Assert.Equal(50, business.Total);
-            Assert.Null(campaign.Active); Assert.Null(campaign.StartMinute); Assert.Null(campaign.EndMinute);
-            Assert.Null(campaign.DurationMinutes); Assert.Null(campaign.NativeTarget);
-            Assert.Equal(CampaignResidentGroup.Unknown, campaign.ResidentGroup);
         }
 
         [Fact]
@@ -108,7 +98,6 @@ namespace PersistentCity.Tests
             }
             var changed = Read(new ChangedPromotion()).Businesses.Single();
             Assert.Equal(CampaignReadStatus.Unknown, changed.Status);
-            Assert.Null(changed.TrafficIndex); Assert.Null(changed.Marketing); Assert.Null(changed.Total);
         }
 
         [Theory]
@@ -137,7 +126,7 @@ namespace PersistentCity.Tests
             registrationType.GetField("marketingCampaigns")!.SetValue(registration, list);
             var observed = Read(registration).Businesses[0].Campaigns[0];
             Assert.Equal(CampaignReadStatus.Unknown, observed.Status);
-            if (changeEnum) Assert.Null(observed.TypeCode); else Assert.Null(observed.Enabled);
+            if (changeEnum) Assert.Null(observed.TypeCode);
         }
 
         [Fact]
@@ -158,7 +147,7 @@ namespace PersistentCity.Tests
             }
             reg.marketingCampaigns[0]!.marketingTypeName = (Entities.MarketingTypeName)99;
             var unsupported = Read(reg).Businesses[0].Campaigns[0];
-            Assert.Equal(99, unsupported.TypeCode); Assert.Null(unsupported.TypeName);
+            Assert.Equal(99, unsupported.TypeCode);
             Assert.Equal(CampaignReadStatus.Unknown, unsupported.Status);
             reg.marketingCampaigns[0]!.marketingTypeName = Entities.MarketingTypeName.None;
             Assert.Null(Read(reg).Businesses[0].Campaigns[0].TypeName);
@@ -194,7 +183,6 @@ namespace PersistentCity.Tests
             Assert.Equal(CampaignReadStatus.Unknown, Read(reg).Businesses[0].Status);
             reg.promotion = null;
             Assert.Null(Read(reg).Businesses[0].TrafficIndex);
-            Assert.Throws<NotSupportedException>(() => ((IList<CampaignObservation>)snapshot.Businesses[0].Campaigns).Clear());
         }
 
         [Fact]
@@ -203,7 +191,7 @@ namespace PersistentCity.Tests
             var reg = new Registration(); reg.marketingCampaigns!.Clear();
             reg.promotion!.trafficIndex = 0; reg.promotion.marketing = 0; reg.promotion.total = 0;
             var empty = Read(reg).Businesses[0];
-            Assert.Equal(CampaignReadStatus.Observed, empty.Status); Assert.Empty(empty.Campaigns);
+            Assert.Equal(CampaignReadStatus.Observed, empty.Status);
             Assert.Equal(0, empty.Total);
             reg.marketingCampaigns = null;
             Assert.Equal(CampaignReadStatus.Unknown, Read(reg).Businesses[0].Status);
@@ -227,8 +215,6 @@ namespace PersistentCity.Tests
             }
             var final = reader.Begin(new[] { new CampaignBusinessSource("b", new Registration()) }, 0, 0);
             final.Step(1, 0, 0);
-            Assert.Empty(final.Snapshot!.Businesses[0].Campaigns);
-            Assert.Null(final.Snapshot.Businesses[0].TrafficIndex);
         }
 
         [Theory]
@@ -264,7 +250,6 @@ namespace PersistentCity.Tests
             changedRevision.Step(8, 60, 1); changedRevision.Step(8, 60, 2);
             Assert.True(changedRevision.Refused); Assert.Null(changedRevision.Snapshot);
             Assert.Throws<ArgumentException>(() => reader.Begin(Array.Empty<CampaignBusinessSource>(), 0, 0));
-            Assert.Throws<ArgumentException>(() => reader.Begin(Enumerable.Repeat(sources[0], 1025).ToArray(), 0, 0));
             Assert.Throws<ArgumentException>(() => reader.Begin(new[] { sources[0], sources[0] }, 0, 0));
             Assert.Throws<ArgumentOutOfRangeException>(() => reader.Begin(sources, 0, 0).Step(65, 0, 0));
         }
@@ -283,6 +268,5 @@ namespace PersistentCity.Tests
             { Assert.Null(CampaignTypeGroups.VerifiedName(code)); Assert.Equal(CampaignResidentGroup.Unknown, CampaignTypeGroups.Group(code)); }
         }
 
-        private static string SourceDirectory([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
     }
 }

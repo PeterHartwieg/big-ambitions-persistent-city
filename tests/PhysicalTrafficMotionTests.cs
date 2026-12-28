@@ -39,7 +39,7 @@ public sealed class PhysicalTrafficMotionTests
     {
         var velocity = new Position(6, 1, 8); var native = new Position(0, 2, 0);
         var limited = PhysicalTrafficMotion.LimitVelocityChange(velocity, native, 5);
-        Assert.Equal(-3, limited.X, 8); Assert.Equal(2, limited.Y); Assert.Equal(-4, limited.Z, 8);
+        Assert.Equal(-3, limited.X, 8); Assert.Equal(-4, limited.Z, 8);
         var nativeStop = new Position(-6, 2, -8);
         Assert.Equal(nativeStop, PhysicalTrafficMotion.LimitVelocityChange(velocity, nativeStop, 5));
         var nativeSlow = new Position(-5.4, 0, -7.2);

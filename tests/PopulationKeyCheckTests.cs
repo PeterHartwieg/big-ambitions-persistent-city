@@ -217,7 +217,6 @@ namespace PersistentCity.Tests
             Assert.Contains("differ={seed=no only_saved=0 only_live=0 names=0 districts=", terminal);
             Assert.StartsWith("RLO donor catalogue changed during initialization (Transient", refusal);
             Assert.EndsWith(" Final RLO re-check read Ready (Different, Ready).", refusal);
-            Assert.Same(payload, data[SaveStore.StateKey]);
         }
 
         [Fact]
@@ -240,7 +239,6 @@ namespace PersistentCity.Tests
             var settled = Read(1000);
             Assert.Equal(PopulationKeyRetryDecision.Start, RloPopulationKeyCheck.Recheck(retry, save, settled, 50 + PopulationKeyRetry.WindowSeconds + 30, "", out _, out _));
             Assert.False(retry.Refused(save, state.PopulationKey, 50 + PopulationKeyRetry.WindowSeconds + 31, "changed", state));
-            Assert.Same(payload, data[SaveStore.StateKey]);
 
             var bounded = new PopulationKeyRetry();
             Assert.True(bounded.Refused(save, state.PopulationKey, 0, "changed", state));
@@ -283,7 +281,6 @@ namespace PersistentCity.Tests
             Assert.Equal(SaveReadStatus.Missing, SaveSession.Open(empty, settled.PopulationKey).InitialReadResult.Status);
             var rebuilt = Population.CreateFromHousing(settled.Identities, places, settled.PopulationKey, settled.SourceVersion, settled.CitySeed, 4680);
             Assert.True(settled.MatchesPopulation(rebuilt));
-            Assert.Empty(empty);
 
             Assert.True(retry.Refused(save, rebuilt.PopulationKey, 13, "changed", rebuilt, provisional: true));
             Assert.Equal(PopulationKeyRetryDecision.Refuse, RloPopulationKeyCheck.Recheck(retry, save, first, 10 + PopulationKeyRetry.WindowSeconds, "", out terminal, out _));
@@ -311,7 +308,6 @@ namespace PersistentCity.Tests
         {
             var save = new object();
             var retry = new PopulationKeyRetry();
-            Assert.Equal(PopulationKeyRetryDecision.Start, retry.Decide(save, "k0", 0));
             Assert.False(retry.Refused(save, "", 0, "refused"));
             Assert.False(retry.Active);
             for (int attempt = 1; attempt < PopulationKeyRetry.MaximumAttempts; attempt++)

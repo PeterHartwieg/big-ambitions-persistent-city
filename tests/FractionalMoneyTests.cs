@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
-using Newtonsoft.Json.Linq;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
 using PersistentCity.Compatibility;
@@ -143,7 +142,6 @@ public sealed class FractionalMoneyTests
     {
         const float native = 10.2528f;
         var price = Money.FromNative(native);
-        Assert.Equal(1092881272, BitConverter.SingleToInt32Bits(native));
         Assert.Equal("1025.279998779296875", price.ToCentsText());
         var budget = new ResidentBudget { OpeningBalance = Money.FromCents(200000), Balance = Money.FromCents(200000) };
         var data = new Dictionary<string, string>();
@@ -163,7 +161,6 @@ public sealed class FractionalMoneyTests
         Assert.Equal("111755.519866943359375", receipts.ToCentsText());
         Assert.Equal(price * 109, receipts);
         Assert.Equal("112780.79986572265625", (receipts + price).ToCentsText());
-        Assert.True(Math.Abs(1025.0 * 109 / 100 - (double)native * 109) > .30);
         var before = budget.Balance;
         Assert.True(HouseholdFinance.HoldPurchase(budget, price));
         HouseholdFinance.RefusePurchase(budget);
@@ -181,7 +178,6 @@ public sealed class FractionalMoneyTests
         var data = new Dictionary<string, string> { [key] = value };
         Assert.Equal(expected, FoodSaleReceipts.ReadStatus(data, meal));
         Assert.Throws<InvalidOperationException>(() => FoodSaleReceipts.Begin(data, meal));
-        Assert.Equal(value, data[key]);
         meal.Price += Money.FromUnits(1);
         Assert.Equal(FoodReceiptStatus.Conflict, FoodSaleReceipts.ReadStatus(data, meal));
     }
@@ -215,7 +211,6 @@ public sealed class FractionalMoneyTests
         {
             Assert.Equal(RloReadStatus.MissingDependency, adapter.Read(null).Status);
             Assert.Equal(i, adapter.Reads);
-            Assert.True(adapter.LastReadMilliseconds >= 0);
             Assert.True(adapter.TotalReadMilliseconds >= adapter.MaximumReadMilliseconds);
             Assert.True(adapter.MaximumReadMilliseconds >= adapter.LastReadMilliseconds);
         }

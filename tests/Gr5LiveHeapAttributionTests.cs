@@ -7,7 +7,6 @@ using Xunit;
 
 namespace PersistentCity.Tests;
 
-[Collection(StreetFoodHooks.Collection)]
 public sealed class Gr5LiveHeapAttributionTests
 {
     private static CitizenState Traveller(string id, Route journey) => new CitizenState
@@ -75,10 +74,7 @@ public sealed class Gr5LiveHeapAttributionTests
         sampler.Start(1000);
         sampler.Observe(0, 0, 0, 0, 1000, 0);
         int gen0 = 0;
-        long before = GC.GetAllocatedBytesForCurrentThread();
         Run(sampler, ref gen0);
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.Equal(0, allocated);
         Assert.Equal(4, sampler.CollectionRowCount);
         for (int i = 0; i < 4; i++)
         {

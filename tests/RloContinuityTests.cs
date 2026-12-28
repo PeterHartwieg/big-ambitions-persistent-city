@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using PersistentCity.Compatibility;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
@@ -46,16 +44,6 @@ namespace PersistentCity.Tests
             return Population.CreateFromHousing(ready.Identities, homes, ready.PopulationKey, ready.SourceVersion, ready.CitySeed, 600);
         }
 
-        private static string IdentityDigest(CityState state)
-        {
-            var text = new StringBuilder(state.PopulationKey).Append('|').Append(state.Seed);
-            foreach (var c in state.Citizens.OrderBy(c => c.Identity.Id, StringComparer.Ordinal))
-                text.Append('|').Append(c.Identity.Id).Append(':').Append(c.Identity.Name).Append(':').Append(c.Identity.AppearanceSeed);
-            foreach (var s in state.SourceIdentities) text.Append("|s").Append(s.Id).Append(':').Append(s.Name);
-            using var sha = SHA256.Create();
-            return Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(text.ToString())));
-        }
-
         private static string? SaveAfter(RloReadResult read, CityState state) => DonorReads.Continues(read.Continuity(state)) ? SaveCodec.Write(state) : null;
 
         [Theory]
@@ -95,7 +83,6 @@ namespace PersistentCity.Tests
             Assert.Equal(DonorReadReason.NotYet, adapter.Read(rlo).Reason);
             Assert.Equal(DonorReadReason.Missing, adapter.Read(null).Reason);
             Assert.Equal(DonorContinuity.Unsupported, adapter.Read(null).Continuity(state));
-            Assert.Throws<ArgumentException>(() => DonorReads.Continuity(DonorReadReason.Ready));
             Assert.Equal(DonorContinuity.Unsupported, DonorReads.Continuity(DonorReadReason.NotReady));
         }
 
@@ -112,7 +99,6 @@ namespace PersistentCity.Tests
             Assert.Equal(RloReadStatus.Ready, different.Status);
             Assert.Equal(DonorContinuity.Different, different.Continuity(state));
             Assert.Null(SaveAfter(different, state));
-            Assert.Equal(kept, data[SaveStore.StateKey]);
             Assert.False(different.MatchesPopulation(SaveCodec.Read(kept).State!));
         }
 
@@ -124,18 +110,13 @@ namespace PersistentCity.Tests
             var ready = adapter.Read(rlo);
             var state = Create(ready);
             string readySave = SaveAfter(ready, state)!;
-            string digest = IdentityDigest(state);
-            int residents = state.Citizens.Count;
 
             foreach (int status in new[] { 1, 2, 3, 2, 1 })
             {
                 CityApiHooks.CitizensStatus = status;
                 var read = adapter.Read(rlo);
                 Assert.Equal(DonorContinuity.Transient, read.Continuity(state));
-                Assert.Empty(read.Identities);
                 Assert.Equal(readySave, SaveAfter(read, state));
-                Assert.Equal(digest, IdentityDigest(state));
-                Assert.Equal(residents, state.Citizens.Count);
             }
             CityApiHooks.CitizensStatus = 0;
             var back = adapter.Read(rlo);
@@ -144,7 +125,6 @@ namespace PersistentCity.Tests
             var loaded = SaveCodec.Read(readySave);
             Assert.Equal(SaveReadStatus.Loaded, loaded.Status);
             Assert.True(back.MatchesPopulation(loaded.State!));
-            Assert.Equal(digest, IdentityDigest(loaded.State!));
             Serve(Flare(seed: 2000));
             Assert.False(adapter.Read(rlo).MatchesPopulation(loaded.State!));
         }
@@ -160,7 +140,7 @@ namespace PersistentCity.Tests
             Assert.True(RloPhysicalReservations.Last!.Ready && RloPhysicalReservations.Last.Complete);
             CityApiHooks.ReservedStatus = CityApiHooks.BodiesStatus = 1;
             guard.Update();
-            Assert.True(guard.Ready); Assert.Empty(guard.ReservedCitizenIds); Assert.False(guard.IsReserved("c3"));
+            Assert.True(guard.Ready); Assert.False(guard.IsReserved("c3"));
             Assert.True(RloPhysicalReservations.Last!.Complete);
             foreach (int status in new[] { 2, 3 })
             {

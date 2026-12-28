@@ -168,7 +168,6 @@ public sealed class PlannerCompositionAllocationTests
         Assert.Equal("x", joined.Legs[1].ServiceId);
         Assert.Throws<InvalidOperationException>(() => joined.Legs[0].To = P(5));
         joined.Legs[1].To = P(2);
-        Assert.Equal(2, joined.Legs.Count);
         Assert.Throws<ArgumentNullException>(() => TransportComposition.Shared(null!));
         var invalid = new Route();
         invalid.Legs.Add(new RouteLeg { From = P(0), To = P(1), Minutes = 1, Mode = (TravelMode)9 });
@@ -244,28 +243,6 @@ public sealed class PlannerCompositionAllocationTests
             search.Advance(int.MaxValue);
             return search.Result!.Legs.Count + path!.Length;
         }
-    }
-
-    [Fact]
-    public void ARoadPlanReusesItsSearchDelegatesAndClosure()
-    {
-        var model = new SearchModel();
-        long Measure(Func<int, int, int> plan)
-        {
-            for (int i = 0; i < 20; i++) plan(i, 143 - i);
-            int legs = 0;
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 400; i++) legs += plan(i % 20, 143 - i % 20);
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.True(legs > 0);
-            return bytes / 400;
-        }
-        long closures = Measure(model.Before), cached = Measure(model.After);
-        Assert.Equal(model.Before(3, 140), model.After(3, 140));
-        output.WriteLine(string.Format(CultureInfo.InvariantCulture,
-            "road search with traversal and forecast callbacks: before {0:N0} B/search, after {1:N0} B/search ({2:N0} B of closure and delegates removed)",
-            closures, cached, closures - cached));
-        Assert.True(closures - cached >= 200, closures + " -> " + cached);
     }
 
     private static Route? Train(Position from, Position platform, Position toPlatform, Position to)

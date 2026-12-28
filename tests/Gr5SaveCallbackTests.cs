@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
@@ -7,11 +6,12 @@ using Xunit;
 
 namespace PersistentCity.Tests;
 
+[Collection(LargeFixtures.Collection)]
 public sealed class Gr5SaveCallbackTests
 {
     private static (CityState State, CitySimulator Simulator) City()
     {
-        var (state, _) = TravelTimingMaximumRouteTests.RigScaleCity(TravelTimingMaximumRouteTests.FixtureLinks);
+        var (state, _) = TravelTimingMaximumRouteTests.RigScaleCity(TravelTimingMaximumRouteTests.FixtureLinks, 500);
         var simulator = new CitySimulator(state, new NoRoutes());
         simulator.AdvanceTo(state.Minute + 0.25, int.MaxValue);
         return (state, simulator);

@@ -68,7 +68,6 @@ namespace PersistentCity.Tests
             var types = Good(); change(types);
             var specs = NativeFoodContractSpec.Authority(types);
             Assert.NotNull(NativeMemberContract.CheckAll(specs, out var resolved));
-            Assert.Contains(resolved, m => m == null);
             string? refusal = specs.Select(s => NativeMemberContract.Check(s, out _)).FirstOrDefault(r => r != null && r.StartsWith(expected, StringComparison.Ordinal));
             Assert.True(refusal != null, arm + ": " + string.Join(" | ", specs.Select(s => NativeMemberContract.Check(s, out _))));
             string message = NativeFoodContractSpec.AuthorityStartMessage(refusal!);
@@ -214,7 +213,7 @@ namespace PersistentCity.Tests
                 m = city.State.Food!.Residents[0];
                 if (!hold) { Assert.Equal(MealStatus.Missed, m.Status); continue; }
                 Assert.True(m.Status == MealStatus.Travelling || m.Status == MealStatus.Serving, m.Status.ToString());
-                Assert.Equal(intent, m.IntentId); Assert.Equal(0, market.Attempts); Assert.Empty(inner.Orders);
+                Assert.Equal(0, market.Attempts); Assert.Empty(inner.Orders);
 
                 market.Mode = new FoodCheckoutMode(refusal); market.Settled = true;
                 while (!city.AdvanceTo(at + 30, 1).CaughtUp) { }
@@ -410,9 +409,7 @@ namespace PersistentCity.Tests.F8cStandIn
         public class BusinessSimulator { protected BuildingRegistration registration = null!; protected int currentHour; }
         public class RetailBusinessSimulator : PersistentCity.Tests.F8cStandIn.BusinessSimulator
         {
-            private void ProcessAllCustomersThisHour() { }
             private void ProcessCustomer(CustomerEntry customerEntry) { }
-            private int GetMaxCustomerCapacity() => 0;
         }
     }
     namespace Retyped

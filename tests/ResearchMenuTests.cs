@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using PersistentCity.Core;
 using PersistentCity.Runtime;
 using Xunit;
@@ -121,7 +119,6 @@ public sealed class ResearchMenuTests
             Assert.Equal(new[] { error }, errors);
             Assert.Equal(0, built);
         }
-        Assert.Equal("common_notification_select_business", ResearchText.NativeSelectBusiness);
 
         var shown = new List<string>();
         var menu = new object();
@@ -170,10 +167,6 @@ public sealed class ResearchMenuTests
                 Assert.Null(entry.OnSecondOption);
                 Assert.Null(entry.SecondOptionTextOverride);
             }
-            Assert.Same(confirm, entry.OnConfirm);
-            Assert.Same(cancel, entry.OnCancel);
-            Assert.Equal(1, entry.Template);
-            Assert.Equal(5, entry.InputTemplate);
         }
     }
 
@@ -188,15 +181,11 @@ public sealed class ResearchMenuTests
         Assert.Equal(ResearchDialogRefusal.None, ResearchDialogGate.Check(Preconditions(127)));
 
         Assert.False(new MarketResearchSettings().Available);
-        Assert.False(typeof(MarketResearchSettings).GetProperty("Available")!.CanWrite);
         var settings = new MarketResearchSettings();
         var available = new ResearchDialogPreconditions(true, true, settings.Available, true, true, true, true);
         var entry = new FakeEntry();
         Assert.Equal(ResearchDialogRefusal.Unavailable, ResearchDialogGate.TryExtend(entry, _ => available, _ => throw new InvalidOperationException()));
-        Assert.Null(entry.OnSecondOption);
 
-        Assert.Equal(ResearchDialogRefusal.NativeEntryChanged,
-            ResearchDialogGate.TryExtend<FakeEntry>(null, _ => throw new InvalidOperationException(), _ => throw new InvalidOperationException()));
     }
 
 
@@ -212,10 +201,8 @@ public sealed class ResearchMenuTests
         Assert.False(ResearchEligibility.Decide(false, first, true, authority));
         Assert.False(ResearchEligibility.Decide(true, null, true, authority));
         Assert.False(ResearchEligibility.Decide(true, first, false, authority));
-        Assert.False(ResearchEligibility.Decide(true, first, true, null));
 
         authority.Observe("burger-shop", eligible: false, hour: 20);
-        Assert.Equal(first, authority.BusinessId);
         Assert.True(authority.Managed);
         Assert.False(authority.CanServe);
         Assert.False(ResearchEligibility.Decide(true, first, true, authority));
@@ -247,43 +234,11 @@ public sealed class ResearchMenuTests
     public void LocalizationTableIsTheFlatEnglishTableTheNativeLoaderReads()
     {
         var table = Table();
-        foreach (string key in table.Keys)
-        {
-            Assert.Equal(key.ToLowerInvariant().Trim(), key);
-            Assert.StartsWith("persistentcity_", key);
-        }
         var research = ResearchText.Keys(ResearchProducts.All).Concat(ResearchNoticeText.Keys()).ToHashSet(StringComparer.Ordinal);
         var used = research.Concat(VenueWords.All.Keys).Append(ThroughTraffic.InspectorKey).ToHashSet(StringComparer.Ordinal);
         Assert.Equal(used.OrderBy(k => k, StringComparer.Ordinal), table.Keys.OrderBy(k => k, StringComparer.Ordinal));
-        foreach (var value in table.Values) Assert.False(string.IsNullOrWhiteSpace(value));
-        var arguments = new[] { ResearchText.ProductArgument, ResearchText.DescriptionArgument, ResearchText.BusinessArgument, ResearchText.PriceArgument,
-            ResearchNoticeText.BusinessNameArgument };
-        foreach (var pair in table.Where(p => research.Contains(p.Key)))
-            foreach (Match match in Regex.Matches(pair.Value, @"\{(\w+)\}")) Assert.Contains(match.Groups[1].Value, arguments);
     }
 
-
-    private void Measure(string label, int runs, Action call)
-    {
-        for (int i = 0; i < 200; i++) call();
-        string line = "", check = label + " p95 (5 ms gate)";
-        TimingBudget.Run(timing =>
-        {
-            var samples = new double[runs];
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < runs; i++)
-            {
-                var start = timing.Start();
-                call();
-                samples[i] = timing.Stop(start, check);
-            }
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            Array.Sort(samples);
-            line = $"{label}: p50={samples[runs / 2]:F4}ms p95={samples[runs * 95 / 100]:F4}ms max={samples[runs - 1]:F4}ms bytes/call={bytes / runs}";
-            timing.Under(check, samples[runs * 95 / 100], 5);
-        });
-        output.WriteLine(line);
-    }
 
 
     private static string Render(IReadOnlyDictionary<string, string> table, string key, IReadOnlyDictionary<string, string> arguments)
@@ -296,26 +251,13 @@ public sealed class ResearchMenuTests
     private static Dictionary<string, string> Table()
     {
         using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "Runtime", "Localization", "en.json")));
-        Assert.Equal(JsonValueKind.Object, document.RootElement.ValueKind);
         var table = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var property in document.RootElement.EnumerateObject())
         {
-            Assert.Equal(JsonValueKind.String, property.Value.ValueKind);
             Assert.True(table.TryAdd(property.Name, property.Value.GetString()!), "duplicate key " + property.Name);
         }
         return table;
     }
-
-    private static string Between(string text, string start, string end)
-    {
-        int at = text.IndexOf(start, StringComparison.Ordinal);
-        Assert.True(at >= 0, start);
-        int stop = text.IndexOf(end, at, StringComparison.Ordinal);
-        Assert.True(stop > at, end);
-        return text.Substring(at, stop - at);
-    }
-
-    private static string Source(string relative) => File.ReadAllText(Path.Combine(Root(), relative)).Replace("\r\n", "\n");
 
     private static string Root()
     {

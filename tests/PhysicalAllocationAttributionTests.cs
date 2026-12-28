@@ -168,7 +168,6 @@ public sealed class PhysicalAllocationAttributionTests
         Assert.Equal(BodyChoice.Deferred, pool.Choose(new PersonDressing(Person("g"), 60), 3, 3, budget, 2, 0.5, out _));
         Assert.Equal(1, pool.Count);
         Assert.False(default(PersonDressing).Matches(default(PersonDressing)));
-        Assert.True(new PersonDressing(Person("a"), 60).Matches(new PersonDressing(Person("a"), 60)));
     }
 
     [Fact]

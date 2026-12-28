@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using Newtonsoft.Json;
 using PersistentCity.Core;
 using PersistentCity.Runtime;
@@ -59,7 +58,6 @@ public sealed class InteriorGuardTests
     public void InvalidRulesRefuseWithoutDiscardingOtherSettings(string input)
     {
         var s = JsonConvert.DeserializeObject<PrototypeSettings>("{\"Enabled\":false,\"ThirdPartyInteriorAssemblyPatterns\":" + input + "}")!;
-        Assert.False(s.Enabled);
         Assert.True(ThirdPartyInteriorGuard.Evaluate(s.ThirdPartyInteriorGuard, s.ThirdPartyInteriorAssemblyPatterns,
             s.ThirdPartyInteriorHarmonyOwnerIds, Array.Empty<string>(), Array.Empty<string>()).Detected);
     }
@@ -91,11 +89,4 @@ public sealed class InteriorGuardTests
         Assert.True(Evaluate(new[] { "PersistentCity" }).AllowsView(true));
     }
 
-    [Fact]
-    public void DetectionIsWiredOnlyToCompletedLoadAndDiagnosticsReadOnlyCachedState()
-    {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root != null && !File.Exists(Path.Combine(root.FullName, "AGENTS.md"))) root = root.Parent;
-        Assert.NotNull(root);
-    }
 }

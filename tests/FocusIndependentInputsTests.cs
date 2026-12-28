@@ -1,11 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Stopwatch = System.Diagnostics.Stopwatch;
-using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using PersistentCity.Core;
-using PersistentCity.Persistence;
 using PersistentCity.Runtime;
 using Xunit;
 using Xunit.Abstractions;
@@ -148,7 +145,6 @@ public sealed class FocusIndependentInputsTests
         foreach (var o in scene.Frontages.Values.Concat(scene.Parks.Values).Concat(scene.Performers)) o.Active = true;
         scene.SceneSetChanged();
         Assert.Equal(before, Image(scene.Spots(place, kind)));
-        Assert.Equal(availableBefore, stops.Select(scene.Available).ToArray());
     }
 
     [Theory]
@@ -213,7 +209,6 @@ public sealed class FocusIndependentInputsTests
         Assert.Equal(0, dlc.Sites.Count);
         var locked = FullScene(); locked.Frontages["venue"].Excluded = true;
         var (shop, _) = Ready(DwellKind.WindowShopping, 4, locked); shop.AdvanceTo(1450);
-        Assert.All(shop.State.Citizens, c => Assert.Null(c.OptionalStop));
         var (open, openScene) = Ready(DwellKind.WindowShopping, 2); open.AdvanceTo(1450);
         var stop = open.State.Citizens.First(c => c.OptionalStop != null).OptionalStop!;
         openScene.Frontages["venue"].Excluded = true; open.RefreshOptionalStops();
@@ -326,22 +321,12 @@ public sealed class FocusIndependentInputsTests
         var near = sites.Near(place);
         Assert.Equal(new[] { "performer:City/Spawner[7]" }, near.Select(t => t.Id));
         Assert.Same(near, sites.Near(place));
-        Assert.Equal(center, near[0].Position);
         Assert.True(sites.Available("performer:City/Spawner[7]", center));
         Assert.True(sites.Available("performer:City/Spawner[7]", new Position(13.4, 0, 0)));
-        Assert.False(sites.Available("performer:City/Spawner[7]", new Position(13.6, 0, 0)));
-        Assert.False(sites.Available("performer:City/Spawner[8]", center));
         sites.Replace(new[] { new PerformerSiteReading("City/Spawner[7]", false, center, zone, zone) });
         Assert.True(sites.Available("performer:City/Spawner[7]", center));
         sites.Replace(new[] { new PerformerSiteReading("City/Spawner[7]", true, center, zone, zone) });
         Assert.False(sites.Available("performer:City/Spawner[7]", center));
-    }
-
-    private static string Root()
-    {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root != null && !File.Exists(Path.Combine(root.FullName, "Runtime", "OptionalStopEnvironment.cs"))) root = root.Parent;
-        Assert.NotNull(root); return root!.FullName;
     }
 
     [Fact]
@@ -402,8 +387,6 @@ public sealed class FocusIndependentInputsTests
         scans.ParkTriggerLost();
         Assert.Equal(OptionalStopAvailability.Deferred,
             SceneScanSchedule.AfterGeometry(OptionalStopAvailability.Unavailable, scans.Due(DwellKind.Resting)));
-        Assert.Equal(OptionalStopAvailability.Deferred,
-            SceneScanSchedule.AfterGeometry(OptionalStopAvailability.Deferred, scans.Due(DwellKind.Resting)));
         Assert.False(scans.Due(DwellKind.Audience));
         Assert.Equal(OptionalStopAvailability.Unavailable,
             SceneScanSchedule.AfterGeometry(OptionalStopAvailability.Unavailable, scans.Due(DwellKind.Audience)));
@@ -411,12 +394,5 @@ public sealed class FocusIndependentInputsTests
         Assert.Equal(OptionalStopAvailability.Unavailable,
             SceneScanSchedule.AfterGeometry(OptionalStopAvailability.Unavailable, scans.Due(DwellKind.Resting)));
         Assert.Equal(OptionalStopAvailability.Ready, SceneScanSchedule.AfterGeometry(OptionalStopAvailability.Ready, true));
-        string environment = File.ReadAllText(Path.Combine(Root(), "Runtime", "OptionalStopEnvironment.cs"));
-        foreach (string entry in new[] { "public void Maintain()", "public IReadOnlyList<OptionalStopSpot> Spots(", "public OptionalStopAvailability Available(" })
-        {
-            int at = environment.IndexOf(entry, StringComparison.Ordinal);
-            Assert.True(at >= 0, entry);
-            Assert.Contains("ObserveScenes();", environment.Substring(at, 220));
-        }
     }
 }

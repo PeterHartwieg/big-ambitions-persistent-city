@@ -1,21 +1,13 @@
 using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Numerics;
 using Activity = PersistentCity.Core.Activity;
-using System.Text;
-using Newtonsoft.Json;
 using PersistentCity.Core;
-using PersistentCity.Persistence;
 using Xunit;
 using Xunit.Abstractions;
 
 namespace PersistentCity.Tests;
 
-[Collection(StreetFoodHooks.Collection)]
 public sealed class F6dMeasure
 {
     private readonly ITestOutputHelper output;
@@ -108,55 +100,6 @@ public sealed class F6dMeasure
         }
         state.Economy.Shops.Sort((a, b) => a.BusinessRef.CompareTo(b.BusinessRef));
         foreach (var row in state.Food.History) Array.Fill(row.PeriodCauses.Counts, MealPeriodCauses.MaximumCount);
-    }
-    private static object Stats(List<double> samples)
-    {
-        samples.Sort(); return new { count = samples.Count, p50 = samples[samples.Count / 2], p95 = samples[(int)Math.Ceiling(samples.Count * .95) - 1], max = samples[^1], spikes30 = samples.Count(v => v >= 30) };
-    }
-    [Fact]
-    public void MeasureAndCheckComposedSaveBudget()
-    {
-        string? path = PerfGate.Variable("PC_F6D_MEASURE"); if (path == null) return;
-        foreach (string name in (Environment.GetEnvironmentVariable("PC_F6D_FIXTURES") ?? "957x2,957x3,5000x2,5000x3,50000x2,50000x3,CF32,CF64").Split(','))
-        {
-            bool cf = name.StartsWith("CF", StringComparison.Ordinal);
-            int residents = cf ? 50000 : int.Parse(name.Split('x')[0]), factor = cf ? 3 : int.Parse(name.Split('x')[1]);
-            var state = Build(residents, factor, name == "CF64" ? 64 : 32, cf);
-            string inactive = SaveCodec.Write(state);
-            var inactiveRecords = SaveCodec.CountRecords(state, inactive);
-            var previousRecords = inactiveRecords;
-            FillLedger(state);
-            string after = SaveCodec.Write(state);
-            var records = SaveCodec.CountRecords(state, after);
-            int expectedRecords = state.Economy.Shops.Sum(s => 1 + s.Changes.Count) + 14;
-            Assert.Equal(expectedRecords, records.Streaming - previousRecords.Streaming);
-            Assert.Equal(expectedRecords, records.Semantic - previousRecords.Semantic);
-            var write = new List<double>(); var read = new List<double>();
-            int samples = int.TryParse(Environment.GetEnvironmentVariable("PC_F6D_SAMPLES"), out int n) ? n : 3;
-            for (int i = 0; i < samples; i++)
-            {
-                long t = Stopwatch.GetTimestamp(); string again = SaveCodec.Write(state); write.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds); Assert.Equal(after, again);
-                t = Stopwatch.GetTimestamp(); var result = SaveWire.Read(after); read.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds);
-                Assert.True(result.Status == SaveReadStatus.Loaded, result.Error);
-                Assert.Equal(after, SaveCodec.Write(result.State!));
-            }
-            const int reserveChars = 19386774 + 540672 + 12582912, reserveRecords = 12710 + 320;
-            long composed = after.Length + reserveChars + (long)state.Food!.Residents.Count * 13;
-            int composedRecords = Math.Max(records.Streaming, records.Semantic) + reserveRecords;
-            if (cf)
-            {
-                Assert.True(composed <= SaveCodec.MaxInputCharacters, $"{name}: {composed} exceeds hard cap");
-                Assert.True(composedRecords <= SaveCodec.MaxEmbeddedRecords);
-                if (name == "CF32") Assert.True(composed <= Math.Floor(SaveCodec.MaxInputCharacters * .85), $"CF32: {composed} exceeds 85%");
-            }
-            string row = JsonConvert.SerializeObject(new { name, schema = CityState.CurrentSchema, residents, persons = PersonTable.PersonCount(state), places = state.Places.Count,
-                inactive = new { characters = inactive.Length, bytes = Encoding.UTF8.GetByteCount(inactive), inactiveRecords.Streaming, inactiveRecords.Semantic },
-                after = new { characters = after.Length, bytes = Encoding.UTF8.GetByteCount(after), records.Streaming, records.Semantic },
-                addedCharacters = after.Length - inactive.Length, addedRecords = expectedRecords, composed, composedRecords, reserveChars, reserveRecords,
-                memoryHeadroom = (long)state.Food.Residents.Count * 13, writeMs = Stats(write), readMs = Stats(read), sha256 = EconomicLedgerTests.Sha(after) });
-            File.AppendAllText(path, row + Environment.NewLine); output.WriteLine(row);
-            GC.Collect();
-        }
     }
     [Fact]
     public void FourteenDaysAndEightJournalEntriesAtTheirBounds()

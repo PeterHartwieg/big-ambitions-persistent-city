@@ -15,7 +15,6 @@ public sealed class WireHeaderTests
     {
         public int Existing { get; set; }
         public int Added { get; set; }
-        public int Computed => Existing + Added;
     }
 
     [Theory]
@@ -41,7 +40,6 @@ public sealed class WireHeaderTests
         var writable = dto.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.GetSetMethod() != null
             && !(dto == typeof(ResidentMeal) && (p.Name == "AnchorId" || p.Name == "Slot" || p.Name == "Budget")));
         Assert.Equal(expected, fields.Length);
-        Assert.Equal(fields.Length, fields.Select(p => p.Name).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(writable.Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal), fields.Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
     }
 

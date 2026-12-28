@@ -13,8 +13,6 @@ internal static class F7cFixtures
         "representative-5000x2", "fresh-5000x3", "rush-5000x2", "representative-50000x2", "fresh-50000x3",
     };
 
-    public static readonly string[] Unit = { "representative-957x2", "fresh-957x3", "saturated-957x3", "encoding-max", "rush-957x2" };
-
     public sealed class Built
     {
         public Built(CitySimulator city, RepresentativeFixture.Routes routes) { City = city; Routes = routes; }

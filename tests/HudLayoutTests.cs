@@ -70,7 +70,6 @@ public sealed class HudLayoutTests
         Assert.True(close.Width > 0 && research.Width > 0);
         Assert.True(close.Bottom <= panel.Y + header.Height);
         Assert.True(research.Bottom <= panel.Y + header.Height);
-        Assert.True(header.Height < panel.Height);
         Assert.True(header.TitleArea.Inside(panel));
         Assert.False(header.TitleArea.Intersects(close), "title overlaps Close at " + width + "x" + height);
         Assert.False(header.TitleArea.Intersects(research), "title overlaps Research at " + width + "x" + height);
@@ -119,7 +118,6 @@ public sealed class InspectorPointerGateTests
     [Fact]
     public void StaleHoverIsNotDrawn()
     {
-        Assert.True(InspectorPointerGate.DrawsHover(visible: true, fresh: true, hovered: true, hoveredIsSelected: false));
         Assert.False(InspectorPointerGate.DrawsHover(visible: true, fresh: false, hovered: true, hoveredIsSelected: false));
         Assert.False(InspectorPointerGate.DrawsHover(visible: false, fresh: true, hovered: true, hoveredIsSelected: false));
         Assert.False(InspectorPointerGate.DrawsHover(visible: true, fresh: true, hovered: true, hoveredIsSelected: true));

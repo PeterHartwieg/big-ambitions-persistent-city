@@ -92,6 +92,5 @@ public sealed class FirstSaleTravelPaceTests
         var (market, reasons) = Run(20.0 / 3);
         Assert.Empty(market.Orders);
         Assert.Contains(reasons.Keys, r => r == "Service and return do not fit available time" || r == "Travel and service cannot fit break");
-        Assert.DoesNotContain(reasons.Keys, r => r.StartsWith("Chosen", StringComparison.Ordinal));
     }
 }

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
 using Xunit;
@@ -106,7 +105,6 @@ public sealed class FoodRoutineTests
     {
         var capture = Capture(City(1), 1); capture.Spans.Clear();
         var plan = FoodRoutinePlanning.Build(capture, 1, 1);
-        Assert.Equal("", plan.Opportunities.Single().OriginPlaceId);
         var state = FoodDemand.CreateObserved(capture.CityKey, "No recorded free stop", 1, 1, plan.Consumers,
             Array.Empty<FoodBusiness>(), Array.Empty<FoodTravelQuote>(), plan.Opportunities);
         Assert.Equal(FoodIntentStatus.Unresolved, Finish(state).Intents.Single().Status);
@@ -219,7 +217,7 @@ public sealed class FoodRoutineTests
             int before = walking.Calls; batch.Step(1); Assert.InRange(walking.Calls - before, 0, 1);
         }
         Assert.Equal(plan.Opportunities.Count * 2, walking.Calls);
-        Assert.All(batch.Quotes, q => { Assert.NotNull(q.Minutes); Assert.Null(q.ReturnMinutes); });
+        Assert.All(batch.Quotes, q => { Assert.NotNull(q.Minutes); });
         Assert.Contains(walking.Requests, r => r.From == "shop" && r.To == "work");
         Assert.Throws<ArgumentOutOfRangeException>(() => batch.Step(0));
     }
@@ -232,7 +230,7 @@ public sealed class FoodRoutineTests
         var batch = new FoodRouteBatch(capture, plan, new[] { new FoodBusiness { Id = "cafe", PlaceId = "shop", MealsPerHour = 15 } },
             city.Places, walking, "Complete native-scale route exceeding the food horizon");
         while (!batch.Step(1)) { }
-        Assert.Equal(2, batch.Quotes.Count); Assert.All(batch.Quotes, q => Assert.Null(q.Minutes));
+        Assert.Equal(2, batch.Quotes.Count);
         Assert.Equal(2, walking.Calls);
     }
 

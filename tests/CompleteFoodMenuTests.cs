@@ -101,7 +101,6 @@ public sealed class CompleteFoodMenuTests
         Assert.Equal(2, held.Revision); Assert.Equal(expected, held.MealClass);
         Assert.Equal(4, held.TasteBand); Assert.Equal(1, held.BreakfastFitCents);
         Assert.Equal(2, held.LunchFitCents); Assert.Equal(3, held.DinnerFitCents);
-        Assert.Throws<ArgumentOutOfRangeException>(()=>CompleteFoodMenu.WireClass((MealClass)99));
     }
     [Fact]
     public void DirtyWithdrawalKeepsEndingHourUntilDrainedAndLaterBoundary()

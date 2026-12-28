@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 
 namespace PersistentCity.Tests;
 
-[Collection(StreetFoodHooks.Collection)]
+[Collection(LargeFixtures.Collection)]
 public sealed class Gr5RetimeRepeatAllocationTests
 {
     private readonly ITestOutputHelper output;
@@ -51,7 +51,7 @@ public sealed class Gr5RetimeRepeatAllocationTests
 
     internal static (CityState State, CitySimulator City) TrafficCity()
     {
-        var (state, _) = TravelTimingMaximumRouteTests.RigScaleCity(TravelTimingMaximumRouteTests.FixtureLinks);
+        var (state, _) = TravelTimingMaximumRouteTests.RigScaleCity(TravelTimingMaximumRouteTests.FixtureLinks, 500);
         foreach (var c in state.Citizens) c.Journey = c.Journey!.Commit();
         return (state, new CitySimulator(state, new NoRoutes()));
     }

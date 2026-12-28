@@ -8,7 +8,6 @@ using Xunit.Abstractions;
 
 namespace PersistentCity.Tests;
 
-[Collection(StreetFoodHooks.Collection)]
 public sealed class Gr5RetimeCommitBudgetTests
 {
     private readonly ITestOutputHelper output;

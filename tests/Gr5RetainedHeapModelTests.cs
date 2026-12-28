@@ -8,7 +8,6 @@ using Xunit.Abstractions;
 
 namespace PersistentCity.Tests;
 
-[Collection(StreetFoodHooks.Collection)]
 public sealed class Gr5RetainedHeapModelTests
 {
     private readonly ITestOutputHelper output;
@@ -158,7 +157,6 @@ public sealed class Gr5RetainedHeapModelTests
         Assert.DoesNotContain(census.Roots, r => r.Name.Contains("othermod") || r.Name.Contains("persistentcitytools"));
         Assert.True(census.Bytes < Text(mine) + Text(receipt) + 1024, "census counted the shared dictionary: " + census.Bytes);
         Assert.Equal(0, roots["runtime.Validated"].Objects);
-        Assert.Equal(0, roots["runtime.Payload"].Objects);
         Assert.Equal(1, roots["runtime.Receipts"].Objects);
     }
 

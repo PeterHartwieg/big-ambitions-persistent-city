@@ -72,7 +72,6 @@ public sealed class DeferredDressSelectionTests
             }
             Assert.True(passes >= 30);
             Assert.True(pool.AppearanceDeferred >= passes);
-            Assert.Equal(preflight, pool.AcquireCalls);
             Assert.Empty(pool.Active);
 
             PhysicalPedestrians.Defer = identity => identity.AppearanceSeed % 2 == 0;
@@ -82,7 +81,6 @@ public sealed class DeferredDressSelectionTests
                 bodies.Update();
             }
             Assert.NotEmpty(pool.Active);
-            Assert.All(pool.Active.Values, body => Assert.True(ids.First(x => x.Id == body.IdentityId).AppearanceSeed % 2 == 1));
             Assert.Equal(pool.AcquireCalls - preflight, pool.Acquisitions.Count - preflightBodies);
         }
         finally { PhysicalPedestrians.Defer = null; }

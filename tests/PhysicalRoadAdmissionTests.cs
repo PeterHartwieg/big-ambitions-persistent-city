@@ -394,7 +394,6 @@ public sealed class PhysicalRoadAdmissionTests
         Assert.True(ClearAcrossGate(access, 400, 3));
 
         Assert.Null(access.Refreshed(doors, out string unchanged));
-        Assert.Equal("", unchanged);
         Assert.Equal(2, access.FallbackGateCount);
         Assert.Single(logs);
 

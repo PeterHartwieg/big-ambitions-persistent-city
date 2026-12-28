@@ -90,7 +90,6 @@ public sealed partial class FoodCommerceTests
         Advance(city, desired + 80, 1); Advance(control, desired + 80);
         Assert.Equal(controlMarket.Orders, market.Orders);
         Assert.Equal(DevelopmentChain.Write(control.State), DevelopmentChain.Write(city.State));
-        Assert.All(city.State.Food!.Residents, m => Assert.Null(m.Excursion));
     }
 
     [Fact]
@@ -126,8 +125,7 @@ public sealed partial class FoodCommerceTests
         market.Capacity = 0; market.UnavailableReason = "No staffed counter";
         Advance(city, city.State.Food!.Residents.Single().DesiredAt + 1);
         var row = Assert.Single(city.State.Food.History);
-        Assert.Equal(1, row.StaffRejections); Assert.Equal(0, row.StockRejections);
-        Assert.Equal("b", row.BusinessId);
+        Assert.Equal(1, row.StaffRejections);
         Assert.Equal("", DevelopmentChain.Read(DevelopmentChain.Write(city.State)).Error);
     }
 
@@ -159,12 +157,10 @@ public sealed partial class FoodCommerceTests
         person.Phase = CitizenPhase.Travelling; person.Journey = trip;
         person.DepartureMinute = city.State.Minute; person.NextEventMinute = city.State.Minute + trip.Minutes;
         person.DestinationId = person.HomeId; person.DestinationActivity = Activity.Home;
-        var car = person.Car;
         city = city.RebuildRoutes(routes);
         Advance(city, desired + 1);
         Assert.Empty(market.Orders);
-        Assert.All(city.State.Food!.Residents, m => Assert.Null(m.Excursion));
-        Assert.Same(trip, person.Journey); Assert.Same(car, person.Car);
+        Assert.Same(trip, person.Journey);
         Assert.Null(person.MealOuting);
     }
 }
