@@ -1,0 +1,197 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using PersistentCity.Core;
+using PersistentCity.Persistence;
+
+namespace PersistentCity.BalanceHarness;
+
+public sealed class HarnessInputException : Exception { public HarnessInputException(string message) : base(message) { } }
+
+public sealed class HoursSpec
+{
+    public int Day { get; set; }
+    public int From { get; set; }
+    public int To { get; set; }
+}
+
+public sealed class ShopSpec
+{
+    public string BusinessId { get; set; } = "";
+    public string PlaceId { get; set; } = "";
+    public SortedDictionary<string, int> PricesCents { get; set; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, int> DailyStock { get; set; } = new(StringComparer.Ordinal);
+    public int MealsPerHour { get; set; }
+    public int ServicePercent { get; set; } = 50;
+    public List<HoursSpec> Hours { get; set; } = new();
+    public ShopSpec Copy() => JsonConvert.DeserializeObject<ShopSpec>(JsonConvert.SerializeObject(this), CityFile.Strict)!;
+}
+
+public sealed class TravelSpec
+{
+    public double WalkDetour { get; set; } = 1.3;
+    public double RoadDetour { get; set; } = 1.3;
+    public double CarKilometresPerHour { get; set; } = 25;
+}
+
+public sealed class SyntheticSpec
+{
+    public int Homes { get; set; } = 152;
+    public int Workplaces { get; set; } = 40;
+    public double WorkplaceSquareMetres { get; set; } = 500;
+    public double SpreadMetres { get; set; } = 1200;
+    public int LayoutSeed { get; set; } = 7;
+    public int LeisurePlaces { get; set; } = 6;
+    public int Stations { get; set; } = 6;
+}
+
+public sealed class CityFile
+{
+    public string? Save { get; set; }
+    public SyntheticSpec? Synthetic { get; set; }
+    public List<ShopSpec>? Shops { get; set; }
+    public List<ShopSpec> Rivals { get; set; } = new();
+    public string? RivalCapture { get; set; }
+    public TravelSpec? Travel { get; set; }
+
+    internal static readonly JsonSerializerSettings Strict = new() { MissingMemberHandling = MissingMemberHandling.Error, ObjectCreationHandling = ObjectCreationHandling.Replace };
+    public static T Parse<T>(string path)
+    {
+        if (!File.Exists(path)) throw new HarnessInputException("file not found: " + path);
+        try { return JsonConvert.DeserializeObject<T>(File.ReadAllText(path), Strict) ?? throw new HarnessInputException(path + " is empty"); }
+        catch (JsonException error) { throw new HarnessInputException(path + ": " + error.Message); }
+    }
+}
+
+public sealed class BalanceCity
+{
+    public const string StateKey = "persistentcity:state_v1";
+    public const int MealsPerCounterHour = 30;
+    private readonly string? payload;
+    private readonly SyntheticSpec? synthetic;
+    public IReadOnlyList<ShopSpec> Shops { get; }
+    public IReadOnlyList<ShopSpec> Rivals { get; }
+    public TravelSpec Travel { get; }
+    public List<string> Notes { get; } = new();
+    public bool FromSave => payload != null;
+
+    private BalanceCity(string? payload, SyntheticSpec? synthetic, List<ShopSpec>? shops, List<ShopSpec> rivals, TravelSpec? travel)
+    {
+        this.payload = payload; this.synthetic = synthetic;
+        if (payload != null)
+        {
+            var state = Load(payload);
+            Shops = shops ?? SaveFacts.Shops(state, Notes);
+            Travel = travel ?? SaveFacts.Travel(state, Notes);
+            foreach (var shop in Shops)
+            {
+                var scope = state.Food!.Shops.FirstOrDefault(s => s.BusinessId == shop.BusinessId && s.AlternativeKind == FoodAlternativeKind.Player)
+                    ?? throw new HarnessInputException("the save has no owned food shop " + shop.BusinessId);
+                shop.PlaceId = scope.PlaceId;
+            }
+            foreach (var rival in rivals)
+                if (!state.Places.Any(p => p.Id == rival.PlaceId)) throw new HarnessInputException("the save has no place " + rival.PlaceId + " for rival " + rival.BusinessId);
+            if (rivals.Count == 0) Notes.Add("No rivals are listed, so residents only compare your shops with eating at home. A save does not hold rival menus.");
+        }
+        else
+        {
+            Shops = shops ?? SyntheticCity.DefaultShops();
+            Travel = travel ?? new TravelSpec();
+            foreach (var shop in Shops.Concat(rivals)) if (shop.PlaceId.Length == 0) shop.PlaceId = "place-" + shop.BusinessId;
+            Notes.Add("Synthetic city: use it to compare settings with each other, not as evidence about your real city.");
+        }
+        Rivals = rivals;
+        Validate();
+    }
+
+    public static BalanceCity FromFile(string path)
+    {
+        var file = CityFile.Parse<CityFile>(path);
+        if (file.Save != null && file.Synthetic != null) throw new HarnessInputException("a city file has either Save or Synthetic, not both");
+        string? payload = file.Save == null ? null : ReadPayload(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, file.Save));
+        if (file.RivalCapture != null)
+        {
+            if (file.Rivals.Count > 0) throw new HarnessInputException("a city file has either Rivals or RivalCapture, not both");
+            file.Rivals = ReadRivals(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, file.RivalCapture));
+        }
+        return new BalanceCity(payload, payload == null ? file.Synthetic ?? new SyntheticSpec() : null, file.Shops, file.Rivals, file.Travel);
+    }
+    public static BalanceCity FromPayload(string payload, List<ShopSpec>? shops = null, List<ShopSpec>? rivals = null, TravelSpec? travel = null)
+        => new(payload, null, shops, rivals ?? new List<ShopSpec>(), travel);
+    public static BalanceCity Create(SyntheticSpec? spec = null, List<ShopSpec>? shops = null, List<ShopSpec>? rivals = null, TravelSpec? travel = null)
+        => new(null, spec ?? new SyntheticSpec(), shops, rivals ?? SyntheticCity.DefaultRivals(), travel);
+
+    public static string ReadPayload(string path)
+    {
+        if (!File.Exists(path)) throw new HarnessInputException("file not found: " + path);
+        string text = File.ReadAllText(path);
+        if (SaveCodec.Read(text).Status == SaveReadStatus.Loaded) return text;
+        try
+        {
+            if (JToken.Parse(text) is JContainer root)
+                foreach (var property in root.DescendantsAndSelf().OfType<JProperty>().Where(p => p.Name == StateKey))
+                    return property.Value.Type == JTokenType.String ? (string)property.Value! : property.Value.ToString(Formatting.None);
+        }
+        catch (JsonException) { }
+        throw new HarnessInputException(path + " holds no readable " + StateKey + " payload: " + SaveCodec.Read(text).Error);
+    }
+
+    public static List<ShopSpec> ReadRivals(string path)
+    {
+        RivalMenuList? capture = null;
+        try
+        {
+            var root = JToken.Parse(File.Exists(path) ? File.ReadAllText(path) : throw new HarnessInputException("file not found: " + path));
+            capture = (root as JContainer)?.DescendantsAndSelf().OfType<JObject>().FirstOrDefault(o => o["RivalMenus"] is JArray)?.ToObject<RivalMenuList>();
+        }
+        catch (JsonException error) { throw new HarnessInputException(path + ": " + error.Message); }
+        if (capture == null) throw new HarnessInputException(path + " holds no RivalMenus list");
+        if (capture.RivalMenus.Count != capture.Listed - capture.Unread) throw new HarnessInputException(path + " is cut off: " + capture.RivalMenus.Count + " rivals of " + (capture.Listed - capture.Unread));
+        return capture.RivalMenus.Select(r => new ShopSpec { BusinessId = r.BusinessId, PlaceId = r.PlaceId, ServicePercent = r.ServicePercent, PricesCents = r.PricesCents,
+            Hours = r.Hours.Select(h => new HoursSpec { Day = h.Day, From = h.From, To = h.To }).ToList() }).ToList();
+    }
+
+    internal static CityState Load(string payload)
+    {
+        var read = SaveCodec.Read(payload);
+        if (read.Status != SaveReadStatus.Loaded || read.State == null) throw new HarnessInputException("the saved city was refused: " + read.Status + " " + read.Error);
+        if (read.State.Food == null) throw new HarnessInputException("the saved city has no food economy yet");
+        return read.State;
+    }
+
+    public CityState NewState(int seed)
+    {
+        if (payload == null) return SyntheticCity.Build(synthetic!, Shops, Rivals, seed);
+        var state = Load(payload);
+        if (seed == 0) return state;
+        state.Seed = unchecked(state.Seed + seed);
+        var visitors = state.Visitors.Select(v => v.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var meal in state.Food!.Residents)
+            if (visitors.Contains(meal.ResidentId)) meal.RepresentedTraits = ResidentTraits.Generate(state.Seed, meal.ResidentId);
+        return state;
+    }
+
+    internal PopulationFillCatalogue? Fill() => synthetic == null ? null : SyntheticCity.Catalogue(synthetic, Shops, Rivals);
+
+    private void Validate()
+    {
+        if (Shops.Count == 0) throw new HarnessInputException("the city has no owned food shop to balance");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var shop in Shops.Concat(Rivals))
+        {
+            if (shop.BusinessId.Length == 0 || !ids.Add(shop.BusinessId)) throw new HarnessInputException("empty or repeated business id: " + shop.BusinessId);
+            if (shop.PricesCents.Count == 0 || shop.PricesCents.Any(p => p.Value < 1)) throw new HarnessInputException(shop.BusinessId + " needs a positive price for every product");
+            if (shop.PricesCents.Count > FoodMenuPolicy.MaximumOffers) throw new HarnessInputException(shop.BusinessId + " has more than " + FoodMenuPolicy.MaximumOffers + " products");
+            if (shop.MealsPerHour < 0) throw new HarnessInputException(shop.BusinessId + " has a negative capacity");
+            if (shop.DailyStock.Any(s => s.Value < 0 || !shop.PricesCents.ContainsKey(s.Key))) throw new HarnessInputException(shop.BusinessId + " stocks a product it does not sell, or a negative amount");
+            if (shop.Hours.Any(h => h.Day < 0 || h.Day > 6 || h.From < 0 || h.From >= h.To || h.To > 1440)) throw new HarnessInputException(shop.BusinessId + " has invalid hours");
+        }
+        foreach (var rival in Rivals)
+            if (rival.PricesCents.Keys.FirstOrDefault(p => !FoodProducts.Known(p)) is { } unknown)
+                throw new HarnessInputException("rival " + rival.BusinessId + " sells " + unknown + ", which the mod does not offer from rivals");
+        if (!(Travel.WalkDetour >= 1) || !(Travel.RoadDetour >= 1) || !(Travel.CarKilometresPerHour > 0)) throw new HarnessInputException("travel detours must be at least 1 and the car speed positive");
+    }
+}

@@ -18,6 +18,7 @@
     <Compile Include="economy-interventions/EconomyFixture.cs;economy-interventions/InterventionInputs.cs;economy-interventions/EconomyRun.cs;economy-interventions/EconomyMetrics.cs;economy-interventions/InterventionArms.cs;economy-interventions/SelfChecks.cs" />
     <Compile Include="movement-equivalence/MovementFixture.cs;movement-equivalence/PresentationDriver.cs;movement-equivalence/MovementRun.cs;movement-equivalence/MovementArms.cs;movement-equivalence/Equivalence.cs;movement-equivalence/SelfChecks.cs;movement-equivalence/HoldReplay.cs" />
     <Compile Include="capability-matrix/CapabilityMatrix.cs" />
+    <Compile Include="../tools/balance-harness/*.cs" Exclude="../tools/balance-harness/Program.cs" LinkBase="balance-harness" />
     <Compile Include="../Runtime/DecisionSupplyImage.cs" Link="DecisionSupplyImage.cs" />
     <Compile Include="../Runtime/FoodContractStamps.cs" Link="FoodContractStamps.cs" />
     <Compile Include="../Runtime/FoodContractHooks.cs" Link="FoodContractHooks.cs" />
