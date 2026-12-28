@@ -15,6 +15,7 @@ Balance harness: runs the city without the game.
   compare  --city <city.json> --later <later save> [--config <persistent-city.json>] [--tolerance 15] [--threads N]
   settings
 """;
+System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
 try
 {
     if (args.Length == 0 || args[0] is "help" or "--help" or "-h") { Console.WriteLine(Usage); return args.Length == 0 ? 2 : 0; }

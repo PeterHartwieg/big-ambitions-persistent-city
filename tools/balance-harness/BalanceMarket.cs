@@ -6,7 +6,7 @@ using PersistentCity.Core;
 namespace PersistentCity.BalanceHarness;
 
 internal sealed class BalanceMarket : IFoodMarket, ILocalFoodMarket, IFoodTicketMarket, IFoodTicketEvidence, IFoodCandidateMarket, IFoodBusinessAuthority,
-    IFoodFailureMarket, IFoodSaleEvidence, IFoodAwarenessRevision, IRivalFoodMarket, IWorkplaceAvailability
+    IFoodFailureMarket, IFoodSaleEvidence, IFoodAwarenessRevision, IRivalFoodMarket, IWorkplaceAvailability, IFoodProductPolicyMarket
 {
     internal const int UnlimitedStock = 100000;
     internal sealed class Tally { public long Meals, Items, RevenueUnits; public readonly long[] Hours = new long[24]; }
@@ -24,16 +24,28 @@ internal sealed class BalanceMarket : IFoodMarket, ILocalFoodMarket, IFoodTicket
     internal long RevenueUnits { get; private set; }
     internal SortedDictionary<(int Day, string Business), Tally> Sales { get; } = new();
 
-    internal BalanceMarket(IEnumerable<ShopSpec> own, IEnumerable<ShopSpec> others, CityState state)
+    internal BalanceMarket(IEnumerable<ShopSpec> own, IEnumerable<ShopSpec> others, CityState state, FoodProductMetadataResolver metadata)
     {
         foreach (var shop in own) shops.Add(shop.BusinessId, shop);
         foreach (var rival in others) { rivals.Add(rival.BusinessId, rival); rivalPlaces.Add(rival.PlaceId); }
+        var policy = Policy(shops.Values, metadata);
+        foreach (var shop in shops.Values)
+            if (shop.PricesCents.Keys.FirstOrDefault(p => !policy.Executable(p)) is { } unsold)
+                throw new HarnessInputException(shop.BusinessId + " lists " + unsold + ", which the mod does not treat as food under this configuration");
+        ProductPolicy = policy;
         var places = state.Places.ToDictionary(p => p.Id, p => p.Position, StringComparer.Ordinal);
         foreach (var shop in shops.Values.Concat(rivals.Values))
         {
             positions[shop.BusinessId] = places[shop.PlaceId];
             hours[shop.BusinessId] = shop.Hours.Select(h => new OpeningWindow { Day = h.Day, FromMinute = h.From, ToMinute = h.To }).ToList();
         }
+    }
+
+    public IFoodProductPolicy ProductPolicy { get; }
+    private static FoodProductPolicy Policy(IEnumerable<ShopSpec> own, FoodProductMetadataResolver metadata)
+    {
+        try { return new FoodProductPolicy(metadata, new FoodProductMetadataLoadedNames(own.SelectMany(s => s.PricesCents.Keys).Distinct(StringComparer.Ordinal).ToArray())); }
+        catch (ArgumentException error) { throw new HarnessInputException("a shop lists an invalid product name: " + error.Message); }
     }
 
     internal void Enter(long epoch)
@@ -111,7 +123,7 @@ internal sealed class BalanceMarket : IFoodMarket, ILocalFoodMarket, IFoodTicket
     private void Take(string business, string product) { if (stock.TryGetValue((business, product), out int units)) stock[(business, product)] = units - 1; }
     private static bool Open(ShopSpec shop, double minute)
     {
-        int day = (int)(minute / 1440 % 7), at = (int)(minute % 1440);
+        int day = ((int)(minute / 1440) + 6) % 7, at = (int)(minute % 1440);
         foreach (var h in shop.Hours) if (h.Day == day && at >= h.From && at < h.To) return true;
         return false;
     }

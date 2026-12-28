@@ -45,7 +45,7 @@ internal static class BalanceRun
         if (days < 1 || warmupDays < 0) throw new HarnessInputException("a run needs at least one measured day and no negative warm-up");
         var state = input.NewState(seed);
         TravelTiming.Apply(state, BalanceRoutes.NativeWalkMetresPerSecond, settings.GameClockFactor);
-        var market = new BalanceMarket(shops, rivals, state);
+        var market = new BalanceMarket(shops, rivals, state, settings.FoodProductOverrides.Resolver);
         var city = new CitySimulator(state, new BalanceRoutes(state, input.Travel, settings.GameClockFactor));
         city.AttachWorkplaceAvailability(market);
         city.AttachOrdinaryExchanges(new OutsideVisits(state, shops), new OrdinaryVisitPrices(settings.OrdinaryRetailVisitCents, settings.OrdinaryLeisureVisitCents));
@@ -74,7 +74,7 @@ internal static class BalanceRun
             Begin(city, epoch);
         }
         if (market.DuplicateOrders > 0) throw new InvalidOperationException("A meal was sold twice; the results cannot be trusted.");
-        var result = Summarise(city.State, market, shops, measured, seed, first, days);
+        var result = Summarise(city.State, market, shops, measured, seed, first, days, hash: !input.FromSave || seed == 0);
         finished?.Invoke(city);
         return result;
     }
@@ -116,7 +116,7 @@ internal static class BalanceRun
     }
 
     internal static double Dollars(long units) => (double)units / Money.UnitsPerCent / 100;
-    private static RunResult Summarise(CityState state, BalanceMarket market, IReadOnlyList<ShopSpec> shops, Measures m, int seed, int first, int days)
+    private static RunResult Summarise(CityState state, BalanceMarket market, IReadOnlyList<ShopSpec> shops, Measures m, int seed, int first, int days, bool hash)
     {
         var result = new RunResult { Seed = seed, People = state.Citizens.Count + state.Visitors.Count, FirstDay = first, Days = days };
         long meals = 0, items = 0, revenue = 0; double peak = 0;
@@ -146,7 +146,7 @@ internal static class BalanceRun
         metrics["ArrearsPercent"] = 100 * m.ArrearsDays / personDays; metrics["UnfedPercent"] = 100 * (m.UnfedAfter - m.UnfedBefore) / personDays;
         metrics["MedianWallet"] = m.Median.DefaultIfEmpty().Average(); metrics["LowWallet"] = m.Low.DefaultIfEmpty().Average();
         metrics["PeakHourUsePercent"] = peak;
-        result.FinalStateSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(SaveCodec.Write(state)))).ToLowerInvariant();
+        if (hash) result.FinalStateSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(SaveCodec.Write(state)))).ToLowerInvariant();
         return result;
     }
 }

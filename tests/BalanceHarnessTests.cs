@@ -94,7 +94,7 @@ public sealed class BalanceHarnessTests
         Run(origin, 0, 1, city => state = SaveCodec.Read(SaveCodec.Write(city.State)).State!);
         var journal = new FoodChangeJournal(state.Food!, state.Economy);
         var shop = origin.Shops[0];
-        journal.ObserveSupply(shop.BusinessId, shop.PlaceId, (int)state.Minute, new[] {
+        journal.ObserveSupply(shop.BusinessId, shop.PlaceId, (int)state.Minute - 60, new[] {
             new ShopObservedOffer { ProductId = FoodProducts.Burger, PriceUnits = Money.FromCents(1111).Units, Stock = 5 },
             new ShopObservedOffer { ProductId = FoodProducts.HotDog, PriceUnits = Money.FromCents(777).Units, Stock = 0 } }, 2, 2);
         journal.ObserveHours(shop.BusinessId, shop.PlaceId, (int)state.Minute, new[] { new OpeningWindow { Day = 2, FromMinute = 480, ToMinute = 1200 } });
@@ -108,6 +108,77 @@ public sealed class BalanceHarnessTests
         Assert.Contains(city.Notes, n => n.StartsWith("No rivals", StringComparison.Ordinal));
         Assert.Contains(city.Notes, n => n.StartsWith("Walking detour 1.3 assumed", StringComparison.Ordinal));
         Assert.Equal(2, city.Notes.Count(n => n.Contains("is left out")));
+
+        journal.ObserveSupply(shop.BusinessId, shop.PlaceId, (int)state.Minute, new[] {
+            new ShopObservedOffer { ProductId = FoodProducts.Burger, PriceUnits = Money.FromCents(1111).Units, Stock = 5 } }, 1, 0);
+        Assert.Equal(60, Assert.Single(BalanceCity.FromPayload(SaveCodec.Write(state)).Shops).MealsPerHour);
+    }
+
+    [Fact]
+    public void ShopsSellProductsOutsideTheOriginalThree()
+    {
+        const string donut = "ba:itemname_donut";
+        var shops = City().Shops.Select(s => s.Copy()).ToList();
+        foreach (var shop in shops) shop.PricesCents = new(StringComparer.Ordinal) { [FoodProducts.Croissant] = 500, [donut] = 400 };
+        CityState state = null!;
+        Assert.True(Run(BalanceCity.Create(Small, shops), 0, 2, city => state = city.State).Metrics["OwnMealsPerDay"] > 0);
+        Assert.Contains(state.Food!.History.SelectMany(h => h.ProductSales), p => p.ProductId == donut && p.Purchases > 0);
+        shops[0].PricesCents["bad\\name"] = 100;
+        Assert.Contains("invalid product name", Assert.Throws<HarnessInputException>(() => Run(BalanceCity.Create(Small, shops), 0, 1)).Message);
+    }
+
+    [Fact]
+    public void AShopOpenOneWeekdaySellsOnThatDayOnly()
+    {
+        var shops = City().Shops.Select(s => s.Copy()).ToList();
+        foreach (var shop in shops) shop.Hours.RemoveAll(h => h.Day != 2);
+        var result = Run(BalanceCity.Create(Small, shops), 0, 3);
+        Assert.Equal(2, result.FirstDay);
+        Assert.Equal(new[] { false, true, false }, Enumerable.Range(0, 3).Select(d => result.Shops.Values.Sum(s => s.DailyMeals[d]) > 0));
+    }
+
+    [Fact]
+    public void DecimalsWrittenByTheGameRuntimeAreAccepted()
+    {
+        var origin = City();
+        string payload = "";
+        Run(origin, 0, 1, city => payload = SaveCodec.Write(city.State));
+        int rewritten = 0;
+        string game = System.Text.RegularExpressions.Regex.Replace(payload, @"(?<=[|,])\d+\.\d{8,}(?=[|,])", m =>
+        {
+            string wide = double.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture).ToString("G17", System.Globalization.CultureInfo.InvariantCulture);
+            if (wide != m.Value) rewritten++;
+            return wide;
+        });
+        Assert.True(rewritten > 0);
+        Assert.NotEqual(SaveReadStatus.Loaded, SaveCodec.Read(game).Status);
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, new JObject { [BalanceCity.StateKey] = game }.ToString());
+            Assert.Equal(payload, SaveCodec.Write(SaveCodec.Read(BalanceCity.ReadPayload(path)).State!));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void OtherSeedsRunOnACityThatSkippedVisitors()
+    {
+        var origin = City();
+        string payload = "";
+        for (int seed = 0; payload.Length == 0 && seed < 40; seed++)
+            Run(origin, seed, 1, ran =>
+            {
+                var state = ran.State;
+                if (IdentityPolicy.V1(state.SourceIdentities).PersonaOf(state.Seed, PersonIds.Visitor(state.NextVisitorSequence)) is not (Persona.Student or Persona.Retiree)) return;
+                state.NextVisitorSequence++;
+                payload = SaveCodec.Write(state);
+            });
+        Assert.NotEmpty(payload);
+        var city = BalanceCity.FromPayload(payload, origin.Shops.ToList(), origin.Rivals.ToList(), origin.Travel);
+        var seeds = Enumerable.Range(1, 8).Where(s => Record.Exception(() => SaveCodec.Write(city.NewState(s))) != null).Take(2).ToArray();
+        Assert.NotEmpty(seeds);
+        Assert.All(seeds, s => Assert.True(Run(city, s, 1).Metrics["OwnMealsPerDay"] > 0));
     }
 
     [Fact]

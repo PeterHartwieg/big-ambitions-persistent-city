@@ -21,7 +21,10 @@ internal static class SaveFacts
             var seen = journal.Find(scope.BusinessId);
             if (seen == null || seen.Supply.Length == 0 || seen.Hours.Length == 0)
             { notes.Add(scope.BusinessId + " is left out: the save holds no observed prices and hours for it."); continue; }
-            var shop = new ShopSpec { BusinessId = scope.BusinessId, PlaceId = scope.PlaceId, MealsPerHour = Math.Max(0, seen.StaffedCounters) * BalanceCity.MealsPerCounterHour };
+            int counters = Math.Max(0, seen.StaffedCounters);
+            if (counters == 0)
+                foreach (var change in seen.Changes) if (change.Kind == ShopChangeKind.StaffedCounters && change.Before > 0) counters = (int)change.Before;
+            var shop = new ShopSpec { BusinessId = scope.BusinessId, PlaceId = scope.PlaceId, MealsPerHour = counters * BalanceCity.MealsPerCounterHour };
             foreach (var offer in seen.Supply)
             {
                 shop.PricesCents[offer.ProductId] = checked((int)Math.Round((decimal)offer.PriceUnits / Money.UnitsPerCent, MidpointRounding.AwayFromZero));
@@ -30,8 +33,8 @@ internal static class SaveFacts
             for (int i = 0; i < seen.Hours.Length; i += 2)
                 if (seen.Hours[i] < seen.Hours[i + 1] && seen.Hours[i + 1] <= 1440)
                     shop.Hours.Add(new HoursSpec { Day = i / 128, From = seen.Hours[i], To = seen.Hours[i + 1] });
-            notes.Add(shop.BusinessId + ": capacity assumed at " + BalanceCity.MealsPerCounterHour + " meals an hour for each of " + Math.Max(0, seen.StaffedCounters)
-                + " staffed counters; in-stock products never run out.");
+            notes.Add(shop.BusinessId + ": capacity assumed at " + BalanceCity.MealsPerCounterHour + " meals an hour for each of " + counters
+                + (counters == 0 ? " staffed counters, so it sells nothing until MealsPerHour is set" : seen.StaffedCounters > 0 ? " staffed counters" : " counters staffed when it was last open") + "; in-stock products never run out.");
             shops.Add(shop);
         }
         return shops;

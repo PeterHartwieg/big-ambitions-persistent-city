@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using PersistentCity.Core;
@@ -128,15 +130,25 @@ public sealed class BalanceCity
     {
         if (!File.Exists(path)) throw new HarnessInputException("file not found: " + path);
         string text = File.ReadAllText(path);
-        if (SaveCodec.Read(text).Status == SaveReadStatus.Loaded) return text;
+        if (Readable(text) is { } whole) return whole;
         try
         {
             if (JToken.Parse(text) is JContainer root)
                 foreach (var property in root.DescendantsAndSelf().OfType<JProperty>().Where(p => p.Name == StateKey))
-                    return property.Value.Type == JTokenType.String ? (string)property.Value! : property.Value.ToString(Formatting.None);
+                {
+                    text = property.Value.Type == JTokenType.String ? (string)property.Value! : property.Value.ToString(Formatting.None);
+                    if (Readable(text) is { } inner) return inner;
+                }
         }
         catch (JsonException) { }
         throw new HarnessInputException(path + " holds no readable " + StateKey + " payload: " + SaveCodec.Read(text).Error);
+    }
+    private static readonly Regex LongDecimal = new(@"(?<![\w.])\d+\.\d+(?:E[+-]?\d+)?(?![\w.])", RegexOptions.CultureInvariant);
+    private static string? Readable(string text)
+    {
+        if (SaveCodec.Read(text).Status == SaveReadStatus.Loaded) return text;
+        string shortened = LongDecimal.Replace(text, m => m.Value.Count(char.IsDigit) < 16 ? m.Value : double.Parse(m.Value, CultureInfo.InvariantCulture).ToString("R", CultureInfo.InvariantCulture));
+        return SaveCodec.Read(shortened).Status == SaveReadStatus.Loaded ? shortened : null;
     }
 
     public static List<ShopSpec> ReadRivals(string path)
