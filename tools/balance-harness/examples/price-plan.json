@@ -1,0 +1,16 @@
+{
+  "Days": 7,
+  "WarmupDays": 3,
+  "Seeds": [0, 1, 2],
+  "Variants": [
+    { "Name": "own prices +20%", "OwnPricePercent": 120 },
+    { "Name": "rivals matter less", "Config": { "RivalChoiceWeight": 0.7 } }
+  ],
+  "Grid": {
+    "FoodChoicePriceWeight": [0.8, 1.6]
+  },
+  "Targets": [
+    { "Metric": "OwnSharePercent", "Min": 8, "Max": 15 },
+    { "Metric": "SkippedSharePercent", "Max": 5 }
+  ]
+}

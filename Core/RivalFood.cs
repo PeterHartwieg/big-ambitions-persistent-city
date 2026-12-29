@@ -279,14 +279,53 @@ namespace PersistentCity.Core
             Availability = "EstimatedFromPriceAndHours", NativeRivalCheckout = "Unsupported",
             ExternalFoodSpentUnits = Money.TotalUnits(state.Residents.Select(m => m.Budget?.ExternalFoodSpent ?? m.LegacyExternalFoodSpent)).ToString(CultureInfo.InvariantCulture) };
     }
+    public sealed class RivalMenu
+    {
+        public string BusinessId { get; set; } = "";
+        public string PlaceId { get; set; } = "";
+        public int ServicePercent { get; set; } = 50;
+        public SortedDictionary<string, int> PricesCents { get; set; } = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        public List<RivalMenuHours> Hours { get; set; } = new List<RivalMenuHours>();
+    }
+    public sealed class RivalMenuHours
+    {
+        public int Day { get; set; }
+        public int From { get; set; }
+        public int To { get; set; }
+    }
+    public sealed class RivalMenuList
+    {
+        public double Minute { get; set; }
+        public int Listed { get; set; }
+        public int Unread { get; set; }
+        public List<RivalMenu> RivalMenus { get; set; } = new List<RivalMenu>();
+    }
     public sealed partial class FoodCommerce
     {
+        internal RivalMenuList RivalMenus()
+        {
+            var list = new RivalMenuList { Minute = city.State.Minute };
+            if (!(market is IRivalFoodMarket rivals)) return list;
+            foreach (var scope in rivals.RivalScopes.ToArray())
+            {
+                if (scope == null) continue;
+                list.Listed++;
+                var seen = ObserveRival(scope.BusinessId);
+                if (!RivalFoodTerms.Eligible(seen)) { list.Unread++; continue; }
+                var menu = new RivalMenu { BusinessId = seen!.Id, PlaceId = seen.PlaceId, ServicePercent = seen.CustomerServicePercent ?? 50 };
+                foreach (var offer in seen.Offers) menu.PricesCents[offer.ProductId] = (int)offer.Price.ApproximateCents();
+                foreach (var hours in seen.Hours) menu.Hours.Add(new RivalMenuHours { Day = hours.Day, From = hours.FromMinute, To = hours.ToMinute });
+                list.RivalMenus.Add(menu);
+            }
+            return list;
+        }
         internal string RivalLoadImage() => rivalLoad.Image(city.State.Minute);
         internal string ReconstructedRivalLoadImage() => RivalServiceLoad.Reconstruct(state.Residents, city.State.Minute).Image(city.State.Minute);
     }
     public sealed partial class CitySimulator
     {
         public object? DumpRivalFood() => food?.RivalDiagnostics();
+        public RivalMenuList? DumpRivalMenus() => food?.RivalMenus();
         internal string? RivalLoadImage() => food?.RivalLoadImage();
         internal string? ReconstructedRivalLoadImage() => food?.ReconstructedRivalLoadImage();
     }

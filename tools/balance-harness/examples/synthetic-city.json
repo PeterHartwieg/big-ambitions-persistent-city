@@ -1,0 +1,287 @@
+{
+  "Synthetic": {
+    "Homes": 152,
+    "Workplaces": 40,
+    "SpreadMetres": 1200
+  },
+  "Shops": [
+    {
+      "BusinessId": "shop-0",
+      "MealsPerHour": 60,
+      "Hours": [
+        {
+          "Day": 0,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 1,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 2,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 3,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 4,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 5,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 6,
+          "From": 420,
+          "To": 1320
+        }
+      ],
+      "PricesCents": {
+        "ba:itemname_burger": 1250,
+        "ba:itemname_croissant": 924,
+        "ba:itemname_hotdog": 1669
+      }
+    },
+    {
+      "BusinessId": "shop-1",
+      "MealsPerHour": 60,
+      "Hours": [
+        {
+          "Day": 0,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 1,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 2,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 3,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 4,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 5,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 6,
+          "From": 420,
+          "To": 1320
+        }
+      ],
+      "PricesCents": {
+        "ba:itemname_burger": 1250,
+        "ba:itemname_croissant": 924,
+        "ba:itemname_hotdog": 1669
+      }
+    },
+    {
+      "BusinessId": "shop-2",
+      "MealsPerHour": 60,
+      "Hours": [
+        {
+          "Day": 0,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 1,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 2,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 3,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 4,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 5,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 6,
+          "From": 420,
+          "To": 1320
+        }
+      ],
+      "PricesCents": {
+        "ba:itemname_burger": 1250,
+        "ba:itemname_croissant": 924,
+        "ba:itemname_hotdog": 1669
+      }
+    }
+  ],
+  "Rivals": [
+    {
+      "BusinessId": "rival-0",
+      "MealsPerHour": 0,
+      "Hours": [
+        {
+          "Day": 0,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 1,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 2,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 3,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 4,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 5,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 6,
+          "From": 420,
+          "To": 1320
+        }
+      ],
+      "PricesCents": {
+        "ba:itemname_burger": 1250,
+        "ba:itemname_croissant": 924,
+        "ba:itemname_hotdog": 1669
+      }
+    },
+    {
+      "BusinessId": "rival-1",
+      "MealsPerHour": 0,
+      "Hours": [
+        {
+          "Day": 0,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 1,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 2,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 3,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 4,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 5,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 6,
+          "From": 420,
+          "To": 1320
+        }
+      ],
+      "PricesCents": {
+        "ba:itemname_burger": 1250,
+        "ba:itemname_croissant": 924,
+        "ba:itemname_hotdog": 1669
+      }
+    },
+    {
+      "BusinessId": "rival-2",
+      "MealsPerHour": 0,
+      "Hours": [
+        {
+          "Day": 0,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 1,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 2,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 3,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 4,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 5,
+          "From": 420,
+          "To": 1320
+        },
+        {
+          "Day": 6,
+          "From": 420,
+          "To": 1320
+        }
+      ],
+      "PricesCents": {
+        "ba:itemname_burger": 1250,
+        "ba:itemname_croissant": 924,
+        "ba:itemname_hotdog": 1669
+      }
+    }
+  ]
+}

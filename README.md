@@ -28,6 +28,22 @@ The full suite is `dotnet test tests/PersistentCity.Tests.csproj`. The build ref
 
 Own state is saved as direct JSON in `persistentcity:state_v1` at schema 1 (`Persistence/SaveCodec.cs`). Unreadable data and any other schema are refused without being overwritten.
 
+## Balance testing without the game
+
+`tools/balance-harness` runs the mod's own population and food code from the console, with the settings in `config/persistent-city.json`. It compares many setting variants over several seeds and ranks them against targets.
+
+```sh
+cd tools/balance-harness
+dotnet run -c Release -- run --city examples/synthetic-city.json --plan examples/price-plan.json --out /tmp/results.json
+```
+
+- **Plan file:** `Variants` lists settings to try by name. `Grid` tries every combination. Both accept config settings, plus `OwnPricePercent`, `RivalPricePercent` and `OwnCapacityPercent`. `dotnet run -- settings` lists the settings that have an effect. Any other setting, and any value the mod would clamp, is refused.
+- **Score:** the weighted distance outside each target band, relative to the band's edge. 0 meets every target and the lowest score is first.
+- **Real city:** set `"Save"` to an exported city state instead of `"Synthetic"`. Owned shops, opening hours, prices and travel detours are read from it. `"RivalCapture"` points to a saved `RivalMenuDiagnostics` reading. `inspect --city city.json --out full.json` writes everything out for editing and names what was assumed.
+- **Trust check:** `compare --city city.json --later later-save.json` replays the days between two saves of one city and reports the difference in items sold and revenue per shop.
+
+Not simulated: traffic jams, rain, street-life stops, need purchases, marketing campaigns, food vehicles and wholesale costs. It gives sales and wallets, not profit. Seed 0 is the saved city as it is; other seeds redraw tastes and choices.
+
 ## Status
 
 Not released. Implemented work and its proof state, including what is verified by rig, are in the [roadmap](docs/roadmap.md). Pending in-game checks are in the [rig checklist](docs/rig-checklist.md).
