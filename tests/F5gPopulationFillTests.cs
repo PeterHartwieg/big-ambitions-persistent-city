@@ -55,7 +55,7 @@ public sealed class F5gPopulationFillTests
     internal static (CityState State, VisitorRoutineTests.Market Market) City(int homes = 12, int factor = 1, int seed = 5150, bool portals = true,
         bool finances = true, IEnumerable<WorkplaceCapacityTests.Business>? businesses = null)
     {
-        var state = Population.CreateFromHousing(WorkplaceCapacityTests.Donors, Places(homes, businesses ?? Base), "f5g-fill", "0.41.1", seed, 1440 + 6 * 60);
+        var state = Population.CreateFromHousing(WorkplaceCapacityTests.Donors, Places(homes, businesses ?? Base), "f5g-fill", "0.41.1", seed, 1440 + 6 * 60, Gr5AllocationMeasure.Residents);
         if (portals) PortalPlaces.Add(state, VisitorRoutineTests.Stations);
         state.Food = new FoodCommerceState { MealRhythmVersion = MealRhythm.PolicyVersion, HouseholdFinanceVersion = finances ? HouseholdFinance.PolicyVersion : 0,
             RepresentationFactor = factor,

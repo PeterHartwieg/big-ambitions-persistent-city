@@ -70,6 +70,7 @@ internal static class BalanceRun
         city.AttachSpending(settings.Spending());
         if (settings.Areas() is { } areas) city.AttachVisitorAreas(areas, new Dictionary<string, string>(StringComparer.Ordinal));
         if (input.Fill(settings.VisitorAreasEnabled) is { } fill) city.AttachPopulationFill(fill);
+        if (input.Grown) city.NightlyNewcomers = PopulationCensusPolicy.MaximumVisitors;
 
         double start = state.Minute;
         long epoch = (long)Math.Floor(start);

@@ -59,12 +59,13 @@ namespace PersistentCity.Core
         internal VisitorFactory? Factory;
         internal bool Closed;
         internal bool CommutersPaused;
+        internal long CommuterLimit = long.MaxValue;
         internal bool Refused;
         internal long BoundaryLimit = PopulationFillPolicy.MaximumPersonsPerBoundary;
         internal long Aggregate => Commuters + Pool;
         internal VisitorPattern? Next => Closed || Refused || CreatedHere >= BoundaryLimit
             || Aggregate >= Targets.VisitorCapacity ? (VisitorPattern?)null
-            : Commuters < Targets.CommuterTarget && !CommutersPaused ? VisitorPattern.Commuter
+            : Commuters < Math.Min(Targets.CommuterTarget, CommuterLimit) && !CommutersPaused ? VisitorPattern.Commuter
             : Pool < Targets.PoolTarget ? VisitorPattern.DayVisit : (VisitorPattern?)null;
     }
 
@@ -84,6 +85,7 @@ namespace PersistentCity.Core
         public bool PopulationFillAttached => fillCatalogue != null;
         public bool PopulationFillPending => FillUnitDue();
         public int? MeasurementPersonTarget { get; private set; }
+        public int NightlyNewcomers { get; set; } = PopulationFillPolicy.MaximumPersonsPerBoundary;
 
         public void SetMeasurementPersonTarget(int? persons)
         {
@@ -96,6 +98,16 @@ namespace PersistentCity.Core
         public void AttachPopulationFill(PopulationFillCatalogue? catalogue)
         {
             fillCatalogue = catalogue == null || catalogue.Refused ? null : catalogue;
+        }
+
+        public void FillFreshCity(int commuters)
+        {
+            if (!FillActive || State.Visitors.Count != 0 || pending != null) return;
+            fillPlan = null;
+            var plan = FillPlan();
+            plan.BoundaryLimit = PersonTable.MaximumVisitors; plan.CommuterLimit = commuters;
+            while (plan.Next.HasValue) RunFillUnit();
+            fillPlan = null;
         }
 
         private bool FillActive => fillCatalogue != null && State.Food != null && food != null;
@@ -117,7 +129,7 @@ namespace PersistentCity.Core
             if (MeasurementPersonTarget is int persons) targets = VisitorTargets.ForMeasurement(targets, persons - (long)State.Citizens.Count);
             fillPlan = new PopulationFillPlan { Boundary = boundary, Targets = targets, Commuters = commuters, Pool = pool,
                 CreatedHere = here, Closed = OrdinaryBoundaryEventsBegan(boundary),
-                BoundaryLimit = MeasurementPersonTarget.HasValue ? PersonTable.MaximumVisitors : PopulationFillPolicy.MaximumPersonsPerBoundary };
+                BoundaryLimit = MeasurementPersonTarget.HasValue ? PersonTable.MaximumVisitors : NightlyNewcomers };
             return fillPlan;
         }
 

@@ -143,6 +143,7 @@ namespace PersistentCity.Core
         public string WorkPlaceId { get; set; } = "";
         public string StudyPlaceId { get; set; } = "";
         public double AreaSquareMetres { get; set; }
+        public int Jobs { get; set; }
         public bool PlayerOwned { get; set; }
         public int NativeStaff { get; set; } = -1;
     }
@@ -306,7 +307,7 @@ namespace PersistentCity.Core
                         PlayerOwned = live?.PlayerOwned ?? false, NativeStaff = live?.NativeStaff ?? -1,
                         ResidentsAssigned = Count(assigned, place.Id)
                     };
-                    line.Capacity = PopulationCensusPolicy.WorkplaceCapacity(line.AreaSquareMetres);
+                    line.Capacity = live != null && live.Jobs > 0 ? live.Jobs : PopulationCensusPolicy.WorkplaceCapacity(line.AreaSquareMetres);
                     if (live != null && !string.IsNullOrEmpty(live.StudyPlaceId)) line.StudyCapacity = PopulationCensusPolicy.StudyCapacity(line.AreaSquareMetres);
                     census.Workplaces++;
                     if (!line.Matched) census.UnmatchedWorkplaces++;

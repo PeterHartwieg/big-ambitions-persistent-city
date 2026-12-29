@@ -1200,7 +1200,7 @@ namespace PersistentCity.Runtime
             seenPlanningRequests = seenEventRestarts = seenInlineRestarts = 0;
             if (state.Food == null)
                 state.Food = new FoodCommerceState { MealRhythmVersion = MealRhythm.PolicyVersion, HouseholdFinanceVersion = HouseholdFinance.PolicyVersion,
-                    RepresentationFactor = CityBalance.ConsumerRepresentationFactor,
+                    RepresentationFactor = settings.VisitorAreasEnabled ? 1 : CityBalance.ConsumerRepresentationFactor,
                     Districts = FoodHouseholdCatalogue.Read(state.Places.Where(p => p.Kind == PlaceKind.Home && !PortalPlaces.Is(p))
                         .Select(p => p.District).Where(d => !string.IsNullOrWhiteSpace(d)).Distinct(StringComparer.Ordinal).ToArray()).ToList() };
             if (state.Food.HouseholdFinanceVersion != HouseholdFinance.PolicyVersion || state.Food.MealRhythmVersion != MealRhythm.PolicyVersion)
@@ -1223,6 +1223,8 @@ namespace PersistentCity.Runtime
             var fill = new PopulationFillCatalogue(censusPlaces, censusWorkplaces);
             if (fill.Refused) log?.Warn("Population fill detached: census refused the catalogue (" + fill.RefusalReason + "). No person is created or removed.");
             simulation.AttachPopulationFill(fill);
+            simulation.NightlyNewcomers = CityBalance.NightlyNewcomers;
+            if (areas != null) simulation.FillFreshCity(CityBalance.OpeningCommuters);
             saveIdentity = save;
             if (settings.ShoppingRulesEnabled)
             {

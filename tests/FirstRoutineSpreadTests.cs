@@ -70,7 +70,7 @@ public sealed class FirstRoutineSpreadTests
         foreach (var club in places.Where(p => p.Kind == PlaceKind.Work).Take(nightclubs)) { club.BusinessType = "ba:businesstype_nightclub"; club.OpenMinute = clubOpens; club.CloseMinute = clubCloses; }
         var people = Enumerable.Range(0, homes * 3).Select(i => new CitizenIdentity { Id = "c" + i.ToString("0000"), Name = "Person " + i,
             Persona = (Persona)(i % 8), Age = i % 8 == (int)Persona.Student ? 20 : i % 8 == (int)Persona.Retiree ? 70 : 30 + i % 15 });
-        var state = Population.CreateFromHousing(people, places, "first-routines", "0.45.0", seed, start);
+        var state = Population.CreateFromHousing(people, places, "first-routines", "0.45.0", seed, start, Gr5AllocationMeasure.Residents);
         TravelTiming.Apply(state, 2, clockRate);
         PortalPlaces.Add(state, Enumerable.Range(0, 12).Select(i => new PortalStation("subway:" + i, At())));
         return state;

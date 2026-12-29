@@ -33,7 +33,7 @@ internal static class SyntheticCity
         string N(int i) => i.ToString("0000", CultureInfo.InvariantCulture);
         var places = new List<Place>();
         for (int i = 0; i < spec.Homes; i++)
-            places.Add(new Place { Id = "home:" + N(i), Name = "Home " + i, Kind = PlaceKind.Home, Capacity = 7, ResidentialAreaSquareMetres = 160, Position = Next() });
+            places.Add(new Place { Id = "home:" + N(i), Name = "Home " + i, Kind = PlaceKind.Home, Capacity = 7, ResidentialAreaSquareMetres = 300, Position = Next() });
         for (int i = 0; i < spec.Workplaces; i++)
             places.Add(new Place { Id = "address:work:" + N(i) + ":work", Name = "Work " + i, Kind = PlaceKind.Work, Position = Next(),
                 Capacity = WorkplaceCapacityPolicy.Work(spec.WorkplaceSquareMetres, false), EvidenceSource = WorkplaceCapacityPolicy.Evidence,

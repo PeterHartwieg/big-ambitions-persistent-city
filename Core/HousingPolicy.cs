@@ -5,7 +5,8 @@ namespace PersistentCity.Core
     public static class HousingPolicy
     {
         public const int MaximumResidents = 50000;
-        public const string PolicyId = "rentable-interior-occupant-bands-v1";
+        public const string PolicyId = "apartments-by-storeys-v2";
+        public const int UnrentableApartmentPeople = 4;
         public const string UnrentablePolicyId = "unrentable-footprint-floors-v1";
 
         public static int Capacity(double rentableInteriorAreaSquareMetres)
@@ -20,6 +21,23 @@ namespace PersistentCity.Core
             return 7;
         }
 
+        public static int Apartments(double apartmentSquareMetres, double footprintSquareMetres, double floors)
+        {
+            if (!(apartmentSquareMetres > 0) || !(footprintSquareMetres > 0) || !(floors > 1)) return 1;
+            double homes = Math.Floor(footprintSquareMetres * Math.Floor(floors) * CityBalance.BuildingUsableShare / apartmentSquareMetres);
+            return homes > 1 ? (int)Math.Min(homes, MaximumResidents / Math.Max(1, Capacity(apartmentSquareMetres))) : 1;
+        }
+
+        public static int BuildingCapacity(double apartmentSquareMetres, double footprintSquareMetres, double floors)
+            => Capacity(apartmentSquareMetres) * Apartments(apartmentSquareMetres, footprintSquareMetres, floors);
+
+        public static int LargestHousehold(Place home)
+        {
+            if (home.EvidenceSource.Contains(UnrentablePolicyId)) return UnrentableApartmentPeople;
+            int people = Capacity(home.ResidentialAreaSquareMetres);
+            return people > 0 ? people : home.Capacity;
+        }
+
         public static bool TryUnrentableCapacity(double footprintSquareMetres, double floors, out int capacity)
         {
             capacity = 0;
@@ -31,10 +49,10 @@ namespace PersistentCity.Core
             return true;
         }
 
-        public static int CityTarget(long totalHomeCapacity)
+        public static int CityTarget(long totalHomeCapacity, int residentTotal = CityBalance.CityResidentTotal)
         {
             if (totalHomeCapacity <= 0) throw new InvalidOperationException("The catalogue has no residential capacity.");
-            long target = Math.Min(Fill(totalHomeCapacity), Math.Min(CityBalance.CityResidentTotal, MaximumResidents));
+            long target = Math.Min(Fill(totalHomeCapacity), Math.Min(residentTotal, MaximumResidents));
             if (target < 1) throw new InvalidOperationException("Residential capacity produces an empty population target.");
             return (int)target;
         }

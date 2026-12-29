@@ -60,9 +60,10 @@ namespace PersistentCity.Runtime
                                 "native:building-bounds;policy:" + HousingPolicy.UnrentablePolicyId);
                         continue;
                     }
-                    int capacity = HousingPolicy.Capacity(area);
+                    ReadFootprint(controller, out double ground, out double storeys);
+                    int capacity = HousingPolicy.BuildingCapacity(area, ground, storeys);
                     if (capacity <= 0) { undersizedHomes++; continue; }
-                    string evidence = "native:BuildingSizeData.squareMeters;policy:" + HousingPolicy.PolicyId;
+                    string evidence = "native:BuildingSizeData.squareMeters+building-bounds;policy:" + HousingPolicy.PolicyId;
                     Add(PlaceKind.Home, addressName, capacity, 0, 1440, area, evidence);
                     continue;
                 }
@@ -94,17 +95,23 @@ namespace PersistentCity.Runtime
                 bool school = registration.businessTypeName == "ba:businesstype_school";
                 interiorAreas.TryGetValue(building.BuildingSize ?? "", out int businessArea);
                 businessArea = Math.Max(0, businessArea);
+                int jobs = WorkplaceCapacityPolicy.Work(businessArea, registration.RentedByPlayer);
+                if (building.BuildingType == "ba:buildingtype_office")
+                {
+                    ReadFootprint(controller, out double ground, out double storeys);
+                    jobs = WorkplaceCapacityPolicy.Work(businessArea, registration.RentedByPlayer, ground, storeys);
+                }
                 if (census != null && !ids.Contains(PlaceId(PlaceKind.Work)))
                 {
                     var staff = registration.aiEmployees;
                     census.Add(new CensusWorkplace
                     {
                         WorkPlaceId = PlaceId(PlaceKind.Work), StudyPlaceId = school ? PlaceId(PlaceKind.Study) : "",
-                        AreaSquareMetres = businessArea, PlayerOwned = registration.RentedByPlayer,
+                        AreaSquareMetres = businessArea, Jobs = jobs, PlayerOwned = registration.RentedByPlayer,
                         NativeStaff = !registration.RentedByPlayer && !string.IsNullOrEmpty(registration.businessOwnerRivalId) && staff != null ? staff.Count : -1
                     });
                 }
-                Add(PlaceKind.Work, registration.BusinessName, WorkplaceCapacityPolicy.Work(businessArea, registration.RentedByPlayer), 0, 0,
+                Add(PlaceKind.Work, registration.BusinessName, jobs, 0, 0,
                     evidence: WorkplaceEvidence);
                 if (school) Add(PlaceKind.Study, registration.BusinessName, WorkplaceCapacityPolicy.Study(businessArea), 0, 0, evidence: WorkplaceEvidence);
                 else if (LeisureTypes.Contains(registration.businessTypeName)) Add(PlaceKind.Leisure, registration.BusinessName, BusinessAllocation, 0, 0);

@@ -11,6 +11,8 @@ namespace PersistentCity.Tests;
 
 public sealed class Gr5AllocationMeasure
 {
+    internal const int Residents = 1000;
+
     private sealed class AllocationTypes : EventListener
     {
         public readonly Dictionary<string, long> Bytes = new Dictionary<string, long>();
@@ -62,9 +64,9 @@ public sealed class Gr5AllocationMeasure
             Assert.True(read.Status == SaveReadStatus.Loaded, read.Error);
             return read.State!;
         }
-        var state = EconomyScenario.Create(CityBalance.CityResidentTotal, RepresentativeFixture.Seed);
+        var state = EconomyScenario.Create(Gr5AllocationMeasure.Residents, RepresentativeFixture.Seed);
         PortalPlaces.Add(state, RepresentativeFixture.Portals);
-        VisitorSchedules.Create(state, 2 * CityBalance.CityResidentTotal);
+        VisitorSchedules.Create(state, 2 * Gr5AllocationMeasure.Residents);
         state.Food = new FoodCommerceState { MealRhythmVersion = MealRhythm.PolicyVersion, HouseholdFinanceVersion = HouseholdFinance.PolicyVersion,
             Shops = Enumerable.Range(1, 3).Select(i => new FoodScope { PlaceId = "shop-" + i, BusinessId = "b" + i, ProductId = FoodProducts.Croissant }).ToList() };
         return state;
@@ -87,17 +89,17 @@ public sealed class Gr5AllocationMeasure
         Add("school", PlaceKind.Study, 20);
         for (int i = 1; i <= 350; i++) Add("shop-" + i, PlaceKind.Shop, 1, "", 480, 1260);
         for (int i = 0; i < 178; i++) Add("leisure-" + i, PlaceKind.Leisure, 1, i % 12 == 0 ? Nightlife : "", i % 12 == 0 ? 0 : 600, i % 12 == 0 ? 1440 : 1380);
-        var identities = Enumerable.Range(0, CityBalance.CityResidentTotal).Select(i => new CitizenIdentity
+        var identities = Enumerable.Range(0, Gr5AllocationMeasure.Residents).Select(i => new CitizenIdentity
         {
             Id = "rlo:rig:c" + i.ToString("D5"), Name = "Citizen " + i, Age = 20 + i % 50,
             District = (i % 4 < 2 ? "a" : "b") + (i % 2 == 0 ? "n" : "s"), Persona = (Persona)(i % 8), AppearanceSeed = i + 1,
         });
         var state = Population.Create(identities, places, "gr5-rig-scale", "0.41.1", seed, 1440 + 300);
         PortalPlaces.Add(state, Enumerable.Range(0, 20).Select(i => new PortalStation("subway:rig-" + i.ToString("D2"), At("subway-" + i))));
-        VisitorSchedules.Create(state, 2 * CityBalance.CityResidentTotal);
+        VisitorSchedules.Create(state, 2 * Gr5AllocationMeasure.Residents);
         state.Food = new FoodCommerceState { MealRhythmVersion = MealRhythm.PolicyVersion, HouseholdFinanceVersion = HouseholdFinance.PolicyVersion,
             Shops = Enumerable.Range(1, 3).Select(i => new FoodScope { PlaceId = "shop-" + i, BusinessId = "b" + i, ProductId = FoodProducts.Croissant }).ToList() };
-        Assert.Equal(2 * CityBalance.CityResidentTotal, state.Visitors.Count);
+        Assert.Equal(2 * Gr5AllocationMeasure.Residents, state.Visitors.Count);
         return state;
     }
 
@@ -372,7 +374,7 @@ public sealed class Gr5AllocationMeasure
                 busyTicks = busy, events, busyBytes, bytesPerEvent = events == 0 ? 0 : busyBytes / events, roadSearches = grid.Searches - searchesBefore,
                 searchBytes = grid.SearchBytes - searchBytes, fixtureCopyBytes = grid.CopyBytes - copyBytes,
                 simulatorBytesPerEvent = events == 0 ? 0 : (busyBytes - (grid.SearchBytes - searchBytes) - (grid.CopyBytes - copyBytes)) / events, topTypes = types.Recording ? Top(types) : null });
-        Assert.Equal(CityBalance.CityResidentTotal, state.Citizens.Count);
+        Assert.Equal(Gr5AllocationMeasure.Residents, state.Citizens.Count);
         Assert.True(idle >= 200, "only " + idle + " idle ticks");
         Assert.True(busy > 0);
         Assert.Equal(0, idleBytes);

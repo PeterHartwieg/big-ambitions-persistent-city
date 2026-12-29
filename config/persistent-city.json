@@ -85,14 +85,14 @@
   "TouristMaximumPercent": 150,
   "TouristReactionDays": 14,
   "VisitorAreas": {
-    "ba:neighborhood_midtown": { "Commuters": 850, "Tourists": 800 },
-    "ba:neighborhood_murrayhill": { "Commuters": 550, "Tourists": 100 },
-    "ba:neighborhood_lowermanhattan": { "Commuters": 500, "Tourists": 350 },
-    "ba:neighborhood_garmentdistrict": { "Commuters": 500, "Tourists": 150 },
-    "ba:neighborhood_industrycity": { "Commuters": 500, "Tourists": 100 },
-    "ba:neighborhood_uptown": { "Commuters": 500, "Tourists": 100 },
-    "ba:neighborhood_hellskitchen": { "Commuters": 300, "Tourists": 250 },
+    "ba:neighborhood_midtown": { "Commuters": 850, "Tourists": 1080 },
+    "ba:neighborhood_murrayhill": { "Commuters": 550, "Tourists": 135 },
+    "ba:neighborhood_lowermanhattan": { "Commuters": 500, "Tourists": 470 },
+    "ba:neighborhood_garmentdistrict": { "Commuters": 500, "Tourists": 205 },
+    "ba:neighborhood_industrycity": { "Commuters": 500, "Tourists": 135 },
+    "ba:neighborhood_uptown": { "Commuters": 500, "Tourists": 135 },
+    "ba:neighborhood_hellskitchen": { "Commuters": 300, "Tourists": 340 },
     "ba:neighborhood_cedarheights": { "Commuters": 300, "Tourists": 0 },
-    "ba:neighborhood_thehamptons": { "Commuters": 0, "Tourists": 150 }
+    "ba:neighborhood_thehamptons": { "Commuters": 0, "Tourists": 200 }
   }
 }

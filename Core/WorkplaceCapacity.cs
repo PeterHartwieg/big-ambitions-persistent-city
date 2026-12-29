@@ -5,11 +5,20 @@ namespace PersistentCity.Core
 {
     public static class WorkplaceCapacityPolicy
     {
-        public const string PolicyId = "workplace-bands-v1";
+        public const int MaximumOfficeJobs = 1000;
+        public const string PolicyId = "workplace-bands-offices-by-storeys-v2";
         public const string Evidence = "native:BuildingSizeData.squareMeters;policy:" + PolicyId;
 
         public static int Work(double areaSquareMetres, bool playerOwned)
             => playerOwned && PopulationCensusPolicy.ExcludePlayerOwnedWorkplaces ? 0 : PopulationCensusPolicy.WorkplaceCapacity(areaSquareMetres);
+
+        public static int Work(double areaSquareMetres, bool playerOwned, double footprintSquareMetres, double floors)
+        {
+            int band = Work(areaSquareMetres, playerOwned);
+            if (band == 0 || !(footprintSquareMetres > 0) || !(floors > 1)) return band;
+            double jobs = Math.Floor(footprintSquareMetres * Math.Floor(floors) * CityBalance.BuildingUsableShare / CityBalance.OfficeSquareMetresPerWorker);
+            return (int)Math.Max(band, Math.Min(jobs, MaximumOfficeJobs));
+        }
 
         public static int Study(double areaSquareMetres) => PopulationCensusPolicy.StudyCapacity(areaSquareMetres);
     }

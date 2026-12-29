@@ -299,13 +299,13 @@ public sealed class OwnershipBoundaryTests
     {
         var city = new CitySimulator(SaveCodec.Read(SaveCodec.Write(F9cCity().State)).State!, new CityFixture.SyncWalk());
         var food = city.State.Food!;
-        var meals = food.Residents.Where(m => m.Budget != null).Take(3).ToList();
+        var meals = food.Residents.Where(m => m.Budget != null && m.Price.Units > 0 && m.ProductId.Length > 0).Take(3).ToList();
         Assert.Equal(3, meals.Count);
         string vendorPlace = VendorNames.PlaceId(CityFixture.Vehicle);
         foreach (var meal in meals)
         {
             meal.PlaceId = vendorPlace; meal.BusinessId = VendorNames.Signature(CityFixture.Vehicle) + ":generation:1";
-            meal.Status = MealStatus.Declined;
+            meal.Status = MealStatus.Declined; meal.External = "";
             meal.Decision = new FoodDecisionState { Tuning = FoodDecisionTuning.Capture(new FoodChoiceSettings()) };
         }
         Assert.Throws<NotSupportedException>(() => CityViewReports.Detach(meals[0]));

@@ -59,6 +59,8 @@ public sealed class SyntheticSpec
 public sealed class CityFile
 {
     public string? Save { get; set; }
+    public string? Capacities { get; set; }
+    public int Residents { get; set; }
     public SyntheticSpec? Synthetic { get; set; }
     public List<ShopSpec>? Shops { get; set; }
     public List<ShopSpec> Rivals { get; set; } = new();
@@ -89,6 +91,9 @@ public sealed class BalanceCity
     public TravelSpec Travel { get; }
     public List<string> Notes { get; } = new();
     public bool FromSave => payload != null;
+    private IReadOnlyDictionary<string, int> Capacities { get; init; } = new Dictionary<string, int>(StringComparer.Ordinal);
+    private int Residents { get; init; }
+    internal bool Grown => Capacities.Count > 0 || Residents > 0;
     private readonly bool replaceShops;
     internal IReadOnlyDictionary<string, int> NormalPricesCents { get; }
 
@@ -145,12 +150,19 @@ public sealed class BalanceCity
         var file = CityFile.Parse<CityFile>(path);
         if (file.Save != null && file.Synthetic != null) throw new HarnessInputException("a city file has either Save or Synthetic, not both");
         string? payload = file.Save == null ? null : ReadPayload(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, file.Save));
+        if (file.Residents < 0) throw new HarnessInputException("the number of residents cannot be negative");
+        if ((file.Capacities != null || file.Residents > 0) && payload == null) throw new HarnessInputException("Capacities and Residents need a Save");
         if (file.RivalCapture != null)
         {
             if (file.Rivals.Count > 0) throw new HarnessInputException("a city file has either Rivals or RivalCapture, not both");
             file.Rivals = ReadRivals(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, file.RivalCapture));
         }
-        return new BalanceCity(payload, payload == null ? file.Synthetic ?? new SyntheticSpec() : null, file.Shops, file.Rivals, file.Travel, file.ReplaceShops, file.NormalPricesCents, file.Goods);
+        return new BalanceCity(payload, payload == null ? file.Synthetic ?? new SyntheticSpec() : null, file.Shops, file.Rivals, file.Travel, file.ReplaceShops, file.NormalPricesCents, file.Goods) 
+        {
+            Residents = file.Residents,
+            Capacities = file.Capacities == null ? new Dictionary<string, int>(StringComparer.Ordinal)
+                : CityFile.Parse<Dictionary<string, int>>(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, file.Capacities)),
+        };
     }
     public static BalanceCity FromPayload(string payload, List<ShopSpec>? shops = null, List<ShopSpec>? rivals = null, TravelSpec? travel = null)
         => new(payload, null, shops, rivals ?? new List<ShopSpec>(), travel);
@@ -205,10 +217,20 @@ public sealed class BalanceCity
         return read.State;
     }
 
+    private CityState LoadGrown()
+    {
+        var state = Load(payload!);
+        foreach (var place in state.Places)
+            if (Capacities.TryGetValue(place.Id, out int capacity)) place.Capacity = Math.Max(place.Capacity, capacity);
+        try { if (Residents > 0) Population.GrowTo(state, Residents); }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentOutOfRangeException) { throw new HarnessInputException("the saved city cannot hold " + Residents + " residents: " + error.Message); }
+        return state;
+    }
+
     public CityState NewState(int seed)
     {
         if (payload == null) return SyntheticCity.Build(synthetic!, Shops, Rivals, seed, Goods);
-        var state = Load(payload);
+        var state = LoadGrown();
         SyntheticCity.Equip(state.Places, Goods);
         if (replaceShops)
         {
@@ -231,20 +253,9 @@ public sealed class BalanceCity
 
     private PopulationFillCatalogue SavedFill()
     {
-        var places = Load(payload!).Places;
+        var places = LoadGrown().Places;
         return new PopulationFillCatalogue(places, places.Where(p => p.Kind == PlaceKind.Work)
-            .Select(p => new CensusWorkplace { WorkPlaceId = p.Id, AreaSquareMetres = AreaFor(p.Capacity) }).ToList());
-    }
-
-    private static double AreaFor(int capacity)
-    {
-        int low = 1, high = 20000;
-        while (low < high)
-        {
-            int middle = (low + high) / 2;
-            if (WorkplaceCapacityPolicy.Work(middle, false) >= capacity) high = middle; else low = middle + 1;
-        }
-        return low;
+            .Select(p => new CensusWorkplace { WorkPlaceId = p.Id, Jobs = p.Capacity }).ToList());
     }
 
     private void Validate()
