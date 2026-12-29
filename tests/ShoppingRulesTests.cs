@@ -113,6 +113,37 @@ public sealed class ShoppingRulesTests
     }
 
     [Fact]
+    public void WellRunCinemasWithMoreScreensAndFairPricesStandOut()
+    {
+        var cinema = Profile(ShoppingRules.Cinema);
+        double well = ShoppingRules.Stars(cinema, 80, 1, 125), small = ShoppingRules.Stars(cinema, 80, 1, 50), bad = ShoppingRules.Stars(cinema, 20, 1.5, 125);
+        Assert.True(well > small && small > bad && bad < 0 && well > 0);
+        Assert.True(ShoppingRules.Stars(cinema, 80, .7, 125) > well);
+        Assert.Equal(0, ShoppingRules.Stars(Profile(ShoppingRules.Supermarket), 90, 1, 125));
+        int Visitors(double gain) => Enumerable.Range(0, 20000).Count(n => ShoppingRules.VisitorWants(cinema, Person(n), 0, gain, 1, Seed));
+        Assert.True(Visitors(1) > Visitors(0) * 1.5);
+    }
+
+    [Fact]
+    public void FriendsBuyTheirOwnTicketsAndSnacksAndFillSeats()
+    {
+        Money C(int cents) => Money.FromCents(cents);
+        var offers = new[] { new ShopOffer("cinematicket", C(1600), C(1600), 1, true), new ShopOffer("popcorn", C(850), C(850), 100), new ShopOffer("soda", C(300), C(300), 100) };
+        double guests = 0, spent = 0;
+        for (int n = 0; n < 2000; n++)
+        {
+            var basket = ShoppingRules.PartyBasket(Profile(ShoppingRules.Cinema), offers, "p" + n, 0, false, C(5000), 1, Seed, out var companions);
+            var total = Money.Sum(basket.Select(l => l.Price));
+            Assert.InRange(PurchaseContract.Guests(basket), 1, 4);
+            Assert.True(total - companions <= C(5000) && companions >= Money.Zero);
+            Assert.Equal(PurchaseContract.Guests(basket) == 1, companions == Money.Zero);
+            guests += PurchaseContract.Guests(basket); spent += (double)total.Units / C(100).Units;
+        }
+        Assert.InRange(guests / 2000, 2.3, 2.7);
+        Assert.InRange(spent / guests, 20, 30);
+    }
+
+    [Fact]
     public void MoreAndCheaperLeisureDrawsTouristsSlowlyUpToALimit()
     {
         var areas = new VisitorAreas(new[] { new VisitorArea("a", 0, 100), new VisitorArea("b", 0, 100) });

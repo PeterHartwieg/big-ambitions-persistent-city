@@ -247,7 +247,10 @@ namespace PersistentCity.Core
                     var menu = offers != null && purchases!.Serves(place.Id) ? offers.Offers(place.Id) : null;
                     if (menu != null && menu.Count == 0) break;
                     double ratio = menu == null ? 1 : ShoppingMarket.PriceRatio(menu);
-                    venues[i] += draw * TourismPolicy.PriceFactor(ratio);
+                    var profile = ShoppingRules.For(place.BusinessType);
+                    double stars = menu == null || profile == null || !profile.Show ? 0
+                        : ShoppingRules.Stars(profile, offers!.ServicePercent(place.Id), 1, offers.Seats(place.Id));
+                    venues[i] += draw * TourismPolicy.PriceFactor(ratio) * (1 + .5 * stars);
                     break;
                 }
             }

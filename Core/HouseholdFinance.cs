@@ -200,6 +200,17 @@ namespace PersistentCity.Core
         public static bool CashConserved(ResidentBudget b)
             => b.OpeningBalance + b.Ledger.EmploymentIncome + b.IncomeReceived == b.Balance + b.EssentialsPaid + b.HomeFoodPaid + b.PreparedFoodSpent + b.ExternalFoodSpent + b.Ledger.Discretionary + b.HeldPurchase;
 
+        internal static void ChipIn(ResidentBudget budget, Money amount)
+        {
+            if (amount == Money.Zero) return;
+            CheckCash(budget); budget.IncomeReceived += amount; budget.Balance += amount; CheckCash(budget);
+        }
+        internal static void HandBack(ResidentBudget budget, Money amount)
+        {
+            if (amount == Money.Zero) return;
+            CheckCash(budget); budget.IncomeReceived -= amount; budget.Balance -= amount; CheckCash(budget);
+        }
+
         internal static void CheckCash(ResidentBudget budget)
         { if (!CashConserved(budget)) throw new InvalidOperationException("Household cash is not conserved."); }
 
