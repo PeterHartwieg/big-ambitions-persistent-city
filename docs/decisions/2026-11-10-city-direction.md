@@ -95,7 +95,9 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - Supermarkets, fruit and vegetable stores and liquor stores keep the full benefit of a wide range.
 - **Tourist shopping, 29 December 2026:** how often tourists buy follows real visits per tourist and day, not a target share of customers. About 65% of the [12.3 million Broadway tickets in 2022-23](https://nyc.streetsblog.org/wp-content/uploads/sites/9/2024/07/Broadway-NY-Demographic-2022-2023.pdf) went to tourists, roughly 5% of tourists on a given day. Books and jewelry are estimates. Tourist shares stay high because the city has more tourists than residents.
 - **Eating out, 29 December 2026:** residents should buy a meal about five times a week, as in the [US survey](https://ers.usda.gov/webdocs/publications/90228/eib-196_ch5.pdf): 4.2 times at the lowest incomes, 5.5 at the highest. New Yorkers eat out [slightly more](https://zagat.googleblog.com/2015/10/zagat-new-york-city-dining-scene.html) than average.
-  - The pull of cooking at home falls with income. Commuters and tourists rarely bring food.
+  - The pull of cooking at home falls with income, and rises after each meal bought that day. Commuters and tourists rarely bring food.
+  - People first weigh eating out against eating at home, then pick a shop. More shops share the customers and add only a little to how often people eat out.
+  - Customer service counts 2.5 times as much as before. In a made-up city, service of 20% costs a shop about a quarter of its revenue.
   - The balance harness reports this as `MealsOutPerResidentWeek`.
 - **Food trips, 29 December 2026:** Peter: "we dont actually need people "on shift" for the full working time, lets balance around meal time on arrival instead of a break dictating how far they can go".
   - A trip counts if the person arrives at the shop during that meal's time. The way back may run up to 150 minutes past it.

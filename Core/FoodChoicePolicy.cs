@@ -71,8 +71,8 @@ namespace PersistentCity.Core
         private static readonly double[] SensitivityShift={.35,.15,0,-.15,-.3}, TasteShift={-.3,-.1,0,.1,.2};
         private const double TypicalLimit=1.8, IncomeShift=.4, TypicalIncomeCents=20000, MoodShift=.15, CravingShift=.3, NoCompetitionShift=.3;
         public const double CravingWeight=3, CommuterPackedMeal=.35, TouristPackedMeal=.15;
-        private const double HomePull=.4, HomeIncomeSlope=.7;
-        public static double HomeCooking(int? dailyIncomeCents) => HomePull*Math.Pow(2,-HomeIncomeSlope*IncomeLevel(dailyIncomeCents));
+        private const double ChoiceGrowth=.25, HomePull=.33, HomeIncomeSlope=.5, AlreadyAteOut=6;
+        public static double HomeCooking(int? dailyIncomeCents,int boughtToday=0) => HomePull*Math.Pow(2,-HomeIncomeSlope*IncomeLevel(dailyIncomeCents))*Math.Pow(AlreadyAteOut,boughtToday);
         private static uint DayHash(int seed,string domain,string consumer,int day,string product)
         {
             uint h=StableRandom.Append(StableRandom.Append(StableRandom.Begin(seed),domain),consumer);
@@ -230,19 +230,21 @@ namespace PersistentCity.Core
         {
             if (offers.Count>MaximumShortlist*MaximumOffersPerShop || !traits.IsValid) throw new ArgumentException("Invalid policy inputs.");
             int selected=-1;
-            double best=fundedHousehold ? FoodDrawContext.Rank(draw.OfferHash("",""),
-                Positive(outsideWeight*settings.FoodChoiceHouseholdWeight*PriceFactor(MealReferenceCents,traits,settings),
-                    settings.FoodChoiceWeightFloor,settings.FoodChoiceTemperature)) : double.PositiveInfinity;
+            double best=double.PositiveInfinity,appeal=0,squares=0;
             for(int i=0;i<offers.Count;i++)
             {
                 var o=offers[i];
                 if(o.AlternativeWeight<=0 || o.Price<=Money.Zero || o.Price>allowance) continue;
                 double weight=o.Metadata.HasValue ? Weight(o,traits,allowance,settings,o.Metadata.Value,weatherTravelMultiplier) : Weight(o,traits,allowance,settings,weatherTravelMultiplier);
-                double rank=FoodDrawContext.Rank(draw.OfferHash(o.BusinessId,o.ProductId),weight*o.AlternativeWeight);
+                weight*=o.AlternativeWeight;appeal+=weight;squares+=weight*weight;
+                double rank=FoodDrawContext.Rank(draw.OfferHash(o.BusinessId,o.ProductId),weight);
                 int tie=selected<0 ? 1 : StringComparer.Ordinal.Compare(o.BusinessId,offers[selected].BusinessId);
                 if(tie==0) tie=StringComparer.Ordinal.Compare(o.ProductId,offers[selected].ProductId);
                 if(rank<best || rank==best && tie<0) {best=rank;selected=i;}
             }
+            if(selected>=0 && fundedHousehold && FoodDrawContext.Rank(draw.OfferHash("",""),
+                Positive(outsideWeight*settings.FoodChoiceHouseholdWeight*PriceFactor(MealReferenceCents,traits,settings),
+                    settings.FoodChoiceWeightFloor,settings.FoodChoiceTemperature)*Math.Pow(appeal*appeal/squares,1-ChoiceGrowth))<=best) selected=-1;
             if(selected<0) return new FoodPolicyResult(-1,fundedHousehold,fundedHousehold ? MealReasonCode.PrefersAlternative : MealReasonCode.NoFeasibleOffer,
                 fundedHousehold ? MealFactor.Household : MealFactor.None);
             var chosen=offers[selected];
