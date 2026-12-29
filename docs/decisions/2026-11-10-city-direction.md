@@ -78,6 +78,10 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - The more health-conscious a person is, the more they prefer healthy items as a main dish and as extras. People who enjoy hearty food lean the other way.
   - With only fast food nearby, health-conscious people eat at home more often. It is a preference, not a ban: a craving can still win.
   - `FoodChoiceHealthWeight` sets the strength for main dishes; 0 turns that part off.
+- **Light items, 29 December 2026:** drinks, snacks and fries rarely replace a meal at a shop that also sells real food. They still sell as extras.
+  - Coffee, tea, fruit, donuts and cupcakes count as a full breakfast.
+  - A shop that sells only light items is unaffected, so fruit stalls and coffee stands keep their customers.
+  - When a dish is sold out, people pick another meal before a light item. Items from other mods count as meals.
 - **Food trips, 29 December 2026:** Peter: "we dont actually need people "on shift" for the full working time, lets balance around meal time on arrival instead of a break dictating how far they can go".
   - A trip counts if the person arrives at the shop during that meal's time. The way back may run up to 150 minutes past it.
   - The usual break only limits the time spent at the shop: queue, service and eating.

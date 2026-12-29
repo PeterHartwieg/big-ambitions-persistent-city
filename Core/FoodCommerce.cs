@@ -588,6 +588,7 @@ namespace PersistentCity.Core
                 int taste = offer.ProductId == chosen ? int.MaxValue
                     : FoodChoicePolicy.ExtraLiking(offer.ProductId, Traits(meal, person), FoodProducts.Known(offer.ProductId) ? ExtraTaste(meal, person, offer.ProductId)
                     : policy.TasteBand(offer.ProductId, Traits(meal, person), city.State.Seed, meal.ResidentId));
+                if (offer.ProductId != chosen && FoodChoicePolicy.Filling(offer.ProductId, meal.Kind) < FoodChoicePolicy.Filling(chosen, meal.Kind)) taste -= ResidentTraits.MaximumBand + 1;
                 candidates.Add((offer, taste));
             }
             candidates.Sort((a, b) => a.Taste != b.Taste ? b.Taste.CompareTo(a.Taste)

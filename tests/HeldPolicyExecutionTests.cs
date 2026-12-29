@@ -48,7 +48,7 @@ public sealed class HeldPolicyExecutionTests
         Offers = products.Select((p, i) => new FoodOffer { ProductId = p, Price = Money.FromCents(100 + 10 * i), Units = 100 }).ToList(),
     };
 
-    private static (CitySimulator City, PolicyMarket Market, WeightedFoodChoiceTests.Planner Planner) Ready(int seed, IFoodProductPolicy policy, params string[][] menus)
+    internal static (CitySimulator City, PolicyMarket Market, WeightedFoodChoiceTests.Planner Planner) Ready(int seed, IFoodProductPolicy policy, params string[][] menus)
     {
         var (seeded, _, planner) = WeightedFoodChoiceTests.Ready(seed, menus.Length);
         var state = seeded.State;
@@ -77,7 +77,7 @@ public sealed class HeldPolicyExecutionTests
     private static FoodProductMetadataResolver Config(params (string Name, FoodProductMetadataOverride Value)[] entries)
         => new(entries.Select(e => new KeyValuePair<string, FoodProductMetadataOverride>(e.Name, e.Value)));
 
-    private static FoodProductPolicy Policy(FoodProductMetadataResolver? config = null, params string[] loaded)
+    internal static FoodProductPolicy Policy(FoodProductMetadataResolver? config = null, params string[] loaded)
         => new(config ?? FoodProductMetadataResolver.Empty,
             FoodMetadataApiTests.Catalogue(loaded.Length == 0 ? new[] { Dumplings, ChoppedCheese, FoodProducts.Burger } : loaded));
 

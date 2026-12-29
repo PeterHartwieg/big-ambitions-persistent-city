@@ -477,7 +477,7 @@ namespace PersistentCity.Core
                 evaluated.Add(new EvaluatedFoodOffer(c.BusinessId,c.ProductId,c.Price,travel,queue,
                     c.ServiceEndsAt!.Value-d.OriginAt+back+intent.EatingMinutes,atStop ? d.Deadline-d.OriginAt : usualBreak,
                     c.CustomerServicePercent,c.DistrictDemandPercent,meal.Kind,heldShop.MemoryContribution,
-                    heldShop.AlternativeWeight*(craving ? FoodChoicePolicy.CravingWeight : 1),
+                    heldShop.AlternativeWeight*(craving ? FoodChoicePolicy.CravingWeight : 1)*(ServesMeals(heldShop,meal.Kind) ? FoodChoicePolicy.Filling(c.ProductId,meal.Kind) : 1),
                     dynamic.HasValue ? dynamic.Value.TasteBand : FoodMenuPolicy.Code(c.ProductId)>3 ? FoodMenuPolicy.Taste(city.State.Seed,meal.ResidentId,FoodMenuPolicy.Code(c.ProductId)) : -1,
                     campaignActive: d.Awareness?.CampaignActive(c.BusinessId)==true, ticket: ticket, metadata: dynamic, normal: NormalPrice(c.ProductId),
                     priceEffect: FoodChoicePolicy.PriceEffect(FoodChoicePolicy.Elasticity(c.ProductId),meal.Budget?.DailyIncomeCents,craving,HasCompetition(d,heldShop,c.ProductId))));
@@ -494,6 +494,11 @@ namespace PersistentCity.Core
             else if(pick.Outside) d.Outside=intent.OutsideOption;
             else d.Reason=FailureReason(intent);
             evaluated.Clear();
+        }
+        private static bool ServesMeals(FoodDecisionShop shop,MealKind meal)
+        {
+            foreach(var offer in shop.Offers) if(FoodChoicePolicy.Filling(offer.ProductId,meal)==1) return true;
+            return false;
         }
         private static Route PresentRoute(Position point) => new Route {Legs=new List<RouteLeg> {new RouteLeg {From=point,To=point,Mode=TravelMode.Walk}}};
         private Route? RequestFoodQuote(Place from,Place to,double at,TravelPreferences preferences)
