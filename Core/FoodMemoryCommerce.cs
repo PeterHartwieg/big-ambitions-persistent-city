@@ -37,12 +37,12 @@ namespace PersistentCity.Core
             => city.State.Capabilities.Active && MemorySettings.FoodMemoryWeight != 0 ? FoodMemoryPolicy.Contribution(meal.Memory, memoryStore.Find(business),
                 (int)(city.State.Minute / 1440), Traits(meal, person), MemorySettings) : 0;
 
-        private void Experience(ResidentMeal meal, ShopExperience cause, double at)
+        private void Experience(ResidentMeal meal, ShopExperience cause, double at, int? servicePercent = null)
         {
             if (meal.TargetKind == FoodAlternativeKind.Player && cause == ShopExperience.Stockout)
                 ShopDay(meal.PlaceId, meal.BusinessId, (int)(at / 1440)).StockoutObserved = true;
             if (meal.TargetKind == FoodAlternativeKind.Player && city.State.Capabilities.Active)
-                memoryStore.Experience(meal, cause, (int)(at / 1440), Traits(meal, Owner(meal)!), MemorySettings);
+                memoryStore.Experience(meal, cause, (int)(at / 1440), Traits(meal, Owner(meal)!), MemorySettings, servicePercent: servicePercent);
         }
 
         private FoodBusiness? FailureEvidence(string businessId, string placeId, double minute, FoodBusiness? observed = null)

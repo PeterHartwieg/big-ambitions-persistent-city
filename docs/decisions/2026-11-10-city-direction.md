@@ -29,7 +29,7 @@ The game tunes rent, wages and prices to its own customer volume, and the reside
 - **Vision** (30 October): a living city that also drives the business, played as a deep optimization game.
 - **Choice is probabilistic** and seeded per save, so a reload replays the same day. Distance raises the chance for nearby shops and never rules out distant ones.
 - **Traits are shown in words.** City-wide statistics are sold as paid research through the marketing agencies.
-- **Memory** follows the loyalty or curiosity trait and stays bounded, about four shops per person.
+- **Memory** follows the loyalty or curiosity trait and stays bounded, about four shops per person. Since 29 December 2026 a visit counts by the service people got: good service makes them think of the shop more, poor service less, most for people who care about quality.
 - **Marketing** is awareness plus targeting; awareness makes a visit possible and traits decide.
 - **Rivals** are real alternatives and read-only, with a modeled outflow. Nothing native is written to them.
 - **One release, at the end** (30 October). The hands-on session comes last.
