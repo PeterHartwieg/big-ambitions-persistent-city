@@ -107,6 +107,8 @@ public sealed class BalanceCity
         }
         Rivals = rivals;
         Validate();
+        var unpriced = Shops.Concat(Rivals).SelectMany(s => s.PricesCents.Keys).Where(p => !BalanceMarket.NormalPricesCents.ContainsKey(p)).Distinct(StringComparer.Ordinal).OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        if (unpriced.Length > 0) Notes.Add("No normal price is known for " + string.Join(", ", unpriced) + ", so residents have no price limit for it here. The game has one.");
     }
 
     public static BalanceCity FromFile(string path)

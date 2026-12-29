@@ -11,6 +11,9 @@ namespace PersistentCity.Core
         private int ExtraTaste(ResidentMeal meal, CitizenState person, string product)
             => FoodMenuPolicy.Taste(Traits(meal, person), city.State.Seed, meal.ResidentId, product);
 
+        private bool AcceptsPrice(ResidentMeal meal, CitizenState person, string product, Money price)
+            => !(market is IFoodNormalPrices prices) || FoodChoicePolicy.Acceptable(price, prices.NormalPrice(product), Traits(meal, person));
+
         private FoodMealTicket PlanTicket(ResidentMeal meal, CitizenState person, string businessId, string product, Money price,
             IEnumerable<FoodExtraOffer> menu, Money allowance)
             => FoodMealExtras.Plan(city.State.Seed, meal.ResidentId, meal.Day, meal.Kind, businessId,
@@ -28,7 +31,8 @@ namespace PersistentCity.Core
             var policy = ProductPolicy();
             foreach (var offer in business.Offers)
             {
-                if (!offer.Units.HasValue || !policy.Executable(offer.ProductId) || !scope.ContainsProduct(offer.ProductId)) continue;
+                if (!offer.Units.HasValue || !policy.Executable(offer.ProductId) || !scope.ContainsProduct(offer.ProductId)
+                    || !AcceptsPrice(meal, person!, offer.ProductId, offer.Price)) continue;
                 reservations.TryGetValue(ReservationKey(meal.PlaceId, offer.ProductId), out int held);
                 int taste = FoodProducts.Known(offer.ProductId) ? ExtraTaste(meal, person!, offer.ProductId)
                     : policy.TasteBand(offer.ProductId, Traits(meal, person!), city.State.Seed, meal.ResidentId);
@@ -57,7 +61,7 @@ namespace PersistentCity.Core
         {
             var observation = matchedRival; var person = Owner(meal);
             if (observation == null || person == null || observation.Id != meal.BusinessId) return null;
-            var menu = observation.Offers.Where(o => FoodProducts.Known(o.ProductId))
+            var menu = observation.Offers.Where(o => FoodProducts.Known(o.ProductId) && AcceptsPrice(meal, person, o.ProductId, o.Price))
                 .Select(o => new FoodExtraOffer(o.ProductId, o.Price, null, ExtraTaste(meal, person, o.ProductId))).ToList();
             var ticket = PlanTicket(meal, person, meal.BusinessId, meal.ProductId, meal.Price, menu, CurrentAllowance(meal));
             return ticket.Extras.Count == 0 ? null : ticket;
@@ -96,7 +100,7 @@ namespace PersistentCity.Core
             {
                 var o = offers[i];
                 bool dynamic = o.Metadata != null && o.Metadata.Revision == 2 && o.Metadata.MealClass == FoodMealClass.Food;
-                if ((FoodProducts.Known(o.ProductId) || dynamic) && (rival || o.Units >= 0))
+                if ((FoodProducts.Known(o.ProductId) || dynamic) && (rival || o.Units >= 0) && AcceptsPrice(meal, person, o.ProductId, o.Price))
                     menu.Add(new FoodExtraOffer(o.ProductId, o.Price, rival ? (int?)null : o.Units,
                         dynamic && !FoodProducts.Known(o.ProductId) ? o.Metadata!.TasteBand : ExtraTaste(meal, person, o.ProductId)));
             }

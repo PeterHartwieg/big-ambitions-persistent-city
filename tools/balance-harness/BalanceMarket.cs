@@ -6,7 +6,7 @@ using PersistentCity.Core;
 namespace PersistentCity.BalanceHarness;
 
 internal sealed class BalanceMarket : IFoodMarket, ILocalFoodMarket, IFoodTicketMarket, IFoodTicketEvidence, IFoodCandidateMarket, IFoodBusinessAuthority,
-    IFoodFailureMarket, IFoodSaleEvidence, IFoodAwarenessRevision, IRivalFoodMarket, IWorkplaceAvailability, IFoodProductPolicyMarket
+    IFoodFailureMarket, IFoodSaleEvidence, IFoodAwarenessRevision, IRivalFoodMarket, IWorkplaceAvailability, IFoodProductPolicyMarket, IFoodNormalPrices
 {
     internal const int UnlimitedStock = 100000;
     internal sealed class Tally { public long Meals, Items, RevenueUnits; public readonly long[] Hours = new long[24]; }
@@ -41,6 +41,9 @@ internal sealed class BalanceMarket : IFoodMarket, ILocalFoodMarket, IFoodTicket
         }
     }
 
+    internal static readonly IReadOnlyDictionary<string, int> NormalPricesCents = new Dictionary<string, int>(StringComparer.Ordinal)
+    { [FoodProducts.Croissant] = 720, ["ba:itemname_donut"] = 380, [FoodProducts.HotDog] = 1165, [FoodProducts.Burger] = 1250 };
+    public Money? NormalPrice(string productId) => NormalPricesCents.TryGetValue(productId, out int cents) ? Money.FromCents(cents) : null;
     public IFoodProductPolicy ProductPolicy { get; }
     private static FoodProductPolicy Policy(IEnumerable<ShopSpec> own, FoodProductMetadataResolver metadata)
     {

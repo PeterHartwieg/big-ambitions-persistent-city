@@ -352,6 +352,10 @@ public sealed class HeldPolicyExecutionTests
         Assert.True(failing.Current.Executable(ChoppedCheese)); Assert.Equal("", failing.Failure); Assert.Single(reports);
         Assert.Same(FoodProductPolicy.OriginalThree, new FoodMarkets(new FoodCommerceState(), new Seller(), new Seller(), _ => new Position(0, 0, 0)).ProductPolicy);
         Assert.True(apiCalls > 0);
+        Money? native = null;
+        var priced = new FoodMarkets(new FoodCommerceState(), new Seller(), new Seller(), _ => new Position(0, 0, 0), normalPrice: _ => native);
+        Assert.Null(priced.NormalPrice(Dumplings));
+        native = Money.FromCents(720); Assert.Equal(native, priced.NormalPrice(Dumplings));
     }
 
     [Fact]

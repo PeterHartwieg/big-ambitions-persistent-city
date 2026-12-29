@@ -59,6 +59,17 @@ public sealed class F6kPriceWeightTests
         }
     }
 
+    [Theory]
+    [InlineData('0', 170)] [InlineData('2', 140)] [InlineData('4', 120)]
+    public void ResidentsRefuseADishAboveTheirLimitOverItsNormalPrice(char sensitivity, int percent)
+    {
+        var traits = new ResidentTraits { Bands = "222" + sensitivity + "222222" };
+        var normal = Money.FromCents(720);
+        Assert.True(FoodChoicePolicy.Acceptable(Money.FromCents(720 * percent / 100), normal, traits));
+        Assert.False(FoodChoicePolicy.Acceptable(Money.FromCents(720 * percent / 100 + 1), normal, traits));
+        Assert.True(FoodChoicePolicy.Acceptable(Money.FromCents(100000), null, traits));
+    }
+
     [Fact]
     public void WriterAndTuningWireAreUnchangedAndAStoredOneIsKept()
     {
