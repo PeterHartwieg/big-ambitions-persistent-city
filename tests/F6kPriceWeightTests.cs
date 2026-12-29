@@ -60,6 +60,16 @@ public sealed class F6kPriceWeightTests
     }
 
     [Fact]
+    public void RaisingAnExtremePriceStillCostsRevenue()
+    {
+        var settings = new FoodChoiceSettings();
+        double Revenue(int cents) => cents * FoodChoicePolicy.Weight(new EvaluatedFoodOffer("sole", FoodProducts.Burger,
+            Money.FromCents(cents), 5, 0, 20, 90, null, null, MealKind.Legacy), Neutral, Cap, settings);
+        Assert.True(Revenue(6250) < Revenue(1250));
+        Assert.True(Revenue(12500) < Revenue(6250));
+    }
+
+    [Fact]
     public void WriterAndTuningWireAreUnchangedAndAStoredOneIsKept()
     {
         var wide = FoodDecisionTuning.Capture(new FoodChoiceSettings()).ToWire();

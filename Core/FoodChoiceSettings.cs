@@ -8,7 +8,7 @@ namespace PersistentCity.Core
         public double FoodMenuNewTasteWeight { get; set; }=1;
         public double FoodMenuHealthWeight { get; set; }
         public double FoodChoiceTemperature { get; set; }=1;
-        public double FoodChoiceWeightFloor { get; set; }=.02;
+        public double FoodChoiceWeightFloor { get; set; }=.001;
         public double FoodChoiceTasteWeight { get; set; }=1;
         public double FoodChoicePriceWeight { get; set; }=1.2;
         public double FoodChoiceDistanceWeight { get; set; }=1;
@@ -45,7 +45,7 @@ namespace PersistentCity.Core
             FoodChoiceTemperature=C(FoodChoiceTemperature,.25,4,1,nameof(FoodChoiceTemperature));
             FoodMenuNewTasteWeight=C(FoodMenuNewTasteWeight,0,2,1,nameof(FoodMenuNewTasteWeight));
             FoodMenuHealthWeight=C(FoodMenuHealthWeight,0,2,0,nameof(FoodMenuHealthWeight));
-            FoodChoiceWeightFloor=C(FoodChoiceWeightFloor,.001,.25,.02,nameof(FoodChoiceWeightFloor));
+            FoodChoiceWeightFloor=C(FoodChoiceWeightFloor,.001,.25,.001,nameof(FoodChoiceWeightFloor));
             FoodChoiceTasteWeight=C(FoodChoiceTasteWeight,0,3,1,nameof(FoodChoiceTasteWeight));
             FoodChoicePriceWeight=C(FoodChoicePriceWeight,0,3,1.2,nameof(FoodChoicePriceWeight));
             FoodChoiceDistanceWeight=C(FoodChoiceDistanceWeight,0,3,1,nameof(FoodChoiceDistanceWeight));

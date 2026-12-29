@@ -40,7 +40,7 @@
   "MaximumVehicles": 24,
   "PhysicalRadiusMetres": 120,
   "FoodChoiceTemperature": 1.0,
-  "FoodChoiceWeightFloor": 0.02,
+  "FoodChoiceWeightFloor": 0.001,
   "FoodChoiceTasteWeight": 1.0,
   "FoodChoicePriceWeight": 1.2,
   "FoodChoiceDistanceWeight": 1.0,
