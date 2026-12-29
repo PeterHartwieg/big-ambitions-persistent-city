@@ -25,7 +25,7 @@ SECTION_2 = {
     ('ResidentInspector', 'UiRaycastPrefix'),
     ('ResearchBilling', 'RunDailyPostfix'), ('ResearchAgencyDialog', 'CampaignSettingsPostfix'),
 }
-LATER_PATCHES = {('BodyMerge', 'MergePrefix'), ('NativeSalePath', 'DeferRefillWhileSelling'), ('NativeSalePath', 'DecidedPrice'), ('NativeSalePath', 'BoothAlreadyDirty'),
+LATER_PATCHES = {('BodyMerge', 'MergePrefix'), ('NativeSalePath', 'DeferRefillWhileSelling'), ('NativeSalePath', 'DecidedPrice'), ('NativeSalePath', 'BoothAlreadyDirty'), ('NativeOfficeClients', 'WillingClients'),
                  ('NativeSaveHandOff', 'CompressPrefix'), ('NativeSaveHandOff', 'SavePrefix'), ('NativeSaveHandOff', 'SavePostfix')}
 LATER_MESSAGES = {('PopulationRuntime', 'OnDestroy'), ('PopulationRuntime', 'LateUpdate'), ('PopulationRuntime', 'OnApplicationQuit')}
 SECTION_2_MESSAGES = {('PopulationRuntime', 'Update'), ('PopulationRuntime', 'OnGUI'),
