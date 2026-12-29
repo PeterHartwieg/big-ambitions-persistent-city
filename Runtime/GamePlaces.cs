@@ -69,7 +69,7 @@ namespace PersistentCity.Runtime
                 if (registration == null || !registration.HasEstablishedBusiness || string.IsNullOrEmpty(registration.businessTypeName)
                     || registration.businessTypeName == "ba:businesstype_empty" || registration.AvailableForRent)
                 {
-                    if (building.BuildingType == "ba:buildingtype_retail") Add(PlaceKind.Shop, addressName, BusinessAllocation, 0, 0);
+                    if (CanBecomeShop(building.BuildingType)) Add(PlaceKind.Shop, addressName, BusinessAllocation, 0, 0);
                     continue;
                 }
 
@@ -108,7 +108,7 @@ namespace PersistentCity.Runtime
                     evidence: WorkplaceEvidence);
                 if (school) Add(PlaceKind.Study, registration.BusinessName, WorkplaceCapacityPolicy.Study(businessArea), 0, 0, evidence: WorkplaceEvidence);
                 else if (LeisureTypes.Contains(registration.businessTypeName)) Add(PlaceKind.Leisure, registration.BusinessName, BusinessAllocation, 0, 0);
-                if (building.BuildingType == "ba:buildingtype_retail")
+                if (CanBecomeShop(building.BuildingType))
                     Add(PlaceKind.Shop, registration.BusinessName, BusinessAllocation, 0, 0,
                         copyWeeklyHours: IsRetailShopActivity(registration.businessTypeName));
 
@@ -164,6 +164,9 @@ namespace PersistentCity.Runtime
             }
             return types;
         }
+
+        internal static bool CanBecomeShop(string? buildingType) => buildingType == "ba:buildingtype_retail"
+            || buildingType == "ba:buildingtype_cinema" || buildingType == "ba:buildingtype_theater";
 
         internal static bool IsRetailShopActivity(string? businessType) => businessType != "ba:businesstype_school"
             && !IsLeisureActivity(businessType);
