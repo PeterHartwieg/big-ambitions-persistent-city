@@ -50,7 +50,7 @@ public sealed class Gr5FoodDecisionTests
         return calls;
     }
 
-    private const string Lunch = "104A38140649ECFA159019EE4D794BD72E92AB7B1CFA05A3D311A2E591CB6062";
+    private const string Lunch = "B2CD07F698415074FC0D4AB41FED363F19081267BD418209BFF7CAC3C0169E15";
 
     [Fact]
     public void WeightedFoodDecisionsKeepTheSaveHashThroughALunchAndDinner()
@@ -64,7 +64,7 @@ public sealed class Gr5FoodDecisionTests
         city.SynchronizeSnapshot();
         string hash = RushSpikeReplay.Sha(DevelopmentChain.Write(state));
         output.WriteLine(hash);
-        Assert.Equal(Lunch, hash);
+        Assert.True(Lunch == hash, hash);
     }
 
     [Fact]

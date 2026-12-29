@@ -804,6 +804,8 @@ namespace PersistentCity.Core
             person.OptionalStop = null;
             var outing = BeginMealOuting(person, now);
             if (outing == MealOutingStep.Handled) return false;
+            if (outing == MealOutingStep.LeftForNextStop)
+            { s.LeftMeal = true; person.ActivityUntilMinute = Math.Min(person.ActivityUntilMinute, now); }
             if (outing == MealOutingStep.NeedsReturnRoute)
             {
                 s.Request = new RouteRequest(places[person.PlaceId], places[person.MealOuting!.OriginId], now, null,
@@ -914,7 +916,7 @@ namespace PersistentCity.Core
             s.CommuteRoute = null;
             s.EarlyCommute = false;
             s.CommuteAt = double.PositiveInfinity;
-            if (homeFallback) return StepAfterCommute(s);
+            if (homeFallback || ContinueToWork(s)) return StepAfterCommute(s);
             var commute = DecideCommute(person, now, allowPlanning: true);
             if (commute.Plan == CommutePlanPoint.None) return StepApplyCommute(s, commute);
             s.Commute = commute;
@@ -1034,7 +1036,7 @@ namespace PersistentCity.Core
             person.DestinationActivity = slot.Activity;
             s.Slot = slot; s.Destination = destination;
             if (s.OptionalSelected) { StepDepart(s, s.OptionalRoute); return false; }
-            if (s.EarlyCommute) { StepDepart(s, s.CommuteRoute); return false; }
+            if (s.EarlyCommute && !s.LeftMeal) { StepDepart(s, s.CommuteRoute); return false; }
             s.Request = CitizenRequest(places[person.PlaceId], destination, now, person);
             s.Stage = EventSteps.RouteAnswer;
             return true;

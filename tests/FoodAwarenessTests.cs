@@ -165,7 +165,8 @@ public sealed class FoodAwarenessTests
                 if(refusal==2) b.MealsPerHour=1;
                 if(refusal==3) b.Hours.Clear();
             }
-            var meal=city.State.Food.Residents.Single();FoodDecisionState? captured=null;city.FoodDecisionObserved+=x=>captured=x.Decision;
+            var meal=city.State.Food.Residents.Single();if(refusal==2) {var p=city.State.Citizens[0];p.NextEventMinute=p.ActivityUntilMinute=meal.DesiredAt+60;}
+            FoodDecisionState? captured=null;city.FoodDecisionObserved+=x=>captured=x.Decision;
             while(!city.AdvanceTo(meal.DesiredAt,1).CaughtUp) {}
             Assert.NotNull(captured!.Awareness);Assert.Contains(captured.Awareness!.Union,x=>x.Eligible);
             Assert.Equal(FoodDecisionResult.NoFeasible,captured.Result);Assert.Empty(market.Orders);

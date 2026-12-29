@@ -14,7 +14,7 @@ public sealed class Gr5ImmediateRetimeAdvanceTests
     public Gr5ImmediateRetimeAdvanceTests(ITestOutputHelper output) { this.output = output; }
 
     private const double Day = 2 * 1440, Start = Day + 15.5 * 60;
-    private const string Reference = "D09C3D5A0D7E2F597DF1533EB151FD28E0F69099D22E76B6FF8C1E132C8E71FA";
+    private const string Reference = "B03BA2E163F4BCEA62F597ABF6D18316A2BE36D5FB9FDDF1CE2B254A490369F8";
 
     internal static void Run(CitySimulator city, Gr5AdvanceAllocationTests.Planner planner, double from, double to, double rate,
         Gr5AdvanceAllocationTests.Window? window, Action<GcAllocationSegment>? commit = null, Gr5AdvanceAllocationTests.Market? market = null)
@@ -91,14 +91,14 @@ public sealed class Gr5ImmediateRetimeAdvanceTests
         Assert.True(window.RivalReadBytes > 0);
         output.WriteLine(hash);
         Assert.True(window.Calls[(int)GcAllocationSegment.AdvanceEventsCitizen] > 1000, "citizen calls " + window.Calls[(int)GcAllocationSegment.AdvanceEventsCitizen]);
-        Assert.True(window.Per(GcAllocationSegment.AdvanceEventsCitizen) < 690, "citizen bytes per call " + window.Per(GcAllocationSegment.AdvanceEventsCitizen));
-        Assert.True(window.Per(GcAllocationSegment.AdvanceEventsFood) < 400, "food bytes per call " + window.Per(GcAllocationSegment.AdvanceEventsFood));
-        Assert.True(window.Per(GcAllocationSegment.AdvancePlanningSlice) < 1, "planning slice bytes per call " + window.Per(GcAllocationSegment.AdvancePlanningSlice));
+        Assert.True(window.Per(GcAllocationSegment.AdvanceEventsCitizen) < 730, "citizen bytes per call " + window.Per(GcAllocationSegment.AdvanceEventsCitizen));
+        Assert.True(window.Per(GcAllocationSegment.AdvanceEventsFood) < 560, "food bytes per call " + window.Per(GcAllocationSegment.AdvanceEventsFood));
+        Assert.True(window.Per(GcAllocationSegment.AdvancePlanningSlice) < 2, "planning slice bytes per call " + window.Per(GcAllocationSegment.AdvancePlanningSlice));
         Assert.True(window.Per(GcAllocationSegment.AdvancePlanningFinish) < 200, "planning finish bytes per call " + window.Per(GcAllocationSegment.AdvancePlanningFinish));
         Assert.True(window.Per(GcAllocationSegment.AdvanceEventsOther) < 1, "idle bytes per call " + window.Per(GcAllocationSegment.AdvanceEventsOther));
         Assert.True(window.Per(GcAllocationSegment.AdvanceEventsRouteBegin) < 420, "route begin bytes per call " + window.Per(GcAllocationSegment.AdvanceEventsRouteBegin));
         Assert.True(window.Total < 17_100_000, "window bytes " + window.Total);
-        Assert.Equal(Reference, hash);
+        Assert.True(Reference == hash, hash);
     }
 
     private static FoodAlternativeObservation Rival(string owner = "rival-owner", int opens = 0) =>

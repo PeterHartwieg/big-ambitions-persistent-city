@@ -429,7 +429,7 @@ namespace PersistentCity.Core
                 case MealReasonCode.ServiceUnavailable: return "service unavailable on arrival";
                 case MealReasonCode.ShopClosed: return "the shop was closed";
                 case MealReasonCode.QueueTooLong: return "the queue was too long";
-                case MealReasonCode.NoLongerFits: return "travel, queue or service would not fit the break";
+                case MealReasonCode.NoLongerFits: return "travel, queue or service would not fit the mealtime";
                 case MealReasonCode.Interrupted: return "the visit was interrupted";
                 case MealReasonCode.LeftBeforeService: return "left before being served";
                 case MealReasonCode.ScheduleChanged: return "the schedule changed before leaving";

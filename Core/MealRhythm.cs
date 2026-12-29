@@ -8,6 +8,8 @@ namespace PersistentCity.Core
     public static class MealRhythm
     {
         public const int PolicyVersion = 1;
+        public const int ReturnAllowanceMinutes = 150;
+        public const int ShortestWalkLimitMinutes = 25;
         private static readonly string[] KindNames = { nameof(MealKind.Legacy), nameof(MealKind.Breakfast), nameof(MealKind.Lunch), nameof(MealKind.Dinner) };
         private static string KindName(MealKind kind) => (uint)kind < (uint)KindNames.Length ? KindNames[(int)kind] : kind.ToString();
         private static int Draw(CitizenState p, int seed, MealKind kind, string suffix, int radius)
@@ -51,7 +53,7 @@ namespace PersistentCity.Core
 
         internal static double DrawExpiresAt(CitizenState person, int seed, int day, MealKind kind, double desired)
         {
-            int window = kind == MealKind.Legacy ? 240 : kind == MealKind.Breakfast ? 90 : kind == MealKind.Lunch ? 120 : 150;
+            int window = kind == MealKind.Legacy ? 240 : kind == MealKind.Breakfast ? 90 : kind == MealKind.Lunch ? FoodClockReach.LunchWindowMinutes : 150;
             double end = Math.Min((day + 1) * 1440.0, desired + window);
             return kind == MealKind.Legacy ? end : Math.Min(end, DailyRhythm.OnDay(person, seed, day).StartsAt);
         }

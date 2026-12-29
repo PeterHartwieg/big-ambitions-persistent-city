@@ -203,7 +203,7 @@ public sealed class RivalServiceLimitsTests
     public void FullLanesRefuseBeforeAnyDebitAndRecordQueueMemory()
     {
         var settings = Tight(lanes: 1, service: 30);
-        var (city, market, _) = Crowd(48, settings); city.State.Capabilities.Active = true;
+        var (city, market, _) = Crowd(400, settings); city.State.Capabilities.Active = true;
         Run(city, 2880, 5, 4);
         long lane = Counter(city, "RivalLaneRefusals"), settled = Counter(city, "RivalSettlements");
         Assert.True(lane > 0); Assert.True(settled > 0);
