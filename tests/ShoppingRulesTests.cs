@@ -144,6 +144,23 @@ public sealed class ShoppingRulesTests
     }
 
     [Fact]
+    public void ANarrowRangeSellsFewerBaskets()
+    {
+        ShopOffer Offer(int n) => new("book" + n, Money.FromCents(2500), Money.FromCents(2500), 100);
+        int Items(int range) => Enumerable.Range(0, 4000).Sum(n => ShoppingRules.Basket(Profile(ShoppingRules.Books), Enumerable.Range(0, range).Select(Offer).ToArray(), "p" + n, 0, false, Money.FromCents(50000), 1, Seed).Count);
+        int one = Items(1), two = Items(2), full = Items(4);
+        Assert.True(one < two && two < full);
+        Assert.InRange((double)full / Items(6), .95, 1.05);
+    }
+
+    [Fact]
+    public void ClubGuestsEachPayTheCoverAndTakeASeat()
+    {
+        var offers = new[] { new ShopOffer("nightclubweekdaycovercharge", Money.FromCents(1500), Money.FromCents(1500), 1, true), new ShopOffer("beer", Money.FromCents(1200), Money.FromCents(1200), 100) };
+        Assert.Contains(Enumerable.Range(0, 50), n => PurchaseContract.Guests(ShoppingRules.PartyBasket(Profile(ShoppingRules.Nightclub), offers, "p" + n, 0, false, Money.FromCents(9000), 1, Seed, out _)) > 2);
+    }
+
+    [Fact]
     public void MoreAndCheaperLeisureDrawsTouristsSlowlyUpToALimit()
     {
         var areas = new VisitorAreas(new[] { new VisitorArea("a", 0, 100), new VisitorArea("b", 0, 100) });
