@@ -141,8 +141,8 @@ namespace PersistentCity.Core
         };
         private static readonly HashSet<string> Groceries=new HashSet<string>(StringComparer.Ordinal)
         { "ba:businesstype_supermarket","ba:businesstype_fruitandvegetablestore","ba:businesstype_liquorstore" };
-        private const double TreatWithMeal=.6, TreatAtGrocery=1.5, GroceryPull=3, RestaurantPull=.35, MealInstead=.1;
-        private const uint TreatPercent=8;
+        private const double TreatWithMeal=.6, TreatAtGrocery=1.2, GroceryPull=3, RestaurantPull=.1, MealInstead=.02;
+        private const uint TreatPercent=4;
         public static bool IsTreat(string product) => Treats.Contains(product);
         public static bool IsGrocery(string? businessType) => businessType!=null && Groceries.Contains(businessType);
         public static bool WantsOnlyATreat(int seed,string consumer,int day,MealKind meal)

@@ -63,8 +63,8 @@ public sealed class LightMealTests
             if (meal.ProductId != Soda) continue;
             if (meal.PlaceId == "s1") supermarket++; else restaurant++;
         }
-        Assert.InRange(wanting, 100, 220);
-        Assert.True(supermarket > 3 * restaurant && restaurant > 0, supermarket + " " + restaurant);
+        Assert.InRange(wanting, 50, 120);
+        Assert.True(supermarket > 5 * restaurant, supermarket + " " + restaurant);
         Assert.True(supermarket + restaurant > .7 * wanting);
     }
 
@@ -89,7 +89,7 @@ public sealed class LightMealTests
             if (l) lunch++;
             if (l && FoodChoicePolicy.WantsOnlyATreat(3, "r" + i, 2, MealKind.Dinner)) both++;
         }
-        Assert.InRange(lunch, 300, 500);
+        Assert.InRange(lunch, 150, 250);
         Assert.InRange(both, 0, lunch / 4);
     }
 }
