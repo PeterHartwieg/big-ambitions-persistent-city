@@ -1172,17 +1172,23 @@ namespace PersistentCity.Runtime
                 throw new InvalidDataException("Unsupported experimental food policy; preserve this city and use a fresh development baseline.");
             foodMarket = new NativeFoodMarket(state.Food, state.Places, rivalSettings: settings.Rivals, rivalWarning: message => log?.Warn(message), maximumOffers: settings.FoodChoice.FoodMenuMaximumOffersPerShop, economy: state.Economy);
             simulation.AttachFoodMarket(ComposeFoodMarkets(foodMarket), settings.FoodChoice, settings.FoodMemory, settings.Awareness, campaign: foodMarket.AttachCampaignAwareness(state.Seed, settings.Campaigns), rivalSettings: settings.Rivals);
-            if (settings.NeedPurchasesEnabled)
+            if (settings.NeedPurchasesEnabled || settings.ShoppingRulesEnabled)
             {
                 int abandoned = PurchaseContract.Recover(save.modData);
                 PurchaseContract.Prune(save.modData, (int)(state.Minute / 1440) - 1);
-                simulation.AttachPurchases(new NativePurchaseMarket(save.modData, RunSaveEpochUnit));
+                NativePurchaseMarket? goods = null;
+                goods = new NativePurchaseMarket(save.modData, RunSaveEpochUnit, settings.ShoppingRulesEnabled ? () => ResearchAttached() && ReferenceEquals(simulation!.Purchases, goods) : (Func<bool>?)null);
+                simulation.AttachPurchases(goods);
+                if (settings.ShoppingRulesEnabled)
+                {
+                    simulation.AttachShoppingRules();
+                    log?.Info("Shopping rules attached: owned self-service shops sell to the city's people from the next full hour; cinemas, theaters, gyms, nightclubs, hairdressers and offices stay with the game.");
+                }
                 log?.Info("Need purchases attached (GR-3); abandoned pending receipts=" + abandoned + ".");
             }
             simulation.AttachSpending(settings.Spending());
             var areas = settings.Areas();
             if (areas != null) simulation.AttachVisitorAreas(areas, save.modData);
-            if (settings.ShoppingRulesEnabled) log?.Warn("ShoppingRulesEnabled has no effect in the game yet: owned shops cannot offer their goods to the shopping rules.");
             var fill = new PopulationFillCatalogue(censusPlaces, censusWorkplaces);
             if (fill.Refused) log?.Warn("Population fill detached: census refused the catalogue (" + fill.RefusalReason + "). No person is created or removed.");
             simulation.AttachPopulationFill(fill);
@@ -1363,6 +1369,7 @@ namespace PersistentCity.Runtime
             NativeInteriorCityView.Stop();
             vendorMarket?.Dispose(); vendorMarket = null;
             foodMarket?.Dispose(); foodMarket = null; ordinaryOwnershipIndex = null;
+            NativePurchaseMarket.Release();
             try { NativeSalePath.Unpatch(); } catch (Exception error) { log?.Warn("Sale path unpatch failed: " + error.Message); }
             inspector.Detach();
             try { physical?.Dispose(); }

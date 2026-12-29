@@ -5,17 +5,19 @@ namespace PersistentCity.Core
 {
     public readonly struct ShopOffer
     {
-        public ShopOffer(string itemId, Money price, Money normalPrice, int units, bool entry = false)
+        public ShopOffer(string itemId, Money price, Money normalPrice, int units, bool entry = false, double fit = 1)
         {
             if (string.IsNullOrEmpty(itemId)) throw new ArgumentException("Empty item.", nameof(itemId));
             if (price <= Money.Zero || normalPrice <= Money.Zero) throw new ArgumentOutOfRangeException(nameof(price));
-            ItemId = itemId; Price = price; NormalPrice = normalPrice; Units = units; Entry = entry;
+            ItemId = itemId; Price = price; NormalPrice = normalPrice; Units = units; Entry = entry; Fit = Math.Max(0, Math.Min(1, fit));
         }
         public string ItemId { get; }
         public Money Price { get; }
         public Money NormalPrice { get; }
         public int Units { get; }
         public bool Entry { get; }
+        public double Fit { get; }
+        public bool Main => Fit >= 1;
         public double Ratio => (double)Price.Units / NormalPrice.Units;
     }
 
@@ -24,6 +26,7 @@ namespace PersistentCity.Core
         IReadOnlyList<ShopOffer> Offers(string venueId);
         int ServicePercent(string venueId);
         double Load(string venueId);
+        bool LeftToGame(string venueId);
     }
 
     public sealed class ShoppingProfile
@@ -47,6 +50,7 @@ namespace PersistentCity.Core
         public double DearItemTilt { get; internal set; } = -.5;
         public double Loyalty { get; internal set; } = 1;
         public bool Luxury { get; internal set; }
+        public bool LuxuryWhenDear { get; internal set; }
         public int MinimumAge { get; internal set; }
         public int MaximumAge { get; internal set; } = 200;
         public int TouristBasisPoints { get; internal set; }
@@ -65,14 +69,14 @@ namespace PersistentCity.Core
         public const int MaximumStops = 3;
         public const double NearbyMetres = 250, NearbyWalkMinutes = 25, LuxuryStreetMetres = 150, LuxuryDemandGain = .5;
         public const int CommuterWorkdaysPerWeek = 4;
-        public const double CommuterShare = 1.0 / 3, TouristPriceCare = .6, PassingVisitorGain = 3;
+        public const double CommuterShare = 1.0 / 3, TouristPriceCare = .6, PassingVisitorGain = 3, ExtraItemChance = .2;
 
         private static readonly ShoppingProfile[] Rows =
         {
             new ShoppingProfile(Supermarket, PlaceKind.Shop, 100, 4, 1, 7, 11, 600, 2) { TouristBasisPoints = 1000 },
             new ShoppingProfile(FruitAndVegetables, PlaceKind.Shop, 50, 7, 2, 4, 6, 250, 2) { TouristBasisPoints = 300 },
             new ShoppingProfile(Liquor, PlaceKind.Shop, 50, 14, 4, 1, 3, 1500, 1.4) { TouristBasisPoints = 500, MinimumAge = 21 },
-            new ShoppingProfile(Clothing, PlaceKind.Shop, 100, 35, 10, 1, 3, 7500, 1.3) { TouristBasisPoints = 1000, VisitMinutes = 25 },
+            new ShoppingProfile(Clothing, PlaceKind.Shop, 100, 35, 10, 1, 3, 7500, 1.3) { TouristBasisPoints = 1000, VisitMinutes = 25, LuxuryWhenDear = true },
             new ShoppingProfile(Electronics, PlaceKind.Shop, 100, 180, 40, 1, 1, 45000, 1.4) { TouristBasisPoints = 200 },
             new ShoppingProfile(Jewelry, PlaceKind.Shop, 33, 365, 90, 1, 1, 16000, .6) { TouristBasisPoints = 100, IncomeLean = 1, DearItemTilt = -1.2, Luxury = true },
             new ShoppingProfile(Gifts, PlaceKind.Shop, 100, 30, 10, 1, 2, 2200, 1) { TouristBasisPoints = 3000 },
@@ -147,9 +151,8 @@ namespace PersistentCity.Core
                 for (int i = 0; i < offers.Count; i++)
                 {
                     var offer = offers[i];
-                    weights[i] = offer.Entry || offer.Units <= taken[i] || offer.Price > left ? 0
-                        : Math.Pow((double)offer.NormalPrice.Units / Money.FromCents(profile.TypicalItemCents).Units, profile.DearItemTilt + .5 * incomeLevel)
-                            * WillingShare(offer.Ratio, care) / (1 + 2 * taken[i]);
+                    weights[i] = offer.Entry || offer.Units <= taken[i] || offer.Price > left || lines.Count == 0 && !offer.Main ? 0
+                        : Appeal(profile, offer, incomeLevel) * WillingShare(offer.Ratio, care) / (1 + 2 * taken[i]);
                     all += weights[i];
                 }
                 if (!(all > 0)) break;
@@ -161,7 +164,27 @@ namespace PersistentCity.Core
                 taken[chosen]++; left -= offers[chosen].Price;
                 lines.Add(new PurchaseLine(offers[chosen].ItemId, offers[chosen].Price, lines.Count == 0));
             }
+            if (lines.Count > 0 && profile.MaximumItems <= 3) AddExtra();
             return lines;
+
+            void AddExtra()
+            {
+                double all = 0;
+                for (int i = 0; i < offers.Count; i++)
+                    all += weights[i] = offers[i].Entry || offers[i].Main || offers[i].Units <= taken[i] || offers[i].Price > left ? 0
+                        : Appeal(profile, offers[i], incomeLevel) * WillingShare(offers[i].Ratio, care);
+                if (Uniform(seed, personId, profile.Type, "extra", day) >= ExtraItemChance * Math.Min(1, all)) return;
+                double at = Uniform(seed, personId, profile.Type, "extra-pick", day) * all;
+                int chosen = -1;
+                for (int i = 0; i < offers.Count && (chosen < 0 || at >= 0); i++) { at -= weights[i]; if (weights[i] > 0) chosen = i; }
+                lines.Add(new PurchaseLine(offers[chosen].ItemId, offers[chosen].Price, false));
+            }
+        }
+
+        private static double Appeal(ShoppingProfile profile, ShopOffer offer, double incomeLevel)
+        {
+            double tilt = Math.Pow((double)offer.NormalPrice.Units / Money.FromCents(profile.TypicalItemCents).Units, profile.DearItemTilt + .5 * incomeLevel);
+            return offer.Main ? tilt : offer.Fit * Math.Min(1, tilt);
         }
 
         public static Money TypicalSpend(ShoppingProfile profile, string personId, double incomeLevel, int day, int seed)
@@ -195,7 +218,7 @@ namespace PersistentCity.Core
         public const double DistanceScaleMetres = 600, ChoiceSpread = .5, OutsideOption = -4, CompanionPull = .5;
         public const int OutsideRange = 10;
         public const double TravelMargin = 1.5, TravelSlackMinutes = 5, LongestTravelMinutes = 180;
-        public const double LuxuryItemMultiple = 2.5;
+        public const double LuxuryItemMultiple = 1.5;
         private readonly double clockRate;
         private readonly List<Place> portals = new List<Place>();
         private readonly Dictionary<string, List<ShopView>> byType = new Dictionary<string, List<ShopView>>(StringComparer.Ordinal);
@@ -212,13 +235,14 @@ namespace PersistentCity.Core
             {
                 var profile = ShoppingRules.For(place.BusinessType);
                 if (profile == null || place.Kind != profile.Kind) continue;
+                if (offers != null && offers.LeftToGame(place.Id)) continue;
                 bool served = offers != null && market!.Serves(place.Id);
                 ShopView view;
                 if (served)
                 {
                     var list = offers!.Offers(place.Id);
                     int range = 0;
-                    foreach (var offer in list) if (offer.Units > 0) range++;
+                    foreach (var offer in list) if (offer.Units > 0 && offer.Main) range++;
                     if (range == 0) continue;
                     view = new ShopView(place, profile, true, range, PriceRatio(list), offers.ServicePercent(place.Id), offers.Load(place.Id), profile.Luxury || Dear(list, profile));
                 }
@@ -252,15 +276,15 @@ namespace PersistentCity.Core
         public static double PriceRatio(IReadOnlyList<ShopOffer> offers)
         {
             double sum = 0; int count = 0;
-            foreach (var offer in offers) if (offer.Entry) return offer.Ratio; else if (offer.Units > 0) { sum += offer.Ratio; count++; }
+            foreach (var offer in offers) if (offer.Entry) return offer.Ratio; else if (offer.Units > 0 && offer.Main) { sum += offer.Ratio; count++; }
             return count == 0 ? 1 : sum / count;
         }
 
         private static bool Dear(IReadOnlyList<ShopOffer> offers, ShoppingProfile profile)
         {
             double sum = 0; int count = 0;
-            foreach (var offer in offers) if (!offer.Entry) { sum += offer.NormalPrice.Units; count++; }
-            return count > 0 && profile.Kind == PlaceKind.Shop && sum / count >= LuxuryItemMultiple * Money.FromCents(profile.TypicalItemCents).Units;
+            foreach (var offer in offers) if (!offer.Entry && offer.Main) { sum += offer.NormalPrice.Units; count++; }
+            return count > 0 && profile.LuxuryWhenDear && sum / count >= LuxuryItemMultiple * Money.FromCents(profile.TypicalItemCents).Units;
         }
 
         internal double TravelMinutes(CitizenState person, Position from, Position to)

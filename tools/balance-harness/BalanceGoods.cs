@@ -120,6 +120,7 @@ internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers
     public void Guarded(Action unit) => unit();
     public IReadOnlyList<ShopOffer> Offers(string venueId) => shops[venueId].Offers;
     public int ServicePercent(string venueId) => shops[venueId].Spec.ServicePercent;
+    public bool LeftToGame(string venueId) => false;
     public double Load(string venueId) => before.TryGetValue(venueId, out int count) ? (double)count / Math.Max(1, shops[venueId].Spec.CustomersPerHour) : 0;
     public IPurchaseNative? Open(PurchaseRequest request, out PurchaseRefusal refusal, out string reason)
     {
