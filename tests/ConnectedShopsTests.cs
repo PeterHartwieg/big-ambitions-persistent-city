@@ -182,6 +182,17 @@ public sealed class ConnectedShopsTests
     }
 
     [Fact]
+    public void PickyPeopleRefuseABadlyRatedShop()
+    {
+        int Refusing(double rating) => Enumerable.Range(0, 2000).Count(i => ShopQuality.Avoids("p" + i, rating, 7));
+        Assert.Equal(0, Refusing(50));
+        Assert.InRange(Refusing(40), 540, 760);
+        Assert.InRange(Refusing(20), 1420, 1620);
+        Assert.InRange(Refusing(0), 1730, 1870);
+        Assert.All(Enumerable.Range(0, 200).Where(i => ShopQuality.Avoids("p" + i, 40, 7)), i => Assert.True(ShopQuality.Avoids("p" + i, 20, 7)));
+    }
+
+    [Fact]
     public void UntrainedStaffServeFewerCustomers()
     {
         Assert.Equal(40, ShopQuality.PacedCapacity(40, 70));
