@@ -39,6 +39,7 @@
     <Compile Include="../Runtime/FoodMarkets.cs" Link="FoodMarkets.cs" />
     <Compile Include="../Runtime/StreetFoodVendorMarket.cs" Link="StreetFoodVendorMarket.cs" />
     <Compile Include="../Runtime/PrototypeSettings.cs" Link="PrototypeSettings.cs" />
+    <Compile Include="../Runtime/CityDemandSettings.cs" Link="CityDemandSettings.cs" />
     <Compile Include="../Runtime/FoodProductOverrideSettings.cs" Link="FoodProductOverrideSettings.cs" />
     <Compile Include="../Runtime/InteriorGuardSettings.cs" Link="InteriorGuardSettings.cs" />
     <Compile Include="../Runtime/InteriorViewState.cs" Link="InteriorViewState.cs" />

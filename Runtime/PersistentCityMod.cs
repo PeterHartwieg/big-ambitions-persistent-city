@@ -1179,6 +1179,10 @@ namespace PersistentCity.Runtime
                 simulation.AttachPurchases(new NativePurchaseMarket(save.modData, RunSaveEpochUnit));
                 log?.Info("Need purchases attached (GR-3); abandoned pending receipts=" + abandoned + ".");
             }
+            simulation.AttachSpending(settings.Spending());
+            var areas = settings.Areas();
+            if (areas != null) simulation.AttachVisitorAreas(areas, save.modData);
+            if (settings.ShoppingRulesEnabled) log?.Warn("ShoppingRulesEnabled has no effect in the game yet: owned shops cannot offer their goods to the shopping rules.");
             var fill = new PopulationFillCatalogue(censusPlaces, censusWorkplaces);
             if (fill.Refused) log?.Warn("Population fill detached: census refused the catalogue (" + fill.RefusalReason + "). No person is created or removed.");
             simulation.AttachPopulationFill(fill);

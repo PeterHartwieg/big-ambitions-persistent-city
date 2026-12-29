@@ -113,6 +113,7 @@ namespace PersistentCity.Core
                 if (State.VisitorRoutines[i].JoinedMinute == boundary) here++;
             }
             var targets = fillCatalogue!.Targets(State);
+            if (crowd != null) targets = VisitorTargets.ForAreas(targets, crowd.Areas);
             if (MeasurementPersonTarget is int persons) targets = VisitorTargets.ForMeasurement(targets, persons - (long)State.Citizens.Count);
             fillPlan = new PopulationFillPlan { Boundary = boundary, Targets = targets, Commuters = commuters, Pool = pool,
                 CreatedHere = here, Closed = OrdinaryBoundaryEventsBegan(boundary),
@@ -140,7 +141,7 @@ namespace PersistentCity.Core
         private void RunFillUnit()
         {
             var plan = FillPlan();
-            plan.Factory ??= new VisitorFactory(State, occupancy.Vacant, work => occupancy.Move("", work));
+            plan.Factory ??= new VisitorFactory(State, occupancy.Vacant, work => occupancy.Move("", work), crowd);
             var added = new List<(VisitorPerson Visitor, VisitorRoutine Routine)>(PopulationFillPolicy.MaximumPersonsPerUnit);
             int sequence = State.NextVisitorSequence;
             long skippedBefore = (long)sequence - 1 - State.Visitors.Count, skipped = 0;

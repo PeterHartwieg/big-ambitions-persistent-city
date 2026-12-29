@@ -27,6 +27,7 @@ public sealed class RunResult
     public int Days { get; set; }
     public SortedDictionary<string, double> Metrics { get; set; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, ShopResult> Shops { get; set; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, GoodsResult> NonFood { get; set; } = new(StringComparer.Ordinal);
     public string FinalStateSha256 { get; set; } = "";
 }
 
@@ -37,28 +38,37 @@ internal static class BalanceRun
     {
         "OwnMealsPerDay", "OwnItemsPerDay", "OwnRevenuePerDay", "RevenuePerMeal", "OwnSharePercent", "RivalSharePercent", "HomeSharePercent", "SkippedSharePercent",
         "ArrearsPercent", "UnfedPercent", "MedianWallet", "LowWallet", "PeakHourUsePercent",
+        "NonFoodOwnRevenuePerDay", "NonFoodRivalRevenuePerDay", "NonFoodResidentsPerDay", "NonFoodCommutersPerDay", "NonFoodTouristsPerDay", "StoresPerShoppingTrip",
+        "CommutersPerDay", "TouristsPerDay", "MoneyPerResident", "MoneyPerCommuter", "MoneyPerTourist",
     };
 
     internal static RunResult Run(BalanceCity input, PrototypeSettings settings, IReadOnlyList<ShopSpec> shops, IReadOnlyList<ShopSpec> rivals, int seed, int warmupDays, int days,
-        Action<CitySimulator>? finished = null)
+        Action<CitySimulator>? finished = null, IReadOnlyList<GoodsSpec>? goods = null)
     {
         if (days < 1 || warmupDays < 0) throw new HarnessInputException("a run needs at least one measured day and no negative warm-up");
+        goods ??= input.Goods;
         var state = input.NewState(seed);
         TravelTiming.Apply(state, BalanceRoutes.NativeWalkMetresPerSecond, settings.GameClockFactor);
         var market = new BalanceMarket(shops, rivals, state, settings.FoodProductOverrides.Resolver, input.NormalPricesCents);
         var city = new CitySimulator(state, new BalanceRoutes(state, input.Travel, settings.GameClockFactor));
         city.AttachWorkplaceAvailability(market);
-        city.AttachOrdinaryExchanges(new OutsideVisits(state, shops), new OrdinaryVisitPrices(settings.OrdinaryRetailVisitCents, settings.OrdinaryLeisureVisitCents));
+        city.AttachOrdinaryExchanges(new OutsideVisits(state, shops, goods), new OrdinaryVisitPrices(settings.OrdinaryRetailVisitCents, settings.OrdinaryLeisureVisitCents));
         city.HouseholdOutingsEnabled = settings.HouseholdOutingsEnabled;
         city.AttachFirstRoutineSpread(settings.FirstRoutineSpreadMinutes);
         city.AttachFoodMarket(market, settings.FoodChoice, settings.FoodMemory, settings.Awareness, rivalSettings: settings.Rivals);
+        var goodsMarket = settings.ShoppingRulesEnabled ? new GoodsMarket(goods) : null;
+        if (goodsMarket != null) { city.AttachPurchases(goodsMarket); city.AttachShoppingRules(); }
+        city.AttachSpending(settings.Spending());
+        if (settings.Areas() is { } areas) city.AttachVisitorAreas(areas, new Dictionary<string, string>(StringComparer.Ordinal));
         if (input.Fill() is { } fill) city.AttachPopulationFill(fill);
 
         double start = state.Minute;
         long epoch = (long)Math.Floor(start);
         int first = (int)Math.Ceiling(start / 1440) + warmupDays, last = first + days - 1;
         long end = (last + 1) * 1440L + OutcomeMinute;
-        market.Enter(epoch);
+        market.Enter(epoch); goodsMarket?.Enter(epoch);
+        var tally = new GoodsTally(first, days);
+        city.ShoppingObserver = visit => tally.Add(visit, city.State);
         if (!city.IsAccountingEpochDrained(start)) Drain(city, AccountingClock.PreviousEpochTarget(start));
         Begin(city, start);
         var measured = new Measures();
@@ -71,11 +81,13 @@ internal static class BalanceRun
             if (minute == 0 && day > first && day - 1 <= last) measured.Wallets(city.State);
             if (minute == 0 && day == last + 1) measured.UnfedAfter = Unfed(city.State);
             if (minute == OutcomeMinute && day > first && day - 1 <= last) measured.Outcomes(city.State, day - 1);
-            market.Enter(epoch);
+            if (minute == 720 && day >= first && day <= last) measured.Present(city.State, day);
+            market.Enter(epoch); goodsMarket?.Enter(epoch);
             Begin(city, epoch);
         }
         if (market.DuplicateOrders > 0) throw new InvalidOperationException("A meal was sold twice; the results cannot be trusted.");
         var result = Summarise(city.State, market, shops, measured, seed, first, days, hash: !input.FromSave || seed == 0);
+        tally.Write(result);
         finished?.Invoke(city);
         return result;
     }
@@ -93,6 +105,17 @@ internal static class BalanceRun
     {
         internal long Own, Rival, Home, Skipped, UnfedBefore, UnfedAfter, PersonDays, ArrearsDays;
         internal readonly List<double> Median = new(), Low = new();
+        internal readonly double[] People = new double[2], Spare = new double[3];
+        internal int Middays;
+        internal void Present(CityState state, int day)
+        {
+            Middays++;
+            double Mean(IEnumerable<CitizenState> people) => people.Select(p => Dollars(HouseholdFinance.SpendingLimit(p.Wallet!).Units)).DefaultIfEmpty().Average();
+            var tourists = state.VisitorRoutines.Where(v => v.Person!.Stay.Pattern == VisitorPattern.DayVisit && v.Wallet != null && VisitorSchedules.VisitsOn(v, state.Seed, day)).ToList();
+            var commuters = state.VisitorRoutines.Where(v => v.Person!.Stay.Pattern != VisitorPattern.DayVisit && v.Wallet != null).ToList();
+            People[0] += commuters.Count(c => c.Person!.Stay.Presence == VisitorPresence.Active); People[1] += tourists.Count;
+            Spare[0] += Mean(state.Citizens.Where(c => c.Wallet != null)); Spare[1] += Mean(commuters); Spare[2] += Mean(tourists);
+        }
         internal void Wallets(CityState state)
         {
             var balances = new List<long>();
@@ -147,6 +170,9 @@ internal static class BalanceRun
         metrics["ArrearsPercent"] = 100 * m.ArrearsDays / personDays; metrics["UnfedPercent"] = 100 * (m.UnfedAfter - m.UnfedBefore) / personDays;
         metrics["MedianWallet"] = m.Median.DefaultIfEmpty().Average(); metrics["LowWallet"] = m.Low.DefaultIfEmpty().Average();
         metrics["PeakHourUsePercent"] = peak;
+        double middays = Math.Max(1, m.Middays);
+        metrics["CommutersPerDay"] = m.People[0] / middays; metrics["TouristsPerDay"] = m.People[1] / middays;
+        metrics["MoneyPerResident"] = m.Spare[0] / middays; metrics["MoneyPerCommuter"] = m.Spare[1] / middays; metrics["MoneyPerTourist"] = m.Spare[2] / middays;
         if (hash) result.FinalStateSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(SaveCodec.Write(state)))).ToLowerInvariant();
         return result;
     }

@@ -48,6 +48,9 @@ public sealed class SyntheticSpec
     public int LayoutSeed { get; set; } = 7;
     public int LeisurePlaces { get; set; } = 6;
     public int Stations { get; set; } = 6;
+    public bool Areas { get; set; }
+    public int NonFoodShopsPerType { get; set; }
+    public int NonFoodRivalsPerType { get; set; }
 }
 
 public sealed class CityFile
@@ -56,6 +59,7 @@ public sealed class CityFile
     public SyntheticSpec? Synthetic { get; set; }
     public List<ShopSpec>? Shops { get; set; }
     public List<ShopSpec> Rivals { get; set; } = new();
+    public List<GoodsSpec>? Goods { get; set; }
     public string? RivalCapture { get; set; }
     public TravelSpec? Travel { get; set; }
     public bool ReplaceShops { get; set; }
@@ -78,6 +82,7 @@ public sealed class BalanceCity
     private readonly SyntheticSpec? synthetic;
     public IReadOnlyList<ShopSpec> Shops { get; }
     public IReadOnlyList<ShopSpec> Rivals { get; }
+    public IReadOnlyList<GoodsSpec> Goods { get; }
     public TravelSpec Travel { get; }
     public List<string> Notes { get; } = new();
     public bool FromSave => payload != null;
@@ -85,7 +90,7 @@ public sealed class BalanceCity
     internal IReadOnlyDictionary<string, int> NormalPricesCents { get; }
 
     private BalanceCity(string? payload, SyntheticSpec? synthetic, List<ShopSpec>? shops, List<ShopSpec> rivals, TravelSpec? travel,
-        bool replaceShops = false, IReadOnlyDictionary<string, int>? normalPrices = null)
+        bool replaceShops = false, IReadOnlyDictionary<string, int>? normalPrices = null, List<GoodsSpec>? goods = null)
     {
         this.payload = payload; this.synthetic = synthetic; this.replaceShops = replaceShops;
         var normal = new Dictionary<string, int>(BalanceMarket.NormalPricesCents, StringComparer.Ordinal);
@@ -120,6 +125,13 @@ public sealed class BalanceCity
             Notes.Add("Synthetic city: use it to compare settings with each other, not as evidence about your real city.");
         }
         Rivals = rivals;
+        Goods = goods ?? (synthetic == null ? new List<GoodsSpec>() : GoodsCatalogue.Create(synthetic.NonFoodShopsPerType, synthetic.NonFoodRivalsPerType));
+        foreach (var shop in Goods) if (shop.PlaceId.Length == 0 && payload == null) shop.PlaceId = "place-" + shop.BusinessId;
+        if (payload != null)
+        {
+            var known = Load(payload).Places.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+            if (Goods.FirstOrDefault(g => !known.Contains(g.PlaceId)) is { } lost) throw new HarnessInputException("the save has no place " + lost.PlaceId + " for " + lost.BusinessId);
+        }
         Validate();
         var unpriced = Shops.Concat(Rivals).SelectMany(s => s.PricesCents.Keys).Where(p => !NormalPricesCents.ContainsKey(p)).Distinct(StringComparer.Ordinal).OrderBy(p => p, StringComparer.Ordinal).ToArray();
         if (unpriced.Length > 0) Notes.Add("No normal price is known for " + string.Join(", ", unpriced) + ", so residents have no price limit for it here. The game has one.");
@@ -135,7 +147,7 @@ public sealed class BalanceCity
             if (file.Rivals.Count > 0) throw new HarnessInputException("a city file has either Rivals or RivalCapture, not both");
             file.Rivals = ReadRivals(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, file.RivalCapture));
         }
-        return new BalanceCity(payload, payload == null ? file.Synthetic ?? new SyntheticSpec() : null, file.Shops, file.Rivals, file.Travel, file.ReplaceShops, file.NormalPricesCents);
+        return new BalanceCity(payload, payload == null ? file.Synthetic ?? new SyntheticSpec() : null, file.Shops, file.Rivals, file.Travel, file.ReplaceShops, file.NormalPricesCents, file.Goods);
     }
     public static BalanceCity FromPayload(string payload, List<ShopSpec>? shops = null, List<ShopSpec>? rivals = null, TravelSpec? travel = null)
         => new(payload, null, shops, rivals ?? new List<ShopSpec>(), travel);
@@ -192,8 +204,9 @@ public sealed class BalanceCity
 
     public CityState NewState(int seed)
     {
-        if (payload == null) return SyntheticCity.Build(synthetic!, Shops, Rivals, seed);
+        if (payload == null) return SyntheticCity.Build(synthetic!, Shops, Rivals, seed, Goods);
         var state = Load(payload);
+        SyntheticCity.Equip(state.Places, Goods);
         if (replaceShops)
         {
             state.Food!.Shops.RemoveAll(s => s.AlternativeKind == FoodAlternativeKind.Player);
@@ -211,7 +224,7 @@ public sealed class BalanceCity
         return state;
     }
 
-    internal PopulationFillCatalogue? Fill() => synthetic == null ? null : SyntheticCity.Catalogue(synthetic, Shops, Rivals);
+    internal PopulationFillCatalogue? Fill() => synthetic == null ? null : SyntheticCity.Catalogue(synthetic, Shops, Rivals, Goods);
 
     private void Validate()
     {
@@ -225,6 +238,14 @@ public sealed class BalanceCity
             if (shop.MealsPerHour < 0) throw new HarnessInputException(shop.BusinessId + " has a negative capacity");
             if (shop.DailyStock.Any(s => s.Value < 0 || !shop.PricesCents.ContainsKey(s.Key))) throw new HarnessInputException(shop.BusinessId + " stocks a product it does not sell, or a negative amount");
             if (shop.Hours.Any(h => h.Day < 0 || h.Day > 6 || h.From < 0 || h.From >= h.To || h.To > 1440)) throw new HarnessInputException(shop.BusinessId + " has invalid hours");
+        }
+        foreach (var shop in Goods)
+        {
+            if (shop.BusinessId.Length == 0 || !ids.Add(shop.BusinessId)) throw new HarnessInputException("empty or repeated business id: " + shop.BusinessId);
+            if (ShoppingRules.For(shop.BusinessType) == null) throw new HarnessInputException(shop.BusinessId + " has the type " + shop.BusinessType + ", which has no shopping rules");
+            if (shop.CustomersPerHour < 0) throw new HarnessInputException(shop.BusinessId + " has a negative capacity");
+            if (!shop.Rival && shop.Items.Count == 0 || shop.Items.Any(i => i.ItemId.Length == 0 || i.PriceCents < 1 || i.NormalPriceCents < 1)) throw new HarnessInputException(shop.BusinessId + " needs items with a price and a normal price");
+            if (shop.Hours.Any(h => h.Day < 0 || h.Day > 6 || h.From < 0 || h.From > 1439 || h.To < 0 || h.To > 1440 || h.From == h.To)) throw new HarnessInputException(shop.BusinessId + " has invalid hours");
         }
         foreach (var rival in Rivals)
             if (rival.PricesCents.Keys.FirstOrDefault(p => !FoodProducts.Known(p)) is { } unknown)

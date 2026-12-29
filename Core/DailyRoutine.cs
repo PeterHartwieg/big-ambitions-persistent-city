@@ -106,6 +106,13 @@ namespace PersistentCity.Core
                     if (minute >= routine.ShopFrom && minute < routine.ShopUntil)
                     { anchorDay = currentDay; return new RoutineSlot(routine.ShopVenue, Activity.Shop, routine.ShopUntil); }
                     if (routine.ShopFrom > minute) next = Math.Min(next, routine.ShopFrom);
+                    if (routine.NextShops != null)
+                        foreach (var stop in routine.NextShops)
+                        {
+                            if (minute >= stop.EarliestStart && minute < stop.EndsAt)
+                            { anchorDay = currentDay; return new RoutineSlot(stop.VenueId, Activity.Shop, stop.EndsAt); }
+                            if (stop.EarliestStart > minute) next = Math.Min(next, stop.EarliestStart);
+                        }
                 }
                 if (routine.HasLeisure)
                 {

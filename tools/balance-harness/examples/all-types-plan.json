@@ -1,0 +1,9 @@
+{
+  "Days": 7,
+  "WarmupDays": 9,
+  "Seeds": [0],
+  "Variants": [
+    { "Name": "all rules on", "Config": { "VisitorAreasEnabled": true, "SpendingRulesEnabled": true, "ShoppingRulesEnabled": true } },
+    { "Name": "all rules on, shop prices +50%", "NonFoodPricePercent": 150, "Config": { "VisitorAreasEnabled": true, "SpendingRulesEnabled": true, "ShoppingRulesEnabled": true } }
+  ]
+}

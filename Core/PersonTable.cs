@@ -12,6 +12,8 @@ namespace PersistentCity.Core
         public ResidentIncomeSource? CarriedIncomeSource { get; set; }
         public VisitRecord? LastArrival { get; set; }
         public VisitorRoutine? Routine { get; set; }
+        internal VisitorCrowd? Crowd;
+        internal int CrowdArea;
     }
 
     public static class PersonTable

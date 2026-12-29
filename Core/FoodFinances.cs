@@ -31,14 +31,14 @@ namespace PersistentCity.Core
             {
                 var wallet = person.Wallet ?? throw new InvalidOperationException("A posted person has no wallet: " + person.Identity.Id + ".");
                 var e = new Entry { Person = person, Wallet = wallet, Id = person.Identity.Id };
-                wallet.VisitorEndowment = food.city.VisitorEndowments && person.IsVisitor;
+                wallet.VisitorEndowment = food.city.Endows(person);
                 items.Add(e);
                 byPerson.Add(e.Id, e);
             }
             internal void RestoreVisitorWalletModes()
             {
                 foreach (var e in items)
-                    e.Wallet.VisitorEndowment = food.city.VisitorEndowments && e.Person.IsVisitor;
+                    e.Wallet.VisitorEndowment = food.city.Endows(e.Person);
             }
             public void Build()
             {
@@ -97,10 +97,11 @@ namespace PersistentCity.Core
                 {
                     if (!EmploymentWages.Active(e.Person.Accrual))
                         EmploymentWages.Begin(e.Person, e.Window, food.city.WorkplaceOpen(e.Window.PlaceId, e.WageAt));
-                    else EmploymentWages.Settle(e.Person, budget, e.Window, e.WageAt);
+                    else EmploymentWages.Settle(e.Person, budget, e.Window, e.WageAt, food.city.Spending);
                     Schedule(e);
                 }
-                else HouseholdFinance.PostDay(budget, food.city.State.Minute, e.Person, food.city.VisitorEndowments, food.city.PurchaseEssentials() ?? food.EssentialNeeds);
+                else HouseholdFinance.PostDay(budget, food.city.State.Minute, e.Person, food.city.VisitorEndowments, food.city.PurchaseEssentials() ?? food.EssentialNeeds,
+                    food.city.Spending, food.city.State.Seed, food.city.CooksOwnGroceries(e.Person));
                 e.Minute = Math.Min(budget.NextPostingMinute, e.WageAt);
                 Repair(0);
             }
@@ -211,7 +212,7 @@ namespace PersistentCity.Core
         }
         private Money AvailableForMeal(ResidentMeal meal)
         {
-            if (meal.Budget != null) meal.Budget.VisitorEndowment = city.VisitorEndowments && Owner(meal)?.IsVisitor == true;
+            if (meal.Budget != null) meal.Budget.VisitorEndowment = Owner(meal) is { } owner && city.Endows(owner);
             if (meal.Budget != null) meal.Allowance = HouseholdFinance.SpendingLimit(meal.Budget);
             return meal.Budget != null ? meal.Allowance : Money.Max(Money.Zero, meal.Allowance - meal.DayAllowanceUsed);
         }

@@ -88,7 +88,7 @@ namespace PersistentCity.Core
             working.Accrual = a;
         }
 
-        internal static void Settle(CitizenState person, ResidentBudget budget, WorkWindow window, double now)
+        internal static void Settle(CitizenState person, ResidentBudget budget, WorkWindow window, double now, CitySpending? spending = null)
         {
             var a = person.Accrual;
             if (!Eligible(person) || window.Activity != Activity.Work || window.PlaceId != person.DayPlaceId
@@ -97,7 +97,7 @@ namespace PersistentCity.Core
             if (a.Shift == Closed && !end) return;
             if (!end && (now != (a.Day + 1) * 1440.0 || AfterMidnightStage(a))) return;
             int minutes = a.Shift == Closed ? 0 : checked(a.AttendedMinutes + CurrentMinutes(person, window, now));
-            long numerator = checked(Money.FromCents(budget.BaseIncomeCents).Units * 7 * minutes + a.UnpostedWage.Units);
+            long numerator = checked(Money.FromCents(spending?.Income(budget.BaseIncomeCents) ?? budget.BaseIncomeCents).Units * 7 * minutes + a.UnpostedWage.Units);
             var wage = Money.FromUnits(numerator / ScheduledWeeklyMinutes);
             var carry = Money.FromUnits(numerator % ScheduledWeeklyMinutes);
             var ledger = budget.Ledger;

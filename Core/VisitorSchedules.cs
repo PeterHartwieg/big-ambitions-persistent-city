@@ -66,10 +66,12 @@ namespace PersistentCity.Core
         private readonly IdentityPolicy identities;
         private readonly Func<Place, bool> vacant;
         private readonly Action<string> seat;
+        private readonly VisitorCrowd? crowd;
+        private readonly Dictionary<string, Place?> centres = new Dictionary<string, Place?>(StringComparer.Ordinal);
 
-        internal VisitorFactory(CityState city, Func<Place, bool> vacant, Action<string> seat)
+        internal VisitorFactory(CityState city, Func<Place, bool> vacant, Action<string> seat, VisitorCrowd? crowd = null)
         {
-            this.city = city; this.vacant = vacant; this.seat = seat;
+            this.city = city; this.crowd = crowd; this.vacant = vacant; this.seat = seat;
             identities = IdentityPolicy.V1(city.SourceIdentities);
             foreach (var place in city.Places) places[place.Id] = place;
             foreach (var kind in new[] { PlaceKind.Work, PlaceKind.Study, PlaceKind.Shop, PlaceKind.Leisure }) candidates[kind] = new List<Place>();
@@ -83,19 +85,29 @@ namespace PersistentCity.Core
         {
             string id = PersonIds.Visitor(sequence);
             string portalId = city.Portals[(int)(StableRandom.Hash(id + ":portal", city.Seed) % (uint)city.Portals.Count)];
-            var portal = places[portalId];
             var identity = identities.Derive(city.Seed, id);
             var persona = identity.Persona;
             var dayKind = persona == Persona.Student ? PlaceKind.Study : PlaceKind.Work;
-            string work = persona == Persona.Retiree || pattern != VisitorPattern.Commuter ? ""
-                : DestinationChoice.Choose(candidates[dayKind], portal, dayKind, id + ":day", city.Seed, vacant);
+            bool employed = persona != Persona.Retiree && pattern == VisitorPattern.Commuter;
+            string work = "";
+            Place? around = null;
+            if (crowd != null)
+            {
+                string district = crowd.Areas.DistrictFor(id, city.Seed, pattern);
+                if (employed) work = AreaWorkplace(id, dayKind, district);
+                around = work.Length != 0 ? places[work] : AreaCentre(district);
+                if (around != null) portalId = NearestPortal(id, around);
+            }
+            var portal = places[portalId];
+            if (employed && work.Length == 0) work = DestinationChoice.Choose(candidates[dayKind], portal, dayKind, id + ":day", city.Seed, vacant);
+            around ??= portal;
             if (work.Length != 0) seat(work);
             var routine = new VisitorRoutine
             {
                 Identity = identity, HomeId = portalId, PlaceId = portalId, DayPlaceId = work,
-                ShopId = DestinationChoice.Choose(candidates[PlaceKind.Shop], portal, PlaceKind.Shop, id + ":shop", city.Seed,
+                ShopId = DestinationChoice.Choose(candidates[PlaceKind.Shop], around, PlaceKind.Shop, id + ":shop", city.Seed,
                     VisitorTable.GroupOf(id, city.Seed)),
-                LeisureId = DestinationChoice.Choose(candidates[PlaceKind.Leisure], portal, PlaceKind.Leisure, id + ":leisure", city.Seed),
+                LeisureId = DestinationChoice.Choose(candidates[PlaceKind.Leisure], around, PlaceKind.Leisure, id + ":leisure", city.Seed),
                 Activity = Activity.Home, Phase = CitizenPhase.AtPlace, NextEventMinute = minute, ActivityUntilMinute = minute,
                 Preferences = VisitorSchedules.Preferences(id, persona, city.Seed),
                 Traits = ResidentTraits.Generate(city.Seed, id)
@@ -105,9 +117,57 @@ namespace PersistentCity.Core
                 Pattern = pattern, Presence = VisitorPresence.Dormant, FirstDay = (int)Math.Floor(minute / 1440), NextStayStart = minute } };
             if (work.Length == 0 && ResidentLifecycle.IsWorker(routine) && identity.Age >= 18)
                 routine.VisitorCarried = ResidentIncomeSource.ExternalEmployment;
+            crowd?.Join(visitor, city.Seed);
             VisitorSchedules.Link(visitor, routine);
             VisitorSchedules.Sync(visitor);
             return (visitor, routine);
+        }
+
+        private double Uniform(string id, string purpose, string place)
+            => (StableRandom.Hash(id + purpose + place, city.Seed) + 1.0) / (uint.MaxValue + 2.0);
+
+        private string AreaWorkplace(string id, PlaceKind kind, string district)
+        {
+            string best = ""; double bestScore = double.PositiveInfinity;
+            foreach (var place in candidates[kind])
+            {
+                if (place.District != district || !vacant(place)) continue;
+                double score = -Math.Log(Uniform(id, ":area-day:", place.Id)) / place.Capacity;
+                if (score < bestScore) { best = place.Id; bestScore = score; }
+            }
+            return best;
+        }
+
+        private Place? AreaCentre(string district)
+        {
+            if (centres.TryGetValue(district, out var known)) return known;
+            var inside = new List<Place>();
+            double x = 0, z = 0;
+            foreach (var kind in new[] { PlaceKind.Shop, PlaceKind.Leisure, PlaceKind.Work })
+            {
+                foreach (var place in candidates[kind])
+                    if (place.District == district) { inside.Add(place); x += place.Position.X; z += place.Position.Z; }
+                if (inside.Count != 0) break;
+            }
+            Place? centre = null; double nearest = double.PositiveInfinity;
+            foreach (var place in inside)
+            {
+                double distance = Position.Distance(place.Position, new Position(x / inside.Count, place.Position.Y, z / inside.Count));
+                if (distance < nearest) { centre = place; nearest = distance; }
+            }
+            centres.Add(district, centre);
+            return centre;
+        }
+
+        private string NearestPortal(string id, Place around)
+        {
+            string best = city.Portals[0]; double bestScore = double.PositiveInfinity;
+            foreach (var portal in city.Portals)
+            {
+                double score = Position.Distance(places[portal].Position, around.Position) * (.7 + .6 * Uniform(id, ":area-portal:", portal));
+                if (score < bestScore) { best = portal; bestScore = score; }
+            }
+            return best;
         }
     }
 
@@ -148,10 +208,11 @@ namespace PersistentCity.Core
         }
 
         public static bool VisitsOn(CitizenState person, int seed, int day)
-            => PresentOn(RoutineKeys.For(person, seed), day, VisitorPattern.DayVisit);
+            => PresentOn(person, RoutineKeys.For(person, seed), day, VisitorPattern.DayVisit);
 
-        internal static bool PresentOn(RoutineKeys keys, int day, VisitorPattern pattern)
-            => RoutineKeys.Draw(keys.VisitDay, day) % 10000 < VisitorTable.BasisPoints(pattern, DayPlanner.Weekday(day));
+        internal static bool PresentOn(CitizenState person, RoutineKeys keys, int day, VisitorPattern pattern)
+            => RoutineKeys.Draw(keys.VisitDay, day) % 10000 < (pattern == VisitorPattern.DayVisit && person.Visitor?.Crowd is { } crowd
+                ? crowd.BasisPoints(person.Visitor.CrowdArea, day) : VisitorTable.BasisPoints(pattern, DayPlanner.Weekday(day)));
 
         public static TravelPreferences Preferences(string id, Persona persona, int seed) => new TravelPreferences
         {

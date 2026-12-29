@@ -39,12 +39,14 @@ namespace PersistentCity.Core
 
     public sealed class PurchaseRequest
     {
-        public PurchaseRequest(string residentId, string venueId, PurchaseIntention intention, Money ceiling, long minute)
+        public PurchaseRequest(string residentId, string venueId, PurchaseIntention intention, Money ceiling, long minute,
+            IReadOnlyList<PurchaseLine>? basket = null)
         {
             if (string.IsNullOrEmpty(residentId) || string.IsNullOrEmpty(venueId)) throw new ArgumentException("A purchase needs a resident and a venue.");
             if (ceiling < Money.Zero) throw new ArgumentOutOfRangeException(nameof(ceiling));
-            ResidentId = residentId; VenueId = venueId; Intention = intention; Ceiling = ceiling; Minute = minute;
+            ResidentId = residentId; VenueId = venueId; Intention = intention; Ceiling = ceiling; Minute = minute; Basket = basket;
         }
+        public IReadOnlyList<PurchaseLine>? Basket { get; }
         public string ResidentId { get; }
         public string VenueId { get; }
         public PurchaseIntention Intention { get; }
