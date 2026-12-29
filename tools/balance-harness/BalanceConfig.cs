@@ -21,6 +21,8 @@ internal static class BalanceConfig
         "FoodMemoryQueuePenalty", "FoodMemoryBadVisitTraitWeight", "FoodMemoryDecayDaysPerPoint", "FoodMemoryMinimumMultiplier", "FoodMemoryMaximumMultiplier",
         "FoodMemoryCapacity", "FoodMemoryForgetAfterDays", "FoodMemoryRegularServedVisits", "FoodMemoryRegularRecentDays",
         "OrdinaryRetailVisitCents", "OrdinaryLeisureVisitCents", "GameClockFactor", "HouseholdOutingsEnabled", "FirstRoutineSpreadMinutes",
+        "VisitorAreasEnabled", "VisitorAreas", "TouristWeekendPercent", "TouristMaximumPercent", "TouristReactionDays",
+        "SpendingRulesEnabled", "HigherIncomeSpendingPercent", "CommuterCitySpendingPercent", "TouristDailyBudgetDollars", "ShoppingRulesEnabled",
     };
     internal static IEnumerable<string> SupportedKeys => Supported.OrderBy(k => k, StringComparer.Ordinal);
 

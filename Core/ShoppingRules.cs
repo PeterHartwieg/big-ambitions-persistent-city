@@ -1,0 +1,295 @@
+using System;
+using System.Collections.Generic;
+
+namespace PersistentCity.Core
+{
+    public readonly struct ShopOffer
+    {
+        public ShopOffer(string itemId, Money price, Money normalPrice, int units, bool entry = false)
+        {
+            if (string.IsNullOrEmpty(itemId)) throw new ArgumentException("Empty item.", nameof(itemId));
+            if (price <= Money.Zero || normalPrice <= Money.Zero) throw new ArgumentOutOfRangeException(nameof(price));
+            ItemId = itemId; Price = price; NormalPrice = normalPrice; Units = units; Entry = entry;
+        }
+        public string ItemId { get; }
+        public Money Price { get; }
+        public Money NormalPrice { get; }
+        public int Units { get; }
+        public bool Entry { get; }
+        public double Ratio => (double)Price.Units / NormalPrice.Units;
+    }
+
+    public interface IShopOffers
+    {
+        IReadOnlyList<ShopOffer> Offers(string venueId);
+        int ServicePercent(string venueId);
+        double Load(string venueId);
+    }
+
+    public sealed class ShoppingProfile
+    {
+        internal ShoppingProfile(string type, PlaceKind kind, int sharePercent, int intervalDays, int spreadDays, int minimumItems, int maximumItems,
+            int typicalItemCents, double priceAversion)
+        {
+            Type = type; Kind = kind; SharePercent = sharePercent; MinimumItems = minimumItems; MaximumItems = maximumItems;
+            TypicalItemCents = typicalItemCents; PriceAversion = priceAversion;
+            Need = new NeedProfile(type, intervalDays, spreadDays, 4000, 8000, 16000);
+        }
+        public string Type { get; }
+        public PlaceKind Kind { get; }
+        public int SharePercent { get; }
+        public int MinimumItems { get; }
+        public int MaximumItems { get; }
+        public int TypicalItemCents { get; }
+        public double PriceAversion { get; }
+        public NeedProfile Need { get; }
+        public double IncomeLean { get; internal set; }
+        public double DearItemTilt { get; internal set; } = -.5;
+        public double Loyalty { get; internal set; } = 1;
+        public bool Luxury { get; internal set; }
+        public int MinimumAge { get; internal set; }
+        public int MaximumAge { get; internal set; } = 200;
+        public int TouristBasisPoints { get; internal set; }
+        public int VisitMinutes { get; internal set; } = 15;
+        public double EarliestMinute { get; internal set; } = 600;
+    }
+
+    public static class ShoppingRules
+    {
+        public const string Supermarket = "ba:businesstype_supermarket", FruitAndVegetables = "ba:businesstype_fruitandvegetablestore",
+            Liquor = "ba:businesstype_liquorstore", Clothing = "ba:businesstype_clothingstore", Electronics = "ba:businesstype_electronicsstore",
+            Jewelry = "ba:businesstype_jewelrystore", Gifts = "ba:businesstype_giftshop", Florist = "ba:businesstype_florist",
+            Books = "ba:businesstype_bookstore", Cinema = "ba:businesstype_cinema", Theater = "ba:businesstype_theater", Gym = "ba:businesstype_gym",
+            Nightclub = "ba:businesstype_nightclub", Hairdresser = "ba:businesstype_hairdresser";
+
+        public const int MaximumStops = 3;
+        public const double NearbyMetres = 250, NearbyWalkMinutes = 25, LuxuryStreetMetres = 150, LuxuryDemandGain = .5;
+        public const int CommuterWorkdaysPerWeek = 4;
+        public const double CommuterShare = 1.0 / 3, TouristPriceCare = .6, PassingVisitorGain = 3;
+
+        private static readonly ShoppingProfile[] Rows =
+        {
+            new ShoppingProfile(Supermarket, PlaceKind.Shop, 100, 4, 1, 7, 11, 600, 2) { TouristBasisPoints = 1000 },
+            new ShoppingProfile(FruitAndVegetables, PlaceKind.Shop, 50, 7, 2, 4, 6, 250, 2) { TouristBasisPoints = 300 },
+            new ShoppingProfile(Liquor, PlaceKind.Shop, 50, 14, 4, 1, 3, 1500, 1.4) { TouristBasisPoints = 500, MinimumAge = 21 },
+            new ShoppingProfile(Clothing, PlaceKind.Shop, 100, 35, 10, 1, 3, 7500, 1.3) { TouristBasisPoints = 1000, VisitMinutes = 25 },
+            new ShoppingProfile(Electronics, PlaceKind.Shop, 100, 180, 40, 1, 1, 45000, 1.4) { TouristBasisPoints = 200 },
+            new ShoppingProfile(Jewelry, PlaceKind.Shop, 33, 365, 90, 1, 1, 16000, .6) { TouristBasisPoints = 100, IncomeLean = 1, DearItemTilt = -1.2, Luxury = true },
+            new ShoppingProfile(Gifts, PlaceKind.Shop, 100, 30, 10, 1, 2, 2200, 1) { TouristBasisPoints = 3000 },
+            new ShoppingProfile(Florist, PlaceKind.Shop, 100, 30, 10, 1, 2, 3000, 1),
+            new ShoppingProfile(Books, PlaceKind.Shop, 33, 30, 10, 1, 2, 2500, 1.2) { TouristBasisPoints = 500 },
+            new ShoppingProfile(Hairdresser, PlaceKind.Shop, 100, 35, 10, 1, 2, 8500, 1.2) { TouristBasisPoints = 50, Loyalty = 2.5, VisitMinutes = 40 },
+            new ShoppingProfile(Cinema, PlaceKind.Leisure, 100, 21, 7, 2, 3, 1100, 1.2) { TouristBasisPoints = 500, VisitMinutes = 120 },
+            new ShoppingProfile(Theater, PlaceKind.Leisure, 33, 60, 20, 1, 2, 6000, .7) { TouristBasisPoints = 1000, IncomeLean = 1, VisitMinutes = 120 },
+            new ShoppingProfile(Gym, PlaceKind.Leisure, 25, 2, 1, 1, 1, 2000, 1.4) { Loyalty = 3, MinimumAge = 16, VisitMinutes = 60 },
+            new ShoppingProfile(Nightclub, PlaceKind.Leisure, 50, 14, 3, 1, 3, 1500, 1.2) { TouristBasisPoints = 800, MinimumAge = 21, MaximumAge = 45, VisitMinutes = 120, EarliestMinute = 1320 },
+        };
+
+        public static IReadOnlyList<ShoppingProfile> Profiles => Rows;
+
+        public static ShoppingProfile? For(string? type)
+        {
+            foreach (var row in Rows) if (row.Type == type) return row;
+            return null;
+        }
+
+        public static double IncomeLevel(int baseIncomeCents) => Math.Max(-1, Math.Min(1, Math.Log(Math.Max(1, baseIncomeCents) / 20000.0, 2)));
+
+        public static double PriceCare(ShoppingProfile profile, double incomeLevel, bool tourist)
+            => profile.PriceAversion * Math.Pow(2, -.6 * incomeLevel) * (tourist ? TouristPriceCare : 1);
+
+        public static double WillingShare(double ratio, double care) => ratio <= 1 ? 1 : Math.Exp(-care * Math.Pow(ratio - 1, 1.5));
+
+        public static bool Takes(ShoppingProfile profile, CitizenState person, double incomeLevel, int seed)
+        {
+            int age = person.Identity.Age;
+            if (age < profile.MinimumAge || age > profile.MaximumAge) return false;
+            double share = Math.Min(1, profile.SharePercent / 100.0 * Math.Pow(2, profile.IncomeLean * incomeLevel));
+            return Uniform(seed, person.Identity.Id, profile.Type, "takes", 0) < share;
+        }
+
+        public static double VisitorChance(ShoppingProfile profile, CitizenState person, double incomeLevel, double luxuryStreet, int seed)
+        {
+            double chance;
+            if (CitySpending.Tourist(person)) chance = profile.TouristBasisPoints / 10000.0 * Math.Pow(2, profile.IncomeLean * incomeLevel);
+            else chance = Takes(profile, person, incomeLevel, seed) ? 7.0 / profile.Need.IntervalDays * CommuterShare / CommuterWorkdaysPerWeek : 0;
+            return Math.Min(1, chance * (1 + LuxuryDemandGain * luxuryStreet));
+        }
+
+        public static bool VisitorWants(ShoppingProfile profile, CitizenState person, double incomeLevel, double luxuryStreet, int day, int seed, double gain = 1)
+            => person.Identity.Age >= profile.MinimumAge && person.Identity.Age <= profile.MaximumAge
+                && Uniform(seed, person.Identity.Id, profile.Type, "visitor", day) < gain * VisitorChance(profile, person, incomeLevel, luxuryStreet, seed);
+
+        public static IReadOnlyList<PurchaseLine> Basket(ShoppingProfile profile, IReadOnlyList<ShopOffer> offers, string personId, double incomeLevel, bool tourist,
+            Money ceiling, int day, int seed)
+        {
+            var lines = new List<PurchaseLine>();
+            double care = PriceCare(profile, incomeLevel, tourist);
+            string Key(int item) => profile.Type + ":" + item.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var left = ceiling;
+            bool entry = false;
+            for (int i = 0; i < offers.Count && !entry; i++)
+            {
+                var offer = offers[i];
+                if (!offer.Entry) continue;
+                entry = true;
+                if (offer.Units < 1 || offer.Price > left || Uniform(seed, personId, Key(-1), "accept", day) >= WillingShare(offer.Ratio, care)) return lines;
+                lines.Add(new PurchaseLine(offer.ItemId, offer.Price, true)); left -= offer.Price;
+            }
+            int wanted = profile.MinimumItems + (int)(Uniform(seed, personId, profile.Type, "items", day) * (profile.MaximumItems - profile.MinimumItems + 1));
+            double ratio = ShoppingMarket.PriceRatio(offers);
+            if (ratio < 1) wanted = (int)Math.Floor(wanted * (1 + .5 * profile.PriceAversion * (1 - ratio)) + Uniform(seed, personId, profile.Type, "more", day));
+            var taken = new int[offers.Count];
+            var weights = new double[offers.Count];
+            for (int n = lines.Count; n < wanted; n++)
+            {
+                double all = 0;
+                for (int i = 0; i < offers.Count; i++)
+                {
+                    var offer = offers[i];
+                    weights[i] = offer.Entry || offer.Units <= taken[i] || offer.Price > left ? 0
+                        : Math.Pow((double)offer.NormalPrice.Units / Money.FromCents(profile.TypicalItemCents).Units, profile.DearItemTilt + .5 * incomeLevel)
+                            * WillingShare(offer.Ratio, care) / (1 + 2 * taken[i]);
+                    all += weights[i];
+                }
+                if (!(all > 0)) break;
+                double at = Uniform(seed, personId, Key(n), "pick", day) * all;
+                int chosen = offers.Count - 1;
+                for (int i = 0; i < offers.Count; i++) { at -= weights[i]; if (at < 0) { chosen = i; break; } }
+                while (weights[chosen] == 0) chosen--;
+                if (Uniform(seed, personId, Key(n), "accept", day) >= WillingShare(offers[chosen].Ratio, care)) continue;
+                taken[chosen]++; left -= offers[chosen].Price;
+                lines.Add(new PurchaseLine(offers[chosen].ItemId, offers[chosen].Price, lines.Count == 0));
+            }
+            return lines;
+        }
+
+        public static Money TypicalSpend(ShoppingProfile profile, string personId, double incomeLevel, int day, int seed)
+        {
+            int items = profile.MinimumItems + (int)(Uniform(seed, personId, profile.Type, "items", day) * (profile.MaximumItems - profile.MinimumItems + 1));
+            return Money.FromCents((long)(items * profile.TypicalItemCents * Math.Pow(2, .4 * incomeLevel)));
+        }
+
+        internal static double Uniform(int seed, string person, string key, string purpose, int day)
+            => (StableRandom.Finish(StableRandom.AppendDecimal(StableRandom.Append(StableRandom.Append(StableRandom.Append(StableRandom.Append(
+                StableRandom.Append(StableRandom.Begin(seed), person), ":shopping:"), key), ':'), purpose), day)) + .5) / (uint.MaxValue + 1.0);
+    }
+
+    public sealed class ShopView
+    {
+        internal ShopView(Place place, ShoppingProfile profile, bool served, int range, double ratio, double service, double load, bool luxury)
+        { Place = place; Profile = profile; Served = served; Range = range; Ratio = ratio; Service = service; Load = load; Luxury = luxury; }
+        public Place Place { get; }
+        public ShoppingProfile Profile { get; }
+        public bool Served { get; }
+        public int Range { get; }
+        public double Ratio { get; }
+        public double Service { get; }
+        public double Load { get; }
+        public bool Luxury { get; }
+        public double LuxuryStreet { get; internal set; }
+    }
+
+    public sealed class ShoppingMarket
+    {
+        public const double DistanceScaleMetres = 600, ChoiceSpread = .5, OutsideOption = -4, CompanionPull = .5;
+        public const int OutsideRange = 10;
+        public const double TravelMargin = 1.5, TravelSlackMinutes = 5, LongestTravelMinutes = 180;
+        public const double LuxuryItemMultiple = 2.5;
+        private readonly double clockRate;
+        private readonly List<Place> portals = new List<Place>();
+        private readonly Dictionary<string, List<ShopView>> byType = new Dictionary<string, List<ShopView>>(StringComparer.Ordinal);
+        private readonly Dictionary<string, ShopView> byPlace = new Dictionary<string, ShopView>(StringComparer.Ordinal);
+        private readonly Dictionary<string, double> bestStreet = new Dictionary<string, double>(StringComparer.Ordinal);
+
+        internal ShoppingMarket(IReadOnlyList<Place> places, IPurchaseMarket? market, double walkMetresPerMinute, double clockRate)
+        {
+            WalkMetresPerMinute = walkMetresPerMinute > 0 ? walkMetresPerMinute : 80; this.clockRate = clockRate;
+            foreach (var place in places) if (PortalPlaces.Is(place)) portals.Add(place);
+            var offers = market as IShopOffers;
+            var luxury = new List<ShopView>();
+            foreach (var place in places)
+            {
+                var profile = ShoppingRules.For(place.BusinessType);
+                if (profile == null || place.Kind != profile.Kind) continue;
+                bool served = offers != null && market!.Serves(place.Id);
+                ShopView view;
+                if (served)
+                {
+                    var list = offers!.Offers(place.Id);
+                    int range = 0;
+                    foreach (var offer in list) if (offer.Units > 0) range++;
+                    if (range == 0) continue;
+                    view = new ShopView(place, profile, true, range, PriceRatio(list), offers.ServicePercent(place.Id), offers.Load(place.Id), profile.Luxury || Dear(list, profile));
+                }
+                else view = new ShopView(place, profile, false, OutsideRange, 1, 50, 0, profile.Luxury);
+                if (!byType.TryGetValue(profile.Type, out var row)) byType.Add(profile.Type, row = new List<ShopView>());
+                row.Add(view); byPlace.Add(place.Id, view);
+                if (view.Luxury) luxury.Add(view);
+            }
+            foreach (var view in luxury)
+            {
+                int neighbours = 0;
+                foreach (var other in luxury)
+                    if (!ReferenceEquals(other, view) && Position.Distance(other.Place.Position, view.Place.Position) <= ShoppingRules.LuxuryStreetMetres) neighbours++;
+                view.LuxuryStreet = 1 - Math.Pow(2, -neighbours / 2.0);
+                bestStreet[view.Profile.Type] = Math.Max(view.LuxuryStreet, bestStreet.TryGetValue(view.Profile.Type, out double best) ? best : 0);
+            }
+        }
+
+        public double WalkMetresPerMinute { get; }
+        public IEnumerable<string> Types => byType.Keys;
+        public ShopView? Find(string placeId) => byPlace.TryGetValue(placeId, out var view) ? view : null;
+        public bool Sells(string type) => byType.ContainsKey(type);
+        public double BestLuxuryStreet(string type) => bestStreet.TryGetValue(type, out double best) ? best : 0;
+
+        internal bool AnyNear(string type, Position at, double metres)
+        {
+            if (byType.TryGetValue(type, out var row)) foreach (var view in row) if (Position.Distance(at, view.Place.Position) <= metres) return true;
+            return false;
+        }
+
+        public static double PriceRatio(IReadOnlyList<ShopOffer> offers)
+        {
+            double sum = 0; int count = 0;
+            foreach (var offer in offers) if (offer.Entry) return offer.Ratio; else if (offer.Units > 0) { sum += offer.Ratio; count++; }
+            return count == 0 ? 1 : sum / count;
+        }
+
+        private static bool Dear(IReadOnlyList<ShopOffer> offers, ShoppingProfile profile)
+        {
+            double sum = 0; int count = 0;
+            foreach (var offer in offers) if (!offer.Entry) { sum += offer.NormalPrice.Units; count++; }
+            return count > 0 && profile.Kind == PlaceKind.Shop && sum / count >= LuxuryItemMultiple * Money.FromCents(profile.TypicalItemCents).Units;
+        }
+
+        internal double TravelMinutes(CitizenState person, Position from, Position to)
+            => Math.Ceiling(TravelMargin * FirstRoutines.FastestMinutes(person.Preferences, from, to, WalkMetresPerMinute, clockRate, portals) + TravelSlackMinutes);
+
+        internal double Utility(ShopView view, double metres, double care, string lastVenue)
+        {
+            double value = -metres / DistanceScaleMetres + .3 * Math.Log(1 + view.Range, 2) + .8 * (view.Service - 50) / 50
+                - Math.Max(0, view.Load - .8) * 5 + view.LuxuryStreet;
+            value += view.Ratio > 1 ? -2 * care * Math.Pow(view.Ratio - 1, 1.5) : care * (1 - view.Ratio);
+            return view.Place.Id == lastVenue ? value + view.Profile.Loyalty : value;
+        }
+
+        internal ShopView? Choose(ShoppingProfile profile, Position anchor, double withinMetres, double care, string lastVenue, string personId, int day, int seed,
+            Func<ShopView, bool> open, Func<ShopView, int>? companions = null)
+        {
+            if (!byType.TryGetValue(profile.Type, out var row)) return null;
+            ShopView? best = null; double bestValue = double.NegativeInfinity;
+            foreach (var view in row)
+            {
+                double metres = Position.Distance(anchor, view.Place.Position);
+                if (metres > withinMetres || !open(view)) continue;
+                double value = Utility(view, metres, care, lastVenue);
+                if (value < OutsideOption) continue;
+                if (companions != null) value += CompanionPull * companions(view);
+                value -= ChoiceSpread * Math.Log(-Math.Log(ShoppingRules.Uniform(seed, personId, view.Place.Id, "venue", day)));
+                if (value > bestValue) { best = view; bestValue = value; }
+            }
+            return best;
+        }
+    }
+}

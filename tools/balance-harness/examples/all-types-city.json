@@ -1,0 +1,11 @@
+{
+  "Synthetic": {
+    "Homes": 100,
+    "Workplaces": 120,
+    "SpreadMetres": 1500,
+    "Stations": 10,
+    "Areas": true,
+    "NonFoodShopsPerType": 2,
+    "NonFoodRivalsPerType": 2
+  }
+}

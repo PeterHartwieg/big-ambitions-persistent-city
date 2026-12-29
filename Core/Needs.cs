@@ -84,13 +84,15 @@ namespace PersistentCity.Core
 
     public sealed class NeedPlanning
     {
-        public NeedPlanning(IEnumerable<Place> venues)
+        public NeedPlanning(IEnumerable<Place> venues, ShoppingMarket? shops = null)
         {
+            Shops = shops;
             var list = new List<Place>(venues ?? throw new ArgumentNullException(nameof(venues)));
             list.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
             Venues = list;
         }
         public IReadOnlyList<Place> Venues { get; }
+        public ShoppingMarket? Shops { get; }
     }
 
     public static class NeedModel
@@ -264,6 +266,7 @@ namespace PersistentCity.Core
 
         public static void EnsureCatalogue(CitizenState person, NeedPlanning planning, int day, int seed)
         {
+            if (planning?.Shops != null) { ShoppingTrips.EnsureNeeds(person, planning.Shops, day, seed); return; }
             if (person.IsVisitor || person.Wallet == null || planning == null) return;
             foreach (var place in planning.Venues)
             {

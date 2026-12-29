@@ -153,10 +153,10 @@ internal sealed class OutsideVisits : IOrdinaryVisitOwnership
     private readonly HashSet<string> owned;
     private long hour;
     private bool active;
-    internal OutsideVisits(CityState state, IEnumerable<ShopSpec> shops)
+    internal OutsideVisits(CityState state, IEnumerable<ShopSpec> shops, IEnumerable<GoodsSpec> goods)
     {
         hour = (long)(state.Minute / 60);
-        owned = new HashSet<string>(shops.Select(s => s.PlaceId), StringComparer.Ordinal);
+        owned = new HashSet<string>(shops.Select(s => s.PlaceId).Concat(goods.Where(g => !g.Rival).Select(g => g.PlaceId)), StringComparer.Ordinal);
         foreach (var place in state.Places)
             if (place.Kind == PlaceKind.Shop || place.Kind == PlaceKind.Leisure) kinds[place.Id] = Kind(place);
     }
