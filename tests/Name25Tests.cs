@@ -144,13 +144,13 @@ public sealed partial class FoodCommerceTests
     }
 
     [Fact]
-    public void E5d_64CapturedTuplesFitAnd65RefuseBeforeDeserializingTheImage()
+    public void E5d_EightFullMenusFitAndOneMoreTupleRefusesBeforeDeserializingTheImage()
     {
         var (city, _) = S17_Full();
         var decision = city.State.Food!.Residents.Single(m => m.Decision != null).Decision!;
         var first = decision.Shops[0];
         first.Offers.Clear();
-        for (int i = 0; i < 8; i++) first.Offers.Add(new FoodDecisionOffer { ProductId = "product:" + i,
+        for (int i = 0; i < FoodMenuPolicy.MaximumOffers; i++) first.Offers.Add(new FoodDecisionOffer { ProductId = "product:" + i,
             Price = Money.FromCents(100), Units = 1, Metadata = new FoodOfferMetadata(2, FoodMealClass.Food, 2, 900, 100, 450) });
         decision.ProductId = first.Offers[0].ProductId;
         for (int i = 1; i < 8; i++) decision.Shops.Add(new FoodDecisionShop { BusinessId = "held:" + i,
@@ -161,7 +161,7 @@ public sealed partial class FoodCommerceTests
         city.State.MenuPolicy = FoodNameIdentity.DynamicWire;
         string source = DevelopmentChain.Write(city.State);
         var read = DevelopmentChain.Read(source); Assert.True(read.Status == SaveReadStatus.Loaded, read.Error);
-        Assert.Equal(64, read.State!.Food!.Residents.Sum(m => m.Decision?.Shops.Sum(s => s.Offers.Count) ?? 0));
+        Assert.Equal(FoodNameIdentity.MaximumHeldTuples, read.State!.Food!.Residents.Sum(m => m.Decision?.Shops.Sum(s => s.Offers.Count) ?? 0));
         Assert.Equal(source, DevelopmentChain.Write(read.State));
         var root = SaveWire.Parse(source);
         var meals = (JArray)root["Food"]!["Residents"]!;

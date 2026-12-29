@@ -103,7 +103,7 @@ namespace PersistentCity.Persistence
                             var old = LegacyMetadata25(state, meal, offer.ProductId);
                             Require(SameMetadata25(old, offer.Metadata), "Held predecessor metadata changed its original policy.");
                         }
-                        Require(++tuples <= 64, "Oversized held metadata image.");
+                        Require(++tuples <= FoodNameIdentity.MaximumHeldTuples, "Oversized held metadata image.");
                     }
             Require(2 + tuples * (24 + 12) <= FoodNameIdentity.MaximumHeldWire, "Oversized held metadata bytes.");
             return expected.Count + tuples;
@@ -183,7 +183,7 @@ namespace PersistentCity.Persistence
         private static void CheckMetadata25(JsonReader reader, TokenText text, ref int records, FieldNameSets fields, int fieldStart = -1)
         {
             Require(reader.TokenType == JsonToken.StartArray, "Invalid held metadata tuple.");
-            Require(++fields.Metadata25Count <= 64, "Oversized held metadata image.");
+            Require(++fields.Metadata25Count <= FoodNameIdentity.MaximumHeldTuples, "Oversized held metadata image.");
             int start = text.End((IJsonLineInfo)reader) - 1;
             for (int i = 0; i < 6; i++)
                 Require(reader.Read() && reader.TokenType == JsonToken.Integer

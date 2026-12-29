@@ -46,6 +46,14 @@ namespace PersistentCity.Core
         FoodAlternativeObservation? ReadRival(string businessId);
     }
 
+    public static class RivalFoodMenu
+    {
+        private static readonly HashSet<string> FoodTypes = new HashSet<string>(StringComparer.Ordinal)
+        { "ba:businesstype_fastfoodrestaurant", "ba:businesstype_fastfood", "ba:businesstype_coffeeshop", "ba:businesstype_bakery" };
+        public static bool Sells(string? businessType, string? product, IFoodProductPolicy policy)
+            => product != null && (FoodProducts.Known(product) || businessType != null && FoodTypes.Contains(businessType) && policy.Executable(product));
+    }
+
     public static class RivalFoodTerms
     {
         public static string Fingerprint(FoodAlternativeObservation observation)

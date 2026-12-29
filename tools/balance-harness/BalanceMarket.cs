@@ -29,8 +29,8 @@ internal sealed class BalanceMarket : IFoodMarket, ILocalFoodMarket, IFoodTicket
         normalPrices = normal ?? NormalPricesCents;
         foreach (var shop in own) shops.Add(shop.BusinessId, shop);
         foreach (var rival in others) { rivals.Add(rival.BusinessId, rival); rivalPlaces.Add(rival.PlaceId); }
-        var policy = Policy(shops.Values, metadata);
-        foreach (var shop in shops.Values)
+        var policy = Policy(shops.Values.Concat(rivals.Values), metadata);
+        foreach (var shop in shops.Values.Concat(rivals.Values))
             if (shop.PricesCents.Keys.FirstOrDefault(p => !policy.Executable(p)) is { } unsold)
                 throw new HarnessInputException(shop.BusinessId + " lists " + unsold + ", which the mod does not treat as food under this configuration");
         ProductPolicy = policy;

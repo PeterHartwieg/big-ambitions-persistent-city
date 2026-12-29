@@ -28,6 +28,10 @@ namespace PersistentCity.Runtime
             internal WeakReference<BuildingRegistration> Registration = null!;
             internal WeakReference<object>? Prices;
         }
+        private readonly Func<IFoodProductPolicy> products;
+        private IFoodProductPolicy policy = FoodProductPolicy.OriginalThree;
+        private readonly List<string> menu = new List<string>();
+        internal RivalFoodCatalogue(Func<IFoodProductPolicy> products) { this.products = products; }
         private readonly Dictionary<string, Entry> byBusiness = new Dictionary<string, Entry>(StringComparer.Ordinal);
         internal long MetadataRevision { get; private set; }
         internal IEnumerable<FoodScope> MetadataScopes
@@ -66,6 +70,7 @@ namespace PersistentCity.Runtime
             CheckCity();
             ready = false;
             epoch = checked(epoch + 1);
+            policy = products();
             pending = controllers.GetEnumerator();
         }
 
@@ -101,8 +106,7 @@ namespace PersistentCity.Runtime
                     Id = FoodBusinessCatalogue.BusinessIdentity(reg), Controller = new WeakReference<CityBuildingController>(controller),
                     Registration = new WeakReference<BuildingRegistration>(reg),
                     Prices = reg.retailPrices == null ? null : new WeakReference<object>(reg.retailPrices) };
-                if(!entry.Player) entry.Scope = new FoodScope { AlternativeKind=FoodAlternativeKind.Rival, BusinessId=entry.Id, PlaceId=place,
-                    ProductId=FoodProducts.Croissant, AdditionalProductIds=new List<string> { FoodProducts.Burger, FoodProducts.HotDog } };
+                if(!entry.Player) entry.Scope = new FoodScope { AlternativeKind=FoodAlternativeKind.Rival, BusinessId=entry.Id, PlaceId=place };
                 if(byBusiness.TryGetValue(entry.Id,out var duplicate)) { duplicate.Ambiguous=true; entry.Ambiguous=true; }
                 else byBusiness.Add(entry.Id,entry);
                 MetadataRevision++;
@@ -112,10 +116,18 @@ namespace PersistentCity.Runtime
             else if (entry.Seen == epoch || entry.Seen != epoch - 1 || !Matches(entry, controller, reg))
                 { if(!entry.Ambiguous) MetadataRevision++; entry.Ambiguous = true; }
             if ((!reg.HasEstablishedBusiness || reg.AvailableForRent) && !entry.Ambiguous) { entry.Ambiguous = true; MetadataRevision++; }
-            bool food = false;
+            menu.Clear();
             if (reg.retailPrices != null) foreach (var price in reg.retailPrices)
-                if (price != null && price.itemName != null && FoodProducts.Known(price.itemName)) { food = true; break; }
+                if (price != null && menu.Count < FoodMenuPolicy.MaximumOffers && !menu.Contains(price.itemName)
+                    && RivalFoodMenu.Sells(entry.Type, price.itemName, policy)) menu.Add(price.itemName);
+            bool food = menu.Count > 0;
             if (entry.AdvertisesFood != food) { entry.AdvertisesFood = food; MetadataRevision++; }
+            if (food && !entry.Player && !entry.Scope.Products().SequenceEqual(menu, StringComparer.Ordinal))
+            {
+                entry.Scope = new FoodScope { AlternativeKind=FoodAlternativeKind.Rival, BusinessId=entry.Id, PlaceId=entry.Place,
+                    ProductId=menu[0], AdditionalProductIds=menu.Skip(1).ToList() };
+                MetadataRevision++;
+            }
             entry.Seen = epoch;
         }
 
@@ -162,7 +174,7 @@ namespace PersistentCity.Runtime
                 Businesses = result.AsReadOnly(), Refused = new System.Collections.ObjectModel.ReadOnlyDictionary<string, FoodCatalogueRefusal>(refused) };
         }
 
-        private static FoodCatalogueRefusal? ReadDetails(Entry e, CityBuildingController c, BuildingRegistration r,
+        private FoodCatalogueRefusal? ReadDetails(Entry e, CityBuildingController c, BuildingRegistration r,
             out FoodAlternativeObservation? observation)
         {
             observation = null;
@@ -174,7 +186,7 @@ namespace PersistentCity.Runtime
             if (r.retailPrices != null) foreach (var price in r.retailPrices)
             {
                 if (price == null) continue;
-                if (string.IsNullOrWhiteSpace(price.itemName) || !FoodProducts.Known(price.itemName)) { unsupported++; continue; }
+                if (string.IsNullOrWhiteSpace(price.itemName) || !RivalFoodMenu.Sells(e.Type, price.itemName, policy)) { unsupported++; continue; }
                 if (!seen.Add(price.itemName) || !Money.TryFromNative(price.price, out var exact)) return FoodCatalogueRefusal.InvalidPrice;
                 offers.Add(new FoodAdvertisedOffer(price.itemName, exact));
             }
