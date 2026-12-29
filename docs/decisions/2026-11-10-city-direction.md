@@ -98,7 +98,9 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
 - **Tourist shopping, 29 December 2026:** how often tourists buy follows real visits per tourist and day, not a target share of customers. About 65% of the [12.3 million Broadway tickets in 2022-23](https://nyc.streetsblog.org/wp-content/uploads/sites/9/2024/07/Broadway-NY-Demographic-2022-2023.pdf) went to tourists, roughly 5% of tourists on a given day. Books and jewelry are estimates. Tourist shares stay high because the city has more tourists than residents.
 - **Shopping rates, 29 December 2026:** Peter: "I am fine with poor locations/bad setup not making a profit." A well-run shop in a good location should be able to profit.
   - Groceries every 7 days and clothes every 70 days bring spending per resident near the [average US household](https://www.bls.gov/news.release/cesan.nr0.hTm). Produce baskets match what a [Northeast household](https://fred.stlouisfed.org/data/CXUFRUITVEGLB1102M) spends in all stores.
-  - Flowers for tourists, produce for tourists and jewelry are estimates set above real rates, because the city has far more of these shops per person than Manhattan.
+  - Since the city grew to 15,000 people, flowers for tourists follow an estimated real rate of one in 200 a day. Residents buy flowers about every 30 days.
+  - Three in four people buy alcohol and produce at specialty shops, about every ten and six days. Cinema visits come every 24 days, still far more often than in reality, because a well-run cinema should pay.
+  - Produce for tourists and jewelry are estimates set above real rates, because the city has far more of these shops per person than Manhattan.
   - People buy jewelry from savings of up to a week of income, not from the day's money, so expensive pieces sell too.
 - **What makes a shop good, 29 December 2026:** Peter wants every choice of the player to have real impact.
   - Service, cleanliness and interior form one rating, and the weakest of the three counts a little more. City customers bring the demands of the shop's neighbourhood.
@@ -112,7 +114,7 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
 - **Other shops and leisure, 29 December 2026:** Peter: "make sure every aspect has real impact and a player needs to consider all the different things to be super successful." Well-run bookstores, florists, gyms and nightclubs must be able to profit in a good spot.
   - Nightclub visitors also come in groups of 1 to 4 who each pay the cover charge and buy drinks.
   - A shop with fewer products than people expect sends some of them away empty-handed.
-  - Electronics are bought from up to five days of income. How often people buy books and flowers or visit gyms is an estimate, raised so these businesses can live.
+  - Electronics are bought from up to five days of income. How often people buy books or visit gyms is an estimate, raised so these businesses can live.
 - **Eating out, 29 December 2026:** residents should buy a meal about five times a week, as in the [US survey](https://ers.usda.gov/webdocs/publications/90228/eib-196_ch5.pdf): 4.2 times at the lowest incomes, 5.5 at the highest. New Yorkers eat out [slightly more](https://zagat.googleblog.com/2015/10/zagat-new-york-city-dining-scene.html) than average.
   - The pull of cooking at home falls with income, and rises after each meal bought that day. Commuters and tourists rarely bring food.
   - People first weigh eating out against eating at home, then pick a shop. More shops share the customers and add only a little to how often people eat out. When the places around them are expensive, people eat at home more often.
