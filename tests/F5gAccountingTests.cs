@@ -70,7 +70,7 @@ public sealed class F5gAccountingTests
     {
         public string Snapshot = "";
         public string[] Orders = Array.Empty<string>();
-        public long Frames, Held, HeldAtBoundary, FillFrames, Units, FillUnits, FillCreated, Skipped, PlanningRequests;
+        public long Trailed, Frames, Held, HeldAtBoundary, FillFrames, Units, FillUnits, FillCreated, Skipped, PlanningRequests;
         public double MaxLag;
         public int Reloads, FillReloads, MaxPathsInFrame, MaxFramesWaited;
         public long Paths, Jobs, Deferred, FramesWithDeferral;
@@ -78,7 +78,7 @@ public sealed class F5gAccountingTests
         public double FrameP95, FrameMax; public int FramesAtLeast30Ms;
     }
 
-    internal static Result Run(int homes, int fps, int eventBudget, double milliseconds, bool reload, bool skip, int seed = 4242, int since = 3)
+    internal static Result Run(int homes, int fps, int eventBudget, double milliseconds, bool reload, bool skip, int seed = 4242, int since = 3, bool trail = false)
     {
         var (state, _) = F5gPopulationFillTests.City(homes, 1, seed: seed);
         var market = new ClockMarket { Shops = F5gPopulationFillTests.Shops(state), Clock = state.Minute };
@@ -117,6 +117,7 @@ public sealed class F5gAccountingTests
             bool ready = city.IsCaughtUpTo(target);
             float requested = (float)Math.Min(skip ? 120 : 30.0 / fps, end - native);
             float allowed = AccountingClock.Limit(ready, native, requested);
+            if (trail && !ready && !skip) { allowed = AccountingClock.Trail(city.State.Minute, native, requested); if (allowed > 0) result.Trailed++; }
             if (allowed == 0 && requested > 0)
             {
                 result.Held++;
@@ -176,4 +177,27 @@ public sealed class F5gAccountingTests
         if (budget == 1) Assert.True(actual.FillReloads > 0);
     }
 
+    [Theory]
+    [InlineData(30, 1, .01)] [InlineData(60, 4, .5)] [InlineData(120, 128, 2)]
+    public void AClockThatRunsOnWhileTheCityTrailsGivesTheSameCityWithFewerHeldFrames(int fps, int budget, double milliseconds)
+    {
+        var strict = Run(12, fps, budget, milliseconds, reload: true, skip: false);
+        var trailing = Run(12, fps, budget, milliseconds, reload: true, skip: false, trail: true);
+        Assert.Equal(strict.Snapshot, trailing.Snapshot);
+        Assert.Equal(strict.Orders, trailing.Orders);
+        Assert.InRange(trailing.MaxLag, 0, AccountingClock.MaximumLagMinutes);
+        Assert.True(trailing.Trailed > 0);
+        Assert.True(budget == 1 ? trailing.Held <= strict.Held : trailing.Held < strict.Held, trailing.Held + " held frames against " + strict.Held);
+    }
+
+    [Fact]
+    public void TheClockTrailsAtMostHalfAMinuteAndNeverIntoTheNextMinute()
+    {
+        Assert.Equal(.25f, AccountingClock.Trail(600, 600, .25f));
+        Assert.Equal(.25f, AccountingClock.Trail(600, 600.25, 1));
+        Assert.Equal(0, AccountingClock.Trail(600, 600.5, 1));
+        Assert.True(600.75 + AccountingClock.Trail(600.5, 600.75, 1) < 601);
+        Assert.Equal(0, AccountingClock.Trail(599.5, 600.25, 1));
+        Assert.Equal(0, AccountingClock.Trail(600.9, AccountingClock.Target(600.99999999), 1));
+    }
 }

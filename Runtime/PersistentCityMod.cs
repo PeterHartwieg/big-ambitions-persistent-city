@@ -666,7 +666,7 @@ namespace PersistentCity.Runtime
                 var budget = new PopulationFrameBudget(Time.unscaledDeltaTime, hiddenSkip);
                 int citizenLimit = budget.CitizenEvents;
                 double timeBudget = hiddenSkip ? budget.Milliseconds : frameBudget.HeldAdvance(frameBudget.Advance(budget.Milliseconds, UpdateCityClock.Elapsed()),
-                    UpdateCityClock.Elapsed(), NativeCityClock.WaitingSeconds, Time.unscaledDeltaTime);
+                    UpdateCityClock.Elapsed(), NativeCityClock.BehindSeconds, Time.unscaledDeltaTime);
                 try
                 {
                     for (int step = 0; step < budget.Units; step++)
@@ -1095,7 +1095,8 @@ namespace PersistentCity.Runtime
         {
             NativeCityClock.Start(save, settings.GameClockFactor,
                 () => simulation != null && !retimeDriver.Holding && routeRebuild == null && routes?.ReadyForPopulation == true && simulation.IsCaughtUpTo(AccountingClock.Target(Now())),
-                () => true, Now, () => simulation?.State.Minute ?? Now(), native => simulation == null || simulation.IsAccountingEpochDrained(native));
+                () => true, Now, () => simulation?.State.Minute ?? Now(), native => simulation == null || simulation.IsAccountingEpochDrained(native),
+                () => simulation != null && !retimeDriver.Holding && routeRebuild == null && routes?.ReadyForPopulation == true);
             NativeCityClock.StartupHold = true;
         }
 

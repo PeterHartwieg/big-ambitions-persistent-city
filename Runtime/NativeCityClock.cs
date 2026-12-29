@@ -15,7 +15,7 @@ namespace PersistentCity.Runtime
         private static Func<double>? nativeClock;
         private static Func<double>? logicalClock;
         private static Func<double, bool>? endingEpochDrained;
-        private static Func<bool>? populationCaughtUp, economyActive;
+        private static Func<bool>? populationCaughtUp, economyActive, mayTrail;
         public static long HeldEconomySkipTicks { get; private set; }
         public static long HeldOrdinaryTicks { get; private set; }
         public static long BoundaryClips { get; private set; }
@@ -24,7 +24,10 @@ namespace PersistentCity.Runtime
         public static double MaximumLagMinutes { get; private set; }
         public static bool AccountingLimited { get; private set; }
         public static bool Refused { get; private set; }
-        private static long waitingSince, lastHeldAt;
+        private static long waitingSince, lastHeldAt, behindSince;
+        public static long TrailedTicks { get; private set; }
+        public static double BehindSeconds => behindSince == 0 ? 0
+            : (System.Diagnostics.Stopwatch.GetTimestamp() - behindSince) / (double)System.Diagnostics.Stopwatch.Frequency;
         public static double WaitingSeconds => waitingSince == 0 ? 0
             : (System.Diagnostics.Stopwatch.GetTimestamp() - waitingSince) / (double)System.Diagnostics.Stopwatch.Frequency;
         public static double MaximumRecoverySeconds { get; private set; }
@@ -51,7 +54,7 @@ namespace PersistentCity.Runtime
             && InstanceBehavior<UIs>.Instance?.timeMachine != null && !InstanceBehavior<UIs>.Instance.timeMachine.isRunning;
 
         public static void Start(object currentSave, double factor) => Start(currentSave, factor, null, null, null);
-        public static void Start(object currentSave, double factor, Func<bool>? readPopulationReady, Func<bool>? ownsEconomy, Func<double>? readNative, Func<double>? readLogical = null, Func<double, bool>? readEndingEpochDrained = null)
+        public static void Start(object currentSave, double factor, Func<bool>? readPopulationReady, Func<bool>? ownsEconomy, Func<double>? readNative, Func<double>? readLogical = null, Func<double, bool>? readEndingEpochDrained = null, Func<bool>? readMayTrail = null)
         {
             if (double.IsNaN(factor) || double.IsInfinity(factor) || factor < .1 || factor > 1)
                 throw new ArgumentOutOfRangeException(nameof(factor), "GameClockFactor must be between 0.1 and 1.");
@@ -78,7 +81,7 @@ namespace PersistentCity.Runtime
                     CoordinatesDrivenRides = true;
                 }
                 Factor = factor; save = currentSave; patches = installing;
-                populationCaughtUp = readPopulationReady; economyActive = ownsEconomy; nativeClock = readNative; logicalClock = readLogical;
+                populationCaughtUp = readPopulationReady; mayTrail = readMayTrail; economyActive = ownsEconomy; nativeClock = readNative; logicalClock = readLogical;
                 endingEpochDrained = readEndingEpochDrained;
                 ResetDiagnostics();
             }
@@ -124,9 +127,15 @@ namespace PersistentCity.Runtime
             float requested = deltaTimeWithMultiplier;
             bool ready = !Refused && populationCaughtUp();
             float allowed = AccountingClock.Limit(ready, native, requested);
+            bool trailing = !ready && !Refused && OrdinaryTick && mayTrail?.Invoke() == true;
+            if (trailing) allowed = AccountingClock.Trail(logical, native, requested);
+            trailing &= allowed > 0;
+            if (ready) behindSince = 0;
+            else if (behindSince == 0) behindSince = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (trailing) TrailedTicks++;
             AccountingLimited = allowed < requested;
             WithheldMinutes += requested - allowed;
-            if (!ready)
+            if (!ready && !trailing)
             {
                 if (ProcessingEconomySkip) HeldEconomySkipTicks++; else HeldOrdinaryTicks++;
                 lastHeldAt = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -142,7 +151,7 @@ namespace PersistentCity.Runtime
         }
         private static void ResetDiagnostics()
         {
-            HeldEconomySkipTicks = HeldOrdinaryTicks = BoundaryClips = waitingSince = lastHeldAt = 0;
+            HeldEconomySkipTicks = HeldOrdinaryTicks = BoundaryClips = TrailedTicks = waitingSince = lastHeldAt = behindSince = 0;
             WithheldMinutes = LagMinutes = MaximumLagMinutes = MaximumRecoverySeconds = 0;
             AccountingLimited = Refused = StartupHold = false;
         }
@@ -155,7 +164,7 @@ namespace PersistentCity.Runtime
         {
             save = null;
             try { patches?.UnpatchAll(Owner); }
-            finally { patches = null; Factor = 1; CoordinatesDrivenRides = false; nativeClock = logicalClock = null; endingEpochDrained = null; populationCaughtUp = economyActive = null; ResetDiagnostics(); }
+            finally { patches = null; Factor = 1; CoordinatesDrivenRides = false; nativeClock = logicalClock = null; endingEpochDrained = null; populationCaughtUp = economyActive = mayTrail = null; ResetDiagnostics(); }
         }
     }
 }
