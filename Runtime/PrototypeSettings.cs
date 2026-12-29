@@ -38,7 +38,6 @@ namespace PersistentCity.Runtime
         [JsonConverter(typeof(FoodMenuNumberConverter))]
         public double FoodMenuNewTasteWeight { get => FoodChoice.FoodMenuNewTasteWeight; set => FoodChoice.FoodMenuNewTasteWeight=value; }
         [JsonConverter(typeof(FoodMenuNumberConverter))]
-        public double FoodMenuHealthWeight { get => FoodChoice.FoodMenuHealthWeight; set => FoodChoice.FoodMenuHealthWeight=value; }
         [JsonIgnore]
         public MarketResearchSettings MarketResearch { get; } = new MarketResearchSettings();
         [JsonConverter(typeof(ResearchCatchmentSettingConverter))]
@@ -182,7 +181,6 @@ namespace PersistentCity.Runtime
         public bool SaveCostDiagnostics { get; set; } = SaveCostDiagnosticsDefault;
         public double GameClockFactor { get; set; } = CityBalance.GameClockFactor;
         public bool PhysicalEnabled { get; set; } = true;
-        public bool NeedPurchasesEnabled { get; set; }
         public bool HouseholdOutingsEnabled { get; set; } = true;
         private int firstRoutineSpreadMinutes = FirstRoutines.DefaultSpreadMinutes;
         [JsonConverter(typeof(FoodMemoryIntegerConverter), 0, FirstRoutines.MaximumSpreadMinutes)]

@@ -13,7 +13,7 @@ internal static class BalanceConfig
     private static readonly HashSet<string> Supported = new(StringComparer.Ordinal)
     {
         "RivalChoiceWeight", "RivalAssumedServiceMinutes", "RivalCapacityPercent", "RivalServiceLanes", "RivalMealPeriodUnits", "RivalServiceProfiles",
-        "FoodMenuMaximumOffersPerShop", "FoodMenuNewTasteWeight", "FoodMenuHealthWeight",
+        "FoodMenuMaximumOffersPerShop", "FoodMenuNewTasteWeight",
         "FoodChoiceTemperature", "FoodChoiceWeightFloor", "FoodChoiceTasteWeight", "FoodChoicePriceWeight", "FoodChoiceDistanceWeight", "FoodChoiceDistanceScaleMinutes",
         "FoodChoiceQueueWeight", "FoodChoiceQualityWeight", "FoodChoiceTimePressureWeight", "FoodChoiceHealthWeight", "FoodChoiceHouseholdWeight", "FoodShortlistTemperature",
         "FoodMarketingNeighbourhoodMetres", "FoodMarketingNeighbourhoodDrawsPerAnchor", "FoodMarketingDiscoveryDailyProbability",

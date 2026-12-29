@@ -1198,19 +1198,15 @@ namespace PersistentCity.Runtime
                 throw new InvalidDataException("Unsupported experimental food policy; preserve this city and use a fresh development baseline.");
             foodMarket = new NativeFoodMarket(state.Food, state.Places, rivalSettings: settings.Rivals, rivalWarning: message => log?.Warn(message), maximumOffers: settings.FoodChoice.FoodMenuMaximumOffersPerShop, economy: state.Economy);
             simulation.AttachFoodMarket(ComposeFoodMarkets(foodMarket), settings.FoodChoice, settings.FoodMemory, settings.Awareness, campaign: foodMarket.AttachCampaignAwareness(state.Seed, settings.Campaigns), rivalSettings: settings.Rivals);
-            if (settings.NeedPurchasesEnabled || settings.ShoppingRulesEnabled)
+            if (settings.ShoppingRulesEnabled)
             {
                 int abandoned = PurchaseContract.Recover(save.modData);
                 PurchaseContract.Prune(save.modData, (int)(state.Minute / 1440) - 1);
                 NativePurchaseMarket? goods = null;
-                goods = new NativePurchaseMarket(save.modData, RunSaveEpochUnit, settings.ShoppingRulesEnabled ? () => ResearchAttached() && ReferenceEquals(simulation!.Purchases, goods) : (Func<bool>?)null);
+                goods = new NativePurchaseMarket(save.modData, RunSaveEpochUnit, () => ResearchAttached() && ReferenceEquals(simulation!.Purchases, goods));
                 simulation.AttachPurchases(goods);
-                if (settings.ShoppingRulesEnabled)
-                {
-                    simulation.AttachShoppingRules();
-                    log?.Info("Shopping rules attached: owned shops, leisure venues and hairdressers sell to the city's people from the next full hour. Office clients mind the fee.");
-                }
-                log?.Info("Need purchases attached (GR-3); abandoned pending receipts=" + abandoned + ".");
+                simulation.AttachShoppingRules();
+                log?.Info("Shopping rules attached: owned shops, leisure venues and hairdressers sell to the city's people from the next full hour. Office clients mind the fee. Abandoned pending receipts=" + abandoned + ".");
             }
             simulation.AttachSpending(settings.Spending());
             var areas = settings.Areas();

@@ -71,7 +71,6 @@ try
     var config = Config();
     if (options.TryGetValue("--out", out var early) && Path.GetDirectoryName(Path.GetFullPath(early)) is { } folder && !Directory.Exists(folder)) throw new HarnessInputException("folder not found: " + folder);
     Notes(city.Notes);
-    if ((bool?)config["NeedPurchasesEnabled"] == true) Console.WriteLine("Note: NeedPurchasesEnabled is on in the config, but only ShoppingRulesEnabled simulates non-food purchases.");
     var timer = Stopwatch.StartNew();
     var results = BalanceSweep.Run(city, config, plan, threads, (done, all) => Console.Error.Write("\r" + done + " of " + all + " runs"));
     Console.Error.WriteLine();

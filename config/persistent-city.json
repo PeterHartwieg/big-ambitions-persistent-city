@@ -11,7 +11,6 @@
 
   "FoodMenuMaximumOffersPerShop": 64,
   "FoodMenuNewTasteWeight": 1.0,
-  "FoodMenuHealthWeight": 0,
   "WeatherEnabled": true,
   "WeatherRainOptionalOutingMultiplier": 0.7,
   "WeatherRainOutdoorShare": 0.1,
