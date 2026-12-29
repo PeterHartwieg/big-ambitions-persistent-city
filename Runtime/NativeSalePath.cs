@@ -367,6 +367,8 @@ namespace PersistentCity.Runtime
             return rating == null ? 50 : ConnectedShops.ServicePercent(rating.customerService, rating.cleanliness, rating.facility);
         }
 
+        public int Seats(string venueId) { Refresh(); return served.TryGetValue(venueId, out var reg) ? Math.Max(0, reg.customerCapacity) : 0; }
+
         public double Load(string venueId)
         {
             Refresh();
@@ -435,7 +437,7 @@ namespace PersistentCity.Runtime
         private sealed class Counted : IPurchaseNative
         {
             private readonly NativeSalePath inner; private readonly Action<int> count, staffed;
-            private bool counted;
+            private int counted;
             public Counted(NativeSalePath inner, Action<int> staffed, Action<int> count) { this.inner = inner; this.staffed = staffed; this.count = count; }
             public PurchaseFamily Family => inner.Family;
             public IReadOnlyList<PurchaseLine> Basket => inner.Basket;
@@ -446,13 +448,13 @@ namespace PersistentCity.Runtime
             {
                 var outcome = inner.Sell(lines);
                 staffed(inner.StaffedCapacity);
-                if (outcome.Sold) { count(1); counted = true; }
+                if (outcome.Sold) count(counted = PurchaseContract.Guests(lines));
                 return outcome;
             }
             public void Undo()
             {
                 inner.Undo();
-                if (counted) { count(-1); counted = false; }
+                if (counted > 0) { count(-counted); counted = 0; }
             }
             public void Commit() => inner.Commit();
         }

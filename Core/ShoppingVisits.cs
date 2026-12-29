@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace PersistentCity.Core
 {
@@ -58,7 +59,7 @@ namespace PersistentCity.Core
             NeedState? need = null;
             if (live.IsVisitor)
             {
-                if (!ShoppingRules.VisitorWants(profile, live, level, NeedPlanningNow()!.Shops!.BestLuxuryStreet(profile.Type), day, State.Seed, ShoppingRules.PassingVisitorGain)) return;
+                if (!ShoppingRules.VisitorWants(profile, live, level, NeedPlanningNow()!.Shops!.DemandGain(profile.Type), day, State.Seed, ShoppingRules.PassingVisitorGain)) return;
             }
             else
             {
@@ -75,8 +76,8 @@ namespace PersistentCity.Core
             if (bought)
             {
                 NeedModel.Satisfy(live, need, profile.Need, visit.PlaceId, day, State.Seed);
-                if (view.LuxuryStreet > 0)
-                    need.NextDueDay = day + Math.Max(1, (int)Math.Round((need.NextDueDay - day) / (1 + ShoppingRules.LuxuryDemandGain * view.LuxuryStreet)));
+                if (view.DemandGain > 0)
+                    need.NextDueDay = day + Math.Max(1, (int)Math.Round((need.NextDueDay - day) / (1 + view.DemandGain)));
                 return;
             }
             need.LastVenue = "";
@@ -89,9 +90,10 @@ namespace PersistentCity.Core
             paid = Money.Zero; items = 0;
             var market = purchases!;
             var limit = HouseholdFinance.SpendingLimit(wallet);
-            var basket = ShoppingRules.Basket(view.Profile, ((IShopOffers)market).Offers(view.Place.Id), live.Identity.Id, level, CitySpending.Tourist(live), limit, day, State.Seed);
+            var basket = ShoppingRules.PartyBasket(view.Profile, ((IShopOffers)market).Offers(view.Place.Id), live.Identity.Id, level, CitySpending.Tourist(live), limit, day, State.Seed, out var companions);
             if (basket.Count == 0) { PurchasesRefused++; return false; }
-            var request = new PurchaseRequest(live.Identity.Id, view.Place.Id, PurchaseIntention.Need(view.Profile.Type), limit, (long)Math.Floor(State.Minute), basket);
+            HouseholdFinance.ChipIn(wallet, companions);
+            var request = new PurchaseRequest(live.Identity.Id, view.Place.Id, PurchaseIntention.Need(view.Profile.Type), limit + companions, (long)Math.Floor(State.Minute), basket);
             PurchaseResult? result = null;
             market.Guarded(() =>
             {
@@ -99,6 +101,9 @@ namespace PersistentCity.Core
                 result = native == null ? PurchaseResultFor(request, refusal, reason) : PurchaseContract.Run(request, wallet, market.Receipts, native);
                 if (native != null) Calibrate(view.Place.Id, request.Minute / 60, native.NativeHourlyCount, result.IsBought);
             });
+            var spent = result != null && result.IsBought ? result.Total : Money.Zero;
+            var own = Money.Sum(basket.Select(l => l.Price)) - companions;
+            HouseholdFinance.HandBack(wallet, companions - Money.Max(Money.Zero, spent - own));
             if (result == null) return false;
             LastPurchase = result;
             RecordPurchase(live, result, view.Place.Id);

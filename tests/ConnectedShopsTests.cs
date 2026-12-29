@@ -19,6 +19,7 @@ public sealed class ConnectedShopsTests
         public IReadOnlyList<ShopOffer> Offers(string venueId) => Goods;
         public int ServicePercent(string venueId) => 50;
         public double Load(string venueId) => 0;
+        public int Seats(string venueId) => 100;
         public bool LeftToGame(string venueId) => Native.Contains(venueId);
     }
 
