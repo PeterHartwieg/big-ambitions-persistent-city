@@ -131,6 +131,20 @@ namespace PersistentCity.Runtime
         }
 
         public Action? BeforeNavigation { get; set; }
+        private int navigationFrame = -1;
+        private bool gaitFailed;
+
+        internal void BeforeAnimation()
+        {
+            if (gaitFailed) return;
+            if (navigationFrame != Time.frameCount) { navigationFrame = Time.frameCount; return; }
+            try { foreach (var body in active.Values) body.Animate(Time.deltaTime); }
+            catch (Exception error)
+            {
+                gaitFailed = true;
+                Debug.LogWarning("[Persistent City] walker gait disabled: " + error.Message);
+            }
+        }
 
         private static int DaysPerYear()
         {
@@ -525,6 +539,7 @@ namespace PersistentCity.Runtime
             IdentityId = identityId; Generation = generation; Dressing = dressing;
             valid = true; stopped = true; crossings.Clear(); departedCrossings.Clear();
             if (!sameLook) canFade = null;
+            gait.Rest(); ownGait = WalkerClips.Match(Character.animator);
         }
         public string IdentityId { get; private set; } = "";
         public long Generation { get; private set; }
@@ -572,6 +587,16 @@ namespace PersistentCity.Runtime
             return count;
         }
         public void Stop(bool stop) { stopped = stop; Tick(); }
+        private readonly WalkerGait gait = new WalkerGait();
+        private bool ownGait;
+        internal void Animate(float seconds)
+        {
+            if (!ownGait || !Valid || seconds <= 0) return;
+            gait.Advance(Character.CurrentVelocity, seconds);
+            if (Character.CurrentVelocity <= WalkerGait.MovingMetresPerSecond) return;
+            Character.animator.SetFloat(WalkerClips.Forward, (float)gait.Blend);
+            Character.animator.SetFloat(WalkerClips.MotionTime, (float)gait.MotionTime);
+        }
         public bool HasPath => Valid && Agent.hasPath && !Agent.isPathStale;
         public void Pace(double metresPerScaledSecond)
         {
@@ -728,6 +753,30 @@ namespace PersistentCity.Runtime
         { Vector3 d = b-a; float t = d.sqrMagnitude > 0 ? Mathf.Clamp01(Vector3.Dot(p-a,d)/d.sqrMagnitude) : 0; return Vector3.Distance(p,a+d*t); }
     }
 
+    internal static class WalkerClips
+    {
+        internal static readonly int Forward = Animator.StringToHash("Forward"), MotionTime = Animator.StringToHash("MotionTime");
+        private static RuntimeAnimatorController? seen;
+        private static bool matches;
+
+        internal static bool Match(Animator animator)
+        {
+            var controller = animator.runtimeAnimatorController;
+            if (ReferenceEquals(controller, seen)) return matches;
+            seen = controller;
+            bool motionTime = false, walk = false, jog = false;
+            foreach (var parameter in animator.parameters) motionTime |= parameter.nameHash == MotionTime;
+            foreach (var clip in controller.animationClips)
+            {
+                walk |= clip.name == "WalkingFast" && Math.Abs(clip.length - WalkerGait.WalkClipSeconds) < 0.02;
+                jog |= clip.name == "Jog" && Math.Abs(clip.length - WalkerGait.JogClipSeconds) < 0.02;
+            }
+            matches = motionTime && walk && jog;
+            Debug.Log("[Persistent City] walker gait: " + (matches ? "own walk and jog timing" : "game timing, unknown clips") + " on " + controller.name + ".");
+            return matches;
+        }
+    }
+
     internal static class ScreenVisibility
     {
         private static readonly Plane[] planes = new Plane[6];
@@ -778,14 +827,15 @@ namespace PersistentCity.Runtime
 
         private static void Run()
         {
-            var hook = owner?.BeforeNavigation;
-            if (hook == null) return;
-            try { hook(); }
+            var pool = owner;
+            if (pool == null) return;
+            try { pool.BeforeNavigation?.Invoke(); }
             catch (Exception error)
             {
-                if (owner != null) owner.BeforeNavigation = null;
+                pool.BeforeNavigation = null;
                 Debug.LogWarning("[Persistent City] walker navigation bound disabled: " + error.Message);
             }
+            pool.BeforeAnimation();
         }
 
         private static UnityEngine.LowLevel.PlayerLoopSystem Insert(UnityEngine.LowLevel.PlayerLoopSystem system, ref int inserted)
