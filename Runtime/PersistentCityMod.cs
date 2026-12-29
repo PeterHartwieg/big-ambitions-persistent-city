@@ -158,11 +158,12 @@ namespace PersistentCity.Runtime
         {
             var social = priceClass == FoodPriceClass.Upper ? AI.Citizens.SocialClass.Upper
                 : priceClass == FoodPriceClass.Middle ? AI.Citizens.SocialClass.Middle : AI.Citizens.SocialClass.Working;
-            float maximum;
-            try { maximum = global::ItemHelper.CalculateMaxAcceptablePrice(name, district, social); }
-            catch (Exception)
-            { maximum = global::ItemHelper.GetDefaultMarketPrice(name) * (priceClass == FoodPriceClass.Upper ? 1.7f : priceClass == FoodPriceClass.Middle ? 1.4f : 1.2f); }
-            return Money.TryFromNative(maximum, out var price) ? price : (Money?)null;
+            float maximum = 0;
+            if (district.Length > 0)
+                try { maximum = global::ItemHelper.CalculateMaxAcceptablePrice(name, district, social); }
+                catch (Exception) { }
+            if (!(maximum > 0)) maximum = global::ItemHelper.GetDefaultMarketPrice(name) * (priceClass == FoodPriceClass.Upper ? 1.7f : priceClass == FoodPriceClass.Middle ? 1.4f : 1.2f);
+            return maximum > 0 && Money.TryFromNative(maximum, out var price) ? price : (Money?)null;
         }
         public object? FoodAwareness(string consumerId, int? day=null) => simulation?.InspectFoodAwareness(consumerId,day);
         public object? RivalMenuDiagnostics => simulation?.DumpRivalMenus();

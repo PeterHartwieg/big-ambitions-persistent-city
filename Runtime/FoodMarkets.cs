@@ -23,7 +23,7 @@ namespace PersistentCity.Runtime
         private long maximumPricesHour = -1;
         public Money? MaximumPrice(string productId, string district, FoodPriceClass priceClass)
         {
-            if (readMaximumPrice == null || district.Length == 0) return null;
+            if (readMaximumPrice == null) return null;
             long hour = (long)Math.Floor(shops.EarliestMinute / 60);
             if (hour != maximumPricesHour) { maximumPrices.Clear(); maximumPricesHour = hour; }
             var key = (productId, district, priceClass);

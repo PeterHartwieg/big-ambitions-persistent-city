@@ -354,12 +354,12 @@ public sealed class HeldPolicyExecutionTests
         Assert.True(apiCalls > 0);
         int reads = 0; var shop = new Seller();
         var priced = new FoodMarkets(new FoodCommerceState(), shop, new Seller(), _ => new Position(0, 0, 0),
-            maximumPrice: (_, district, c) => { reads++; return district == "Midtown" ? Money.FromCents(c == FoodPriceClass.Upper ? 1224 : 1211) : null; });
+            maximumPrice: (_, district, c) => { reads++; return Money.FromCents(district == "" ? 900 : c == FoodPriceClass.Upper ? 1224 : 1211); });
         Assert.Equal(Money.FromCents(1224), priced.MaximumPrice(Dumplings, "Midtown", FoodPriceClass.Upper));
         Assert.Equal(Money.FromCents(1211), priced.MaximumPrice(Dumplings, "Midtown", FoodPriceClass.Working));
         Assert.Equal(Money.FromCents(1211), priced.MaximumPrice(Dumplings, "Midtown", FoodPriceClass.Working));
         Assert.Equal(2, reads);
-        Assert.Null(priced.MaximumPrice(Dumplings, "", FoodPriceClass.Working));
+        Assert.Equal(Money.FromCents(900), priced.MaximumPrice(Dumplings, "", FoodPriceClass.Working));
     }
 
     [Fact]
