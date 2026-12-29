@@ -99,6 +99,7 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
 - **Shopping rates, 29 December 2026:** Peter: "I am fine with poor locations/bad setup not making a profit." A well-run shop in a good location should be able to profit.
   - Groceries every 7 days and clothes every 70 days bring spending per resident near the [average US household](https://www.bls.gov/news.release/cesan.nr0.hTm). Produce baskets match what a [Northeast household](https://fred.stlouisfed.org/data/CXUFRUITVEGLB1102M) spends in all stores.
   - Flowers for tourists, produce for tourists and jewelry are estimates set above real rates, because the city has far more of these shops per person than Manhattan.
+  - People buy jewelry from savings of up to a week of income, not from the day's money, so expensive pieces sell too.
 - **Cinemas and theaters, 29 December 2026:** Peter: "cinemas are supposed to be expensive but when run well, should turn quite a bit of profit." Licence fees and rent stay as in the game.
   - One visitor stands for a group of 1 to 4. Everyone in it buys their own ticket and snacks, pays for themselves and takes a seat.
   - Service, cleanliness, price and, for cinemas, the number of screens decide who wins the visitors. A well-run venue also makes people go more often and draws more tourists.
