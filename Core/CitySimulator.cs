@@ -170,6 +170,7 @@ namespace PersistentCity.Core
             activityObservers = source.activityObservers;
             workplaceAvailability = source.workplaceAvailability;
             ordinaryOwnership = source.ordinaryOwnership; ordinaryPrices = source.ordinaryPrices;
+            Spending = source.Spending; crowd = source.crowd; shopping = source.shopping;
             ordinaryLoadedHour = source.ordinaryLoadedHour; ordinaryObservedHour = source.ordinaryObservedHour;
             logicalWorkplaceClosures = source.logicalWorkplaceClosures;
             venueFeedback = source.venueFeedback; throughTraffic = source.throughTraffic?.Fresh();
@@ -397,7 +398,7 @@ namespace PersistentCity.Core
                 {
                     double boundary = NextDayBoundary;
                     if (traffic != null && traffic.Clock < boundary) traffic.BeginObservationEpoch(boundary);
-                    State.Minute = boundary;
+                    State.Minute = boundary; RollCrowd();
                     if (!State.Capabilities.Active) { State.Capabilities.Active = true; count++; }
                     continue;
                 }
@@ -411,7 +412,7 @@ namespace PersistentCity.Core
                     continue;
                 }
                 if (next > targetMinute) break;
-                State.Minute = next;
+                State.Minute = next; RollCrowd();
                 if (next == activation) { State.Capabilities.Active = true; count++; continue; }
                 if(food?.NeedsAwarenessPreparation(next)==true)
                 {
@@ -1028,7 +1029,7 @@ namespace PersistentCity.Core
                 person.DestinationId = "";
                 person.ActivityUntilMinute = slot.Activity == Activity.Home ? slot.EndsAt
                     : Math.Min(slot.EndsAt, DailyRoutine.NextClose(destination, now)!.Value);
-                person.NextEventMinute = ResidentLifecycle.NextHomeEvent(person, person.ActivityUntilMinute, now);
+                person.NextEventMinute = WakeToPlan(person, ResidentLifecycle.NextHomeEvent(person, person.ActivityUntilMinute, now), now);
                 if (slot.Activity == Activity.Home && s.CommuteAt > now && s.CommuteAt < person.NextEventMinute) person.NextEventMinute = s.CommuteAt;
                 return false;
             }
@@ -1176,7 +1177,7 @@ namespace PersistentCity.Core
 
         private double HomeEvent(CitizenState person, double deadline, double now)
         {
-            double next = ResidentLifecycle.NextHomeEvent(person, deadline, now);
+            double next = WakeToPlan(person, ResidentLifecycle.NextHomeEvent(person, deadline, now), now);
             if (IsHomeRoutineFallback(person, now)) return next;
             double leaveAt = DecideCommute(person, now, allowPlanning: false).LeaveAt;
             if (Position.Finite(leaveAt)) next = Math.Min(next, Math.Max(now + 0.000001, leaveAt));

@@ -49,7 +49,7 @@ try
         {
             var original = CityFile.Parse<CityFile>(options["--city"]);
             string? save = original.Save == null ? null : Path.GetRelativePath(Path.GetDirectoryName(Path.GetFullPath(target))!, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(options["--city"]))!, original.Save));
-            File.WriteAllText(target, JsonConvert.SerializeObject(new CityFile { Save = save, Synthetic = original.Synthetic, Shops = city.Shops.ToList(), Rivals = city.Rivals.ToList(), Travel = city.Travel, ReplaceShops = original.ReplaceShops, NormalPricesCents = original.NormalPricesCents }, Formatting.Indented,
+            File.WriteAllText(target, JsonConvert.SerializeObject(new CityFile { Save = save, Synthetic = original.Synthetic, Shops = city.Shops.ToList(), Rivals = city.Rivals.ToList(), Goods = city.Goods.Count == 0 ? null : city.Goods.ToList(), Travel = city.Travel, ReplaceShops = original.ReplaceShops, NormalPricesCents = original.NormalPricesCents }, Formatting.Indented,
                 new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
         }
         return 0;
@@ -71,7 +71,7 @@ try
     var config = Config();
     if (options.TryGetValue("--out", out var early) && Path.GetDirectoryName(Path.GetFullPath(early)) is { } folder && !Directory.Exists(folder)) throw new HarnessInputException("folder not found: " + folder);
     Notes(city.Notes);
-    if ((bool?)config["NeedPurchasesEnabled"] == true) Console.WriteLine("Note: NeedPurchasesEnabled is on in the config, but non-food purchases are not simulated.");
+    if ((bool?)config["NeedPurchasesEnabled"] == true) Console.WriteLine("Note: NeedPurchasesEnabled is on in the config, but only ShoppingRulesEnabled simulates non-food purchases.");
     var timer = Stopwatch.StartNew();
     var results = BalanceSweep.Run(city, config, plan, threads, (done, all) => Console.Error.Write("\r" + done + " of " + all + " runs"));
     Console.Error.WriteLine();
@@ -82,6 +82,17 @@ try
         string Change(string metric) => r.Name == BalanceSweep.BaseName ? "" : (r.ChangeFromBase[metric] >= 0 ? "+" : "") + F(r.ChangeFromBase[metric]) + (r.ChangeStandardError.TryGetValue(metric, out double error) ? " ±" + F(error) : "");
         Console.WriteLine(string.Format("{0,8} {1,10} {2,18} {3,11} {4,18} {5,6} {6,6} {7,6} {8,6} {9,8} {10,6}  {11}", r.Score is { } score ? BalanceSweep.F(score, "0.000") : "", F(r.Mean[shown[0]]), Change(shown[0]),
             F(r.Mean[shown[1]]), Change(shown[1]), F(r.Mean[shown[2]]), F(r.Mean[shown[3]]), F(r.Mean[shown[4]]), F(r.Mean[shown[5]]), F(r.Mean[shown[6]]), F(r.Mean[shown[7]]), r.Name));
+    }
+    foreach (var r in results.Where(r => r.Runs.Any(run => run.NonFood.Count > 0)))
+    {
+        Console.WriteLine(r.Name + ": non-food sales $" + F(r.Mean["NonFoodOwnRevenuePerDay"]) + " a day at your shops, $" + F(r.Mean["NonFoodRivalRevenuePerDay"]) + " elsewhere; " + BalanceSweep.F(r.Mean["StoresPerShoppingTrip"], "0.00") + " stores per trip; "
+            + F(r.Mean["CommutersPerDay"]) + " commuters and " + F(r.Mean["TouristsPerDay"]) + " tourists a day");
+        foreach (string type in r.Runs.SelectMany(run => run.NonFood.Keys).Distinct(StringComparer.Ordinal).OrderBy(t => t, StringComparer.Ordinal))
+        {
+            double Mean(Func<GoodsResult, double> value) => r.Runs.Average(run => run.NonFood.TryGetValue(type, out var row) ? value(row) : 0);
+            Console.WriteLine(string.Format("  {0,-26} {1,8} sales {2,8} items {3,10} own $ {4,10} elsewhere $  residents {5,3}% commuters {6,3}% tourists {7,3}%", type["ba:businesstype_".Length..], F(Mean(x => x.SalesPerDay)), F(Mean(x => x.ItemsPerDay)),
+                F(Mean(x => x.RevenuePerDay), "0"), F(Mean(x => x.RivalRevenuePerDay), "0"), F(100 * Mean(x => x.ResidentShare), "0"), F(100 * Mean(x => x.CommuterShare), "0"), F(100 * Mean(x => x.TouristShare), "0")));
+        }
     }
     Console.WriteLine(results.Sum(r => r.Runs.Count) + " runs, " + results.Sum(r => r.Runs.Count) * (plan.Days + plan.WarmupDays) + " full game days in " + F(timer.Elapsed.TotalSeconds) + " s. The ± is one standard error of the change over the seeds.");
     if (early != null) File.WriteAllText(early, JsonConvert.SerializeObject(new { Notes = city.Notes, Plan = plan, BaseConfig = config, Results = results }, Formatting.Indented));

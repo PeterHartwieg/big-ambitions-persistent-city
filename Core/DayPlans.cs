@@ -122,7 +122,9 @@ namespace PersistentCity.Core
         public double ShopFrom, ShopUntil, LeisureFrom, LeisureUntil;
         public string ShopVenue, LeisureVenue;
         public bool LeisureChosen;
+        public List<PlanItem>? NextShops;
         public bool HasShop => ShopUntil > ShopFrom;
+        public double LastShopUntil => NextShops == null ? ShopUntil : NextShops[NextShops.Count - 1].EndsAt;
         public bool HasLeisure => LeisureUntil > LeisureFrom;
     }
 
@@ -170,7 +172,8 @@ namespace PersistentCity.Core
                         items.Add(new PlanItem(PlanItemKind.Meal, Activity.Home, "", desired, expires, expires, PlanPriority.Wanted, kind));
                 }
             if (needs != null) NeedModel.EnsureCatalogue(person, needs, day, citySeed);
-            bool planNeeds = needs != null && planHome != null;
+            if (needs?.Shops != null && planHome != null) PlanShopping(person, citySeed, day, needs.Shops, planHome, places!, items, ref routine);
+            bool planNeeds = needs != null && needs.Shops == null && planHome != null;
             PlanItem? shopFallback = null, leisureFallback = null;
             if (routine.HasShop)
             {
@@ -213,6 +216,22 @@ namespace PersistentCity.Core
             uint seed = StableRandom.Finish(StableRandom.AppendDecimal(StableRandom.Append(StableRandom.Append(StableRandom.Begin(citySeed), keys.Id), ":plan:"), day));
             var next = carried != null && DayPlan.DayOf(carried) > day ? carried : DrawNextWork(person, keys.HourShift, day, places);
             return new DayPlan(day, seed, ShiftOf(person, places), DaysOff(person, places), person.DayPlaceId, items, next);
+        }
+
+        private static void PlanShopping(CitizenState person, int citySeed, int day, ShoppingMarket market, Place home, IReadOnlyDictionary<string, Place> places,
+            List<PlanItem> items, ref RoutineDay routine)
+        {
+            if (!routine.Present) return;
+            int room = DayPlan.MaximumItems - items.Count;
+            var leisure = ShoppingTrips.Plan(person, day, citySeed, market, home, places, PlaceKind.Leisure, routine.LeisureFrom, routine.Work, items, Math.Min(1, room));
+            if (leisure != null) { items.AddRange(leisure); routine.LeisureFrom = routine.LeisureUntil = 0; }
+            else if (routine.HasLeisure) room--;
+            room = Math.Min(ShoppingRules.MaximumStops, leisure != null ? room - 1 : room);
+            var shops = ShoppingTrips.Plan(person, day, citySeed, market, home, places, PlaceKind.Shop, routine.ShopFrom, routine.Work, items, room);
+            if (shops == null) return;
+            items.AddRange(shops); routine.ShopFrom = routine.ShopUntil = 0;
+            if (routine.HasLeisure && routine.LeisureFrom < shops[shops.Count - 1].EndsAt && routine.LeisureUntil > shops[0].EarliestStart)
+                routine.LeisureFrom = routine.LeisureUntil = 0;
         }
 
         private static void AddOuting(List<PlanItem> items, PlanItem outing)
@@ -300,7 +319,8 @@ namespace PersistentCity.Core
                         if (!replan) result.Work = new WorkWindow(item.VenueId, item.Activity, item.EarliestStart, item.EndsAt);
                         break;
                     case PlanItemKind.Need:
-                        result.ShopFrom = item.EarliestStart; result.ShopUntil = item.EndsAt; result.ShopVenue = item.VenueId; break;
+                        if (result.HasShop && item.EarliestStart == result.LastShopUntil) { (result.NextShops ??= new List<PlanItem>(2)).Add(item); break; }
+                        result.ShopFrom = item.EarliestStart; result.ShopUntil = item.EndsAt; result.ShopVenue = item.VenueId; result.NextShops = null; break;
                     case PlanItemKind.Leisure:
                         result.LeisureFrom = item.EarliestStart; result.LeisureUntil = item.EndsAt; result.LeisureVenue = item.VenueId; break;
                     case PlanItemKind.Outing:
@@ -339,7 +359,7 @@ namespace PersistentCity.Core
             result.Work = WorkOn(person, day, shift, places);
             bool weekend = person.IsVisitor ? Weekend(day) : DayOff(person, day, places);
             bool dayVisit = person.Visitor?.Stay.Pattern == VisitorPattern.DayVisit;
-            if (person.IsVisitor && !VisitorSchedules.PresentOn(keys, day, dayVisit ? VisitorPattern.DayVisit : VisitorPattern.Commuter)) return result;
+            if (person.IsVisitor && !VisitorSchedules.PresentOn(person, keys, day, dayVisit ? VisitorPattern.DayVisit : VisitorPattern.Commuter)) return result;
             result.Present = true;
             double midnight = day * 1440.0;
             bool late = person.Identity.Persona == Persona.NightOwl;
@@ -362,7 +382,8 @@ namespace PersistentCity.Core
             return result;
         }
 
-        internal static bool Weekend(int day) => (DefaultDaysOff >> Weekday(day) & 1) != 0;
+        internal static bool Weekend(int day) => IsWeekend(Weekday(day));
+        internal static bool IsWeekend(int weekday) => (DefaultDaysOff >> weekday & 1) != 0;
         internal static int Weekday(int day) => ((day - 1) % 7 + 7) % 7;
 
         public static int DaysOff(CitizenState person, IReadOnlyDictionary<string, Place>? places) => DaysOff(person, Workplace(person, places));

@@ -21,7 +21,7 @@ namespace PersistentCity.Core
 
         private VisitRecord? NewNeedVisit(CitizenState live, CitizenState working)
         {
-            if (purchases == null || live.IsVisitor || working.MealOuting != null || working.RecentVisits.Count == 0) return null;
+            if (purchases == null && !ShoppingActive || live.IsVisitor && !ShoppingActive || working.MealOuting != null || working.RecentVisits.Count == 0) return null;
             var visit = working.RecentVisits[working.RecentVisits.Count - 1];
             if (visit.AtMinute != State.Minute || visit.Activity != Activity.Shop && visit.Activity != Activity.Leisure || live.RecentVisits.Count > 0
                 && ReferenceEquals(visit, live.RecentVisits[live.RecentVisits.Count - 1])) return null;
@@ -37,7 +37,7 @@ namespace PersistentCity.Core
                 var item = plan.Items[i];
                 if (item.Kind != PlanItemKind.Need && item.Kind != PlanItemKind.Leisure || plan.StateOf(i) != PlanItemState.Missed || live.Plan.StateOf(i) == PlanItemState.Missed) continue;
                 if (!places.TryGetValue(item.VenueId, out var venue)) continue;
-                var profile = NeedModel.For(venue.BusinessType);
+                var profile = ShoppingActive ? ShoppingRules.For(venue.BusinessType)?.Need : NeedModel.For(venue.BusinessType);
                 var need = profile == null ? null : needs.Find(profile.Category);
                 if (need != null && NeedModel.Due(need, plan.Day)) NeedModel.Defer(need, profile!, plan.Day);
             }
@@ -45,6 +45,7 @@ namespace PersistentCity.Core
 
         private void CommitNeedPurchase(CitizenState live, VisitRecord visit)
         {
+            if (ShoppingActive) { CommitShopping(live, visit); return; }
             var market = purchases;
             var wallet = live.Wallet;
             if (market == null || wallet == null || !places.TryGetValue(visit.PlaceId, out var venue)) return;
@@ -93,7 +94,7 @@ namespace PersistentCity.Core
         private void ImpulseOnDeparture(CitizenState live)
         {
             var market = purchases; var journey = live.Journey;
-            if (market == null || live.IsVisitor || live.Wallet == null || live.Plan == null || journey == null || live.Phase != CitizenPhase.Travelling) return;
+            if (market == null || ShoppingActive || live.IsVisitor || live.Wallet == null || live.Plan == null || journey == null || live.Phase != CitizenPhase.Travelling) return;
             int day = DayPlanner.PlanDay(State.Minute);
             if (day < 0 || live.Plan.Day != day || live.Needs != null && live.Needs.LastImpulseDay == day) return;
             var venues = market.Venues;
@@ -130,11 +131,17 @@ namespace PersistentCity.Core
         internal NeedPlanning? NeedPlanningNow()
         {
             var market = purchases;
-            if (market == null) return null;
+            if (market == null && !ShoppingActive) return null;
             long hour = (long)Math.Floor(State.Minute / 60);
             if (planning != null && hour == planningHour) return planning;
+            if (ShoppingActive)
+            {
+                planning = new NeedPlanning(Array.Empty<Place>(), new ShoppingMarket(State.Places, market, routes is IFoodWalkingPace walking ? walking.WalkingMetresPerMinute : 0, State.TravelClockRate));
+                planningHour = hour;
+                return planning;
+            }
             var venues = new List<Place>();
-            foreach (var id in market.Venues) if (places.TryGetValue(id, out var venue) && NeedModel.For(venue.BusinessType) != null) venues.Add(venue);
+            foreach (var id in market!.Venues) if (places.TryGetValue(id, out var venue) && NeedModel.For(venue.BusinessType) != null) venues.Add(venue);
             planning = new NeedPlanning(venues); planningHour = hour;
             return planning;
         }
@@ -161,14 +168,16 @@ namespace PersistentCity.Core
         internal EssentialNeeds? PurchaseEssentials()
         {
             var market = purchases;
-            if (market == null) return null;
+            if (market == null && !ShoppingActive) return null;
             long hour = (long)Math.Floor(State.Minute / 60);
             if (essentials != null && hour == essentialsHour) return essentials;
             var categories = new List<string>();
-            foreach (var id in market.Venues)
+            var types = new List<string>();
+            if (ShoppingActive) types.AddRange(NeedPlanningNow()!.Shops!.Types);
+            else foreach (var id in market!.Venues) if (places.TryGetValue(id, out var venue)) types.Add(venue.BusinessType);
+            foreach (string type in types)
             {
-                if (!places.TryGetValue(id, out var venue)) continue;
-                string category = BusinessTypes.For(venue.BusinessType).EssentialCategory;
+                string category = BusinessTypes.For(type).EssentialCategory;
                 if (HouseholdEssentials.CanBecomeNeed(category) && !categories.Contains(category)) categories.Add(category);
             }
             categories.Sort(OrdinalOrder);

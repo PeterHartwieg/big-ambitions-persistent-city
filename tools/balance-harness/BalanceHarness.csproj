@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <Compile Include="../../Runtime/PrototypeSettings.cs" Link="PrototypeSettings.cs" />
+    <Compile Include="../../Runtime/CityDemandSettings.cs" Link="CityDemandSettings.cs" />
     <Compile Include="../../Runtime/FoodProductOverrideSettings.cs" Link="FoodProductOverrideSettings.cs" />
     <Compile Include="../../Runtime/InteriorGuardSettings.cs" Link="InteriorGuardSettings.cs" />
     <ProjectReference Include="../../Core/PersistentCity.Core.csproj" />

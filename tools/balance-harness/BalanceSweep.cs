@@ -16,6 +16,7 @@ public sealed class Variant
     public double OwnPricePercent { get; set; } = 100;
     public double RivalPricePercent { get; set; } = 100;
     public double OwnCapacityPercent { get; set; } = 100;
+    public double NonFoodPricePercent { get; set; } = 100;
 }
 public sealed class Target
 {
@@ -48,7 +49,7 @@ public static class BalanceSweep
 {
     public const string BaseName = "base";
     public const int MaximumRuns = 5000;
-    private static readonly string[] Levers = { nameof(Variant.OwnPricePercent), nameof(Variant.RivalPricePercent), nameof(Variant.OwnCapacityPercent) };
+    private static readonly string[] Levers = { nameof(Variant.OwnPricePercent), nameof(Variant.RivalPricePercent), nameof(Variant.OwnCapacityPercent), nameof(Variant.NonFoodPricePercent) };
 
     public static List<Variant> Expand(Plan plan)
     {
@@ -72,7 +73,7 @@ public static class BalanceSweep
         foreach (var v in all)
         {
             if (v.Name.Length == 0 || !names.Add(v.Name)) throw new HarnessInputException("variant names must be present and different from each other and from \"" + BaseName + "\": \"" + v.Name + "\"");
-            if (!(v.OwnPricePercent > 0) || !(v.RivalPricePercent > 0) || !(v.OwnCapacityPercent >= 0)) throw new HarnessInputException(v.Name + " has an invalid percentage");
+            if (!(v.OwnPricePercent > 0) || !(v.RivalPricePercent > 0) || !(v.OwnCapacityPercent >= 0) || !(v.NonFoodPricePercent > 0)) throw new HarnessInputException(v.Name + " has an invalid percentage");
         }
         return all;
     }
@@ -80,7 +81,7 @@ public static class BalanceSweep
     {
         string text = key + "=" + value.ToString(Formatting.None);
         var next = new Variant { Name = from.Name.Length == 0 ? text : from.Name + ", " + text, Config = new(from.Config, StringComparer.Ordinal),
-            OwnPricePercent = from.OwnPricePercent, RivalPricePercent = from.RivalPricePercent, OwnCapacityPercent = from.OwnCapacityPercent };
+            OwnPricePercent = from.OwnPricePercent, RivalPricePercent = from.RivalPricePercent, OwnCapacityPercent = from.OwnCapacityPercent, NonFoodPricePercent = from.NonFoodPricePercent };
         if (!Levers.Contains(key)) { next.Config[key] = value; return next; }
         if (value.Type != JTokenType.Integer && value.Type != JTokenType.Float) throw new HarnessInputException(key + " needs numbers");
         typeof(Variant).GetProperty(key)!.SetValue(next, (double)value);
@@ -92,6 +93,13 @@ public static class BalanceSweep
         var shop = s.Copy();
         foreach (var product in shop.PricesCents.Keys.ToArray()) shop.PricesCents[product] = Math.Max(1, (int)Math.Round(shop.PricesCents[product] * pricePercent / 100, MidpointRounding.AwayFromZero));
         shop.MealsPerHour = (int)Math.Round(shop.MealsPerHour * capacityPercent / 100, MidpointRounding.AwayFromZero);
+        return shop;
+    }).ToList();
+
+    internal static List<GoodsSpec> Priced(IEnumerable<GoodsSpec> goods, double pricePercent) => goods.Select(g =>
+    {
+        var shop = g.Copy();
+        if (!shop.Rival) foreach (var item in shop.Items) item.PriceCents = Math.Max(1, (int)Math.Round(item.PriceCents * pricePercent / 100, MidpointRounding.AwayFromZero));
         return shop;
     }).ToList();
 
@@ -119,7 +127,7 @@ public static class BalanceSweep
         {
             var v = variants[i / plan.Seeds.Count];
             runs[i] = BalanceRun.Run(city, BalanceConfig.Build(config, v.Config), Scale(city.Shops, v.OwnPricePercent, v.OwnCapacityPercent),
-                Scale(city.Rivals, v.RivalPricePercent, 100), plan.Seeds[i % plan.Seeds.Count], plan.WarmupDays, plan.Days);
+                Scale(city.Rivals, v.RivalPricePercent, 100), plan.Seeds[i % plan.Seeds.Count], plan.WarmupDays, plan.Days, goods: Priced(city.Goods, v.NonFoodPricePercent));
             progress?.Invoke(System.Threading.Interlocked.Increment(ref done), runs.Length);
         });
         var results = variants.Select((v, i) => Summarise(v, runs.Skip(i * plan.Seeds.Count).Take(plan.Seeds.Count).ToList(), runs, plan)).ToList();

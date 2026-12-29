@@ -122,6 +122,14 @@ namespace PersistentCity.Core
             return new VisitorTargets(true, capacity, commuterDemand, perDay, poolDemand, commuters, Math.Min(poolDemand, capacity - commuters));
         }
 
+        public static VisitorTargets ForAreas(VisitorTargets normal, VisitorAreas areas)
+        {
+            if (!normal.HasPortals) return normal;
+            long commuters = Math.Min(areas.Commuters, normal.CommuterDemand);
+            long pool = Math.Min(areas.TouristPool, PopulationCensusPolicy.MaximumVisitors - commuters);
+            return new VisitorTargets(true, commuters + pool, normal.CommuterDemand, areas.Tourists, areas.TouristPool, commuters, pool);
+        }
+
         public static VisitorTargets ForMeasurement(VisitorTargets normal, long visitors)
         {
             if (!normal.HasPortals) return normal;

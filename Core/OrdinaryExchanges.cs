@@ -97,6 +97,7 @@ namespace PersistentCity.Core
             kind = OrdinaryVisitClass.ActivityOnly;
             if ((activity != Activity.Shop && activity != Activity.Leisure) || ordinaryOwnership == null
                 || !ordinaryOwnership.TryGet(placeId, out var terms) || terms.PlayerOwned || terms.Hour != (long)(minute / 60)) return Money.Zero;
+            if (ShoppingActive && places.TryGetValue(placeId, out var shop) && ShoppingRules.For(shop.BusinessType)?.Kind == shop.Kind) return Money.Zero;
             kind = terms.Kind; return ordinaryPrices.Price(kind);
         }
         private bool CanAdmitOrdinary(CitizenState person, string placeId, Activity activity, double minute)
@@ -104,7 +105,7 @@ namespace PersistentCity.Core
             Money price = OrdinaryPrice(placeId, activity, minute, out _);
             if (price == Money.Zero) return true;
             var budget = food?.FindMeal(person.Identity.Id)?.Budget;
-            if (budget != null) budget.VisitorEndowment = VisitorEndowments && person.IsVisitor;
+            if (budget != null) budget.VisitorEndowment = Endows(person);
             return budget == null || OrdinaryExchanges.CanAdmit(budget, price, minute);
         }
         private void CommitOrdinaryArrival(CitizenState live, CitizenState working)
