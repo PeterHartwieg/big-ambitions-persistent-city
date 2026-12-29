@@ -105,18 +105,24 @@ namespace PersistentCity.Core
             return PlanTicket(meal, person, shop.BusinessId, product, price, menu, allowance);
         }
 
-        private readonly List<FoodExtraOffer> candidateMenu = new List<FoodExtraOffer>(FoodMenuPolicy.MaximumOffers);
+        private readonly List<FoodExtraOffer>[] candidateMenus = { new List<FoodExtraOffer>(), new List<FoodExtraOffer>() };
+        private readonly bool[] candidateMenuSells = new bool[2], candidateMenuReady = new bool[2];
+        private FoodDecisionShop? candidateMenuShop;
+
+        private void ForgetCandidateMenus()
+        {
+            candidateMenuShop = null;
+            for (int i = 0; i < 2; i++) { candidateMenus[i].Clear(); candidateMenuReady[i] = false; }
+        }
 
         private Money? CandidateTotal(ResidentMeal meal, CitizenState person, FoodDecisionShop shop, string product, Money price, Money allowance)
         {
-            var menu = candidateMenu;
-            menu.Clear();
-            try
-            {
-                if (!CandidateMenu(meal, person, shop, product, menu)) return null;
-                return FoodMealExtras.PlanTotal(city.State.Seed, meal.ResidentId, meal.Day, meal.Kind, shop.BusinessId, new FoodTicketLine(product, price), menu, allowance);
-            }
-            finally { menu.Clear(); }
+            if (candidateMenuShop != shop) { ForgetCandidateMenus(); candidateMenuShop = shop; }
+            int kind = RealMeal(meal, product) ? 1 : 0;
+            var menu = candidateMenus[kind];
+            if (!candidateMenuReady[kind]) { candidateMenuSells[kind] = CandidateMenu(meal, person, shop, product, menu); candidateMenuReady[kind] = true; }
+            return !candidateMenuSells[kind] ? (Money?)null
+                : FoodMealExtras.PlanTotal(city.State.Seed, meal.ResidentId, meal.Day, meal.Kind, shop.BusinessId, new FoodTicketLine(product, price), menu, allowance);
         }
 
         private bool CandidateMenu(ResidentMeal meal, CitizenState person, FoodDecisionShop shop, string main, List<FoodExtraOffer> menu)

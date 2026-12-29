@@ -71,7 +71,7 @@ namespace PersistentCity.Core
         private static readonly double[] SensitivityShift={.35,.15,0,-.15,-.3}, TasteShift={-.3,-.1,0,.1,.2};
         private const double TypicalLimit=1.8, IncomeShift=.4, TypicalIncomeCents=20000, MoodShift=.15, CravingShift=.3, NoCompetitionShift=.3;
         public const double CravingWeight=3, CommuterPackedMeal=.35, TouristPackedMeal=.15;
-        private const double ChoiceGrowth=.25, HomePull=.33, HomeIncomeSlope=.5, AlreadyAteOut=6;
+        private const double ChoiceGrowth=.25, HomePull=.12, HomeIncomeSlope=.5, AlreadyAteOut=6;
         public static double HomeCooking(int? dailyIncomeCents,int boughtToday=0) => HomePull*Math.Pow(2,-HomeIncomeSlope*IncomeLevel(dailyIncomeCents))*Math.Pow(AlreadyAteOut,boughtToday);
         private static uint DayHash(int seed,string domain,string consumer,int day,string product)
         {

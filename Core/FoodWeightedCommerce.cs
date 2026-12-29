@@ -464,6 +464,7 @@ namespace PersistentCity.Core
             var allowance=AvailableForMeal(meal);
             var next=Onward(d) ? city.FindPlace(city.NextStopAfter(person,stop.DepartureAt).PlaceId).Position : default;
             var favourite=MenuFocus.Favourite(city.State.Seed,meal.ResidentId);
+            ForgetCandidateMenus();
             bool treat=FoodChoicePolicy.WantsOnlyATreat(city.State.Seed,meal.ResidentId,meal.Day,meal.Kind) && OffersTreat(intent);
             foreach(var c in intent.Choices)
             {
@@ -490,6 +491,7 @@ namespace PersistentCity.Core
                     campaignActive: d.Awareness?.CampaignActive(c.BusinessId)==true, ticket: ticket, metadata: dynamic, normal: NormalPrice(c.ProductId),
                     priceEffect: FoodChoicePolicy.PriceEffect(FoodChoicePolicy.ElasticityAt(c.ProductId,shopType,false),meal.Budget?.DailyIncomeCents,craving,HasCompetition(d,heldShop,c.ProductId))));
             }
+            ForgetCandidateMenus();
             long choiceStarted=city.ObservingFood ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             bool visitor=person.IsVisitor && intent.OutsideOption==FoodOutsideOption.None && evaluated.Count>0;
             if(visitor) {intent.OutsideOption=FoodOutsideOption.PackedMeal;intent.OutsideOptionScoreCents=0;}
