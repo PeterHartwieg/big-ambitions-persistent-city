@@ -62,6 +62,7 @@ internal static class BalanceRun
         if (!city.IsAccountingEpochDrained(start)) Drain(city, AccountingClock.PreviousEpochTarget(start));
         Begin(city, start);
         var measured = new Measures();
+        if (epoch == first * 1440L) measured.UnfedBefore = Unfed(city.State);
         while (++epoch <= end)
         {
             Drain(city, AccountingClock.PreviousEpochTarget(epoch));

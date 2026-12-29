@@ -77,6 +77,33 @@ public sealed class BalanceHarnessTests
     }
 
     [Fact]
+    public void ComparisonsLongerThanTheKeptShopHistoryAreRefused()
+    {
+        Assert.Equal((2, 15), BalanceCompare.Window(2 * 1440 - 10, 15 * 1440 + 10));
+        Assert.Throws<HarnessInputException>(() => BalanceCompare.Window(2 * 1440 - 10, 16 * 1440 + 10));
+    }
+
+    [Fact]
+    public void ARunFromMidnightCountsOnlyItsOwnUnfedDays()
+    {
+        var origin = City();
+        string midnight = "";
+        Run(origin, 0, 1, city =>
+        {
+            while (city.State.Minute % 1440 != 0)
+            {
+                double next = city.State.Minute + 1;
+                while (!city.AdvanceTo(AccountingClock.PreviousEpochTarget(next)).CaughtUp) { }
+                Assert.True(city.BeginAccountingObservations(next));
+            }
+            foreach (var meal in city.State.Food!.Residents) if (meal.Budget != null) meal.Budget.DaysWithoutHomeFood += 1;
+            midnight = SaveCodec.Write(city.State);
+        });
+        var result = Run(BalanceCity.FromPayload(midnight, origin.Shops.ToList(), origin.Rivals.ToList(), origin.Travel), 0, 1);
+        Assert.InRange(result.Metrics["UnfedPercent"], 0, 50);
+    }
+
+    [Fact]
     public void PricesCapacityAndWalkingPaceMoveSalesTheRightWay()
     {
         var plan = new Plan { Days = 3, WarmupDays = 1, Seeds = new() { 0 }, Variants = {

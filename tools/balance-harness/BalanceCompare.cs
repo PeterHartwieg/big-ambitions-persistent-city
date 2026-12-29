@@ -34,15 +34,21 @@ public sealed class CompareResult
 internal static class BalanceCompare
 {
     internal const int ExtraSeeds = 4;
+    internal const int MaximumDays = EconomicLedger.Days - 1;
+    internal static (int First, int End) Window(double before, double later)
+    {
+        int first = (int)Math.Ceiling(before / 1440), end = (int)Math.Floor(later / 1440);
+        if (end - first < 1) throw new HarnessInputException("the later save must be at least one full game day (midnight to midnight) after the first");
+        if (end - first > MaximumDays) throw new HarnessInputException("the saves span more than " + MaximumDays + " full days, longer than the shop history keeps");
+        return (first, end);
+    }
     internal static CompareResult Run(BalanceCity start, string laterPayload, PrototypeSettings settings, int threads)
     {
         if (!start.FromSave) throw new HarnessInputException("compare needs a city file with a Save");
         var before = start.NewState(0); var later = BalanceCity.Load(laterPayload);
         if (before.Seed != later.Seed || before.Citizens.Count == 0 || !before.Citizens.Select(c => c.Identity.Id).Intersect(later.Citizens.Select(c => c.Identity.Id)).Any())
             throw new HarnessInputException("the two saves are not from the same city");
-        int first = (int)Math.Ceiling(before.Minute / 1440), end = (int)Math.Floor(later.Minute / 1440);
-        if (end - first < 1) throw new HarnessInputException("the later save must be at least one full game day (midnight to midnight) after the first");
-        if (end - first > EconomicLedger.Days) throw new HarnessInputException("the saves are more than " + EconomicLedger.Days + " days apart, longer than the shop history");
+        var (first, end) = Window(before.Minute, later.Minute);
         var result = new CompareResult { FirstDay = first, Days = end - first };
         if (Math.Abs(before.TravelClockRate - settings.GameClockFactor) > 1e-9 || Math.Abs(later.TravelClockRate - settings.GameClockFactor) > 1e-9)
             result.Notes.Add("The clock rate in the saves differs from GameClockFactor, so walking distances per game minute do not match. Was the game fast-forwarded?");
