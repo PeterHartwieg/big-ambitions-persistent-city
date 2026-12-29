@@ -24,6 +24,9 @@ public sealed class GoodsSpec
     public bool FormerShop { get; set; }
     public int CustomersPerHour { get; set; } = 30;
     public int ServicePercent { get; set; } = 50;
+    public int? CleanlinessPercent { get; set; }
+    public int? InteriorPercent { get; set; }
+    public int MarketingPercent { get; set; }
     public List<GoodsItem> Items { get; set; } = new();
     public List<HoursSpec> Hours { get; set; } = new();
     public GoodsSpec Copy() => JsonConvert.DeserializeObject<GoodsSpec>(JsonConvert.SerializeObject(this), CityFile.Strict)!;
@@ -120,8 +123,9 @@ internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers
     public bool Serves(string venueId) => shops.ContainsKey(venueId);
     public void Guarded(Action unit) => unit();
     public IReadOnlyList<ShopOffer> Offers(string venueId) => shops[venueId].Offers;
-    public int ServicePercent(string venueId) => shops[venueId].Spec.ServicePercent;
     public int Seats(string venueId) => shops[venueId].Spec.CustomersPerHour;
+    public int ServicePercent(string venueId) => shops[venueId].Spec is var s ? ShopQuality.Rating(s.ServicePercent, s.CleanlinessPercent ?? s.ServicePercent, s.InteriorPercent ?? s.ServicePercent) : 0;
+    public double AdStrength(string venueId) => ShopQuality.AdStrength(shops[venueId].Spec.MarketingPercent);
     public bool LeftToGame(string venueId) => false;
     public double Load(string venueId) => before.TryGetValue(venueId, out int count) ? (double)count / Math.Max(1, shops[venueId].Spec.CustomersPerHour) : 0;
     public IPurchaseNative? Open(PurchaseRequest request, out PurchaseRefusal refusal, out string reason)
@@ -141,7 +145,7 @@ internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers
 internal sealed class GoodsTally
 {
     private sealed class Row { internal long Visits, Sales, Items, Own, Rival, Residents, Commuters, Tourists; }
-    private readonly SortedDictionary<string, Row> rows = new(StringComparer.Ordinal);
+    private readonly SortedDictionary<string, Row> rows = new(StringComparer.Ordinal), shops = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> stops = new(StringComparer.Ordinal);
     private readonly int first, days;
     private readonly Dictionary<string, VisitorPattern> visitors = new(StringComparer.Ordinal);
@@ -154,7 +158,12 @@ internal sealed class GoodsTally
         int day = (int)(visit.Minute / 1440);
         if (day < first || day >= first + days) return;
         if (!rows.TryGetValue(visit.Type, out var row)) rows.Add(visit.Type, row = new Row());
-        if (visit.Served) row.Visits++;
+        if (visit.Served)
+        {
+            if (!shops.TryGetValue(visit.VenueId, out var shop)) shops.Add(visit.VenueId, shop = new Row());
+            row.Visits++; shop.Visits++;
+            if (visit.Bought) { shop.Sales++; shop.Items += visit.Items; shop.Own += visit.Paid.Units; }
+        }
         if (!visit.Bought) return;
         if (visit.Served) { row.Sales++; row.Items += visit.Items; row.Own += visit.Paid.Units; } else row.Rival += visit.Paid.Units;
         if (visitors.Count != state.Visitors.Count) { visitors.Clear(); foreach (var v in state.Visitors) visitors[v.Id] = v.Stay.Pattern; }
@@ -170,6 +179,8 @@ internal sealed class GoodsTally
     {
         double D(long units) => BalanceRun.Dollars(units) / days;
         long residents = 0, commuters = 0, tourists = 0, own = 0, rival = 0;
+        foreach (var (place, row) in shops)
+            result.NonFoodShops[place] = new GoodsResult { VisitsPerDay = (double)row.Visits / days, SalesPerDay = (double)row.Sales / days, ItemsPerDay = (double)row.Items / days, RevenuePerDay = D(row.Own) };
         foreach (var (type, row) in rows)
         {
             double all = Math.Max(1, row.Residents + row.Commuters + row.Tourists);

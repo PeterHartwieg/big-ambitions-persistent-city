@@ -71,9 +71,11 @@ namespace PersistentCity.Core
                 AwarenessSettings,awarenessEligible ??= AwarenessEligible,
                 city.State.Capabilities.Active ? MemoryProvider ?? storedMemoryProvider : EmptyFoodAwarenessProvider.Instance,CampaignProvider,dump,atStop ? stop.PlaceId : null,atStop ? stop.PlaceId : null);
         }
+        private double AdStrength(string business) => (CampaignProvider as IFoodCampaignAwarenessProvider)?.Strength(business) ?? ShopQuality.UnknownAd;
         private Func<FoodAwarenessCatalogue.Entry,bool>? awarenessEligible;
         private bool AwarenessEligible(FoodAwarenessCatalogue.Entry e) => e.Scope!.BusinessId==e.BusinessId
             && (e.Kind==FoodAwarenessAlternativeKind.External ? RivalSettings.RivalChoiceWeight>0 && RivalCandidate(e.Scope!) : VendorCandidate(e.Scope!));
+        private Func<string,double>? adStrength;
         private ResidentMeal? contributionMeal;
         private CitizenState? contributionPerson;
         private Func<string,double>? contribution;
@@ -331,7 +333,7 @@ namespace PersistentCity.Core
             var outerMeal=contributionMeal;var outerPerson=contributionPerson;
             contributionMeal=meal;contributionPerson=person;
             FoodAwarenessCatalogue.Entry[] ranked;
-            try {ranked=catalogue.Rank(decision.Awareness,city.FindPlace(stop.PlaceId).Position,Traits(meal,person),decision.Tuning!.Settings,Draw(meal,decision),pace,contribution ??= HeldContribution,rivalWeight:RivalSettings.RivalChoiceWeight,weatherTravelMultiplier:decision.WeatherTravelMultiplier);}
+            try {ranked=catalogue.Rank(decision.Awareness,city.FindPlace(stop.PlaceId).Position,Traits(meal,person),decision.Tuning!.Settings,Draw(meal,decision),pace,contribution ??= HeldContribution,rivalWeight:RivalSettings.RivalChoiceWeight,weatherTravelMultiplier:decision.WeatherTravelMultiplier,adStrength:adStrength ??= AdStrength);}
             finally {contributionMeal=outerMeal;contributionPerson=outerPerson;}
             if(ranked.Length==0) return Array.Empty<FoodScope>();
             var scopes=new FoodScope[ranked.Length];
@@ -488,7 +490,7 @@ namespace PersistentCity.Core
                         *MenuFocus.Breadth(favourite,heldShop.Offers,meal.Kind,servesMeals,shopType)*(treat ? FoodChoicePolicy.TreatFit(c.ProductId,shopType,servesMeals)
                         : servesMeals ? FoodChoicePolicy.Filling(c.ProductId,meal.Kind) : 1),
                     dynamic.HasValue ? dynamic.Value.TasteBand : FoodMenuPolicy.Code(c.ProductId)>3 ? FoodMenuPolicy.Taste(city.State.Seed,meal.ResidentId,FoodMenuPolicy.Code(c.ProductId)) : -1,
-                    campaignActive: d.Awareness?.CampaignActive(c.BusinessId)==true, ticket: ticket, metadata: dynamic, normal: NormalPrice(c.ProductId),
+                    ad: d.Awareness?.CampaignActive(c.BusinessId)==true ? AdStrength(c.BusinessId) : 0, ticket: ticket, metadata: dynamic, normal: NormalPrice(c.ProductId),
                     priceEffect: FoodChoicePolicy.PriceEffect(FoodChoicePolicy.ElasticityAt(c.ProductId,shopType,false),meal.Budget?.DailyIncomeCents,craving,HasCompetition(d,heldShop,c.ProductId))));
             }
             ForgetCandidateMenus();

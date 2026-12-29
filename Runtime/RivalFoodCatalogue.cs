@@ -180,6 +180,7 @@ namespace PersistentCity.Runtime
             observation = null;
             int? rating = r.satisfaction?.customerService;
             if (rating < 0 || rating > 100) return FoodCatalogueRefusal.InvalidRating;
+            if (rating.HasValue) rating = ShopQuality.Rating(rating.Value, r.satisfaction!.cleanliness, r.satisfaction.facility);
             var offers = new List<FoodAdvertisedOffer>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
             int unsupported = 0;

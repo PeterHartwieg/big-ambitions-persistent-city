@@ -28,6 +28,7 @@ public sealed class RunResult
     public SortedDictionary<string, double> Metrics { get; set; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, ShopResult> Shops { get; set; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, GoodsResult> NonFood { get; set; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, GoodsResult> NonFoodShops { get; set; } = new(StringComparer.Ordinal);
     public string FinalStateSha256 { get; set; } = "";
 }
 
@@ -55,7 +56,15 @@ internal static class BalanceRun
         city.AttachOrdinaryExchanges(new OutsideVisits(state, shops, goods), new OrdinaryVisitPrices(settings.OrdinaryRetailVisitCents, settings.OrdinaryLeisureVisitCents));
         city.HouseholdOutingsEnabled = settings.HouseholdOutingsEnabled;
         city.AttachFirstRoutineSpread(settings.FirstRoutineSpreadMinutes);
-        city.AttachFoodMarket(market, settings.FoodChoice, settings.FoodMemory, settings.Awareness, rivalSettings: settings.Rivals);
+        var ads = shops.Any(s => s.MarketingPercent > 0) ? new FoodCampaignSource(state.Food!, state.Seed, settings.Campaigns) : null;
+        city.AttachFoodMarket(market, settings.FoodChoice, settings.FoodMemory, settings.Awareness, campaign: ads, rivalSettings: settings.Rivals);
+        void Advertise(long at)
+        {
+            if (ads == null || at % 60 != 0) return;
+            ads.Publish(new CampaignSnapshot(at, at / 60, shops.Where(s => s.MarketingPercent > 0).Select(s => new BusinessCampaignSnapshot(s.BusinessId, CampaignReadStatus.Observed,
+                new[] { new CampaignObservation(0, "SmallInternet", true, "agency", CampaignReadStatus.Observed) }, null, s.MarketingPercent, null)).ToList()),
+                state.Food!.Shops.ToDictionary(s => s.BusinessId, s => s.PlaceId, StringComparer.Ordinal));
+        }
         var goodsMarket = settings.ShoppingRulesEnabled ? new GoodsMarket(goods) : null;
         if (goodsMarket != null) { city.AttachPurchases(goodsMarket); city.AttachShoppingRules(); }
         city.AttachSpending(settings.Spending());
@@ -82,7 +91,7 @@ internal static class BalanceRun
             if (minute == 0 && day == last + 1) measured.UnfedAfter = Unfed(city.State);
             if (minute == OutcomeMinute && day > first && day - 1 <= last) measured.Outcomes(city.State, day - 1);
             if (minute == 720 && day >= first && day <= last) measured.Present(city.State, day);
-            market.Enter(epoch); goodsMarket?.Enter(epoch);
+            market.Enter(epoch); goodsMarket?.Enter(epoch); Advertise(epoch);
             Begin(city, epoch);
         }
         if (market.DuplicateOrders > 0) throw new InvalidOperationException("A meal was sold twice; the results cannot be trusted.");

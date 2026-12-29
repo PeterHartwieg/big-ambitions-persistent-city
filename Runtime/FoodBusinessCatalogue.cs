@@ -97,8 +97,8 @@ namespace PersistentCity.Runtime
                 {
                     int quality = reg.satisfaction.customerService;
                     if (quality < 0 || quality > 100) throw new CatalogueRefusalException("Customer-service score is outside 0–100.");
-                    business.CustomerServicePercent = quality;
-                    business.CustomerServiceEvidence = "Native saved customer-service score; may be the game's initial default, not verified current staffing";
+                    business.CustomerServicePercent = ShopQuality.Rating(quality, reg.satisfaction.cleanliness, reg.satisfaction.facility);
+                    business.CustomerServiceEvidence = "Native saved service, cleanliness and facility scores combined; may be the game's initial default";
                 }
                 if (!reg.temporarilyClosed && reg.scheduleDays != null)
                     foreach (var day in reg.scheduleDays)

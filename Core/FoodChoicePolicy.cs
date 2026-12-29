@@ -7,15 +7,15 @@ namespace PersistentCity.Core
     public readonly struct EvaluatedFoodOffer
     {
         public EvaluatedFoodOffer(string business, string product, Money price, double travel, double queue,
-            double usedTime, double window, int? quality, int? demand, MealKind kind, double memoryContribution = 0, double alternativeWeight = 1, int newTasteBand = -1, bool campaignActive = false,
+            double usedTime, double window, int? quality, int? demand, MealKind kind, double memoryContribution = 0, double alternativeWeight = 1, int newTasteBand = -1, double ad = 0,
             Money? ticket = null, FoodProductMetadata? metadata = null, Money? normal = null, double priceEffect = 1)
-        { Normal=normal; PriceEffect=priceEffect; Metadata=metadata; Ticket=ticket ?? price; CampaignActive=campaignActive; NewTasteBand=newTasteBand; AlternativeWeight=alternativeWeight; MemoryContribution=memoryContribution; BusinessId=business; ProductId=product; Price=price; Travel=travel; Queue=queue; UsedTime=usedTime;
+        { Normal=normal; PriceEffect=priceEffect; Metadata=metadata; Ticket=ticket ?? price; Ad=ad; NewTasteBand=newTasteBand; AlternativeWeight=alternativeWeight; MemoryContribution=memoryContribution; BusinessId=business; ProductId=product; Price=price; Travel=travel; Queue=queue; UsedTime=usedTime;
           Window=window; Quality=quality; Demand=demand; Kind=kind; }
         public FoodProductMetadata? Metadata { get; }
         public Money Ticket { get; }
         public Money? Normal { get; }
         public double PriceEffect { get; }
-        public bool CampaignActive { get; }
+        public double Ad { get; }
         public double MemoryContribution { get; }
         public double AlternativeWeight { get; }
         public int NewTasteBand { get; }
@@ -70,6 +70,8 @@ namespace PersistentCity.Core
         private const double MealReferenceCents=1250;
         private static readonly double[] SensitivityShift={.35,.15,0,-.15,-.3}, TasteShift={-.3,-.1,0,.1,.2};
         private const double TypicalLimit=1.8, IncomeShift=.4, TypicalIncomeCents=20000, MoodShift=.15, CravingShift=.3, NoCompetitionShift=.3;
+        public const double AdReach=.4, AdPull=.5;
+        private const double QualitySwing=3.6;
         public const double CravingWeight=3, CommuterPackedMeal=.17, TouristPackedMeal=.05;
         private const double ChoiceGrowth=.25, HomePull=.12, PriceLevelEffect=.5, HomeIncomeSlope=.5, AlreadyAteOut=6, DiscountCap=16, DearerThanOthers=1.5;
         [ThreadStatic] private static double[]? weights;
@@ -172,11 +174,11 @@ namespace PersistentCity.Core
                 divisor=1+traits.Band(ResidentTrait.TravelWillingness)/2.0;
                 floor=settings.FoodChoiceWeightFloor;temperature=settings.FoodShortlistTemperature;
             }
-            internal double Weight(double minutes,bool shortlist,bool campaignActive=false)
+            internal double Weight(double minutes,bool shortlist,double ad=0)
             {
-                if(campaignActive) minutes*=.5;
+                minutes*=1-AdReach*ad;
                 double w=1/(1+weight*Math.Max(0,minutes)/scale*2/divisor);
-                if(campaignActive) w*=1.25;
+                w*=1+AdPull*ad;
                 return shortlist ? Positive(w,floor,temperature) : w;
             }
         }
@@ -205,19 +207,17 @@ namespace PersistentCity.Core
                 : PriceFactor(o.Price.ApproximateCents(),t,s);
             w*=HealthFactor(o.ProductId,t,s.FoodChoiceHealthWeight);
             w*=TicketFactor(o.Price.ApproximateCents(),o.Ticket.ApproximateCents(),t,s);
-            w*=DistanceWeight(o.Travel,t,s,false,weatherTravelMultiplier,o.CampaignActive);
+            w*=DistanceWeight(o.Travel,t,s,false,weatherTravelMultiplier,o.Ad);
             w/=1+s.FoodChoiceQueueWeight*o.Queue/(2+3*t.Band(ResidentTrait.QueuePatience));
-            double quality=(o.Quality.HasValue ? (o.Quality.Value-50)/100.0 : 0)
-                +(o.Demand.HasValue ? (o.Demand.Value-50)/100.0 : 0);
-            w*=Math.Max(.25,1+s.FoodChoiceQualityWeight*t.Band(ResidentTrait.QualityOrientation)/4.0*quality);
+            double care=s.FoodChoiceQualityWeight*t.Band(ResidentTrait.QualityOrientation)/4.0;
+            if(o.Quality.HasValue) w*=Math.Exp(QualitySwing*care*(o.Quality.Value-50)/100.0);
+            if(o.Demand.HasValue) w*=Math.Max(.25,1+care*(o.Demand.Value-50)/100.0);
             w/=1+s.FoodChoiceTimePressureWeight*(.5+.25*t.Band(ResidentTrait.TimePressure))*o.UsedTime/Math.Max(1,o.Window);
             w/=1+s.FoodChoiceTasteWeight*fitPenalty/200.0;
             return ApplyMemory(Positive(w,s.FoodChoiceWeightFloor,s.FoodChoiceTemperature), o.MemoryContribution, s.FoodChoiceWeightFloor);
         }
-        public static double DistanceWeight(double minutes,ResidentTraits t,FoodChoiceSettings s,bool shortlist,double weatherTravelMultiplier=1,bool campaignActive=false)
-            => new DistancePreference(t,s,weatherTravelMultiplier).Weight(minutes,shortlist,campaignActive);
-        public static double DistanceWeight(double minutes,ResidentTraits t,FoodChoiceSettings s,bool shortlist,bool campaignActive)
-            => DistanceWeight(minutes,t,s,shortlist,1,campaignActive);
+        public static double DistanceWeight(double minutes,ResidentTraits t,FoodChoiceSettings s,bool shortlist,double weatherTravelMultiplier=1,double ad=0)
+            => new DistancePreference(t,s,weatherTravelMultiplier).Weight(minutes,shortlist,ad);
         internal static double ApplyMemory(double weight, double contribution, double floor)
             => Math.Max(floor, Math.Min(64, weight * Math.Exp(contribution)));
         private static double Positive(double w,double floor,double temperature)

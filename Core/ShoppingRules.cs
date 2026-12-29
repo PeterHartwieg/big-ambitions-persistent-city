@@ -27,6 +27,7 @@ namespace PersistentCity.Core
         int ServicePercent(string venueId);
         double Load(string venueId);
         int Seats(string venueId);
+        double AdStrength(string venueId);
         bool LeftToGame(string venueId);
     }
 
@@ -250,11 +251,12 @@ namespace PersistentCity.Core
         public double Stars { get; }
         public double LuxuryStreet { get; internal set; }
         public double DemandGain => ShoppingRules.LuxuryDemandGain * LuxuryStreet + ShoppingRules.ShowDemandGain * Math.Max(0, Stars);
+        public double Ad { get; internal set; }
     }
 
     public sealed class ShoppingMarket
     {
-        public const double DistanceScaleMetres = 600, ChoiceSpread = .5, OutsideOption = -4, CompanionPull = .5;
+        public const double DistanceScaleMetres = 600, ChoiceSpread = .5, OutsideOption = -4, CompanionPull = .5, AdReach = .3, AdPull = .2;
         public const int OutsideRange = 10;
         public const double TravelMargin = 1.5, TravelSlackMinutes = 5, LongestTravelMinutes = 180;
         public const double LuxuryItemMultiple = 1.5;
@@ -289,6 +291,7 @@ namespace PersistentCity.Core
                         ShoppingRules.Stars(profile, service, ratio, profile.Show ? offers.Seats(place.Id) : 0));
                 }
                 else view = new ShopView(place, profile, false, OutsideRange, 1, 50, 0, profile.Luxury);
+                if (served) view.Ad = offers!.AdStrength(place.Id);
                 if (!byType.TryGetValue(profile.Type, out var row)) byType.Add(profile.Type, row = new List<ShopView>());
                 row.Add(view); byPlace.Add(place.Id, view);
                 if (view.Luxury) luxury.Add(view);
@@ -335,7 +338,7 @@ namespace PersistentCity.Core
 
         internal double Utility(ShopView view, double metres, double care, string lastVenue)
         {
-            double value = -metres / DistanceScaleMetres + .3 * Math.Log(1 + view.Range, 2) + .8 * (view.Service - 50) / 50
+            double value = -metres * (1 - AdReach * view.Ad) / DistanceScaleMetres + AdPull * view.Ad + .3 * Math.Log(1 + view.Range, 2) + .8 * (view.Service - 50) / 50
                 - Math.Max(0, view.Load - .8) * 5 + view.LuxuryStreet + ShoppingRules.ShowPull * view.Stars;
             value += view.Ratio > 1 ? -2 * care * Math.Pow(view.Ratio - 1, 1.5) : care * (1 - view.Ratio);
             return view.Place.Id == lastVenue ? value + view.Profile.Loyalty : value;
