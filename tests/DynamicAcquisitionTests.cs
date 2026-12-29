@@ -610,7 +610,7 @@ public sealed class DynamicAcquisitionTests
         var four = FoodDecisionTuning.Capture(LegacyFoodChoice.Settings()).ToWire();
         var eight = FoodDecisionTuning.Capture(new FoodChoiceSettings()).ToWire();
         Assert.Equal('1', four[0]); Assert.Equal(FoodDecisionTuning.WireLength, four.Length);
-        Assert.Equal('2', eight[0]); Assert.Equal(241, eight.Length);
+        Assert.Equal('2', eight[0]); Assert.Equal(FoodDecisionTuning.ExtendedWireLength, eight.Length);
         foreach (var wire in new[] { four, eight })
         {
             Assert.True(FoodDecisionTuning.IsCanonicalWire(wire));
@@ -619,8 +619,8 @@ public sealed class DynamicAcquisitionTests
         }
         Assert.True(FoodDecisionTuning.TryParse(four, out var historical));
         Assert.NotEqual(eight, historical!.ToWire());
-        Assert.False(FoodDecisionTuning.IsCanonicalWire("2" + four.Substring(1) + Word(4) + Word(1) + Word(0)));
-        Assert.True(FoodDecisionTuning.IsCanonicalWire("2" + four.Substring(1) + Word(8) + Word(1) + Word(0)));
+        Assert.False(FoodDecisionTuning.IsCanonicalWire("2" + four.Substring(1) + Word(4) + Word(1)));
+        Assert.True(FoodDecisionTuning.IsCanonicalWire("2" + four.Substring(1) + Word(8) + Word(1)));
     }
     private static string Word(double value) => BitConverter.DoubleToInt64Bits(value).ToString("X16", System.Globalization.CultureInfo.InvariantCulture);
 

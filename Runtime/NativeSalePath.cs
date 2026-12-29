@@ -307,12 +307,12 @@ namespace PersistentCity.Runtime
         private readonly object? save = SaveGameManager.Current;
         private readonly HashSet<string> owned = new HashSet<string>(StringComparer.Ordinal);
         private readonly ShopHours hours = new ShopHours();
-        private readonly Func<bool>? shopping;
+        private readonly Func<bool> shopping;
 
-        internal NativePurchaseMarket(IDictionary<string, string> receipts, Action<Action> guarded, Func<bool>? shopping = null)
+        internal NativePurchaseMarket(IDictionary<string, string> receipts, Action<Action> guarded, Func<bool> shopping)
         {
-            this.shopping = shopping;
-            taking = shopping == null ? null : this;
+            this.shopping = shopping ?? throw new ArgumentNullException(nameof(shopping));
+            taking = this;
             this.receipts = receipts ?? throw new ArgumentNullException(nameof(receipts));
             this.guarded = guarded ?? throw new ArgumentNullException(nameof(guarded));
         }
@@ -322,7 +322,7 @@ namespace PersistentCity.Runtime
         internal static bool TakesBatch(BuildingRegistration reg, long hour)
         {
             var market = taking;
-            if (market == null || !ReferenceEquals(market.save, SaveGameManager.Current) || !market.shopping!() || !Connected(reg)) return false;
+            if (market == null || !ReferenceEquals(market.save, SaveGameManager.Current) || !market.shopping() || !Connected(reg)) return false;
             if (!market.hours.TakeHour(NativeFoodMarket.PlaceId(reg), hour, NativeSalePath.PlayerInside(reg))) return false;
             foreach (var entry in CustomerEntriesHelper.GetEntriesByAddress(reg.Address) ?? new List<CustomerEntry>())
                 if (entry?.spawnTime != null && entry.spawnTime.Hour == hour % 24) entry.completed = true;
@@ -378,17 +378,9 @@ namespace PersistentCity.Runtime
             {
                 var reg = c?.buildingRegistration;
                 if (reg == null || !reg.RentedByPlayer || !reg.HasEstablishedBusiness || NativeSalePath.FoodOwned(reg)) continue;
-                if (shopping != null)
-                {
-                    string shop = NativeFoodMarket.PlaceId(reg);
-                    owned.Add(shop); owned.Add(Leisure(shop));
-                    if (Connected(reg)) foreach (var id in new[] { shop, Leisure(shop) }) if (!served.ContainsKey(id)) { served.Add(id, reg); venues.Add(id); }
-                    continue;
-                }
-                if (NativeSalePath.FamilyOf(BusinessTypeHelper.GetData(reg.businessTypeName)?.simulator) == PurchaseFamily.Unsupported) continue;
-                string place = NativeFoodMarket.PlaceId(reg);
-                foreach (var id in new[] { place, Leisure(place) })
-                    if (!served.ContainsKey(id)) { served.Add(id, reg); venues.Add(id); }
+                string shop = NativeFoodMarket.PlaceId(reg);
+                owned.Add(shop); owned.Add(Leisure(shop));
+                if (Connected(reg)) foreach (var id in new[] { shop, Leisure(shop) }) if (!served.ContainsKey(id)) { served.Add(id, reg); venues.Add(id); }
             }
         }
 
@@ -402,13 +394,12 @@ namespace PersistentCity.Runtime
             if (!Serves(request.VenueId) || !served.TryGetValue(request.VenueId, out var reg))
             { refusal = PurchaseRefusal.Unsupported; reason = "Not a supported player business"; return null; }
             if (!BusinessHelper.IsBusinessOpen(reg)) { refusal = PurchaseRefusal.Closed; reason = "Closed"; return null; }
-            if (shopping != null ? NativeSalePath.PlayerInside(reg) : BuildingManager.IsInsideBuilding) { refusal = PurchaseRefusal.PlayerInside; reason = "Player is inside a building"; return null; }
-            var family = PurchaseFamily.SelfService;
-            string why = "", place = NativeFoodMarket.PlaceId(reg);
-            if (shopping != null && !hours.Holds(place, Hour()))
+            if (NativeSalePath.PlayerInside(reg)) { refusal = PurchaseRefusal.PlayerInside; reason = "Player is inside this building"; return null; }
+            string place = NativeFoodMarket.PlaceId(reg);
+            if (!hours.Holds(place, Hour()))
             { refusal = PurchaseRefusal.VenueNotReady; reason = "The game already served this hour"; return null; }
-            var native = shopping != null ? NativeSalePath.PrepareBasket(reg, request.Basket ?? Array.Empty<PurchaseLine>(), out why) : NativeSalePath.Prepare(reg, out family, out why);
-            if (native == null) { refusal = family == PurchaseFamily.Unsupported ? PurchaseRefusal.Unsupported : PurchaseRefusal.VenueNotReady; reason = family + ": " + why; return null; }
+            var native = NativeSalePath.PrepareBasket(reg, request.Basket ?? Array.Empty<PurchaseLine>(), out string why);
+            if (native == null) { refusal = PurchaseRefusal.VenueNotReady; reason = why; return null; }
             long hour = request.Minute / 60;
             if (hour != soldHour)
             {

@@ -96,7 +96,7 @@ public sealed class F6kPriceWeightTests
     public void WriterAndTuningWireAreUnchangedAndAStoredOneIsKept()
     {
         var wide = FoodDecisionTuning.Capture(new FoodChoiceSettings()).ToWire();
-        Assert.Equal(241, wide.Length);
+        Assert.Equal(FoodDecisionTuning.ExtendedWireLength, wide.Length);
         Assert.True(FoodDecisionTuning.TryParse(wide, out var wideImage));
         Assert.Equal(wide, wideImage!.ToWire());
         var fresh = FoodDecisionTuning.Capture(LegacyFoodChoice.Settings()).ToWire();

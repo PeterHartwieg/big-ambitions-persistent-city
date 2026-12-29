@@ -56,21 +56,21 @@ public sealed partial class FoodCommerceTests
         }
         foreach(int code in new[]{4,5,6}) Assert.False(FoodProducts.Known(FoodMenuPolicy.Product(code)!));
         Assert.Equal(193,FoodDecisionTuning.Capture(LegacyFoodChoice.Settings()).ToWire().Length);
-        Assert.Equal(241,FoodDecisionTuning.Capture(new FoodChoiceSettings()).ToWire().Length);
-        var settings=new FoodChoiceSettings{FoodMenuMaximumOffersPerShop=8,FoodMenuNewTasteWeight=.5,FoodMenuHealthWeight=2};
+        Assert.Equal(FoodDecisionTuning.ExtendedWireLength,FoodDecisionTuning.Capture(new FoodChoiceSettings()).ToWire().Length);
+        var settings=new FoodChoiceSettings{FoodMenuMaximumOffersPerShop=8,FoodMenuNewTasteWeight=.5};
         string held=FoodDecisionTuning.Capture(settings).ToWire();settings.FoodMenuMaximumOffersPerShop=1;
         Assert.True(FoodDecisionTuning.TryParse(held,out var replay));Assert.Equal(held,replay!.ToWire());
     }
 
     [Theory]
-    [InlineData("{}",64,1,0)]
-    [InlineData("{\"FoodMenuMaximumOffersPerShop\":999,\"FoodMenuNewTasteWeight\":\"Infinity\",\"FoodMenuHealthWeight\":-1}",64,2,0)]
-    [InlineData("{\"FoodMenuMaximumOffersPerShop\":1.5,\"FoodMenuNewTasteWeight\":{},\"FoodMenuHealthWeight\":\"NaN\"}",64,1,0)]
-    [InlineData("{\"FoodMenuMaximumOffersPerShop\":\"1\",\"FoodMenuNewTasteWeight\":\"0.5\",\"FoodMenuHealthWeight\":\"1.5\"}",1,.5,1.5)]
-    public void E4_FlatSettingsLoadClampAndReload(string json,int limit,double taste,double health)
+    [InlineData("{}",64,1)]
+    [InlineData("{\"FoodMenuMaximumOffersPerShop\":999,\"FoodMenuNewTasteWeight\":\"Infinity\"}",64,2)]
+    [InlineData("{\"FoodMenuMaximumOffersPerShop\":1.5,\"FoodMenuNewTasteWeight\":{}}",64,1)]
+    [InlineData("{\"FoodMenuMaximumOffersPerShop\":\"1\",\"FoodMenuNewTasteWeight\":\"0.5\"}",1,.5)]
+    public void E4_FlatSettingsLoadClampAndReload(string json,int limit,double taste)
     {
         var settings=JsonConvert.DeserializeObject<PrototypeSettings>(json)!;var logs=new List<string>();settings.FoodChoice.Clamp(logs.Add);
-        Assert.Equal(limit,settings.FoodMenuMaximumOffersPerShop);Assert.Equal(taste,settings.FoodMenuNewTasteWeight);Assert.Equal(health,settings.FoodMenuHealthWeight);
+        Assert.Equal(limit,settings.FoodMenuMaximumOffersPerShop);Assert.Equal(taste,settings.FoodMenuNewTasteWeight);
         Assert.InRange(Math.Min(FoodMenuPolicy.LiveMaximumOffers,settings.FoodMenuMaximumOffersPerShop),1,FoodMenuPolicy.MaximumOffers);
         int count=logs.Count;settings.FoodChoice.Clamp(logs.Add);Assert.Equal(count,logs.Count);
     }
