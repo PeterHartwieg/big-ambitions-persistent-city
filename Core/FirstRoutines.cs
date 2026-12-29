@@ -36,7 +36,7 @@ namespace PersistentCity.Core
             double available = next.Value.StartsAt - minute, left = next.Value.EndsAt - minute;
             if (available >= FastestMinutes(person.Preferences, places[person.HomeId].Position, work.Position, walking, clockRate, portals))
                 return Math.Min(limit, Math.Max(DailyRoutine.CommutePreparationAt(person, seed, next.Value, 0) - minute,
-                    BeforeShiftStarts(person, slot.Activity, available, walking)));
+                    BeforeShiftStarts(person, slot.Activity, available, walking, Position.Distance(places[person.HomeId].Position, work.Position), clockRate)));
             return Math.Min(slot.Activity == Activity.Home ? Math.Min(spread, left * MaximumActivityShare) : limit,
                 BeforeShiftEnds(person, work, left, walking, clockRate, places));
         }
@@ -49,9 +49,17 @@ namespace PersistentCity.Core
             return yesterday.HasValue && yesterday.Value.EndsAt > minute ? left : double.PositiveInfinity;
         }
 
-        private static double BeforeShiftStarts(CitizenState person, Activity activity, double available, double walking)
-            => person.Preferences.OwnsCar || person.Preferences.AllowTransit ? 0
-                : available - (activity == Activity.Home ? 1 : 3) * person.Preferences.WalkingToleranceMetres / walking - CautiousMarginMinutes;
+        private static double BeforeShiftStarts(CitizenState person, Activity activity, double available, double walking, double metres, double clockRate)
+        {
+            double walked = person.Preferences.WalkingToleranceMetres, longest = walked / walking;
+            if (person.Preferences.OwnsCar || person.Preferences.AllowTransit)
+            {
+                if (activity != Activity.Home) return 0;
+                longest += CautiousDetour * (metres + walked) / Ride(walking, clockRate);
+            }
+            else if (activity != Activity.Home) longest *= 3;
+            return available - longest - CautiousMarginMinutes;
+        }
 
         private static double BeforeShiftEnds(CitizenState person, Place work, double left, double walking, double clockRate, IReadOnlyDictionary<string, Place> places)
         {
