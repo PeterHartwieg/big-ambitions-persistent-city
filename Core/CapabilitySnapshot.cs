@@ -16,6 +16,8 @@ namespace PersistentCity.Core
             => reason == DonorReadReason.Ready ? throw new ArgumentException("A Ready read is classed by matching the population.", nameof(reason))
                 : Transient(reason) ? DonorContinuity.Transient : DonorContinuity.Unsupported;
 
+        public static bool AttachesWhile(DonorReadReason reason) => reason == DonorReadReason.Refreshing;
+
         public static bool Continues(DonorContinuity continuity) => continuity == DonorContinuity.Match || continuity == DonorContinuity.Transient;
     }
 

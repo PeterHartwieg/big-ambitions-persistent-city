@@ -83,6 +83,8 @@ namespace PersistentCity.Tests
             Assert.Equal(DonorReadReason.NotYet, adapter.Read(rlo).Reason);
             Assert.Equal(DonorReadReason.Missing, adapter.Read(null).Reason);
             Assert.Equal(DonorContinuity.Unsupported, adapter.Read(null).Continuity(state));
+            foreach (DonorReadReason reason in Enum.GetValues(typeof(DonorReadReason)))
+                Assert.Equal(reason == DonorReadReason.Refreshing, DonorReads.AttachesWhile(reason));
             Assert.Equal(DonorContinuity.Unsupported, DonorReads.Continuity(DonorReadReason.NotReady));
         }
 
