@@ -135,6 +135,18 @@ public sealed class ConnectedShopsTests
     }
 
     [Fact]
+    public void OfficeClientsLeaveWhenTheFeeIsHighAndLawFirmsLoseFewer()
+    {
+        double Share(string fee, int percent) => OfficeClients.Share(fee, Money.FromCents(160L * percent), Money.FromCents(16000));
+        const string design = "ba:itemname_hourlygraphicdesignerfee";
+        Assert.Equal(1, Share(design, 100));
+        Assert.InRange(Share(design, 300), 0, .05);
+        Assert.InRange(Share(design, 80), 1.05, 1.3);
+        Assert.True(Share(OfficeClients.LawyerFee, 150) > Share(design, 150));
+        Assert.Equal(1, OfficeClients.Share(design, Money.FromCents(100), Money.Zero));
+    }
+
+    [Fact]
     public void ServiceIgnoresTheGamesOwnPriceRating()
     {
         Assert.Equal(60, ConnectedShops.ServicePercent(90, 60, 30));
