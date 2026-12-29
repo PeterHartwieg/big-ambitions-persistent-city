@@ -133,6 +133,25 @@ namespace PersistentCity.Core
         {
             "ba:itemname_cupofcoffee","ba:itemname_cupoftea","ba:itemname_apple","ba:itemname_banana","ba:itemname_pear","ba:itemname_donut","ba:itemname_cupcake"
         };
+        private static readonly HashSet<string> Treats=new HashSet<string>(StringComparer.Ordinal)
+        {
+            "ba:itemname_sodacan","ba:itemname_energydrink","ba:itemname_slushi","ba:itemname_beer","ba:itemname_margarita","ba:itemname_martini",
+            "ba:itemname_whisky","ba:itemname_bottleofwine","ba:itemname_cupofcoffee","ba:itemname_cupoftea","ba:itemname_icecream",
+            "ba:itemname_popcorn","ba:itemname_cottoncandy","ba:itemname_donut","ba:itemname_cupcake"
+        };
+        private static readonly HashSet<string> Groceries=new HashSet<string>(StringComparer.Ordinal)
+        { "ba:businesstype_supermarket","ba:businesstype_fruitandvegetablestore","ba:businesstype_liquorstore" };
+        private const double TreatWithMeal=.6, TreatAtGrocery=1.5, GroceryPull=3, RestaurantPull=.35, MealInstead=.1;
+        private const uint TreatPercent=8;
+        public static bool IsTreat(string product) => Treats.Contains(product);
+        public static bool IsGrocery(string? businessType) => businessType!=null && Groceries.Contains(businessType);
+        public static bool WantsOnlyATreat(int seed,string consumer,int day,MealKind meal)
+            => meal!=MealKind.Breakfast && DayHash(seed,"pc:food-treat:v1|",consumer,day,MealKey(meal))%100<TreatPercent;
+        private static string MealKey(MealKind meal) => meal==MealKind.Lunch ? "lunch" : meal==MealKind.Dinner ? "dinner" : "meal";
+        public static double TreatFit(string product,string? businessType,bool servesMeals)
+            => !IsTreat(product) ? MealInstead : IsGrocery(businessType) ? GroceryPull : servesMeals ? RestaurantPull : 1;
+        public static double ElasticityAt(string product,string? businessType,bool withMeal)
+            => Elasticity(product)*(!IsTreat(product) ? 1 : IsGrocery(businessType) ? TreatAtGrocery : withMeal ? TreatWithMeal : 1);
         public static double Filling(string product,MealKind meal)
             => meal==MealKind.Breakfast && BreakfastItems.Contains(product) || !LightItems.TryGetValue(product,out double value) ? 1 : value;
         private static double PriceFactor(double cents,ResidentTraits traits,FoodChoiceSettings settings,double referenceCents=MealReferenceCents,double effect=1)

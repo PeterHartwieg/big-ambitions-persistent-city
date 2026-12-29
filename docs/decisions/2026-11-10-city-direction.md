@@ -82,6 +82,9 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - Coffee, tea, fruit, donuts and cupcakes count as a full breakfast.
   - A shop that sells only light items is unaffected, so fruit stalls and coffee stands keep their customers.
   - When a dish is sold out, people pick another meal before a light item. Items from other mods count as meals.
+- **Drinks and desserts by kind of shop, 29 December 2026:** Peter: "If people just want a soda, they would prefer supermarkets over restaurants."
+  - For about one lunch or dinner in twelve, a person wants only a drink or dessert. They prefer supermarkets, fruit and vegetable stores and liquor stores, and rarely go to a restaurant for it.
+  - Drink and dessert prices matter less as an extra with a restaurant meal, and more at those stores.
 - **Food trips, 29 December 2026:** Peter: "we dont actually need people "on shift" for the full working time, lets balance around meal time on arrival instead of a break dictating how far they can go".
   - A trip counts if the person arrives at the shop during that meal's time. The way back may run up to 150 minutes past it.
   - The usual break only limits the time spent at the shop: queue, service and eating.
