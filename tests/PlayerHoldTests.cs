@@ -356,7 +356,7 @@ public sealed class PlayerHoldTests
 
     private static readonly Lazy<MovementResult> Contact = new(() => MovementRun.Run(new MovementOptions
     {
-        Arm = "contact/test", Residents = 96, Days = 1, PlayerContact = true,
+        Arm = "contact/test", Seed = 2, Residents = 96, Days = 1, PlayerContact = true,
         Bodies = new DriverSettings { Pedestrians = 48, Vehicles = 24, Lag = LagModel.Native },
         Checkpoints = new[] { MovementFixture.StartMinute + 1, MovementFixture.StartMinute + 8 * 60, MovementFixture.StartMinute + 9 * 60, MovementFixture.StartMinute + 11 * 60 },
     }));
