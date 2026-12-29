@@ -64,7 +64,7 @@ public sealed class RhythmContinuityTests
             if (next > end) break;
             eventTimes.Add(next);
             Assert.Equal(1, engine.AdvanceTo(next, 1).Events);
-            Assert.True(eventTimes.Count <= 336 + 12 * 8, "Routine work plus at most one employment check per resident/day must remain bounded.");
+            Assert.True(eventTimes.Count <= 336 + 12 * 8 * 2, "Routine work, leaving work and at most one employment check per resident/day must remain bounded.");
         }
         engine.AdvanceTo(end);
         Assert.Equal(72, routes.Queries.Count(query => query.From == "home"));
