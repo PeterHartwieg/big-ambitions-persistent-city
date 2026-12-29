@@ -180,6 +180,16 @@ public sealed class ConnectedShopsTests
     }
 
     [Fact]
+    public void UntrainedStaffServeFewerCustomers()
+    {
+        Assert.Equal(40, ShopQuality.PacedCapacity(40, 70));
+        Assert.Equal(30, ShopQuality.PacedCapacity(40, 20));
+        Assert.Equal(45, ShopQuality.PacedCapacity(40, 95));
+        Assert.Equal(0, ShopQuality.PacedCapacity(0, 70));
+        Assert.Equal(1, ShopQuality.PacedCapacity(1, 0));
+    }
+
+    [Fact]
     public void DemandingDistrictsExpectMoreOfAShop()
     {
         var demands = new[] { new KeyValuePair<string, double>("music", 1), new KeyValuePair<string, double>("toilet", .5) };
