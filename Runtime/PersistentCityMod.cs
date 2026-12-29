@@ -1208,7 +1208,7 @@ namespace PersistentCity.Runtime
                 if (settings.ShoppingRulesEnabled)
                 {
                     simulation.AttachShoppingRules();
-                    log?.Info("Shopping rules attached: owned self-service shops sell to the city's people from the next full hour; cinemas, theaters, gyms, nightclubs, hairdressers and offices stay with the game.");
+                    log?.Info("Shopping rules attached: owned shops, leisure venues and hairdressers sell to the city's people from the next full hour. Office clients mind the fee.");
                 }
                 log?.Info("Need purchases attached (GR-3); abandoned pending receipts=" + abandoned + ".");
             }
@@ -1219,6 +1219,11 @@ namespace PersistentCity.Runtime
             if (fill.Refused) log?.Warn("Population fill detached: census refused the catalogue (" + fill.RefusalReason + "). No person is created or removed.");
             simulation.AttachPopulationFill(fill);
             saveIdentity = save;
+            if (settings.ShoppingRulesEnabled)
+            {
+                if (NativeOfficeClients.Attach(ResearchAttached)) NativeOfficeClients.Refresh();
+                else log?.Warn("Office clients keep ignoring the fee: CustomerEntriesCalculator.GetInitialCustomers() not found.");
+            }
             AttachResearch(state);
             NativeInteriorCityView.Start(settings, log!, RestoreInterior);
             NativeTravelPace.ResetReading();
@@ -1396,6 +1401,7 @@ namespace PersistentCity.Runtime
             vendorMarket?.Dispose(); vendorMarket = null;
             foodMarket?.Dispose(); foodMarket = null; ordinaryOwnershipIndex = null;
             NativePurchaseMarket.Release();
+            try { NativeOfficeClients.Detach(); } catch (Exception error) { log?.Warn("Office clients unpatch failed: " + error.Message); }
             try { NativeSalePath.Unpatch(); } catch (Exception error) { log?.Warn("Sale path unpatch failed: " + error.Message); }
             inspector.Detach();
             try { physical?.Dispose(); }

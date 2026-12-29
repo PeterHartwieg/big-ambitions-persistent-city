@@ -32,7 +32,8 @@ namespace PerfUnionProbe
             Inspector = "persistentcity.resident-inspector-input",
             Billing = "persistentcity.research-billing",
             Dialog = "persistentcity.research-dialog", Contract = "persistentcity.food-contract",
-            BodyMerge = "hart.persistentcity.bodymerge.v1", SalePath = "persistentcity.sale-path", SaveHandOff = "persistentcity.save-handoff";
+            BodyMerge = "hart.persistentcity.bodymerge.v1", SalePath = "persistentcity.sale-path", SaveHandOff = "persistentcity.save-handoff",
+            OfficeClients = "persistentcity.office-clients";
         private const string Hooks = R + "LoadedCatalogueLifecycleMembers+Postfixes", ContractFile = "Runtime/LoadedCatalogueLifecycleMembers.cs";
 
         private static ExpectedScope P(string owner, ScopeKind kind, string type, string method, string target, string file)
@@ -76,6 +77,8 @@ namespace PerfUnionProbe
             P(Dialog, ScopeKind.Postfix, R + "ResearchAgencyDialog", "CampaignSettingsPostfix", "MarketingAgencyDialog.CampaignSettings", "Runtime/ResearchAgencyDialog.cs"),
             P(BodyMerge, ScopeKind.Prefix, R + "BodyMerge", "MergePrefix", "SkinnedMeshCombiner.DoCombineMeshs_OneMeshPerMaterial", "Runtime/BodyMerge.cs"),
             P(SalePath, ScopeKind.Prefix, R + "NativeSalePath", "DeferRefillWhileSelling", "ReStockingHelper.RefillSingleItemWithLimit", "Runtime/NativeSalePath.cs"),
+            P(OfficeClients, ScopeKind.Postfix, R + "NativeOfficeClients", "WillingClients", "CustomerEntriesCalculator.GetInitialCustomers", "Runtime/NativeOfficeClients.cs"),
+            P(SalePath, ScopeKind.Prefix, R + "NativeSalePath", "BoothAlreadyDirty", "NightclubBusinessSimulator.AddDirtToDJBoothsInUse", "Runtime/NativeSalePath.cs"),
             P(SalePath, ScopeKind.Prefix, R + "NativeSalePath", "DecidedPrice", "CitizenData.IsPriceAcceptable", "Runtime/NativeSalePath.cs"),
             P(SaveHandOff, ScopeKind.Prefix, R + "NativeSaveHandOff", "CompressPrefix", "SaveGameSerializationHelper.CompressBinaryData", "Runtime/NativeSaveHandOff.cs"),
             P(SaveHandOff, ScopeKind.Prefix, R + "NativeSaveHandOff", "SavePrefix", "SaveGameManager.Save", "Runtime/NativeSaveHandOff.cs"),

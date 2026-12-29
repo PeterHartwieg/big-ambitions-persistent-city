@@ -67,7 +67,7 @@ namespace PersistentCity.Core
         private readonly Func<Place, bool> vacant;
         private readonly Action<string> seat;
         private readonly VisitorCrowd? crowd;
-        private readonly Dictionary<string, Place?> centres = new Dictionary<string, Place?>(StringComparer.Ordinal);
+        private readonly Dictionary<string, List<Place>> spots = new Dictionary<string, List<Place>>(StringComparer.Ordinal);
 
         internal VisitorFactory(CityState city, Func<Place, bool> vacant, Action<string> seat, VisitorCrowd? crowd = null)
         {
@@ -95,7 +95,7 @@ namespace PersistentCity.Core
             {
                 string district = crowd.Areas.DistrictFor(id, city.Seed, pattern);
                 if (employed) work = AreaWorkplace(id, dayKind, district);
-                around = work.Length != 0 ? places[work] : AreaCentre(district);
+                around = work.Length != 0 ? places[work] : AreaSpot(id, district);
                 if (around != null) portalId = NearestPortal(id, around);
             }
             var portal = places[portalId];
@@ -138,25 +138,19 @@ namespace PersistentCity.Core
             return best;
         }
 
-        private Place? AreaCentre(string district)
+        private Place? AreaSpot(string id, string district)
         {
-            if (centres.TryGetValue(district, out var known)) return known;
-            var inside = new List<Place>();
-            double x = 0, z = 0;
-            foreach (var kind in new[] { PlaceKind.Shop, PlaceKind.Leisure, PlaceKind.Work })
+            if (!spots.TryGetValue(district, out var inside))
             {
-                foreach (var place in candidates[kind])
-                    if (place.District == district) { inside.Add(place); x += place.Position.X; z += place.Position.Z; }
-                if (inside.Count != 0) break;
+                inside = new List<Place>();
+                foreach (var kind in new[] { PlaceKind.Shop, PlaceKind.Leisure, PlaceKind.Work })
+                {
+                    foreach (var place in candidates[kind]) if (place.District == district) inside.Add(place);
+                    if (inside.Count != 0) break;
+                }
+                spots.Add(district, inside);
             }
-            Place? centre = null; double nearest = double.PositiveInfinity;
-            foreach (var place in inside)
-            {
-                double distance = Position.Distance(place.Position, new Position(x / inside.Count, place.Position.Y, z / inside.Count));
-                if (distance < nearest) { centre = place; nearest = distance; }
-            }
-            centres.Add(district, centre);
-            return centre;
+            return inside.Count == 0 ? null : inside[(int)(StableRandom.Hash(id + ":area-spot", city.Seed) % (uint)inside.Count)];
         }
 
         private string NearestPortal(string id, Place around)
