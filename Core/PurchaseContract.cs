@@ -287,7 +287,7 @@ namespace PersistentCity.Core
         private static int Guests<T>(IReadOnlyList<T> lines, Func<T, string> item)
         {
             int tickets = 0;
-            for (int i = 0; i < lines.Count; i++) if (item(lines[i]).EndsWith("ticket", StringComparison.Ordinal)) tickets++;
+            for (int i = 0; i < lines.Count; i++) if (item(lines[i]).EndsWith("ticket", StringComparison.Ordinal) || item(lines[i]).EndsWith("covercharge", StringComparison.Ordinal)) tickets++;
             return Math.Max(1, tickets);
         }
 

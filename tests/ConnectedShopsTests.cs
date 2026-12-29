@@ -59,7 +59,7 @@ public sealed class ConnectedShopsTests
         for (int n = 0; n < 300; n++)
         {
             var basket = ShoppingRules.Basket(hair, menu, "p" + n, 0, false, Money.FromCents(1000000), 1, 7);
-            Assert.NotEqual("bottle", basket[0].ItemId);
+            if (basket.Count > 0) Assert.NotEqual("bottle", basket[0].ItemId);
         }
         Assert.Equal(1, ConnectedShops.Fit(PurchaseFamily.CinemaTheater, 1));
     }
@@ -132,15 +132,17 @@ public sealed class ConnectedShopsTests
     {
         var phones = ShoppingRules.For(ShoppingRules.Electronics)!;
         var shelf = new[] { Item("phone", 79900), Item("soda", 300, .75), Item("odd", 100, .025) };
-        int sodas = 0;
+        int sodas = 0, empty = 0;
         for (int n = 0; n < 1000; n++)
         {
             var basket = ShoppingRules.Basket(phones, shelf, "p" + n, 0, false, Money.FromCents(1000000), 1, 7);
+            if (basket.Count == 0) { empty++; continue; }
             Assert.Equal("phone", basket[0].ItemId);
             Assert.InRange(basket.Count, 1, 2);
             if (basket.Count == 2 && basket[1].ItemId == "soda") sodas++;
         }
-        Assert.InRange(sodas, 80, 220);
+        Assert.InRange(empty, 400, 600);
+        Assert.InRange(sodas, 40, 110);
         Assert.Empty(ShoppingRules.Basket(phones, new[] { Item("soda", 300, .75) }, "p", 0, false, Money.FromCents(1000000), 1, 7));
     }
 
@@ -177,6 +179,17 @@ public sealed class ConnectedShopsTests
         Assert.True(ShopQuality.Rating(100, 100, 10) < ShopQuality.Rating(70, 70, 70));
         Assert.Equal(52, ShopQuality.Rating(90, 60, 30));
         Assert.Equal(100, ShopQuality.Rating(200, 200, 200));
+    }
+
+    [Fact]
+    public void PickyPeopleRefuseABadlyRatedShop()
+    {
+        int Refusing(double rating) => Enumerable.Range(0, 2000).Count(i => ShopQuality.Avoids("p" + i, rating, 7));
+        Assert.Equal(0, Refusing(50));
+        Assert.InRange(Refusing(40), 540, 760);
+        Assert.InRange(Refusing(20), 1420, 1620);
+        Assert.InRange(Refusing(0), 1730, 1870);
+        Assert.All(Enumerable.Range(0, 200).Where(i => ShopQuality.Avoids("p" + i, 40, 7)), i => Assert.True(ShopQuality.Avoids("p" + i, 20, 7)));
     }
 
     [Fact]

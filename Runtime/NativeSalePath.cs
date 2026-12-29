@@ -178,6 +178,9 @@ namespace PersistentCity.Runtime
             var customer = new CustomerEntry { spawnTime = TimeHelper.Now(), order = new Order {
                 entries = lines.Where(l => l.ItemId != fee || !l.Mandatory).Select(l => new OrderEntry { itemName = l.ItemId }).ToList(),
                 customerDemandTypes = claimed?.order.customerDemandTypes != null ? new List<string>(claimed.order.customerDemandTypes) : ShopExpectations.For(reg) } };
+            var friends = lines.Where(l => l.ItemId == fee && l.Mandatory).Skip(1).Select(l => new OrderEntry { itemName = l.ItemId, price = ItemHelper.GetPrice(l.ItemId, reg),
+                available = true, priceAccceptable = true, paid = true, processed = true }).ToArray();
+            customer.order.entries.AddRange(friends);
             int orders = reg.unprocessedCompletedOrders.Count;
             var simulator = UnityEngine.Object.Instantiate(type.simulator);
             Exception? failure = null;
@@ -217,7 +220,7 @@ namespace PersistentCity.Runtime
             Evidence["orderCompleted"] = completed; Evidence["ordersAdded"] = added;
             Evidence["entries"] = customer.order.entries.Select(e => new { e.itemName, e.price, e.available, e.priceAccceptable, e.paid }).ToArray();
             if (failure != null) Evidence["nativeException"] = failure.Message;
-            if (failure == null && !completed && added == 0 && customer.order.entries.All(e => !e.processed && !e.paid))
+            if (failure == null && !completed && added == 0 && customer.order.entries.All(e => !e.processed && !e.paid || friends.Contains(e)))
                 return PurchaseNativeOutcome.Refused(PurchaseRefusal.VenueNotReady, "Native processor skipped the order (" + PurchaseAdapters.For(Family).NotReady + ")");
             if (added != 1 || !completed)
                 throw new InvalidOperationException("Native order booking is uncertain (" + added + " orders added)", failure);

@@ -100,10 +100,19 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - Groceries every 7 days and clothes every 70 days bring spending per resident near the [average US household](https://www.bls.gov/news.release/cesan.nr0.hTm). Produce baskets match what a [Northeast household](https://fred.stlouisfed.org/data/CXUFRUITVEGLB1102M) spends in all stores.
   - Flowers for tourists, produce for tourists and jewelry are estimates set above real rates, because the city has far more of these shops per person than Manhattan.
   - People buy jewelry from savings of up to a week of income, not from the day's money, so expensive pieces sell too.
+- **What makes a shop good, 29 December 2026:** Peter wants every choice of the player to have real impact.
+  - Service, cleanliness and interior form one rating, and the weakest of the three counts a little more. City customers bring the demands of the shop's neighbourhood.
+  - Picky people refuse a shop rated below 50: about one in six at a rating of 45, three in four at 20. One person in ten never minds.
+  - Untrained staff at food counters serve fewer customers per hour.
+  - Advertising works by how much of the shop's surroundings it reaches. Each extra dollar adds less.
 - **Cinemas and theaters, 29 December 2026:** Peter: "cinemas are supposed to be expensive but when run well, should turn quite a bit of profit." Licence fees and rent stay as in the game.
   - One visitor stands for a group of 1 to 4. Everyone in it buys their own ticket and snacks, pays for themselves and takes a seat.
   - Service, cleanliness, price and, for cinemas, the number of screens decide who wins the visitors. A well-run venue also makes people go more often and draws more tourists.
   - A visitor spends about $25, close to the [$24 at AMC](https://investor.amctheatres.com/sec-filings/all-sec-filings/content/0001411579-25-000060/amc-20250811xex99d1.htm). The [AMC Empire 25](https://timeout.com/newyork/news/this-nyc-movie-theater-is-officially-the-second-highest-grossing-cinema-in-all-of-north-america-120726) takes about $2,200 in tickets per screen and day, the upper end to aim for. People go far more often than in reality.
+- **Other shops and leisure, 29 December 2026:** Peter: "make sure every aspect has real impact and a player needs to consider all the different things to be super successful." Well-run bookstores, florists, gyms and nightclubs must be able to profit in a good spot.
+  - Nightclub visitors also come in groups of 1 to 4 who each pay the cover charge and buy drinks.
+  - A shop with fewer products than people expect sends some of them away empty-handed.
+  - Electronics are bought from up to five days of income. How often people buy books and flowers or visit gyms is an estimate, raised so these businesses can live.
 - **Eating out, 29 December 2026:** residents should buy a meal about five times a week, as in the [US survey](https://ers.usda.gov/webdocs/publications/90228/eib-196_ch5.pdf): 4.2 times at the lowest incomes, 5.5 at the highest. New Yorkers eat out [slightly more](https://zagat.googleblog.com/2015/10/zagat-new-york-city-dining-scene.html) than average.
   - The pull of cooking at home falls with income, and rises after each meal bought that day. Commuters and tourists rarely bring food.
   - People first weigh eating out against eating at home, then pick a shop. More shops share the customers and add only a little to how often people eat out. When the places around them are expensive, people eat at home more often.
