@@ -59,6 +59,7 @@ namespace PersistentCity.Core
         public int VisitMinutes { get; internal set; } = 15;
         public double EarliestMinute { get; internal set; } = 600;
         public int SavingDays { get; internal set; }
+        public int FullRange { get; internal set; } = 4;
         public int LargestParty { get; internal set; } = 1;
         public int SeatsPerScreen { get; internal set; }
         public bool Show => LargestParty > 1;
@@ -76,7 +77,7 @@ namespace PersistentCity.Core
         public const double NearbyMetres = 250, NearbyWalkMinutes = 25, LuxuryStreetMetres = 150, LuxuryDemandGain = .5;
         public const int CommuterWorkdaysPerWeek = 4;
         public const double CommuterShare = 1.0 / 3, TouristPriceCare = .6, PassingVisitorGain = 3, ExtraItemChance = .2;
-        public const double ShowDemandGain = 1.5, ShowPull = 1, UsualScreens = 3;
+        public const double ShowDemandGain = 1.5, ShowPull = 1, UsualScreens = 3, LateArrivalMinutes = 150;
 
         private static readonly ShoppingProfile[] Rows =
         {
@@ -84,16 +85,16 @@ namespace PersistentCity.Core
             new ShoppingProfile(FruitAndVegetables, PlaceKind.Shop, 50, 7, 2, 5, 8, 250, 2) { TouristBasisPoints = 800 },
             new ShoppingProfile(Liquor, PlaceKind.Shop, 50, 14, 4, 1, 3, 1500, 1.4) { TouristBasisPoints = 500, MinimumAge = 21 },
             new ShoppingProfile(Clothing, PlaceKind.Shop, 100, 70, 20, 1, 3, 7500, 1.3) { TouristBasisPoints = 600, VisitMinutes = 25, LuxuryWhenDear = true },
-            new ShoppingProfile(Electronics, PlaceKind.Shop, 100, 180, 40, 1, 1, 45000, 1.4) { TouristBasisPoints = 200 },
-            new ShoppingProfile(Jewelry, PlaceKind.Shop, 60, 300, 75, 1, 1, 16000, 1.1) { TouristBasisPoints = 120, IncomeLean = 1, DearItemTilt = -1, SavingDays = 7, Luxury = true },
-            new ShoppingProfile(Gifts, PlaceKind.Shop, 100, 30, 10, 1, 2, 2200, 1) { TouristBasisPoints = 3000 },
-            new ShoppingProfile(Florist, PlaceKind.Shop, 100, 30, 10, 1, 3, 3000, 1) { TouristBasisPoints = 300 },
-            new ShoppingProfile(Books, PlaceKind.Shop, 33, 30, 10, 1, 2, 2500, 1.2) { TouristBasisPoints = 100 },
+            new ShoppingProfile(Electronics, PlaceKind.Shop, 100, 180, 40, 1, 1, 45000, 1.4) { TouristBasisPoints = 130, SavingDays = 5, FullRange = 6 },
+            new ShoppingProfile(Jewelry, PlaceKind.Shop, 60, 300, 75, 1, 1, 16000, 1.5) { TouristBasisPoints = 120, IncomeLean = 1, DearItemTilt = -1, SavingDays = 7, FullRange = 2, Luxury = true },
+            new ShoppingProfile(Gifts, PlaceKind.Shop, 100, 30, 10, 1, 2, 2200, 1.2) { TouristBasisPoints = 3000 },
+            new ShoppingProfile(Florist, PlaceKind.Shop, 100, 21, 7, 2, 3, 3000, 1) { TouristBasisPoints = 400, FullRange = 2 },
+            new ShoppingProfile(Books, PlaceKind.Shop, 45, 30, 10, 1, 3, 2500, 1.6) { TouristBasisPoints = 180 },
             new ShoppingProfile(Hairdresser, PlaceKind.Shop, 100, 35, 10, 1, 2, 8500, 1.2) { TouristBasisPoints = 50, Loyalty = 2.5, VisitMinutes = 40 },
             new ShoppingProfile(Cinema, PlaceKind.Leisure, 100, 21, 7, 2, 3, 1100, 1.2) { TouristBasisPoints = 700, VisitMinutes = 120, LargestParty = 4, SeatsPerScreen = 25 },
             new ShoppingProfile(Theater, PlaceKind.Leisure, 33, 60, 20, 1, 2, 6000, .7) { TouristBasisPoints = 300, IncomeLean = 1, VisitMinutes = 120, LargestParty = 4 },
-            new ShoppingProfile(Gym, PlaceKind.Leisure, 25, 2, 1, 1, 1, 2000, 1.4) { Loyalty = 3, MinimumAge = 16, VisitMinutes = 60 },
-            new ShoppingProfile(Nightclub, PlaceKind.Leisure, 50, 14, 3, 1, 3, 1500, 1.2) { TouristBasisPoints = 800, MinimumAge = 21, MaximumAge = 45, VisitMinutes = 120, EarliestMinute = 1320 },
+            new ShoppingProfile(Gym, PlaceKind.Leisure, 35, 2, 1, 1, 1, 2000, 1.4) { Loyalty = 3, MinimumAge = 16, VisitMinutes = 60 },
+            new ShoppingProfile(Nightclub, PlaceKind.Leisure, 50, 14, 3, 1, 3, 1500, 1.4) { TouristBasisPoints = 400, LargestParty = 4, MinimumAge = 21, MaximumAge = 45, VisitMinutes = 120, EarliestMinute = 1320 },
         };
 
         public static IReadOnlyList<ShoppingProfile> Profiles => Rows;
@@ -153,8 +154,9 @@ namespace PersistentCity.Core
             return all;
         }
 
-        public static double ShowStart(string personId, int day, int seed)
+        public static double ShowStart(ShoppingProfile profile, string personId, int day, int seed)
         {
+            if (profile.EarliestMinute >= 1200) return profile.EarliestMinute + Math.Floor(Uniform(seed, personId, "show", "start", day) * LateArrivalMinutes);
             double at = Uniform(seed, personId, "show", "start", day) * ShowHours;
             for (int hour = 12; hour < 22; hour++) if ((at -= ShowHour(hour)) < 0) return hour * 60;
             return 1200;
@@ -183,8 +185,12 @@ namespace PersistentCity.Core
             if (ratio < 1) wanted = (int)Math.Floor(wanted * (1 + .5 * profile.PriceAversion * (1 - ratio)) + Uniform(seed, personId, profile.Type, "more", day));
             var taken = new int[offers.Count];
             var weights = new double[offers.Count];
+            int range = 0;
+            foreach (var offer in offers) if (offer.Main && !offer.Entry && offer.Units > 0) range++;
+            double found = FoundShare(range, profile.FullRange);
             for (int n = lines.Count; n < wanted; n++)
             {
+                if (found < 1 && Uniform(seed, personId, Key(n), "found", day) >= found) continue;
                 double all = 0;
                 for (int i = 0; i < offers.Count; i++)
                 {
@@ -218,6 +224,8 @@ namespace PersistentCity.Core
                 lines.Add(new PurchaseLine(offers[chosen].ItemId, offers[chosen].Price, false));
             }
         }
+
+        private static double FoundShare(int range, int full) => .4 + .6 * Math.Min(1, range / (double)full);
 
         private static double Appeal(ShoppingProfile profile, ShopOffer offer, double incomeLevel)
         {
