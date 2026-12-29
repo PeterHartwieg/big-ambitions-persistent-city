@@ -9,7 +9,7 @@ namespace PersistentCity.Core
     {
         public const int PolicyVersion = 1;
         public const int ReturnAllowanceMinutes = 150;
-        public const int ShortestWalkLimitMinutes = 25;
+        public const int ShortestWalkLimitMinutes = 40, WalkLimitStepMinutes = 15;
         private static readonly string[] KindNames = { nameof(MealKind.Legacy), nameof(MealKind.Breakfast), nameof(MealKind.Lunch), nameof(MealKind.Dinner) };
         private static string KindName(MealKind kind) => (uint)kind < (uint)KindNames.Length ? KindNames[(int)kind] : kind.ToString();
         private static int Draw(CitizenState p, int seed, MealKind kind, string suffix, int radius)

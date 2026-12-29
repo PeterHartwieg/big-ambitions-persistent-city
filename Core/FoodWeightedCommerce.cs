@@ -114,7 +114,7 @@ namespace PersistentCity.Core
         private int QueueLimit(ResidentMeal meal,CitizenState person,Activity activity)
             => (int)Math.Round(MealRhythm.QueueMinutes(meal.Kind,activity)*(.5+.25*Traits(meal,person).Band(ResidentTrait.QueuePatience)));
         private double WalkLimit(ResidentMeal meal,CitizenState person)
-            => MealRhythm.ShortestWalkLimitMinutes+10*Traits(meal,person).Band(ResidentTrait.TravelWillingness);
+            => MealRhythm.ShortestWalkLimitMinutes+MealRhythm.WalkLimitStepMinutes*Traits(meal,person).Band(ResidentTrait.TravelWillingness);
         private bool TryAgainLater(ResidentMeal meal,CitizenState person,FoodDecisionState d,FoodRoutineStop stop)
         {
             if(meal.HostSlot>0 || d.Result!=FoodDecisionResult.NoFeasible || meal.ContextAttempts>=FoodChoicePolicy.MaximumContextsPerMeal) return false;
@@ -494,7 +494,7 @@ namespace PersistentCity.Core
             bool visitor=person.IsVisitor && intent.OutsideOption==FoodOutsideOption.None && evaluated.Count>0;
             if(visitor) {intent.OutsideOption=FoodOutsideOption.PackedMeal;intent.OutsideOptionScoreCents=0;}
             var pick=FoodChoicePolicy.Select(evaluated,Traits(meal,person),allowance,Draw(meal,d),d.Tuning.Settings,intent.OutsideOption!=FoodOutsideOption.None,d.WeatherTravelMultiplier,
-                visitor ? FoodChoicePolicy.VisitorOutsideWeight : 1);
+                visitor ? CitySpending.Tourist(person) ? FoodChoicePolicy.TouristPackedMeal : FoodChoicePolicy.CommuterPackedMeal : FoodChoicePolicy.HomeCooking(meal.Budget?.DailyIncomeCents));
             if(choiceMilliseconds.HasValue) choiceMilliseconds+=(System.Diagnostics.Stopwatch.GetTimestamp()-choiceStarted)*1000.0/System.Diagnostics.Stopwatch.Frequency;
             d.Result=pick.Outside ? FoodDecisionResult.Outside : pick.Index>=0 ? FoodDecisionResult.Selected : FoodDecisionResult.NoFeasible;
             d.Reason=pick.Reason;d.Factor1=pick.Factor1;d.Factor2=pick.Factor2;
