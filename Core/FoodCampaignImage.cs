@@ -37,12 +37,12 @@ namespace PersistentCity.Core
         }
         public static FoodCampaignImage Decode(string wire)
         {
-            if (wire == null || wire.Length != 265 && wire.Length != 269 || wire[0] != '1') throw new FormatException("Invalid campaign image wire/version.");
+            if (wire == null || wire.Length != 269 || wire[0] != '1') throw new FormatException("Invalid campaign image wire/version.");
             byte[] bytes = Convert.FromBase64String(wire.Substring(9));
-            if (bytes.Length != (wire.Length == 265 ? 192 : 193) || Convert.ToBase64String(bytes) != wire.Substring(9)) throw new FormatException("Noncanonical campaign image.");
+            if (bytes.Length != 193 || Convert.ToBase64String(bytes) != wire.Substring(9)) throw new FormatException("Noncanonical campaign image.");
             var activity = new uint[64];
             for (int i = 0; i < 64; i++) activity[i] = (uint)(bytes[i * 3] | bytes[i * 3 + 1] << 8 | bytes[i * 3 + 2] << 16);
-            return new FoodCampaignImage(MemoryWire.Number(wire, 1, 3), MemoryWire.Number(wire, 4, 5), activity, bytes.Length == 193 ? bytes[192] : UnknownMarketing, true);
+            return new FoodCampaignImage(MemoryWire.Number(wire, 1, 3), MemoryWire.Number(wire, 4, 5), activity, bytes[192], true);
         }
         public static FoodCampaignImage? Observe(FoodCampaignImage? previous, int reference, int hour, int enabledTypes, int? marketing = null)
         {
