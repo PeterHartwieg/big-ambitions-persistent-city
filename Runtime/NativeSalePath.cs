@@ -21,7 +21,8 @@ namespace PersistentCity.Runtime
     {
         private static BuildingRegistration? selling;
         private static NativeSalePath? current;
-        private static MethodInfo? process, refill, capacity, accepts;
+        private static MethodInfo? process, refill, capacity, accepts, quiet;
+        private static bool settingUp;
         private static bool patched;
         private const string PatchId = "persistentcity.sale-path";
         private static readonly Harmony patches = new Harmony(PatchId);
@@ -40,6 +41,8 @@ namespace PersistentCity.Runtime
             return true;
         }
 
+        private static bool BoothAlreadyDirty() => !settingUp;
+
         private static bool EnsurePatched()
         {
             if (patched) return true;
@@ -47,6 +50,9 @@ namespace PersistentCity.Runtime
             accepts ??= AccessTools.Method(typeof(CitizenData), "IsPriceAcceptable", new[] { typeof(string), typeof(float) });
             if (refill == null || accepts == null) return false;
             patches.Patch(accepts, prefix: new HarmonyMethod(typeof(NativeSalePath), nameof(DecidedPrice)) { priority = Priority.First });
+            quiet ??= AccessTools.Method(typeof(NightclubBusinessSimulator), "AddDirtToDJBoothsInUse", Type.EmptyTypes);
+            if (quiet == null) return false;
+            patches.Patch(quiet, prefix: new HarmonyMethod(typeof(NativeSalePath), nameof(BoothAlreadyDirty)));
             patches.Patch(refill, prefix: new HarmonyMethod(typeof(NativeSalePath), nameof(DeferRefillWhileSelling)) { priority = Priority.First });
             patched = true;
             return true;
@@ -114,7 +120,8 @@ namespace PersistentCity.Runtime
             var type = BusinessTypeHelper.GetData(reg.businessTypeName);
             var family = FamilyOf(type?.simulator);
             refusal = type == null || !ConnectedShops.Connects(reg.businessTypeName, family) ? "Shop is not connected to the shopping rules" : "";
-            return refusal.Length > 0 ? null : new NativeSalePath(SaveGameManager.Current, reg, type!, family, null, null, basket, decided: true);
+            return refusal.Length > 0 ? null : new NativeSalePath(SaveGameManager.Current, reg, type!, family, null,
+                PurchaseAdapters.For(family).AppendsEntranceFee ? NativeShelves.Entry(reg, type!, family) : null, basket, decided: true);
         }
 
         internal static NativeSalePath? Prepare(BuildingRegistration reg, out PurchaseFamily family, out string refusal)
@@ -176,7 +183,10 @@ namespace PersistentCity.Runtime
             Exception? failure = null;
             try
             {
-                simulator.SetUp(reg, hour);
+                if (decided && !EnsurePatched()) return PurchaseNativeOutcome.Interrupted("Sale hooks not found");
+                settingUp = decided;
+                try { simulator.SetUp(reg, hour); }
+                finally { settingUp = false; }
                 if (!ReferenceEquals(save, SaveGameManager.Current) || SaveGameManager.Current.Hour != hour || !reg.RentedByPlayer
                     || !reg.HasEstablishedBusiness || !BusinessHelper.IsBusinessOpen(reg) || (decided ? PlayerInside(reg) : BuildingManager.IsInsideBuilding)
                     || lines.Any(l => Price(l.ItemId, reg) != l.Price))
@@ -328,7 +338,8 @@ namespace PersistentCity.Runtime
         public IReadOnlyList<ShopOffer> Offers(string venueId)
         {
             Refresh();
-            return served.TryGetValue(venueId, out var reg) && Connected(reg) ? NativeShelves.Read(reg) : Array.Empty<ShopOffer>();
+            return served.TryGetValue(venueId, out var reg) && Connected(reg)
+                ? NativeShelves.Read(reg, NativeSalePath.FamilyOf(BusinessTypeHelper.GetData(reg.businessTypeName)?.simulator)) : Array.Empty<ShopOffer>();
         }
 
         public int ServicePercent(string venueId)
@@ -371,7 +382,7 @@ namespace PersistentCity.Runtime
                 {
                     string shop = NativeFoodMarket.PlaceId(reg);
                     owned.Add(shop); owned.Add(Leisure(shop));
-                    if (Connected(reg) && !served.ContainsKey(shop)) { served.Add(shop, reg); venues.Add(shop); }
+                    if (Connected(reg)) foreach (var id in new[] { shop, Leisure(shop) }) if (!served.ContainsKey(id)) { served.Add(id, reg); venues.Add(id); }
                     continue;
                 }
                 if (NativeSalePath.FamilyOf(BusinessTypeHelper.GetData(reg.businessTypeName)?.simulator) == PurchaseFamily.Unsupported) continue;

@@ -219,7 +219,9 @@ namespace PersistentCity.Core
                 for (int i = 0; i < venues.Length; i++)
                 {
                     if (areas.Areas[i].District != place.District) continue;
-                    double ratio = offers != null && purchases!.Serves(place.Id) ? ShoppingMarket.PriceRatio(offers.Offers(place.Id)) : 1;
+                    var menu = offers != null && purchases!.Serves(place.Id) ? offers.Offers(place.Id) : null;
+                    if (menu != null && menu.Count == 0) break;
+                    double ratio = menu == null ? 1 : ShoppingMarket.PriceRatio(menu);
                     venues[i] += draw * TourismPolicy.PriceFactor(ratio);
                     break;
                 }

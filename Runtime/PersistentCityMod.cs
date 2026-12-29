@@ -1182,7 +1182,7 @@ namespace PersistentCity.Runtime
                 if (settings.ShoppingRulesEnabled)
                 {
                     simulation.AttachShoppingRules();
-                    log?.Info("Shopping rules attached: owned self-service shops sell to the city's people from the next full hour; cinemas, theaters, gyms, nightclubs, hairdressers and offices stay with the game.");
+                    log?.Info("Shopping rules attached: owned shops, leisure venues and hairdressers sell to the city's people from the next full hour; offices stay with the game.");
                 }
                 log?.Info("Need purchases attached (GR-3); abandoned pending receipts=" + abandoned + ".");
             }

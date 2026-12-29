@@ -25,7 +25,7 @@ SECTION_2 = {
     ('ResidentInspector', 'UiRaycastPrefix'),
     ('ResearchBilling', 'RunDailyPostfix'), ('ResearchAgencyDialog', 'CampaignSettingsPostfix'),
 }
-LATER_PATCHES = {('BodyMerge', 'MergePrefix'), ('NativeSalePath', 'DeferRefillWhileSelling'), ('NativeSalePath', 'DecidedPrice'),
+LATER_PATCHES = {('BodyMerge', 'MergePrefix'), ('NativeSalePath', 'DeferRefillWhileSelling'), ('NativeSalePath', 'DecidedPrice'), ('NativeSalePath', 'BoothAlreadyDirty'),
                  ('NativeSaveHandOff', 'CompressPrefix'), ('NativeSaveHandOff', 'SavePrefix'), ('NativeSaveHandOff', 'SavePostfix')}
 LATER_MESSAGES = {('PopulationRuntime', 'OnDestroy'), ('PopulationRuntime', 'LateUpdate'), ('PopulationRuntime', 'OnApplicationQuit')}
 SECTION_2_MESSAGES = {('PopulationRuntime', 'Update'), ('PopulationRuntime', 'OnGUI'),
@@ -210,7 +210,7 @@ class CheckScopesTests(unittest.TestCase):
 
     def test_method_info_field_target(self):
         rows = [r for r in check_scopes.scan(REPO)[1]['patches'] if r[2] in ('NativeSalePath', 'BodyMerge')]
-        self.assertEqual({r[4] for r in rows}, {'ReStockingHelper.RefillSingleItemWithLimit', 'CitizenData.IsPriceAcceptable', 'SkinnedMeshCombiner.DoCombineMeshs_OneMeshPerMaterial'})
+        self.assertEqual({r[4] for r in rows}, {'ReStockingHelper.RefillSingleItemWithLimit', 'CitizenData.IsPriceAcceptable', 'NightclubBusinessSimulator.AddDirtToDJBoothsInUse', 'SkinnedMeshCombiner.DoCombineMeshs_OneMeshPerMaterial'})
         with SourceCopy() as src:
             src.edit('Runtime/NativeSalePath.cs', 'refill ??= AccessTools.Method(typeof(ReStockingHelper), "RefillSingleItemWithLimit"',
                      'refill ??= AccessTools.Method(typeof(ReStockingHelper), "TryAddStockAmount"')
