@@ -28,10 +28,10 @@ public sealed class ConnectedShopsTests
     private static string Key(string shop, long minute) => new PurchaseRequest("p" + minute, shop, PurchaseIntention.Need("n"), Money.Zero, minute).Key;
 
     [Fact]
-    public void OnlyGroceriesAndLiquorAreConnected()
+    public void OnlySelfServiceShopsAreConnected()
     {
         foreach (var profile in ShoppingRules.Profiles)
-            Assert.Equal(profile.Type is ShoppingRules.Supermarket or ShoppingRules.FruitAndVegetables or ShoppingRules.Liquor,
+            Assert.Equal(profile.Kind == PlaceKind.Shop && profile.Type != ShoppingRules.Hairdresser,
                 ConnectedShops.Connects(profile.Type, PurchaseFamily.SelfService));
         Assert.False(ConnectedShops.Connects(ShoppingRules.Supermarket, PurchaseFamily.FullService));
         Assert.False(ConnectedShops.Connects(null, PurchaseFamily.SelfService));
@@ -72,14 +72,48 @@ public sealed class ConnectedShopsTests
     public void ResidentsSkipOwnedShopsTheGameStillRunsAndShopsThatCannotSell()
     {
         var market = new Market();
-        market.Connected.Add("own"); market.Native.Add("clothes");
-        var places = new[] { Shop("own", ShoppingRules.Supermarket), Shop("clothes", ShoppingRules.Clothing), Shop("rival", ShoppingRules.Clothing) };
+        market.Connected.Add("own"); market.Native.Add("salon");
+        var places = new[] { Shop("own", ShoppingRules.Supermarket), Shop("salon", ShoppingRules.Hairdresser), Shop("rival", ShoppingRules.Hairdresser) };
         var view = new ShoppingMarket(places, market, 80, 1);
         Assert.True(view.Find("own")!.Served);
-        Assert.Null(view.Find("clothes"));
+        Assert.Null(view.Find("salon"));
         Assert.False(view.Find("rival")!.Served);
         market.Goods = Array.Empty<ShopOffer>();
         Assert.Null(new ShoppingMarket(places, market, 80, 1).Find("own"));
+    }
+
+    private static ShopOffer Item(string id, int cents, double fit = 1, double ratio = 1)
+        => new(id, Money.FromCents((long)(cents * ratio)), Money.FromCents(cents), 100, fit: fit);
+
+    [Fact]
+    public void PeopleComeForThePhoneAndSometimesAddASoda()
+    {
+        var phones = ShoppingRules.For(ShoppingRules.Electronics)!;
+        var shelf = new[] { Item("phone", 79900), Item("soda", 300, .75), Item("odd", 100, .025) };
+        int sodas = 0;
+        for (int n = 0; n < 1000; n++)
+        {
+            var basket = ShoppingRules.Basket(phones, shelf, "p" + n, 0, false, Money.FromCents(1000000), 1, 7);
+            Assert.Equal("phone", basket[0].ItemId);
+            Assert.InRange(basket.Count, 1, 2);
+            if (basket.Count == 2 && basket[1].ItemId == "soda") sodas++;
+        }
+        Assert.InRange(sodas, 80, 220);
+        Assert.Empty(ShoppingRules.Basket(phones, new[] { Item("soda", 300, .75) }, "p", 0, false, Money.FromCents(1000000), 1, 7));
+    }
+
+    [Fact]
+    public void ClothingStoresCountAsLuxuryOnlyWithADearRange()
+    {
+        bool Luxury(string type, params ShopOffer[] goods)
+        {
+            var market = new Market { Goods = goods }; market.Connected.Add("own");
+            return new ShoppingMarket(new[] { Shop("own", type) }, market, 80, 1).Find("own")!.Luxury;
+        }
+        Assert.True(Luxury(ShoppingRules.Clothing, Item("fine", 12200)));
+        Assert.False(Luxury(ShoppingRules.Clothing, Item("fine", 12200), Item("plain", 5500)));
+        Assert.False(Luxury(ShoppingRules.Clothing, Item("plain", 5500), Item("diamond", 127000, .15)));
+        Assert.False(Luxury(ShoppingRules.Electronics, Item("phone", 99900)));
     }
 
     [Fact]

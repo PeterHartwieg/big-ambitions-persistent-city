@@ -5,7 +5,8 @@ namespace PersistentCity.Core
 {
     public static class ConnectedShops
     {
-        private static readonly string[] Rows = { ShoppingRules.Supermarket, ShoppingRules.FruitAndVegetables, ShoppingRules.Liquor };
+        private static readonly string[] Rows = { ShoppingRules.Supermarket, ShoppingRules.FruitAndVegetables, ShoppingRules.Liquor,
+            ShoppingRules.Clothing, ShoppingRules.Electronics, ShoppingRules.Jewelry, ShoppingRules.Gifts, ShoppingRules.Florist, ShoppingRules.Books };
         public static IReadOnlyList<string> Types => Rows;
 
         public static bool Connects(string? type, PurchaseFamily family) => family == PurchaseFamily.SelfService && type != null && Array.IndexOf(Rows, type) >= 0;

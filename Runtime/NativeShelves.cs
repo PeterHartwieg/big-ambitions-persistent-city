@@ -32,6 +32,8 @@ namespace PersistentCity.Runtime
                 units.TryGetValue(stock.itemName, out int have); units[stock.itemName] = have + stock.amount;
             }
             if (!containers || !checkout) return Array.Empty<ShopOffer>();
+            var fits = new Dictionary<string, float>(StringComparer.Ordinal);
+            if (type.businessProducts != null) foreach (var product in type.businessProducts) if (product?.itemName != null) fits[product.itemName] = product.impact;
             var offers = new List<ShopOffer>(units.Count);
             foreach (var pair in units)
             {
@@ -39,7 +41,7 @@ namespace PersistentCity.Runtime
                 if (item == null || item.requiresWeighing && !scales) continue;
                 if (Money.TryFromNative(ItemHelper.GetPrice(pair.Key, reg), out var price) && price > Money.Zero
                     && Money.TryFromNative(ItemHelper.GetDefaultMarketPrice(pair.Key), out var normal) && normal > Money.Zero)
-                    offers.Add(new ShopOffer(pair.Key, price, normal, pair.Value));
+                    offers.Add(new ShopOffer(pair.Key, price, normal, pair.Value, fit: fits.TryGetValue(pair.Key, out float fit) ? fit : BusinessProduct.ImpactForUnrelatedProducts));
             }
             return offers;
         }
