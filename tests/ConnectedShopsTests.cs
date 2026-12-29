@@ -28,13 +28,31 @@ public sealed class ConnectedShopsTests
     private static string Key(string shop, long minute) => new PurchaseRequest("p" + minute, shop, PurchaseIntention.Need("n"), Money.Zero, minute).Key;
 
     [Fact]
-    public void OnlySelfServiceShopsAreConnected()
+    public void EveryCustomerTypeIsConnectedThroughItsOwnKindOfCheckout()
     {
+        PurchaseFamily Family(string type) => type switch
+        {
+            ShoppingRules.Hairdresser => PurchaseFamily.Hairdresser, ShoppingRules.Gym => PurchaseFamily.Gym, ShoppingRules.Nightclub => PurchaseFamily.Nightclub,
+            ShoppingRules.Cinema or ShoppingRules.Theater => PurchaseFamily.CinemaTheater, _ => PurchaseFamily.SelfService,
+        };
         foreach (var profile in ShoppingRules.Profiles)
-            Assert.Equal(profile.Kind == PlaceKind.Shop && profile.Type != ShoppingRules.Hairdresser,
-                ConnectedShops.Connects(profile.Type, PurchaseFamily.SelfService));
-        Assert.False(ConnectedShops.Connects(ShoppingRules.Supermarket, PurchaseFamily.FullService));
+            foreach (PurchaseFamily family in Enum.GetValues(typeof(PurchaseFamily)))
+                Assert.Equal(family == Family(profile.Type), ConnectedShops.Connects(profile.Type, family));
         Assert.False(ConnectedShops.Connects(null, PurchaseFamily.SelfService));
+    }
+
+    [Fact]
+    public void AHaircutIsTheReasonToComeAndShampooOnlyAnExtra()
+    {
+        var hair = ShoppingRules.For(ShoppingRules.Hairdresser)!;
+        double fit = ConnectedShops.Fit(PurchaseFamily.Hairdresser, 1);
+        var menu = new[] { new ShopOffer("cut", Money.FromCents(8000), Money.FromCents(8000), 1), new ShopOffer("wash", Money.FromCents(6000), Money.FromCents(6000), 1), Item("bottle", 1900, fit) };
+        for (int n = 0; n < 300; n++)
+        {
+            var basket = ShoppingRules.Basket(hair, menu, "p" + n, 0, false, Money.FromCents(1000000), 1, 7);
+            Assert.NotEqual("bottle", basket[0].ItemId);
+        }
+        Assert.Equal(1, ConnectedShops.Fit(PurchaseFamily.CinemaTheater, 1));
     }
 
     [Fact]

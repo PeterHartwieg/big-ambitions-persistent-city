@@ -132,6 +132,19 @@ public sealed class ShoppingRulesTests
     }
 
     [Fact]
+    public void AreasFindTheirDistrictUnderAnotherModsName()
+    {
+        Place At(string id, string district) { var place = Shop(id, ShoppingRules.Gifts, 0); place.District = district; return place; }
+        var areas = VisitorAreas.Manhattan().In(new[] { At("a", "reallife_neighborhood_uptown"), At("b", "ba:neighborhood_midtown"), At("c", "reallife_neighborhood_midtown") });
+        var names = areas.Areas.Select(a => a.District).ToArray();
+        Assert.Contains("reallife_neighborhood_uptown", names);
+        Assert.DoesNotContain("ba:neighborhood_uptown", names);
+        Assert.Contains("ba:neighborhood_midtown", names);
+        Assert.DoesNotContain("reallife_neighborhood_midtown", names);
+        Assert.Equal((4000L, 2000L), (areas.Commuters, areas.Tourists));
+    }
+
+    [Fact]
     public void HigherIncomesGetMoreAndTheLowestIncomesStayAsTheyAre()
     {
         var spending = new CitySpending();
