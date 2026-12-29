@@ -14,6 +14,11 @@ namespace PersistentCity.Core
         IFoodProductPolicy ProductPolicy { get; }
     }
 
+    public interface IFoodNormalPrices
+    {
+        Money? NormalPrice(string productId);
+    }
+
     public sealed class FoodProductPolicy : IFoodProductPolicy
     {
         public static readonly FoodProductPolicy OriginalThree = new FoodProductPolicy(FoodProductMetadataResolver.Empty, null);

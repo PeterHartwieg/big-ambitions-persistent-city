@@ -46,6 +46,31 @@ public sealed class BalanceHarnessTests
     }
 
     [Fact]
+    public void NobodyPaysFiveTimesTheNormalPrice()
+    {
+        var plan = new Plan { Days = 2, WarmupDays = 0, Seeds = new() { 0 }, Variants = { new Variant { Name = "5x", OwnPricePercent = 500 } } };
+        var results = BalanceSweep.Run(City(), Config, plan, 2);
+        Assert.True(results.Single(r => r.Name == BalanceSweep.BaseName).Mean["OwnRevenuePerDay"] > 0);
+        Assert.Equal(0, results.Single(r => r.Name == "5x").Mean["OwnRevenuePerDay"]);
+    }
+
+    [Fact]
+    public void AnOverpricedExtraIsLeftOffTheTicket()
+    {
+        var city = City();
+        double ExtrasPerDay(int donutCents)
+        {
+            var shops = city.Shops.Select(s => s.Copy()).ToList();
+            foreach (var shop in shops) shop.PricesCents = new() { [FoodProducts.Burger] = 1250, ["ba:itemname_donut"] = donutCents };
+            var metrics = Run(BalanceCity.Create(Small, shops), 0, 2).Metrics;
+            Assert.True(metrics["OwnMealsPerDay"] > 0);
+            return metrics["OwnItemsPerDay"] - metrics["OwnMealsPerDay"];
+        }
+        Assert.True(ExtrasPerDay(380) > 0);
+        Assert.Equal(0, ExtrasPerDay(760));
+    }
+
+    [Fact]
     public void ASavedCityReplaysItsOwnLaterDaysExactly()
     {
         var origin = City();

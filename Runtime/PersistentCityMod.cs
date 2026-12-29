@@ -151,7 +151,8 @@ namespace PersistentCity.Runtime
             vendorMarket.WorkSpike = (component, ms) => log?.Warn("Vendor mod-work spike >= 30 ms: " + component + "="
                 + ms.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) + " ms");
             AttachVendorDecisionDiagnostics(current);
-            return new FoodMarkets(current.State.Food!, shops, vendorMarket, id => simulation!.FindPlace(id).Position, policy);
+            return new FoodMarkets(current.State.Food!, shops, vendorMarket, id => simulation!.FindPlace(id).Position, policy,
+                name => Money.TryFromNative(Helpers.ItemHelper.GetDefaultMarketPrice(name), out var price) ? price : (Money?)null);
         }
         public object? FoodAwareness(string consumerId, int? day=null) => simulation?.InspectFoodAwareness(consumerId,day);
         public object? RivalMenuDiagnostics => simulation?.DumpRivalMenus();

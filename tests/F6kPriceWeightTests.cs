@@ -59,14 +59,15 @@ public sealed class F6kPriceWeightTests
         }
     }
 
-    [Fact]
-    public void RaisingAnExtremePriceStillCostsRevenue()
+    [Theory]
+    [InlineData('0', 170)] [InlineData('2', 140)] [InlineData('4', 120)]
+    public void ResidentsRefuseADishAboveTheirLimitOverItsNormalPrice(char sensitivity, int percent)
     {
-        var settings = new FoodChoiceSettings();
-        double Revenue(int cents) => cents * FoodChoicePolicy.Weight(new EvaluatedFoodOffer("sole", FoodProducts.Burger,
-            Money.FromCents(cents), 5, 0, 20, 90, null, null, MealKind.Legacy), Neutral, Cap, settings);
-        Assert.True(Revenue(6250) < Revenue(1250));
-        Assert.True(Revenue(12500) < Revenue(6250));
+        var traits = new ResidentTraits { Bands = "222" + sensitivity + "222222" };
+        var normal = Money.FromCents(720);
+        Assert.True(FoodChoicePolicy.Acceptable(Money.FromCents(720 * percent / 100), normal, traits));
+        Assert.False(FoodChoicePolicy.Acceptable(Money.FromCents(720 * percent / 100 + 1), normal, traits));
+        Assert.True(FoodChoicePolicy.Acceptable(Money.FromCents(100000), null, traits));
     }
 
     [Fact]
