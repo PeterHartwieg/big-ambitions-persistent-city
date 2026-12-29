@@ -53,7 +53,8 @@ namespace PersistentCity.Core
 
     public sealed partial class FoodCommerce
     {
-        internal const double CommuteMealLeadMinutes = 45;
+        internal const double CommuteMealLeadMinutes = 60;
+        private const double RideWaitMinutes = 20;
         private const double LeavingSoonMinutes = 60;
         private const string OnwardPrefix = "onward:";
         private static bool Onward(FoodDecisionState d) => d.ContextKey.StartsWith(OnwardPrefix, StringComparison.Ordinal);
@@ -88,7 +89,8 @@ namespace PersistentCity.Core
             double ahead = Position.Distance(city.FindPlace(shopId).Position, next), walk = ahead / pace, whole = Position.Distance(from, next);
             if (stop.PlaceId != person.HomeId || whole <= .01 || !city.CommutingNext(person, stop.DepartureAt)) return walk;
             double commute = person.CommutePreparation.TravelMinutes;
-            return Math.Max(commute * ahead / whole, Math.Min(walk, commute));
+            double ride = Math.Max(commute, commute * ahead / whole) + RideWaitMinutes;
+            return commute < .95 * whole / pace ? Math.Min(walk, ride) : walk;
         }
 
         internal static double DetourMinutes(Position from, Position shop, Position next, double walked)
