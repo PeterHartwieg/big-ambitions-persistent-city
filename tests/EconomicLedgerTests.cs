@@ -82,8 +82,8 @@ public sealed class EconomicLedgerTests
         AssertRoundTrip(state);
     }
     [Theory]
-    [InlineData(5150, "515602617768c104356842e868a8c10f9ce99dfa3deabab6f9b2bef552b31b32", 180546)]
-    [InlineData(9217, "ae40b4e64d941a98b70f24c7fcb30560d19e8f4a25eefea18b1797cc55fb5cfe", 180510)]
+    [InlineData(5150, "965af5c0aa6c4ee4cd74927da1bfbb593349f8fe518a5e08a2623b7a47276409", 180736)]
+    [InlineData(9217, "e95dc76366d8e4046d624413d80f24245fb085f2d9b616a4dacf21fabb6becdb", 180700)]
     public void PopulatedWriterGoldensAndEveryNewFieldRoundTrips(int seed, string pin, int length)
     {
         var state = Fresh(seed); Populate(state);

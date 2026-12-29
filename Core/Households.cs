@@ -6,9 +6,9 @@ namespace PersistentCity.Core
 {
     public sealed class Household
     {
-        public Household(string homeId, IReadOnlyList<CitizenState> members)
+        public Household(string homeId, IReadOnlyList<CitizenState> members, string? key = null)
         {
-            HomeId = homeId ?? throw new ArgumentNullException(nameof(homeId));
+            HomeId = homeId ?? throw new ArgumentNullException(nameof(homeId)); Key = key ?? homeId;
             var copy = new List<CitizenState>(members ?? throw new ArgumentNullException(nameof(members)));
             foreach (var member in copy)
                 if (member == null || member.IsVisitor || member.HomeId != homeId) throw new ArgumentException("A household holds the residents of its own home.", nameof(members));
@@ -16,6 +16,7 @@ namespace PersistentCity.Core
             Members = copy;
         }
         public string HomeId { get; }
+        public string Key { get; }
         public IReadOnlyList<CitizenState> Members { get; }
     }
 
@@ -29,6 +30,26 @@ namespace PersistentCity.Core
             for (int i = 0; i < Invited.Count; i++) if (string.Equals(Invited[i], personId, StringComparison.Ordinal)) return true;
             return false;
         }
+    }
+
+    public static class Neighbours
+    {
+        public static List<List<T>> Split<T>(Place? home, List<T> residents) where T : IPersonView
+        {
+            var households = new List<List<T>>();
+            int largest = home == null ? residents.Count : HousingPolicy.LargestHousehold(home);
+            if (residents.Count <= 1 || home == null || home.Capacity < 2 * largest) { households.Add(residents); return households; }
+            residents.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+            for (int next = 0; next < residents.Count;)
+            {
+                int size = 1 + (int)(StableRandom.Finish(StableRandom.Append(StableRandom.Append(StableRandom.Begin(0), residents[next].Id), ":household-size")) % (uint)largest);
+                size = Math.Min(size, residents.Count - next);
+                households.Add(residents.GetRange(next, size)); next += size;
+            }
+            return households;
+        }
+
+        public static string Key(string homeId, int apartment) => apartment == 0 ? homeId : homeId + "#" + apartment.ToString(CultureInfo.InvariantCulture);
     }
 
     public enum OutingOutcome { None, Pending, Held, Cancelled }
@@ -45,11 +66,11 @@ namespace PersistentCity.Core
             if (household == null || catalogue == null || places == null || household.Members.Count < 2 || day < 0) return null;
             if (!places.TryGetValue(household.HomeId, out var home)) return null;
             bool weekend = DayPlanner.Weekend(day);
-            uint draw = StableRandom.Finish(StableRandom.AppendDecimal(StableRandom.Append(StableRandom.Append(StableRandom.Begin(citySeed), household.HomeId), ":outing:"), day));
+            uint draw = StableRandom.Finish(StableRandom.AppendDecimal(StableRandom.Append(StableRandom.Append(StableRandom.Begin(citySeed), household.Key), ":outing:"), day));
             if (draw % 100 >= (uint)(weekend ? WeekendPercent : EveningPercent)) return null;
             double start = day * 1440.0 + (weekend ? WeekendStartMinute : EveningStartMinute) + draw / 100 % DayPlanner.OwnMinuteSpread;
             double latest = start + GraceMinutes, ends = start + (weekend ? WeekendMinutes : EveningMinutes);
-            string key = household.HomeId + ":outing-venue:" + day.ToString(CultureInfo.InvariantCulture);
+            string key = household.Key + ":outing-venue:" + day.ToString(CultureInfo.InvariantCulture);
             string venue = DestinationChoice.Choose(catalogue, home, PlaceKind.Leisure, key, citySeed,
                 p => DailyRoutine.Open(p, start) && DailyRoutine.Open(p, latest));
             if (venue.Length == 0) return null;
@@ -97,7 +118,7 @@ namespace PersistentCity.Core
 
     public sealed partial class CitySimulator
     {
-        private readonly Dictionary<string, List<CitizenState>> householdMembers = new Dictionary<string, List<CitizenState>>(StringComparer.Ordinal);
+        private readonly Dictionary<string, (string Key, List<CitizenState> Members)> householdMembers = new Dictionary<string, (string Key, List<CitizenState> Members)>(StringComparer.Ordinal);
         private int householdDay = int.MinValue, householdCitizens = -1;
         private Func<CitizenState, Household?>? householdLookup;
 
@@ -112,15 +133,26 @@ namespace PersistentCity.Core
             if (day != householdDay || State.Citizens.Count != householdCitizens)
             {
                 householdMembers.Clear();
+                var buildings = new Dictionary<string, List<CitizenState>>(StringComparer.Ordinal);
                 foreach (var citizen in State.Citizens)
                 {
                     if (citizen.IsVisitor || citizen.HomeId.Length == 0) continue;
-                    if (!householdMembers.TryGetValue(citizen.HomeId, out var list)) householdMembers.Add(citizen.HomeId, list = new List<CitizenState>(2));
+                    if (!buildings.TryGetValue(citizen.HomeId, out var list)) buildings.Add(citizen.HomeId, list = new List<CitizenState>(2));
                     list.Add(citizen);
+                }
+                foreach (var building in buildings)
+                {
+                    int apartment = 0;
+                    foreach (var household in Neighbours.Split(places.TryGetValue(building.Key, out var home) ? home : null, building.Value))
+                    {
+                        string key = Neighbours.Key(building.Key, apartment++);
+                        foreach (var member in household) householdMembers[member.Identity.Id] = (key, household);
+                    }
                 }
                 householdDay = day; householdCitizens = State.Citizens.Count;
             }
-            if (!householdMembers.TryGetValue(person.HomeId, out var members) || members.Count < 2) return null;
+            if (!householdMembers.TryGetValue(person.Identity.Id, out var entry) || entry.Members.Count < 2) return null;
+            var members = entry.Members;
             var current = new List<CitizenState>(members.Count);
             bool found = false;
             foreach (var member in members)
@@ -129,7 +161,7 @@ namespace PersistentCity.Core
                 found |= self;
                 if (self || member.HomeId == person.HomeId) current.Add(self ? person : member);
             }
-            return found && current.Count >= 2 ? new Household(person.HomeId, current) : null;
+            return found && current.Count >= 2 ? new Household(person.HomeId, current, entry.Key) : null;
         }
     }
 }

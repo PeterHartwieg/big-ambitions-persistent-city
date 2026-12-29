@@ -74,11 +74,11 @@ namespace PersistentCity.Core
             => CreatePopulation(identities, places, populationKey, rloVersion, seed, minute, false);
 
         public static CityState CreateFromHousing(IEnumerable<CitizenIdentity> identities, IEnumerable<Place> places,
-            string populationKey, string rloVersion, int seed, double minute)
-            => CreatePopulation(identities, places, populationKey, rloVersion, seed, minute, true);
+            string populationKey, string rloVersion, int seed, double minute, int residentTotal = CityBalance.CityResidentTotal)
+            => CreatePopulation(identities, places, populationKey, rloVersion, seed, minute, true, residentTotal);
 
         private static CityState CreatePopulation(IEnumerable<CitizenIdentity> identities, IEnumerable<Place> places,
-            string populationKey, string rloVersion, int seed, double minute, bool useHousing)
+            string populationKey, string rloVersion, int seed, double minute, bool useHousing, int residentTotal = CityBalance.CityResidentTotal)
         {
             if (!Position.Finite(minute) || minute < 0 || minute > 1e9) throw new ArgumentOutOfRangeException(nameof(minute));
             if (string.IsNullOrWhiteSpace(populationKey)) throw new ArgumentException("A population key is required.");
@@ -92,7 +92,7 @@ namespace PersistentCity.Core
                 || !Enum.IsDefined(typeof(Persona), p.Persona)) || people.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != people.Count)
                 throw new ArgumentException("Citizens must have unique, nonempty identities and known personas.");
             long beds = city.Places.Where(p => p.Kind == PlaceKind.Home).Sum(p => (long)p.Capacity);
-            int target = useHousing ? HousingPolicy.CityTarget(beds) : people.Count;
+            int target = useHousing ? HousingPolicy.CityTarget(beds, residentTotal) : people.Count;
             if (beds < target) throw new InvalidOperationException("The catalogue has insufficient residential capacity; no population was created.");
             city.SourceIdentities = people.Select(CloneIdentity).ToList();
             city.PopulationTarget = target;
@@ -117,6 +117,13 @@ namespace PersistentCity.Core
             int target = beds <= 1 && city.Citizens.Count > 0 ? city.Citizens.Count : HousingPolicy.Target(beds);
             AppendResidents(city, target, Assignments(city));
             city.PopulationTarget = Math.Max(city.Citizens.Count, target);
+        }
+
+        public static void GrowTo(CityState city, int residents)
+        {
+            if (residents > HousingPolicy.MaximumResidents) throw new ArgumentOutOfRangeException(nameof(residents));
+            AppendResidents(city, residents, Assignments(city));
+            city.PopulationTarget = Math.Max(city.PopulationTarget, city.Citizens.Count);
         }
 
         private static void AppendResidents(CityState city, int target, Dictionary<string, int> used)
@@ -152,9 +159,14 @@ namespace PersistentCity.Core
         internal static CitizenState CreateResident(CityState city, CitizenIdentity identity, double minute, Dictionary<string, int> used)
         {
             uint homeKey = StableRandom.Append(StableRandom.Append(StableRandom.Begin(city.Seed), identity.Id), ":home:");
-            var home = city.Places.Where(p => p.Kind == PlaceKind.Home && Used(used, p.Id) < p.Capacity)
-                .OrderBy(p => p.District == identity.District ? 0 : 1)
-                .ThenBy(p => StableRandom.Finish(StableRandom.Append(homeKey, p.Id))).ThenBy(p => p.Id, StringComparer.Ordinal).FirstOrDefault();
+            Place? home = null; double homeScore = double.PositiveInfinity;
+            foreach (var place in city.Places)
+            {
+                if (place.Kind != PlaceKind.Home || Used(used, place.Id) >= place.Capacity) continue;
+                double score = -Math.Log((StableRandom.Finish(StableRandom.Append(homeKey, place.Id)) + 1.0) / (uint.MaxValue + 2.0)) / place.Capacity;
+                if (home != null && (score > homeScore || score == homeScore && string.CompareOrdinal(place.Id, home.Id) >= 0)) continue;
+                home = place; homeScore = score;
+            }
             if (home == null) throw new InvalidOperationException("No residential vacancy is available for the new resident.");
             string day = identity.Persona == Persona.Retiree ? "" : DestinationChoice.Choose(city.Places, home,
                 identity.Persona == Persona.Student ? PlaceKind.Study : PlaceKind.Work, identity.Id + ":day", city.Seed,

@@ -134,7 +134,7 @@ namespace PersistentCity.Core
             insight.WorkRole = day == null ? person.DayPlaceId.Length > 0 ? "Work or study location unknown"
                 : person.Identity.Persona == Persona.Retiree ? "Retired" : "No regular workplace"
                 : day.Kind == PlaceKind.Study ? "Studies at" : "Works at";
-            insight.HouseholdSize = CountHousehold(city, person);
+            insight.HouseholdSize = CountHousehold(city, person, Find(findPlace, person.HomeId));
             insight.PersonWords = DescribePerson(person, insight.HouseholdSize, day);
             insight.Personality = DescribePersonality(person, meal, productName);
             var mealToday = meal != null && meal.HostSlot == 0 && meal.ResidentId == person.Identity.Id ? meal : null;
@@ -219,13 +219,15 @@ namespace PersistentCity.Core
             }
         }
 
-        private static int CountHousehold(ICityView city, CitizenState person)
+        private static int CountHousehold(ICityView city, CitizenState person, Place? home)
         {
             if (person.HomeId.Length == 0) return 0;
-            int members = 0;
+            var neighbours = new List<IPersonView>();
             var residents = city.ResidentList;
-            for (int i = 0; i < residents.Count; i++) if (residents[i].HomeId == person.HomeId) members++;
-            return members;
+            for (int i = 0; i < residents.Count; i++) if (residents[i].HomeId == person.HomeId) neighbours.Add(residents[i]);
+            foreach (var household in Neighbours.Split(home, neighbours))
+                foreach (var member in household) if (member.Id == person.Identity.Id) return household.Count;
+            return 0;
         }
 
         private static string DescribePerson(CitizenState person, int household, Place? day)

@@ -76,7 +76,7 @@ public sealed class ClockRateFoodSalesTests
         places.Add(new Place { Id = "study:0", Name = "School", Kind = PlaceKind.Study, Capacity = 200, Position = new(150, 0, 150) });
         places.Add(new Place { Id = "leisure:0", Name = "Park", Kind = PlaceKind.Leisure, Capacity = 200, Position = new(-150, 0, 150) });
         places.Add(new Place { Id = "shop:owned", Name = "FT RLO 13d Food v1", Kind = PlaceKind.Shop, Capacity = 40, Position = new(0, 0, 0) });
-        var state = Population.CreateFromHousing(identities, places, "clock-rate-food", "0.40.4", 1613, Eight);
+        var state = Population.CreateFromHousing(identities, places, "clock-rate-food", "0.40.4", 1613, Eight, Gr5AllocationMeasure.Residents);
         state.Food = new FoodCommerceState { MealRhythmVersion = MealRhythm.PolicyVersion, HouseholdFinanceVersion = HouseholdFinance.PolicyVersion,
             RepresentationFactor = 1,
             Shops = new() { new FoodScope { PlaceId = "shop:owned", BusinessId = OwnedShop.Id, ProductId = FoodProducts.Croissant } } };
@@ -119,7 +119,7 @@ public sealed class ClockRateFoodSalesTests
     public void RigScaleFixtureMatchesTheRigPopulation()
     {
         var (city, _, _) = RigScale();
-        Assert.Equal(CityBalance.CityResidentTotal, city.State.Citizens.Count);
+        Assert.Equal(Gr5AllocationMeasure.Residents, city.State.Citizens.Count);
     }
 
     [Fact]

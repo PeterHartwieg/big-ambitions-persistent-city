@@ -435,8 +435,9 @@ public sealed class Gr5RepeatedRetimeLeakTests
             Assert.False(final[2] > 0 && final[1] > final[0] && final[2] > final[1], name + " gap rose at each of the final three retime cycles: " + string.Join(", ", gaps));
             Assert.True(gaps[cycles + 1] <= Math.Max(0, gaps.Take(cycles + 1).Max()), "drained " + name + " gap " + gaps[cycles + 1] + " is above every earlier read: " + string.Join(", ", gaps));
         }
-        long fragmentGrowth = retimedReads[cycles].JourneyFragmentBytes - retimedReads[cycles - 2].JourneyFragmentBytes;
-        Assert.True(stringBytes[cycles] - stringBytes[cycles - 2] < 1024 + Math.Max(0, fragmentGrowth), "String outside caches bytes gap grew over the final three retime cycles by more than the " + fragmentGrowth + " B of retime fragments added to live journeys: " + string.Join(", ", stringBytes));
+        long HeldByJourneys(int cycle) => retimedReads[cycle].JourneyEdgeTagBytes - controlReads![cycle].JourneyEdgeTagBytes;
+        long journeyGrowth = HeldByJourneys(cycles) - HeldByJourneys(cycles - 2);
+        Assert.True(stringBytes[cycles] - stringBytes[cycles - 2] < 1024 + Math.Max(0, journeyGrowth), "String outside caches bytes gap grew over the final three retime cycles by more than the " + journeyGrowth + " B of road service strings added to live journeys: " + string.Join(", ", stringBytes));
         Assert.True(stringBytes[cycles + 1] <= Math.Max(0, stringBytes.Take(cycles + 1).Max()), "drained String outside caches bytes gap is above every earlier read: " + string.Join(", ", stringBytes));
         Assert.All(retimedReads, r => Assert.True(r.JourneyFragments <= r.CarJourneyLegs, "retime fragments " + r.JourneyFragments + " exceed the " + r.CarJourneyLegs + " car legs in current journeys"));
         Assert.All(controlReads, c => Assert.Equal(0, c.JourneyFragments));

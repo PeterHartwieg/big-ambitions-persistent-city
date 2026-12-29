@@ -110,7 +110,7 @@ namespace PersistentCity.Core
         {
             var item = DayPlanExecutor.OptionalItem(person, activity, endsAt);
             return item?.Kind == PlanItemKind.Outing
-                ? StableRandom.Append(StableRandom.Append(StableRandom.Append(StableRandom.Begin(State.Seed), person.HomeId), ":outing-rain:"),
+                ? StableRandom.Append(StableRandom.Append(StableRandom.Append(StableRandom.Begin(State.Seed), HouseholdOf(person)?.Key ?? person.HomeId), ":outing-rain:"),
                     endsAt.ToString("R", CultureInfo.InvariantCulture))
                 : OptionalKeyState(person.Identity.Id, activity, endsAt, State.Seed);
         }

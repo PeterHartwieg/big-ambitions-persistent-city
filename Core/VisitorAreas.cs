@@ -27,15 +27,15 @@ namespace PersistentCity.Core
 
         public static VisitorAreas Manhattan() => new VisitorAreas(new[]
         {
-            new VisitorArea("ba:neighborhood_midtown", 850, 800),
-            new VisitorArea("ba:neighborhood_murrayhill", 550, 100),
-            new VisitorArea("ba:neighborhood_lowermanhattan", 500, 350),
-            new VisitorArea("ba:neighborhood_garmentdistrict", 500, 150),
-            new VisitorArea("ba:neighborhood_industrycity", 500, 100),
-            new VisitorArea("ba:neighborhood_uptown", 500, 100),
-            new VisitorArea("ba:neighborhood_hellskitchen", 300, 250),
+            new VisitorArea("ba:neighborhood_midtown", 850, 1080),
+            new VisitorArea("ba:neighborhood_murrayhill", 550, 135),
+            new VisitorArea("ba:neighborhood_lowermanhattan", 500, 470),
+            new VisitorArea("ba:neighborhood_garmentdistrict", 500, 205),
+            new VisitorArea("ba:neighborhood_industrycity", 500, 135),
+            new VisitorArea("ba:neighborhood_uptown", 500, 135),
+            new VisitorArea("ba:neighborhood_hellskitchen", 300, 340),
             new VisitorArea("ba:neighborhood_cedarheights", 300, 0),
-            new VisitorArea("ba:neighborhood_thehamptons", 0, 150),
+            new VisitorArea("ba:neighborhood_thehamptons", 0, 200),
         });
 
         public VisitorAreas(IEnumerable<VisitorArea> areas, int weekendPercent = 125, int maximumPercent = 150, int reactionDays = 14)
