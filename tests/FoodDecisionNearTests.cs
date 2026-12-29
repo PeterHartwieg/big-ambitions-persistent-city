@@ -9,7 +9,6 @@ using Xunit.Abstractions;
 
 namespace PersistentCity.Tests;
 
-[Collection(StreetFoodHooks.Collection)]
 public sealed class FoodDecisionNearTests
 {
     private readonly ITestOutputHelper output;

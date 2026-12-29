@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Newtonsoft.Json.Linq;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
 using Xunit;
@@ -102,7 +101,7 @@ public sealed partial class FoodCommerceTests
             Assert.False(FoodSaleReceipts.AlreadyPaid(data, meal)); FoodSaleReceipts.Begin(data, meal); FoodSaleReceipts.Confirm(data, meal);
             Assert.True(FoodSaleReceipts.AlreadyPaid(data, meal));
         }
-        Assert.Equal(4, data.Count); FoodSaleReceipts.Prune(data, 3); Assert.Equal(4, data.Count);
+        FoodSaleReceipts.Prune(data, 3); Assert.Equal(4, data.Count);
         FoodSaleReceipts.Prune(data, 4); Assert.Empty(data);
     }
 

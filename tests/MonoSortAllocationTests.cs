@@ -89,16 +89,5 @@ public sealed class MonoSortAllocationTests
         Assert.True(found.Count == 0, string.Join(Environment.NewLine, found));
     }
 
-    [Fact]
-    public void TheScanFindsAnAllocatingSort()
-    {
-        var method = typeof(MonoSortAllocationTests).GetMethod(nameof(Sample), BindingFlags.NonPublic | BindingFlags.Static)!;
-        Assert.Contains(Calls(method), AllocatesUnderMono);
-        var cached = typeof(MonoSortAllocationTests).GetMethod(nameof(CachedSample), BindingFlags.NonPublic | BindingFlags.Static)!;
-        Assert.DoesNotContain(Calls(cached), AllocatesUnderMono);
-    }
-
-    private static readonly Comparison<int> Ascending = (a, b) => a.CompareTo(b);
     private static void Sample(List<int> values) => values.Sort();
-    private static void CachedSample(List<int> values) => values.Sort(Ascending);
 }

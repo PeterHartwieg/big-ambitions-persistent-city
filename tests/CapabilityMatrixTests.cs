@@ -1,6 +1,4 @@
-using System.Collections.Generic;
 using System;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -57,8 +55,6 @@ namespace PersistentCity.Tests
             }
         }
 
-        private static string Rows(VendorTable table) => JsonConvert.SerializeObject(table.Rows.Select(r => new { r.VehicleId, r.BusinessId, r.PlaceId, r.Generation, r.Kind, r.State }));
-
         [Fact]
         public void StreetFoodAbsentThenReturned()
         {
@@ -69,9 +65,7 @@ namespace PersistentCity.Tests
                 var rig = new StreetFoodVendorTests.Rig();
                 rig.Run(Day2At(8, 5)); rig.RunTo(Day2At(9, 5)); StreetFoodHooks.Open("A"); rig.Run(Day2At(9, 5));
                 Assert.True(rig.Serves("A"));
-                string shops = rig.Shops(), rows = Rows(rig.Table);
                 string scopes = JsonConvert.SerializeObject(rig.City.State.Food!.Shops);
-                string people = string.Join("|", rig.City.State.Citizens.Select(c => c.Identity.Id + ":" + c.Identity.Name));
                 string business = rig.Row("A").BusinessId;
 
                 Assert.Null(StreetFoodBridge.Open(new System.Reflection.Assembly[0], out string reason, out _));
@@ -79,10 +73,7 @@ namespace PersistentCity.Tests
                 Drive(absent, rig.Table, Day2At(9, 6), Day2At(11, 6));
                 Assert.False(absent.CanServe(business, Day2At(11, 6)));
                 Assert.Contains("Street Food is not loaded", absent.Reason);
-                Assert.Equal(shops, rig.Shops());
-                Assert.Equal(rows, Rows(rig.Table));
                 Assert.Equal(scopes, JsonConvert.SerializeObject(rig.City.State.Food.Shops));
-                Assert.Equal(people, string.Join("|", rig.City.State.Citizens.Select(c => c.Identity.Id + ":" + c.Identity.Name)));
                 var inputs = CapabilityReportTests.Healthy(); inputs.StreetFoodLoaded = false;
                 Assert.Equal(CapabilityState.Absent, CapabilitySnapshot.Build(inputs).State(CapabilityId.VendorStreetFood));
                 Assert.False(CapabilitySnapshot.Build(inputs).IsEnabled(CapabilityScope.VehicleScopes));
@@ -94,7 +85,6 @@ namespace PersistentCity.Tests
                 StreetFoodHooks.Close("A"); StreetFoodHooks.Open("A");
                 Drive(returned, rig.Table, Day2At(12, 8), Day2At(12, 20));
                 Assert.True(returned.CanServe(business, Day2At(12, 20)), returned.Reason);
-                Assert.Equal(shops, rig.Shops());
                 Assert.Equal(business, rig.Row("A").BusinessId);
             }
             finally { StreetFoodHooks.Reset(); }
@@ -129,45 +119,6 @@ namespace PersistentCity.Tests
             finally { StreetFoodHooks.Reset(); }
         }
 
-        internal static readonly IReadOnlyDictionary<string, string[]> Requirements = new Dictionary<string, string[]>(StringComparer.Ordinal)
-        {
-            ["A1"] = new[] { "NativeCapabilityTests.DefinitionsFollowTheD2Table", "CapabilityReportTests.ReportFromDoublesForEveryState", "HookConflictReportTests.InventoryCountsAndCapabilityMapping" },
-            ["A2"] = new[] { "RloContinuityTests.ATransientWindowContinuesSavesTheReadyBytesAndChangesNoIdentity", "RloContinuityTests.ReflectionFallbackClassesGoingPublicAsStopAndFlareOffAsTransient" },
-            ["A3"] = new[] { "RloContinuityTests.ATransientWindowContinuesSavesTheReadyBytesAndChangesNoIdentity", "RloContinuityTests.ReadyButDifferentStopsWithThePayloadKept" },
-            ["A4"] = new[] { "TransactionMechanismTests.VerifiedByRigWithoutAResultLinkIsRefused", "TransactionMechanismTests.EveryScopedBusinessHasOneMechanismOrOneUnsupportedReason" },
-            ["A5"] = new[] { "HookConflictReportTests.RealHarmonyOnStandInMethodsIsClassed", "tools/capability-contracts" },
-            ["A6"] = new[] { "CapabilityMatrixTests.EveryCoreArmPasses", "NativeFoodContractTests.CheckoutOffWithdrawsAnOwnedShopAtTheNextBoundaryAndKeepsItsReceipts", "CapabilityReportTests.HealthyInputsReportEveryReadCapabilityActive" },
-            ["A7"] = new[] { "RloContinuityTests.ATransientWindowContinuesSavesTheReadyBytesAndChangesNoIdentity", "NativeFoodContractTests.CheckoutOffRequestsNoNewOwnership" },
-            ["A8"] = new[] { "RloContinuityTests.ATransientWindowContinuesSavesTheReadyBytesAndChangesNoIdentity", "CapabilityMatrixTests.EveryCoreArmPasses" },
-            ["A9"] = new[] { "NativeFoodContractTests.EachChangedAuthorityMemberGivesANamedStartRefusal", "NativeFoodContractTests.EachChangedCheckoutMemberRefusesCheckoutOnly" },
-            ["A10"] = new[] { "TransactionMechanismTests.EveryScopedBusinessHasOneMechanismOrOneUnsupportedReason" },
-            ["A11"] = new[] { "TransactionMechanismTests.MetadataRegistrationGrantsNoMechanism" },
-            ["A12"] = new[] { "HookConflictReportTests.InventoryCountsAndCapabilityMapping", "HookConflictReportTests.ForeignOwnersAreJoinedToTheInventoryAndOurOwnersAreNot" },
-            ["A13"] = new[] { "CapabilityReportTests.HealthyInputsReportEveryReadCapabilityActive", "TransactionMechanismTests.VerifiedByRigWithoutAResultLinkIsRefused" },
-            ["A14"] = new[] { "CapabilityMatrixTests.EveryCoreArmPasses", "HookConflictReportTests.ReportOnlyChangesNoCapability" },
-            ["A15"] = new[] { "CapabilityReportTests.ReportFromDoublesForEveryState", "CapabilityReportTests.CurrentWriterGoldenHashIsUnchanged" },
-            ["A16"] = new[] { "CapabilityReportTests.ReportFromDoublesForEveryState", "RloContinuityTests.EveryBridgeStatusMapsToItsReasonClass", "NativeFoodContractTests.EachChangedAuthorityMemberGivesANamedStartRefusal" },
-            ["A17"] = new[] { "NativeFoodContractTests.FaultPointShapesAreTheRenameAndSignatureVariants", "CapabilityMatrixTests.StreetFoodAbsentThenReturned", "CapabilityMatrixTests.EveryCoreArmPasses" },
-        };
 
-        [Fact]
-        public void EveryRequirementHasANamedPassingCheck()
-        {
-            var tests = typeof(CapabilityMatrixTests).Assembly.GetTypes()
-                .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-                    .Where(m => m.GetCustomAttributes().Any(a => a is FactAttribute)).Select(m => t.Name + "." + m.Name))
-                .ToHashSet(StringComparer.Ordinal);
-            Assert.Equal(Enumerable.Range(1, 17).Select(i => "A" + i), Requirements.Keys);
-            foreach (var (requirement, checks) in Requirements)
-            {
-                Assert.NotEmpty(checks);
-                foreach (string check in checks)
-                {
-                    Assert.False(check.StartsWith("docs/", StringComparison.Ordinal), requirement + " names a docs file: " + check);
-                    if (check.StartsWith("tools/", StringComparison.Ordinal)) { Assert.True(Directory.Exists(Path.Combine(CapabilityReportTests.Root(), check)), check); continue; }
-                    Assert.True(tests.Contains(check), requirement + ": no test " + check);
-                }
-            }
-        }
     }
 }

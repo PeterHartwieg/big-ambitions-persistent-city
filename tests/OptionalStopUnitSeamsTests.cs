@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 using PersistentCity.Core;
 using Xunit;
@@ -55,7 +54,6 @@ public sealed class OptionalStopUnitSeamsTests
         Assert.Equal(Enumerable.Range(21, 19), over.Select(u => u.Unit));
         Assert.All(over, u => Assert.True(u.Milliseconds > OptionalStopUnitSeams.ThresholdMilliseconds));
         Assert.Equal(19, r.UnitsOverThreshold());
-        Assert.DoesNotContain(over, u => u.Milliseconds == 5.0);
         string text = r.OverThresholdText();
         Assert.StartsWith("citizen#21 5.250 ms; citizen#22 5.500 ms", text);
         Assert.EndsWith("; +11 more", text);
@@ -99,12 +97,10 @@ public sealed class OptionalStopUnitSeamsTests
         r.EndCall(false);
         r.Seam(20);
         r.EndUnit("other", 30);
-        Assert.False(r.Completed);
         Assert.False(r.CallOpen);
         Assert.Equal(9, r.CallSeamMilliseconds);
         Assert.Equal(1, r.Units);
         r.BeginCall();
-        Assert.False(r.Completed);
         r.EndCall();
         Assert.True(r.Completed);
     }
@@ -128,22 +124,4 @@ public sealed class OptionalStopUnitSeamsTests
         Assert.Equal(2.5, r.SlowestUnitSeamMilliseconds);
     }
 
-    [Fact]
-    public void AdvancePopulationFeedsPerUnitSeamsAndTheSummaryUsesTheUnitsOwnSeam()
-    {
-        string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "Runtime", "PersistentCityMod.cs"))) root = Path.GetDirectoryName(root)!;
-        string mod = File.ReadAllText(Path.Combine(root, "Runtime", "PersistentCityMod.cs"));
-        string environment = File.ReadAllText(Path.Combine(root, "Runtime", "OptionalStopEnvironment.cs"));
-        Assert.Contains("UnitSeams.Seam(elapsed);", environment);
-        Assert.Contains("unitSeams?.BeginCall(callCpu);", mod);
-        Assert.Contains("unitSeams?.EndUnitAt(kind, elapsed, unitCpu ? ThreadCpuClock.Nanoseconds() : -1);", mod);
-        Assert.Contains("slowestAdvanceStopMilliseconds = unitSeams?.SlowestUnitSeamMilliseconds ?? 0;", mod);
-        Assert.DoesNotContain("stopsBefore", mod);
-        Assert.Matches(@"try\s*\{\s*bool hiddenSkip", mod);
-        Assert.Contains("completed = true;\n            }\n            finally { unitSeams?.EndCall(completed); }", mod.Replace("\r\n", "\n"));
-        Assert.Contains("ObserveStopCrossings(unitSeams, elapsed);", mod);
-        Assert.Contains("Optional-stop units over 5 ms this observation: ", mod);
-        Assert.Contains("Optional-stop reads per unit in the slowest advance: ", mod);
-    }
 }

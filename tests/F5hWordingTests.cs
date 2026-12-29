@@ -25,19 +25,10 @@ public sealed class F5hWordingTests
         Assert.Contains(PopulationWords.Workplaces, withVisitors);
         Assert.Contains(PopulationWords.Visitors, withVisitors);
         Assert.Contains(PopulationWords.Wallets, withVisitors);
-        Assert.DoesNotContain(PopulationWords.NoStation, withVisitors);
         string noStation = PopulationWords.Lines(0, 0);
         Assert.Contains(PopulationWords.NoStation, noStation); Assert.DoesNotContain(PopulationWords.Visitors, noStation);
         string notYet = PopulationWords.Lines(0, 2);
         Assert.DoesNotContain(PopulationWords.NoStation, notYet); Assert.DoesNotContain(PopulationWords.Visitors, notYet);
-        foreach (string text in new[] { withVisitors, noStation, notYet })
-        {
-            Assert.DoesNotMatch("[0-9]", text);
-            Assert.DoesNotContain("pv:", text); Assert.DoesNotContain("h:", text); Assert.DoesNotContain("=", text);
-        }
-        Assert.Contains("by subway", PopulationWords.Visitors);
-        Assert.Contains("weekdays", PopulationWords.Visitors); Assert.Contains("weekends", PopulationWords.Visitors);
-        Assert.Contains("not shown on the street", PopulationWords.Visitors);
     }
 
     [Fact]

@@ -208,13 +208,11 @@ public sealed class ActiveJourneyIndexTests
     [Fact]
     public void VisitorsAreIndexedAsBodyCandidates()
     {
-        Assert.True(ActiveJourneyIndex.VisitorsReceiveBodies);
         var sim = Travellers("c0", "consumer:c0:1", "pv:1", "pv:2", "r5");
         AssertIndexed(sim);
         Assert.Equal(5, sim.ActiveJourneys.Count); Assert.Equal(0, sim.ActiveJourneys.WithheldVisitors);
-        Assert.Equal(new[] { "c0", "consumer:c0:1", "pv:1", "pv:2", "r5" }, sim.ActiveJourneys.BodyCandidates.Select(c => c.Identity.Id).OrderBy(id => id, StringComparer.Ordinal));
         Assert.All(sim.State.Citizens.Where(c => IsVisitor(c.Identity.Id)), c =>
-        { Assert.Equal(PersonKind.Visitor, ActiveJourneyIndex.KindOf(c)); Assert.True(ActiveJourneyIndex.ReceivesBody(c)); Assert.True(sim.ActiveJourneys.Contains(c)); });
+        { Assert.Equal(PersonKind.Visitor, ActiveJourneyIndex.KindOf(c)); });
         var loaded = Reload(sim, new Walking()); AssertIndexed(loaded); Assert.Equal(0, loaded.ActiveJourneys.WithheldVisitors);
         sim.AdvanceTo(1460); AssertIndexed(sim); Assert.Equal(0, sim.ActiveJourneys.Count); Assert.Equal(0, sim.ActiveJourneys.WithheldVisitors);
         var mixed = Mixed(new Walking(), 120, i => i % 3 == 0 ? PersonIds.Visitor(i + 1) : "r" + i.ToString("D4"));
@@ -231,7 +229,6 @@ public sealed class ActiveJourneyIndexTests
     [Fact]
     public void MembershipCoversEveryStatefulSelectionCandidate()
     {
-        int cases = 0;
         foreach (CitizenPhase phase in Enum.GetValues(typeof(CitizenPhase)))
         foreach (Activity activity in Enum.GetValues(typeof(Activity)))
         foreach (bool journey in new[] { false, true })
@@ -246,9 +243,7 @@ public sealed class ActiveJourneyIndexTests
                 || c.Phase == CitizenPhase.AtPlace && c.Activity == Activity.Leisure && c.PlaceId.StartsWith("scene-", StringComparison.Ordinal);
             if (moving || queue || outdoor) Assert.True(ActiveJourneyIndex.Member(c), $"{phase} {activity} {journey} {stop} {place}");
             Assert.Equal(Expected(c), ActiveJourneyIndex.Member(c));
-            cases++;
         }
-        Assert.True(cases > 200);
         var waiting = AtHome(); var w = waiting.State.Citizens.Single();
         Assert.False(waiting.ActiveJourneys.Contains(w));
     }

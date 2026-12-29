@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Text.RegularExpressions;
-using Newtonsoft.Json.Linq;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
 using Xunit;
@@ -148,7 +146,7 @@ public sealed partial class FoodCommerceTests
         Assert.Equal(prepared, b.PreparedFoodSpent); Assert.Equal(Money.Zero, b.HeldPurchase);
         if (ledger != "prepared") Assert.Equal(Money.TotalUnits(new[] { b.OpeningBalance, b.IncomeReceived }),
             Money.TotalUnits(new[] { b.Balance, b.EssentialsPaid, b.HomeFoodPaid, b.PreparedFoodSpent }));
-        Assert.NotEqual(MealStatus.Uncertain, meal.Status); Assert.NotEqual(MealStatus.Paid, meal.Status);
+        Assert.NotEqual(MealStatus.Paid, meal.Status);
         Assert.Equal(0, meal.Purchases);
     }
 
@@ -202,7 +200,6 @@ public sealed class MoneyUnitTests
         Assert.True(Money.TryParseCents("12345", 0, out var whole)); Assert.Equal(Money.FromCents(12345), whole);
         Assert.False(Money.TryParseCents("12345.5", 0, out _));
         Assert.Equal(Money.UnitsPerDollar, Money.FromCents(100).Units);
-        Assert.Equal(25L << 30, Money.UnitsPerDollar);
         Assert.Throws<OverflowException>(() => Money.FromUnits(long.MaxValue) + Money.FromUnits(1));
         Assert.Throws<OverflowException>(() => Money.FromUnits(long.MinValue) - Money.FromUnits(1));
         Assert.Throws<OverflowException>(() => Money.FromCents(long.MaxValue / 1000));

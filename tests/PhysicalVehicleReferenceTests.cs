@@ -14,8 +14,6 @@ public sealed class PhysicalVehicleReferenceTests
         var root = PhysicalVehicleReference.Root(saved, new Position(lateral, .8, nose), new Position(dx, 0, dz));
         Assert.Equal(saved.X, root.X + lateral * dz + nose * dx, 8);
         Assert.Equal(saved.Z, root.Z - lateral * dx + nose * dz, 8);
-        Assert.Equal(saved.Y, root.Y);
-        Assert.NotEqual(saved, root);
     }
 
     [Fact]

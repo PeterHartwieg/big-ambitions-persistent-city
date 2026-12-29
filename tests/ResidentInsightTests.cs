@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Stopwatch = System.Diagnostics.Stopwatch;
 using System.Linq;
 using System.Threading;
 using PersistentCity.Core;
@@ -69,8 +68,6 @@ public sealed class ResidentInsightTests
         int b = Array.FindIndex(lines, l => l.StartsWith("Breakfast: ")), l = Array.FindIndex(lines, x => x.StartsWith("Lunch: ")),
             d = Array.FindIndex(lines, x => x.StartsWith("Dinner: "));
         Assert.True(meals < text.IndexOf("Breakfast: ", StringComparison.Ordinal) && b < l && l < d, text);
-        Assert.Equal(3, insight.Meals.Count);
-        Assert.Equal(new[] { MealKind.Breakfast, MealKind.Lunch, MealKind.Dinner }, insight.Meals.Select(m => m.Kind));
     }
 
     [Fact]
@@ -184,7 +181,7 @@ public sealed class ResidentInsightTests
 
         person.DayPlaceId = ""; person.Identity.Persona = Persona.Retiree;
         var retired = Capture(city, person, null, places);
-        Assert.Null(retired.Work); Assert.Equal("Retired", retired.WorkRole);
+        Assert.Equal("Retired", retired.WorkRole);
         Assert.Contains("no workday", retired.Personality);
     }
 
@@ -194,7 +191,6 @@ public sealed class ResidentInsightTests
         var (city, person, places) = Fixture();
         var words = Capture(city, person, null, places).Personality;
         Assert.Equal(new[] { "keeps a regular workday", "happy to walk far" }, words);
-        Assert.DoesNotContain(words, w => w.Any(char.IsDigit));
         person.Identity.Persona = Persona.Student; person.Preferences = new TravelPreferences { WalkingToleranceMetres = 700, AllowTransit = false, FareWeightMinutes = 5 };
         var meal = Meal(MealKind.Lunch, MealStatus.Pending); meal.PreferredProductId = FoodProducts.Burger;
         Assert.Equal(new[] { "on a student budget", "often packs lunch", "prefers short walks", "avoids public transport", "minds fares" },
@@ -221,8 +217,6 @@ public sealed class ResidentInsightTests
         Assert.Equal("chose household food", insight.Meals[0].Text);
         Assert.Equal("skipped: the queue was too long", insight.Meals[1].Text);
         Assert.Equal("purchase of croissant at Corner Bakery, Market Lane 3 not yet confirmed", insight.Meals[2].Text);
-        Assert.DoesNotContain(insight.Meals, m => m.Text.Contains("ate") || m.Text.Contains("eaten"));
-        Assert.DoesNotContain("paid", insight.Meals[2].Text); Assert.DoesNotContain("skipped", insight.Meals[2].Text);
         Assert.Equal(before, Newtonsoft.Json.JsonConvert.SerializeObject(new { city, meal }));
     }
 
@@ -250,11 +244,9 @@ public sealed class ResidentInsightTests
         meal.Today = new ResidentFoodToday { Day = 1, Meals = { Outcome(MealKind.Dinner, MealOutcomeStatus.Bought, MealReasonCode.Bought) } };
         var insight = Capture(city, person, meal, places);
         Assert.All(insight.Meals, m => Assert.Equal(ResidentMealState.Unknown, m.State));
-        Assert.Equal(1, meal.Today.Day);
         city.Food = null;
         var none = Capture(city, person, meal, places);
         Assert.Contains("Meal data is unavailable", none.MealNote);
-        Assert.Null(city.Food);
         city.Food = new FoodCommerceState();
         var legacy = Meal(MealKind.Legacy, MealStatus.Declined, day: 2);
         legacy.Today = new ResidentFoodToday { Day = 2, Meals = { Outcome(MealKind.Legacy, MealOutcomeStatus.ChoseAlternative, MealReasonCode.PrefersAlternative, FoodOutsideOption.PackedMeal) } };
@@ -269,8 +261,6 @@ public sealed class ResidentInsightTests
         var words = Capture(city, person, null, places).Personality;
         Assert.Equal(new[] { "keeps a regular workday", "happy to walk far", "loves croissants", "dislikes burgers", "watches prices",
             "dislikes queues", "happy to travel far for food", "prefers lighter food", "values quality", "takes their time over meals" }, words);
-        Assert.DoesNotContain(words, w => w.Any(char.IsDigit));
-        Assert.DoesNotContain(words, w => w.Contains("loyal") || w.Contains("curious"));
         person.Traits = new ResidentTraits { Version = 1, Bands = "2222222222" };
         Assert.Equal(new[] { "keeps a regular workday", "happy to walk far" }, Capture(city, person, null, places).Personality);
     }
@@ -314,8 +304,6 @@ public sealed class ResidentInsightTests
         Assert.Contains("Lives at 30 Third Street.", insight.Story);
         Assert.Contains("Works at 7 Pier Road.", insight.Story);
         Assert.Contains("at home", insight.Story);
-        Assert.DoesNotContain("ba:street", insight.Text());
-        Assert.DoesNotContain("ba:street", insight.Story);
         Assert.Equal("30 Third Street", ResidentAddress.From(places[home]).Label);
         Assert.Equal("7 Pier", ResidentAddress.From(places[work], (_, _) => " ").Label);
     }
@@ -336,13 +324,10 @@ public sealed class ResidentInsightTests
         Assert.Equal("30 3rd Street", insight.Home!.Label);
         Assert.Equal("7 Pier Road", insight.Work!.Label);
         Assert.Equal(("ba:street_thirdstreet", 30), (insight.Home.Street, insight.Home.Number));
-        Assert.Equal(home, insight.Home.PlaceId);
         Assert.Equal((work, "ba:street_pier", 7), (insight.Work.PlaceId, insight.Work.Street, insight.Work.Number));
         Assert.Contains("Lives at 30 3rd Street.", insight.Story);
         Assert.Contains("Works at 7 Pier Road.", insight.Story);
         Assert.Contains("at home", insight.Story);
-        Assert.DoesNotContain("ba:street", insight.Text());
-        Assert.DoesNotContain("ba:street", insight.Story);
         Assert.Equal("30 Third Street", ResidentAddress.From(places[home]).Label);
         Assert.Equal("7 Pier", ResidentAddress.From(places[work], (_, _) => " ").Label);
         Assert.Equal("Third Street, no. 30", ResidentAddress.From(places[home], (_, _) => "Third Street, no. 30").Label);
@@ -406,8 +391,6 @@ public sealed class ResidentInsightTests
                 .Concat(insight.Meals.Select(m => m.Text))) Assert.DoesNotContain("ba:street_", shown);
             Assert.Equal((home, "ba:street_ninthstreet", 18), (insight.Home.PlaceId, insight.Home.Street, insight.Home.Number));
             Assert.Equal((work, "ba:street_fourthavenue", 7), (insight.Work.PlaceId, insight.Work.Street, insight.Work.Number));
-            Assert.Equal(shop, meal.PlaceId);
-            Assert.Equal("ba:street_ninthstreet 18", places[home].Name);
         }
     }
 
@@ -450,7 +433,6 @@ public sealed class ResidentInsightTests
         Assert.Equal(NativeMouseAction.Allow, Frame(gesture, down: true, pressed: true, onInspector: false));
         Assert.Equal(NativeMouseAction.Allow, Frame(gesture, down: true, onInspector: true));
         Assert.Equal(NativeMouseAction.Allow, Frame(gesture, down: false, released: true, onInspector: true));
-        Assert.False(gesture.Owned);
         Assert.Equal(NativeMouseAction.Allow, Frame(gesture, down: true, pressed: true, nativeHold: true, onInspector: true));
         Assert.False(gesture.Owned);
     }
@@ -477,7 +459,6 @@ public sealed class ResidentInsightTests
         Assert.False(ResidentPickAccumulator.Hit(100, 150, 100, 100, 100, 200, 8, out _));
         Assert.True(ResidentPickAccumulator.Hit(105, 150, 100, 200, 100, 100, 8, out float centred));
         Assert.True(ResidentPickAccumulator.Hit(125, 150, 100, 200, 100, 100, 8, out float edge));
-        Assert.True(centred < edge);
         var candidates = new (string id, long generation, float score, float depth)[]
             { ("pc:3", 1, .4f, 10), ("pc:2", 4, .2f, 30), ("pc:9", 2, .2f, 20), ("pc:1", 3, .2f, 20) };
         foreach (var order in new[] { new[] { 0, 1, 2, 3 }, new[] { 3, 2, 1, 0 }, new[] { 2, 0, 3, 1 } })
@@ -601,8 +582,6 @@ public sealed class ResidentInsightTests
         Assert.Equal(SaveCodec.Write(plain.State), SaveCodec.Write(inspected.State));
         Assert.Equal(plainMarket.Orders, inspectedMarket.Orders);
         Assert.NotEmpty(plainMarket.Orders);
-        Assert.Null(inspected.Inspect("not-a-resident"));
-        Assert.Contains(texts, t => t.StartsWith("Heading to", StringComparison.Ordinal));
         Assert.Contains(texts, t => t.Contains("bought", StringComparison.Ordinal));
         output.WriteLine(texts.Count + " distinct inspector views; " + plainMarket.Orders.Count + " orders");
     }

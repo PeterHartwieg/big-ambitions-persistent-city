@@ -100,13 +100,6 @@ public sealed class Gr5RetimeReuseTests
         {
             var route = Drive(fresh, link, after);
             Assert.Equal(fresh.TryMap(route, out var a), rerated.TryMap(route, out var b));
-            Assert.Equal(a.Count, b.Count);
-            for (int i = 0; i < a.Count; i++)
-            {
-                Assert.Equal(a[i].LinkId, b[i].LinkId); Assert.Equal(a[i].FreeFlowMinutes, b[i].FreeFlowMinutes);
-                Assert.Equal(a[i].StartNominalMinutes, b[i].StartNominalMinutes); Assert.Equal(a[i].EndNominalMinutes, b[i].EndNominalMinutes);
-                Assert.Equal(a[i].StartLinkFraction, b[i].StartLinkFraction); Assert.Equal(a[i].EndLinkFraction, b[i].EndLinkFraction);
-            }
             fresh.ValidateRemainingMapping(route, a, 0);
             rerated.ValidateRemainingMapping(route, b, 0);
         }

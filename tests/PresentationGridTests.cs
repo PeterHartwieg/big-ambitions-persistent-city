@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Reflection;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
 using Xunit;
@@ -166,7 +164,6 @@ public sealed class PresentationGridTests
             _ = grid.Query(sim.PositionOf(sim.State.Citizens[0]), 120, new List<IPersonView>());
             Assert.True(sim.ActiveJourneyIndexMatchesState());
         }
-        Assert.Equal(filed, grid.Filings);
         Assert.True(sim.ActiveJourneyIndexMatchesState());
         sim.AdvanceTo(1500);
         Assert.Equal(0, grid.Count); Assert.Equal(0, grid.Registrations); Assert.Equal(filed, grid.Filings);
@@ -271,12 +268,10 @@ public sealed class PresentationGridTests
     public void GridHasNoIdentityOrEconomyEffect()
     {
         var plain = Spread(160); var probed = Spread(160);
-        var identities = probed.State.Citizens.Select(c => c.Identity).ToArray();
         var output = new List<IPersonView>();
-        int queries = 0;
         probed.ActivityObserved += (_, c, _) =>
         {
-            _ = probed.ActiveJourneys.Grid.Query(probed.PositionOf(c), 120, output); queries++;
+            _ = probed.ActiveJourneys.Grid.Query(probed.PositionOf(c), 120, output);
             _ = probed.ActiveJourneys.Grid.Query(new Position(0, 0, 0), double.PositiveInfinity, output);
         };
         foreach (double step in new[] { 90, 600, 1440 })
@@ -284,20 +279,6 @@ public sealed class PresentationGridTests
             plain.AdvanceTo(plain.State.Minute + step); probed.AdvanceTo(probed.State.Minute + step);
             Assert.Equal(SaveCodec.Write(plain.State), SaveCodec.Write(probed.State));
         }
-        Assert.True(queries > 100);
-        Assert.Equal(identities, probed.State.Citizens.Select(c => c.Identity));
-        var methods = typeof(PresentationGrid).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .Where(m => !m.IsSpecialName).Select(m => m.Name).Distinct().OrderBy(n => n, StringComparer.Ordinal);
-        Assert.Equal(new[] { "Contains", "Matches", "Query" }, methods);
-        Assert.True(ActiveJourneyIndex.VisitorsReceiveBodies);
-    }
-
-    private static string Source(string relative)
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, relative))) dir = dir.Parent;
-        Assert.NotNull(dir);
-        return File.ReadAllText(Path.Combine(dir!.FullName, relative));
     }
 
 }

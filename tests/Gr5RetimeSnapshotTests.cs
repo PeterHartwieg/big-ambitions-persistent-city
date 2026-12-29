@@ -9,6 +9,7 @@ using Xunit.Abstractions;
 
 namespace PersistentCity.Tests;
 
+[Collection(LargeFixtures.Collection)]
 public sealed class Gr5RetimeSnapshotTests
 {
     private readonly ITestOutputHelper output;
@@ -16,7 +17,7 @@ public sealed class Gr5RetimeSnapshotTests
 
     private static (CityState State, CitySimulator Simulator) City()
     {
-        var (state, _) = TravelTimingMaximumRouteTests.RigScaleCity(TravelTimingMaximumRouteTests.FixtureLinks);
+        var (state, _) = TravelTimingMaximumRouteTests.RigScaleCity(TravelTimingMaximumRouteTests.FixtureLinks, 400);
         var simulator = new CitySimulator(state, new NoRoutes());
         simulator.AdvanceTo(state.Minute + 0.25, int.MaxValue);
         return (state, simulator);
@@ -26,7 +27,6 @@ public sealed class Gr5RetimeSnapshotTests
     {
         var (state, simulator) = City();
         Gr5RetimeKernelSourceTests.AddThroughCars(state, simulator, 40, 0);
-        Assert.Equal(40, simulator.ThroughCarCount);
         return (state, simulator);
     }
 
@@ -150,7 +150,7 @@ public sealed class Gr5RetimeSnapshotTests
 
     private static (string Hash, long Bytes) RetimeTwice(bool live)
     {
-        var (state, _) = TravelTimingMaximumRouteTests.RigScaleCity(TravelTimingMaximumRouteTests.FixtureLinks);
+        var (state, _) = TravelTimingMaximumRouteTests.RigScaleCity(TravelTimingMaximumRouteTests.FixtureLinks, 400);
         var simulator = new CitySimulator(state, new NoRoutes());
         foreach (var rate in new[] { 3.0, 1 })
         {

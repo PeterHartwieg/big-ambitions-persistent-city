@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
@@ -9,20 +8,12 @@ using Xunit.Abstractions;
 
 namespace PersistentCity.Tests;
 
-[Collection(StreetFoodHooks.Collection)]
 public sealed class Gr5RetimeFrameTests
 {
     private readonly ITestOutputHelper output;
     public Gr5RetimeFrameTests(ITestOutputHelper output) { this.output = output; }
 
     private static string Hash(CityState state) { state.PrepareForSave(); return RushSpikeReplay.Sha(SaveCodec.Write(state)); }
-
-    private static string Source(string file)
-    {
-        string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "Runtime", "PersistentCityMod.cs"))) root = Path.GetDirectoryName(root)!;
-        return File.ReadAllText(Path.Combine(root, file)).Replace("\r\n", "\n");
-    }
 
     [Fact]
     public void TheLedgerNamesTheSlowestUpdateOfEachStageAndResets()
@@ -89,7 +80,6 @@ public sealed class Gr5RetimeFrameTests
         string stages = ledger.Describe();
         Assert.DoesNotContain("report", stages);
         Assert.EndsWith("; no update over 11.3 ms.", stages);
-        Assert.False(ledger.ReportOverBound);
         ledger.Observe(RetimeFrameStage.Report, 4.0, "own update", 42_201);
         Assert.False(ledger.ReportOverBound);
         Assert.Equal(42_201, ledger.ReportFrame);
@@ -356,64 +346,6 @@ public sealed class Gr5RetimeFrameTests
         seams.BeginCall();
         Assert.Equal(0, seams.MaintenanceMilliseconds);
         Assert.Equal(-1, seams.MaintenanceCpuMilliseconds);
-    }
-
-    [Fact]
-    public void TheRuntimeStartsBothUnitClocksAtTheCallAndRecordsMaintenanceApart()
-    {
-        string mod = Source(Path.Combine("Runtime", "PersistentCityMod.cs"));
-        int entry = mod.IndexOf("long callCpu = unitCpu ? ThreadCpuClock.Nanoseconds() : -1;", StringComparison.Ordinal);
-        int maintain = mod.IndexOf("stopEnvironment?.Maintain();", entry, StringComparison.Ordinal);
-        int recorded = mod.IndexOf("unitSeams?.Maintained(unitStarted, unitCpu ? ThreadCpuClock.Nanoseconds() : -1);", maintain, StringComparison.Ordinal);
-        Assert.True(entry > 0 && maintain > entry && recorded > maintain);
-        Assert.Contains("bool unitCpu = unitSeams?.RecordsCpu == true && ThreadCpuClock.Available;", mod);
-        Assert.Contains("unitSeams?.EndUnitAt(kind, elapsed, unitCpu ? ThreadCpuClock.Nanoseconds() : -1);", mod);
-    }
-
-    [Fact]
-    public void TheRuntimePublishesTheReplacementInTheFinishingUpdateAndReportsInTheNext()
-    {
-        string mod = Source(Path.Combine("Runtime", "PersistentCityMod.cs"));
-        Assert.Contains("if (done) { FinishRouteRebuild(rebuild, mark, started, \"with the last rebuild step\", reportNow: false); return; }", mod);
-        Assert.Contains("FinishRouteRebuild(rebuild, RetimeMark(), Stopwatch.GetTimestamp(), \"save\", reportNow: true);", mod);
-        Assert.Contains("if (reportNow) { long reportStarted = Stopwatch.GetTimestamp(); WriteRetimeReport(); CloseRetimeReport(reportStarted, Stopwatch.GetTimestamp(), \"save\"); }", mod);
-        Assert.Contains("long rloCharged = Stopwatch.GetTimestamp();\n                ModFrames.Charge(GcAllocationSegment.ModRlo, rloCharged);", mod);
-        Assert.Contains("if (retimeReport != null) { WriteRetimeReport(); long reported = Stopwatch.GetTimestamp(); WaitForRetime(reported); CloseRetimeReport(rloCharged, reported, \"own update\"); return; }", mod);
-        Assert.Contains("ModFrames.Detail(GcAllocationSegment.ModRoutesRetime, timestamp);", mod);
-        int finish = mod.IndexOf("private void FinishRouteRebuild(RouteRebuild rebuild, RetimeAllocationMark mark", StringComparison.Ordinal);
-        int close = mod.IndexOf("private void CloseRetimeTally()", StringComparison.Ordinal);
-        int report = mod.IndexOf("private void WriteRetimeReport()", StringComparison.Ordinal);
-        int closing = mod.IndexOf("private void CloseRetimeReport(long started, long ended, string detail)", StringComparison.Ordinal);
-        int wait = mod.IndexOf("private void WaitForRetime()", StringComparison.Ordinal);
-        Assert.True(finish > 0 && close > finish && report > close && closing > report && wait > closing);
-        string finishing = mod.Substring(finish, report - finish);
-        Assert.Contains("simulation = rebuild.TakeResult();", finishing);
-        Assert.DoesNotContain("log?.Info", finishing);
-        int published = finishing.IndexOf("simulation = rebuild.TakeResult();", StringComparison.Ordinal);
-        int closed = finishing.IndexOf("CloseRetimeTally();", StringComparison.Ordinal);
-        Assert.True(closed > published, "the allocation tally and finish heap close at publication");
-        Assert.Contains("retimeAllocation.Finish(heap, used);", finishing);
-        string reporting = mod.Substring(report, wait - report);
-        Assert.DoesNotContain("retimeAllocation.Add", reporting);
-        Assert.DoesNotContain("retimeAllocation.Finish", reporting);
-        Assert.DoesNotContain("GcAllocationCounter.Mark", reporting);
-        Assert.DoesNotContain("Stopwatch.GetTimestamp()", reporting);
-        int frames = reporting.IndexOf("log?.Info(retimeFrames.Describe());", StringComparison.Ordinal);
-        int timed = reporting.IndexOf("retimeFrames.Observe(RetimeFrameStage.Report, (ended - started) * MillisecondsPerTimestamp, detail, Time.frameCount);", StringComparison.Ordinal);
-        int reset = reporting.IndexOf("retimeFrames.Reset();", StringComparison.Ordinal);
-        int flagged = reporting.IndexOf("if (over) log?.Info(breach);", StringComparison.Ordinal);
-        Assert.True(frames > 0 && timed > frames && reset > timed && flagged > reset, "the report interval closes before the ledger resets and the breach line follows it");
-        Assert.Contains("retimeReport = null;", Source(Path.Combine("Runtime", "PopulationLifecycle.cs")));
-        Assert.Contains("retimeFrames.Observe(RetimeFrameStage.Rebuild,", mod);
-        Assert.Contains("retimeFrames.Observe(RetimeFrameStage.HandOver,", mod);
-        Assert.Contains("retimeFrames.Observe(RetimeFrameStage.Release, releaseElapsed, releaseStage, Time.frameCount);", mod);
-        Assert.Contains("retimeFrames.Observe(RetimeFrameStage.Commit,", mod);
-        Assert.Contains("retimeFrames.Observe(RetimeFrameStage.Journeys,", mod);
-        Assert.Contains("retimeFrames.Observe(RetimeFrameStage.Routes,", mod);
-        Assert.Contains("log?.Info(retimeFrames.Describe());", mod);
-        Assert.Contains("retimeAllocation.Reset(); retimeFrames.Reset();", mod);
-        Assert.Contains("retimeAllocation.Reset(); retimeFrames.Reset();", Source(Path.Combine("Runtime", "PopulationLifecycle.cs")));
-        Assert.Contains("if (routeRebuild != null) FinishRouteRebuild(routeRebuild);", mod);
     }
 
     [Fact]

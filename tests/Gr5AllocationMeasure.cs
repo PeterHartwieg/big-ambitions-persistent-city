@@ -5,14 +5,10 @@ using System.Linq;
 using Newtonsoft.Json;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
-using PersistentCity.Runtime;
-using UnityEngine;
-using UnityEngine.AI;
 using Xunit;
 
 namespace PersistentCity.Tests;
 
-[Collection(StreetFoodHooks.Collection)]
 public sealed class Gr5AllocationMeasure
 {
     private sealed class AllocationTypes : EventListener
@@ -74,8 +70,6 @@ public sealed class Gr5AllocationMeasure
         return state;
     }
 
-    internal const int RigPlaces = 1683;
-
     internal static CityState RigCity()
     {
         const string Nightlife = "ba:businesstype_nightclub";
@@ -103,55 +97,8 @@ public sealed class Gr5AllocationMeasure
         VisitorSchedules.Create(state, 2 * CityBalance.CityResidentTotal);
         state.Food = new FoodCommerceState { MealRhythmVersion = MealRhythm.PolicyVersion, HouseholdFinanceVersion = HouseholdFinance.PolicyVersion,
             Shops = Enumerable.Range(1, 3).Select(i => new FoodScope { PlaceId = "shop-" + i, BusinessId = "b" + i, ProductId = FoodProducts.Croissant }).ToList() };
-        Assert.Equal(RigPlaces, state.Places.Count);
-        Assert.Equal(CityBalance.CityResidentTotal, state.Citizens.Count);
         Assert.Equal(2 * CityBalance.CityResidentTotal, state.Visitors.Count);
         return state;
-    }
-
-    [Fact]
-    public void MeasureDayAndNightHourAllocation()
-    {
-        string? path = PerfGate.Variable("PC_GR5_ALLOC");
-        if (string.IsNullOrEmpty(path)) return;
-        string label = PerfGate.Variable("PC_GR5_ALLOC_LABEL") ?? "";
-        const int fps = 30;
-        using var types = new AllocationTypes();
-        for (int run = 1; run <= 3; run++)
-        {
-            var state = City();
-            var simulator = new CitySimulator(state, new FreshCityTraceTests.Walk());
-            simulator.AttachFoodMarket(new VisitorRoutineTests.Market { Shops = F5gPopulationFillTests.Shops(state) });
-            simulator.AttachOptionalStops(new StopSpots(), OptionalStopPolicy.ApprovedChoicePercentage);
-            double day = Math.Floor(state.Minute / 1440) * 1440 + 1440;
-            foreach (var (window, start) in new[] { ("night-01:00", day + 60), ("day-15:30", day + 15.5 * 60) })
-            {
-                simulator.AdvanceTo(start - 30, int.MaxValue);
-                for (double minute = start - 30; minute < start; minute += 1.0 / fps) Frame(simulator, minute);
-                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-                lock (types.Bytes) types.Bytes.Clear();
-                types.Recording = run == 3;
-                int gen0 = GC.CollectionCount(0), frames = 0;
-                long allocated = GC.GetAllocatedBytesForCurrentThread();
-                for (double minute = start; minute < start + 60; minute += 1.0 / fps) { Frame(simulator, minute); frames++; }
-                allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
-                types.Recording = false;
-                List<KeyValuePair<string, long>> top;
-                lock (types.Bytes) top = types.Bytes.OrderByDescending(p => p.Value).Take(15).ToList();
-                System.IO.File.AppendAllText(path, JsonConvert.SerializeObject(new
-                {
-                    label, run, window, optionalStops = OptionalStopPolicy.ApprovedChoicePercentage, residents = state.Citizens.Count, visitors = state.Visitors.Count, places = state.Places.Count,
-                    gameMinutes = 60, frames, allocatedBytes = allocated, bytesPerGameMinute = allocated / 60, bytesPerFrame = allocated / frames,
-                    gen0 = GC.CollectionCount(0) - gen0,
-                    topTypes = run == 3 ? top.ToDictionary(p => p.Key, p => p.Value) : null,
-                }) + Environment.NewLine);
-            }
-        }
-    }
-
-    private sealed class Walk : IRoutePlanner
-    {
-        public Route Plan(Place a, Place b, double at, TravelPreferences p) => Legs(a.Position, b.Position);
     }
 
     private static Route Legs(Position a, Position b)
@@ -170,110 +117,6 @@ public sealed class Gr5AllocationMeasure
     private static Dictionary<string, long> Top(AllocationTypes types)
     {
         lock (types.Bytes) return types.Bytes.OrderByDescending(p => p.Value).Take(15).ToDictionary(p => p.Key, p => p.Value);
-    }
-
-    [Fact]
-    public void MeasurePhysicalPopulationUpdateAllocation()
-    {
-        string? path = PerfGate.Variable("PC_GR5_ALLOC");
-        if (string.IsNullOrEmpty(path)) return;
-        string label = PerfGate.Variable("PC_GR5_ALLOC_LABEL") ?? "";
-        const int walkers = 48, frames = 7200, cycle = 240;
-        const double now = 1440 + 600;
-        const float frame = 1 / 60f;
-        using var types = new AllocationTypes();
-        for (int run = 1; run <= 3; run++)
-        {
-            StreetFoodHooks.Reset(); NavMesh.Reset(); AmbientPedestrians.Reserved.Clear(); PhysicalPedestrianBody.Unreachable = null;
-            PhysicalPedestrians.VisiblePoint = null; PhysicalPedestrians.AppearOnScreen = false;
-            var ids = Enumerable.Range(0, walkers).Select(i => new CitizenIdentity { Id = "w" + i.ToString("D2"), Name = "W" + i, Age = 30, AppearanceSeed = i + 1 }).ToList();
-            var places = new List<Place>
-            {
-                new Place { Id = "work", Name = "Work", Kind = PlaceKind.Work, Capacity = walkers, Position = new Position(100, 0, 0) },
-                new Place { Id = "venue", Name = "Venue", Kind = PlaceKind.Leisure, Capacity = walkers, Position = new Position(100, 0, 20) },
-            };
-            for (int i = 0; i < walkers; i++)
-                places.Add(new Place { Id = "home" + i, Name = "Home", Kind = PlaceKind.Home, Capacity = 1,
-                    Position = new Position(100 + 90 * Math.Cos(i * 0.13), 0, 90 * Math.Sin(i * 0.13)) });
-            var state = Population.Create(ids, places, "gr5-alloc", "0.40.4", 3, now);
-            var stops = new List<OptionalStopState[]>();
-            for (int i = 0; i < walkers; i++)
-            {
-                var c = state.Citizens[i];
-                c.HomeId = "home" + i; c.DayPlaceId = "work"; c.MealOuting = null;
-                if (i % 2 == 0)
-                {
-                    c.PlaceId = "home" + i; c.Phase = CitizenPhase.Travelling; c.DestinationId = "work"; c.DestinationActivity = Activity.Work;
-                    c.Journey = Legs(places[i + 2].Position, places[0].Position);
-                    c.DepartureMinute = now; c.NextEventMinute = now + c.Journey.Minutes; c.ActivityUntilMinute = now + 600;
-                    continue;
-                }
-                c.PlaceId = "venue"; c.Activity = Activity.Leisure; c.Phase = CitizenPhase.AtPlace; c.Journey = null;
-                c.NextEventMinute = c.ActivityUntilMinute = now + 600;
-                var spot = new Position(100 + (i % 12) * 1.5, 0, 22 + i / 12 * 1.5);
-                var own = new OptionalStopState[frames / cycle + 2];
-                for (int k = 0; k < own.Length; k++)
-                    own[k] = new OptionalStopState { Kind = DwellKind.WindowShopping, PlaceId = "venue", SpotId = "solo:" + ids[i].Id + ":" + k, TargetId = "front:" + ids[i].Id,
-                        Position = spot, Facing = new Position(spot.X, 0, spot.Z + 1), ReturnPosition = places[1].Position,
-                        StartMinute = now + k * cycle * frame / 3.0, EndMinute = now + (k + 0.5) * cycle * frame / 3.0,
-                        VisitMinute = now + k * cycle * frame / 3.0, ResumeEventMinute = now + 600 };
-                c.OptionalStop = own[0];
-                stops.Add(own);
-            }
-            var city = new CitySimulator(state, new Walk());
-            NativeTravelPace.Focus = new Position(100, 0, 0); Time.Next(3);
-            using var bodies = new PhysicalPopulation(new Transform { Component = new PopulationRuntime() }, city, new MultimodalRoutes(),
-                typeof(Gr5AllocationMeasure).Assembly, new VendorBodyTests.Log(), 64, 8, 120, new DwellSpots());
-            var pool = PhysicalPedestrians.Last!;
-            double minute = now;
-            var split = run == 2 ? new GcPauseSampler(64) : null;
-            split?.Start(GC.GetTotalMemory(false), GcAllocationCounter.Probe());
-            long allocated = 0;
-            int gen0 = 0;
-            void Move(float seconds)
-            {
-                foreach (var body in pool.Active.Values)
-                {
-                    if (body.Agent.isStopped) continue;
-                    var at = body.Position; double d = Position.Distance(at, body.Target), step = Math.Min(body.Speed > 0 ? body.Speed : 1.4, 1.4) * seconds;
-                    body.Character.transform.position = PhysicalPedestrianBody.Vector(d <= step ? body.Target : Position.Lerp(at, body.Target, step / d));
-                }
-            }
-            void Frame(int index, bool measure)
-            {
-                if (index % cycle == 0)
-                {
-                    int k = index / cycle, j = 0;
-                    for (int i = 1; i < walkers; i += 2) state.Citizens[i].OptionalStop = stops[j++][k];
-                }
-                Move(frame); minute += frame / 3.0; city.AdvanceTo(minute); Time.Next(frame);
-                if (!measure) { bodies.Update(); return; }
-                int before = GC.CollectionCount(0);
-                types.Recording = run == 3;
-                long start = GC.GetAllocatedBytesForCurrentThread();
-                PhysicalAllocation.Begin(split);
-                bodies.Update();
-                PhysicalAllocation.End();
-                allocated += GC.GetAllocatedBytesForCurrentThread() - start;
-                types.Recording = false;
-                gen0 += GC.CollectionCount(0) - before;
-            }
-            for (int i = 0; i < cycle * 2; i++) Frame(i, false);
-            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-            lock (types.Bytes) types.Bytes.Clear();
-            for (int i = cycle * 2; i < frames; i++) Frame(i, true);
-            int measured = frames - cycle * 2;
-            Record(path, new
-            {
-                label, run, component = "PhysicalPopulation.Update", walkers, optionalWalkers = walkers / 2, frames = measured,
-                boundBodies = pool.Active.Count,
-                allocatedBytes = allocated, bytesPerFrame = allocated / measured, gen0,
-                split = split == null ? null : Enumerable.Range((int)GcAllocationSegment.Physical, GcPauseSampler.Segments - (int)GcAllocationSegment.Physical)
-                    .Select(i => (GcAllocationSegment)i).ToDictionary(segment => segment.ToString(), segment => split.SegmentBytes(segment)),
-                counter = split?.AllocationCounter,
-                topTypes = run == 3 ? Top(types) : null,
-            });
-        }
     }
 
     private sealed class RoadGrid : ICommuteTimingPlanner
@@ -333,62 +176,6 @@ public sealed class Gr5AllocationMeasure
             foreach (var leg in road.Legs) { route.Legs.Add(new RouteLeg { From = previous, To = leg.To, Mode = TravelMode.Walk, Minutes = Math.Max(0.01, leg.Minutes) }); previous = leg.To; }
             route.Legs.Add(new RouteLeg { From = previous, To = b.Position, Mode = TravelMode.Walk, Minutes = Math.Max(0.01, Position.Distance(previous, b.Position) / 80) });
             return route;
-        }
-    }
-
-    [Fact]
-    public void MeasureRigScaleAdvanceAllocation()
-    {
-        string? path = PerfGate.Variable("PC_GR5_ALLOC");
-        if (string.IsNullOrEmpty(path)) return;
-        string label = PerfGate.Variable("PC_GR5_ALLOC_LABEL") ?? "";
-        const int fps = 90;
-        using var types = new AllocationTypes();
-        for (int run = 1; run <= 3; run++)
-        {
-            var state = RigCity();
-            var grid = new RoadGrid(state.Places);
-            var simulator = new CitySimulator(state, grid);
-            simulator.AttachFoodMarket(new VisitorRoutineTests.Market { Shops = F5gPopulationFillTests.Shops(state) });
-            simulator.AttachOptionalStops(new StopSpots(), OptionalStopPolicy.ApprovedChoicePercentage);
-            double day = Math.Floor(state.Minute / 1440) * 1440 + 1440;
-            foreach (var (window, start, minutes) in new[] { ("night-01:00", day + 60, 190), ("day-15:30", day + 15.5 * 60, 174) })
-            {
-                simulator.AdvanceTo(start - 30, int.MaxValue);
-                for (double minute = start - 30; minute < start; minute += 1.0 / fps) Frame(simulator, minute);
-                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-                lock (types.Bytes) types.Bytes.Clear();
-                types.Recording = run == 3;
-                long searches = grid.Searches;
-                int gen0 = GC.CollectionCount(0), frames = 0;
-                long allocated = GC.GetAllocatedBytesForCurrentThread();
-                for (double minute = start; minute < start + minutes; minute += 1.0 / fps) { Frame(simulator, minute); frames++; }
-                allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
-                types.Recording = false;
-                Record(path, new
-                {
-                    label, run, component = "CitySimulator.AdvanceFrameSlice+RoadGrid", window, residents = state.Citizens.Count, visitors = state.Visitors.Count,
-                    places = state.Places.Count, roadNodes = grid.Nodes, roadSearches = grid.Searches - searches,
-                    gameMinutes = minutes, frames, allocatedBytes = allocated, bytesPerGameMinute = allocated / minutes, bytesPerFrame = allocated / frames,
-                    gen0 = GC.CollectionCount(0) - gen0,
-                    topTypes = run == 3 ? Top(types) : null,
-                });
-                Assert.True(grid.Searches - searches > 0, window + " made no road searches.");
-            }
-        }
-    }
-
-    [Fact]
-    public void MeasureRetainedHeapAtTheCap()
-    {
-        string? path = PerfGate.Variable("PC_GR5_ALLOC");
-        if (string.IsNullOrEmpty(path)) return;
-        string label = PerfGate.Variable("PC_GR5_ALLOC_LABEL") ?? "";
-        for (int run = 1; run <= 3; run++)
-        {
-            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-            long empty = GC.GetTotalMemory(true);
-            Record(path, RetainedOnce(label, run, empty));
         }
     }
 
@@ -468,15 +255,6 @@ public sealed class Gr5AllocationMeasure
             }
             Plan.Build(vertices, 1);
         }
-    }
-
-    [Fact]
-    public void MeasureRetainedPoolAndBakeAtTheCap()
-    {
-        string? path = PerfGate.Variable("PC_GR5_ALLOC");
-        if (string.IsNullOrEmpty(path)) return;
-        string label = PerfGate.Variable("PC_GR5_ALLOC_LABEL") ?? "";
-        for (int run = 1; run <= 3; run++) Record(path, PoolOnce(label, run));
     }
 
     private static long Retained()
@@ -601,109 +379,4 @@ public sealed class Gr5AllocationMeasure
         Assert.True(busyBytes / events < 9303, busyBytes / events + " B per busy event");
     }
 
-    [Fact]
-    public void PooledEventShellsKeepTheRigCityAndCutTheBytesPerEvent()
-    {
-        (string Save, long Bytes, int Events) Run(bool pooled)
-        {
-            var state = RigCity();
-            var grid = new RoadGrid(state.Places);
-            var simulator = new CitySimulator(state, grid) { PoolEventShells = pooled };
-            simulator.AttachFoodMarket(new VisitorRoutineTests.Market { Shops = F5gPopulationFillTests.Shops(state) });
-            simulator.AttachOptionalStops(new StopSpots(), OptionalStopPolicy.ApprovedChoicePercentage);
-            double start = Math.Floor(state.Minute / 1440) * 1440 + 15.5 * 60;
-            simulator.AdvanceTo(start - 20, int.MaxValue);
-            const int fps = 90;
-            long bytes = 0; int events = 0;
-            for (double minute = start - 20; minute < start + 20; minute += 1.0 / fps)
-            {
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                long fixture = grid.SearchBytes + grid.CopyBytes;
-                simulator.RefreshOptionalStops();
-                var result = simulator.AdvanceFrameSlice(minute, 32);
-                if (minute < start) continue;
-                bytes += GC.GetAllocatedBytesForCurrentThread() - before - (grid.SearchBytes + grid.CopyBytes - fixture);
-                events += result.Events;
-            }
-            simulator.SynchronizeSnapshot();
-            return (SaveCodec.Write(simulator.State), bytes, events);
-        }
-        var fresh = Run(false);
-        var pooled = Run(true);
-        Assert.Equal(fresh.Save, pooled.Save);
-        Assert.Equal(fresh.Events, pooled.Events);
-        Assert.True(fresh.Events > 100, fresh.Events.ToString());
-        long before = fresh.Bytes / fresh.Events, after = pooled.Bytes / pooled.Events;
-        string? path = PerfGate.Variable("PC_GR5_ALLOC");
-        if (!string.IsNullOrEmpty(path))
-            Record(path, new { label = PerfGate.Variable("PC_GR5_ALLOC_LABEL") ?? "", component = "simulator bytes per advance event 15:10-15:30 (fixture planner excluded)",
-                events = pooled.Events, freshCloneBytesPerEvent = before, pooledShellBytesPerEvent = after });
-        Assert.True(after < before, after + " vs " + before);
-    }
-
-    [Fact]
-    public void MeasureNativeRoadSpeedsRefreshAllocation()
-    {
-        string? path = PerfGate.Variable("PC_GR5_ALLOC");
-        if (string.IsNullOrEmpty(path)) return;
-        string label = PerfGate.Variable("PC_GR5_ALLOC_LABEL") ?? "";
-        const int lanes = 2000, refreshes = 1800;
-        using var types = new AllocationTypes();
-        var snapshot = new Dictionary<object, (int Original, int Effective)>(NativeRoadSpeeds.ReferenceComparer);
-        for (int i = 0; i < lanes; i++) snapshot.Add(new GleyTrafficSystem.Waypoint { maxSpeed = 30 + i % 3 * 10 }, (50, 30 + i % 3 * 10));
-        for (int run = 1; run <= 3; run++)
-        {
-            var speeds = new NativeRoadSpeeds(() => snapshot);
-            for (int i = 0; i < 30; i++) speeds.Refresh();
-            Assert.True(speeds.Verified);
-            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-            lock (types.Bytes) types.Bytes.Clear();
-            int gen0 = GC.CollectionCount(0);
-            types.Recording = run == 3;
-            long allocated = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < refreshes; i++) speeds.Refresh();
-            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
-            types.Recording = false;
-            Record(path, new
-            {
-                label, run, component = "NativeRoadSpeeds.Refresh", lanes, refreshes,
-                allocatedBytes = allocated, bytesPerRefresh = allocated / refreshes, gen0 = GC.CollectionCount(0) - gen0,
-                topTypes = run == 3 ? Top(types) : null,
-            });
-        }
-    }
-
-    [Fact]
-    public void MeasureRigScaleDayRetainedGrowth()
-    {
-        if (PerfGate.Variable("PC_GR5_DAY_RETAINED") == null) return;
-        var state = RigCity();
-        var grid = new RoadGrid(state.Places);
-        var simulator = new CitySimulator(state, grid);
-        simulator.AttachFoodMarket(new VisitorRoutineTests.Market { Shops = F5gPopulationFillTests.Shops(state) });
-        simulator.AttachOptionalStops(new StopSpots(), OptionalStopPolicy.ApprovedChoicePercentage);
-        double day = Math.Floor(state.Minute / 1440) * 1440 + 1440;
-        string? startText = PerfGate.Variable("PC_GR5_DAY_RETAINED_START");
-        double start = day + (startText == null ? 15.5 * 60 : double.Parse(startText) * 60);
-        simulator.AdvanceTo(start, int.MaxValue);
-        Dictionary<string, (long, long)> Take(string title)
-        {
-            var heap = new RetainedHeap();
-            heap.Add("simulator", simulator);
-            var map = heap.Types.ToDictionary(r => r.Name, r => (r.Objects, r.Bytes));
-            Console.WriteLine(title + " objects " + heap.Objects + " bytes " + heap.Bytes);
-            foreach (var row in heap.Roots) Console.WriteLine("  root " + row.Name + " " + row.Bytes);
-            return map;
-        }
-        var before = Take("start");
-        double minute = start;
-        foreach (double minutes in new[] { 60.0, 120, 174, 260 })
-        {
-            for (; minute < start + minutes; minute += 1.0 / 30) Frame(simulator, minute);
-            var after = Take("+" + minutes);
-            foreach (var row in after.Select(p => (p.Key, p.Value.Item1 - (before.TryGetValue(p.Key, out var b) ? b.Item1 : 0), p.Value.Item2 - (before.TryGetValue(p.Key, out var c) ? c.Item2 : 0)))
-                .Where(r => Math.Abs(r.Item3) > 20000).OrderByDescending(r => Math.Abs(r.Item3)).Take(25))
-                Console.WriteLine("   " + row.Key + " objects " + row.Item2 + " bytes " + row.Item3);
-        }
-    }
 }

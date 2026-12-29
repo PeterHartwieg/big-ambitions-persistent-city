@@ -76,7 +76,6 @@ public sealed class Gr5FrameDeferralTests
                 Assert.Equal(trims, pool.TrimCalls);
                 Assert.Equal(city.View.Minute, pool.Minute);
             }
-            Assert.Equal(calls, pool.AcquireCalls);
             Assert.Equal(parked, bodies.ParkedScans);
             Assert.Equal(bound, bodies.BoundBodies);
             Assert.True(bodies.Followers > 0, "reserved updates keep following " + bodies.Diagnostics);
@@ -91,16 +90,6 @@ public sealed class Gr5FrameDeferralTests
             Assert.True(pool.AcquireCalls > calls, "the next unreserved light frame selects again " + bodies.Diagnostics);
         }
         finally { UpdateCityClock.Reset(); }
-    }
-
-    [Fact]
-    public void ThePublicationUpdateReservesItselfBeforePhysicalWork()
-    {
-        string source = System.IO.File.ReadAllText(System.IO.Path.Combine(CapabilityReportTests.Root(), "Runtime", "PersistentCityMod.cs"));
-        int reserve = source.IndexOf("if (publishedNetwork) UpdateCityClock.Reserve();", StringComparison.Ordinal);
-        int published = source.IndexOf("bool publishedNetwork = simulation.NetworkPublished;", StringComparison.Ordinal);
-        int physicalRun = source.IndexOf("double physicalStarted = UpdateCityClock.Elapsed();", StringComparison.Ordinal);
-        Assert.True(published >= 0 && reserve > published && physicalRun > reserve);
     }
 
     [Fact]

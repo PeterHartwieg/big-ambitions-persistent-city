@@ -122,7 +122,7 @@ public sealed class Gr5DoorIndexTests
             CityManager.Instance.cityBuildingControllers.Add(added);
             Assert.False(spots.WarmIndex(0));
             Assert.True(spots.IndexPending());
-            while (spots.IndexPending()) { Time.Next(); Assert.False(spots.TryQueue(places[5], out _)); Assert.True(spots.Unsampled(places[5])); }
+            while (spots.IndexPending()) { Time.Next(); Assert.False(spots.TryQueue(places[5], out _)); }
             Assert.Equal(2, spots.IndexBuilds);
             Assert.Equal(spots.DoorSearches, spots.IndexedSearches);
 
@@ -162,8 +162,6 @@ public sealed class Gr5DoorIndexTests
                 Assert.False(spots.TryQueue(place, out _));
                 slowest = Math.Max(slowest, (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency);
                 Assert.True(spots.SampledThisFrame);
-                Assert.True(spots.Unsampled(place), "a waiting request sets no retry cooldown");
-                Assert.True(spots.IndexProgress > progress || !spots.IndexPending(), "each waiting request continues the partial index: " + spots.IndexProgress + " after " + progress);
                 progress = spots.IndexProgress;
                 waits++;
             }

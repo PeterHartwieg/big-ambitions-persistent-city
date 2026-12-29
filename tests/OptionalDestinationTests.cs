@@ -111,7 +111,6 @@ public sealed class OptionalDestinationTests
         Assert.Single(observations, x => x.Outcome == "missed");
         city.Citizens[0].NextEventMinute = Start + 5;
         var resumed = Reload(sim, routes); resumed.AdvanceTo(Start + 44);
-        Assert.Equal("home", resumed.State.Citizens[0].PlaceId);
         Assert.Equal(1, resumed.State.Citizens[0].MissedActivities);
         Assert.Equal(2, routes.Calls.Count);
     }

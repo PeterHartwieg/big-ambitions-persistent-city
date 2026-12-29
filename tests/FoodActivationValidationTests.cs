@@ -1,6 +1,5 @@
 using System;
 using PersistentCity.Core;
-using PersistentCity.Persistence;
 using Xunit;
 
 namespace PersistentCity.Tests;

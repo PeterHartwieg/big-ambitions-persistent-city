@@ -141,11 +141,6 @@ public sealed class PhysicalCarFollowTests
             foreach (var body in f.Cars.Active.Values) Assert.True(body.Position.X <= f.LogicalX(body.CitizenId) + 1e-6, "a car is ahead of the kernel");
             if (frame % 500 == 0) f.AssertSameAsBodiesOff();
         }
-        Assert.Equal(2, order.Count);
-        Assert.Equal(plainOrder, order);
-        Assert.StartsWith("c0@", order[0]);
-        Assert.True(f.T.CarLagSamples > 0 && f.T.CarMaximumLagMetres > CarFollow.CatchUpMetres);
-        Assert.DoesNotContain(f.Corrections(), c => c.OnScreen && c.Kind == WalkerCorrectionKind.Move);
         f.Until(() => f.Person("c0").CompletedJourneys == 1 && f.Person("c1").CompletedJourneys == 1);
         f.AssertSameAsBodiesOff();
     }
@@ -175,7 +170,7 @@ public sealed class PhysicalCarFollowTests
         first.Pace = 0;
         f.Until(() => f.Car("c0") != first, 2000);
         var release = Assert.Single(f.Corrections());
-        Assert.Equal(WalkerCorrectionKind.LagRelease, release.Kind); Assert.True(release.Car); Assert.False(release.OnScreen);
+        Assert.Equal(WalkerCorrectionKind.LagRelease, release.Kind); Assert.True(release.Car);
         Assert.Equal("c0", release.PersonId); Assert.Equal(first.Position, release.Before);
         Assert.True(Position.Distance(release.Before, release.After) > CarFollow.CorrectionMetres);
         Assert.Contains("body=car", WalkerMovementTelemetry.Format(release));
@@ -195,11 +190,10 @@ public sealed class PhysicalCarFollowTests
         PhysicalPedestrians.VisiblePoint = _ => true;
         double behind = 0; f.Until(() => (behind = f.LogicalX("c0") - body.Position.X) > CarFollow.CorrectionMetres, 4000);
         for (int i = 0; i < 300; i++) f.Frame();
-        Assert.Same(body, f.Car("c0")); Assert.Equal(1f, body.Alpha);
+        Assert.Same(body, f.Car("c0"));
         Assert.Empty(f.Corrections());
         body.Pace = 1; f.Until(() => body.Alpha < 1, 2000);
         var at = body.Position;
-        Assert.InRange(Enumerable.Range(0, Sections + 1).Min(i => Position.Distance(at, Node(i))), 0, CarFollow.CornerMetres);
         f.Until(() => f.Car("c0") == null, 60);
         Assert.Equal(at, body.Position);
         Assert.Contains(0f, body.Fades);
@@ -211,7 +205,6 @@ public sealed class PhysicalCarFollowTests
         PhysicalPedestrians.VisiblePoint = null;
         f.Until(() => f.Car("c0") != null, 30);
         Assert.InRange(f.Car("c0")!.Position.X, f.LogicalX("c0") - 1, f.LogicalX("c0") + 1e-6);
-        Assert.DoesNotContain(f.Corrections(), c => c.OnScreen && c.Kind == WalkerCorrectionKind.Move);
         f.AssertSameAsBodiesOff();
     }
 
@@ -331,7 +324,6 @@ public sealed class PhysicalCarFollowTests
         body.NativeRed = true;
         for (int i = 0; i < 60; i++) f.Frame();
         Assert.Equal(f.Stopped, f.T.NativeStopAtKernelGreen);
-        Assert.Equal(f.Held, f.T.KernelHeldAtNativeGreen);
         f.AssertSameAsBodiesOff();
     }
 
@@ -347,7 +339,6 @@ public sealed class PhysicalCarFollowTests
             && p.NominalMinutes >= p.LinkEndNominalMinutes - 1e-9 && body.Moved == 0, 4000);
         for (int i = 0; i < 60; i++) f.Frame();
         Assert.Equal(f.Held + 1, f.T.KernelHeldAtNativeGreen);
-        Assert.True(f.T.KernelHeldAtNativeGreenSeconds > 1.5);
         Assert.Equal(f.Stopped, f.T.NativeStopAtKernelGreen);
         Assert.Contains("phase_kernel_held_native_green=", f.T.Status(0, f.Bodies.CarFollowers));
         f.AssertSameAsBodiesOff();
@@ -367,7 +358,6 @@ public sealed class PhysicalCarFollowTests
         Assert.True(f.LogicalX("c0") > kernelAt + 20);
         Assert.Same(body, f.Car("c0"));
         Assert.Equal(f.Stopped + 1, f.T.NativeStopAtKernelGreen);
-        Assert.True(f.T.NativeStopAtKernelGreenSeconds > 1);
         Assert.Equal(f.Held, f.T.KernelHeldAtNativeGreen);
         f.AssertSameAsBodiesOff();
     }

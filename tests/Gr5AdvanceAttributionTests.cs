@@ -7,7 +7,6 @@ using Xunit.Abstractions;
 
 namespace PersistentCity.Tests;
 
-[Collection(StreetFoodHooks.Collection)]
 public sealed class Gr5AdvanceAttributionTests
 {
     private readonly ITestOutputHelper output;

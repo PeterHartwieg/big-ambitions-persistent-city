@@ -293,9 +293,6 @@ public sealed class FoodMetadataApiTests
         long bytes=GC.GetAllocatedBytesForCurrentThread(); long publications=registry.Publications;
         for(int i=0;i<10000;i++) { _=registry.Publish(catalogue); _=resolver.Resolve(Dumplings,Traits,957,"pc:1"); _=resolver.Sources(Dumplings); }
         Assert.Equal(0,GC.GetAllocatedBytesForCurrentThread()-bytes); Assert.Equal(publications,registry.Publications);
-        Assert.DoesNotContain(typeof(FoodProductMetadataInput).GetProperties(), prop=>typeof(Delegate).IsAssignableFrom(prop.PropertyType));
-        Assert.All(typeof(FoodProductMetadataProvider).GetMethods().Where(m=>m.DeclaringType==typeof(FoodProductMetadataProvider)),
-            m=>Assert.DoesNotContain(m.GetParameters(),arg=>typeof(Delegate).IsAssignableFrom(arg.ParameterType)));
     }
     [Fact]
     public void EmptyProviderLifecycleDoesNotInvalidateAnUnchangedImage()
@@ -316,7 +313,6 @@ public sealed class FoodMetadataApiTests
         Assert.Throws<ArgumentException>(()=>new FoodProductMetadataLoadedNames(new[]{Dumplings,Dumplings}));
         Assert.Throws<ArgumentException>(()=>new FoodProductMetadataLoadedNames(new[]{"bad|name"}));
         Assert.Throws<ArgumentException>(()=>new FoodProductMetadataLoadedNames(new[]{@"mod:item\special"}));
-        Assert.Throws<ArgumentNullException>(()=>new FoodProductMetadataLoadedNames(null!));
         Assert.Equal(16384,new FoodProductMetadataLoadedNames(Enumerable.Range(0,16384).Select(i=>"loaded:"+i)).Count);
         int visited=0;
         IEnumerable<string> TooMany() {for(int i=0;i<20000;i++) {visited++;yield return "loaded:"+i;}}

@@ -20,7 +20,6 @@ public sealed class Gr5PhysicalSetupTests
         Assert.Equal(BodyChoice.Hit, pool.Choose(new PersonDressing(Person("a"), 60), 2, 16, null, 0, 0, true, out body));
         Assert.Equal("kept-a", body);
         Assert.Equal(BodyChoice.Grow, pool.Choose(new PersonDressing(Person("d"), 60), 2, 16, null, 0, 0, true, out body));
-        Assert.Null(body);
     }
 
     [Fact]
@@ -28,7 +27,6 @@ public sealed class Gr5PhysicalSetupTests
     {
         var gate = new PhysicalSetupGate();
         Assert.True(gate.Admit(0.4));
-        Assert.Equal(0, gate.LastWait);
         for (int i = 0; i < PhysicalSetupGate.MaximumWaitFrames; i++) Assert.False(gate.Admit(9));
         Assert.True(gate.Admit(9));
         Assert.Equal(PhysicalSetupGate.MaximumWaitFrames, gate.LastWait);

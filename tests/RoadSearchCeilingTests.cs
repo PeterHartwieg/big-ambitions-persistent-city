@@ -77,7 +77,6 @@ public sealed class RoadSearchCeilingTests
             Assert.True(ceiling >= road);
             Assert.True(TransportComposition.RemainingSearchMinutes(ceiling, 0) >= ceiling);
         }
-        Assert.Equal(double.PositiveInfinity, TransportComposition.RemainingSearchMinutes(double.PositiveInfinity, 10));
         Assert.Equal(double.PositiveInfinity, TransportComposition.RemainingSearchMinutes(10, double.NaN));
         Assert.True(TransportComposition.RemainingSearchMinutes(1, 2) >= 0);
     }

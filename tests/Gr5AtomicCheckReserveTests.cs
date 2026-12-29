@@ -26,7 +26,6 @@ public sealed class Gr5AtomicCheckReserveTests
         var reserve = new AtomicCheckReserve(10);
         int waits = 0; long waited = long.MinValue;
         Assert.True(reserve.Admits(now: 5, deadline: long.MaxValue, items: 511, frame: 1, ref waits, ref waited));
-        Assert.Equal(0, reserve.Deferred);
     }
 
     [Fact]

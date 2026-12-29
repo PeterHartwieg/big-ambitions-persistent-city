@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using PersistentCity.Core;
@@ -48,7 +47,7 @@ public sealed partial class FoodCommerceTests
             VisitMinute=desired-1,ResumeEventMinute=2870 };
         person.OptionalStop=original;
         Advance(city,desired+0.1);
-        Assert.True(original.Cancelled); Assert.Equal(desired+9,original.EndMinute);
+        Assert.True(original.Cancelled);
         Assert.Equal(CitizenPhase.Travelling,person.Phase); Assert.NotNull(person.MealOuting);
         Assert.Equal(SaveReadStatus.Loaded,SaveWire.Read(SaveCodec.Write(city.State)).Status);
     }

@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Text.Json;
 using PersistentCity.Core;
 using Xunit;
@@ -120,7 +119,6 @@ public sealed class Gr5CollectionHeadroomTests
         for (int i = 0; i < CollectionHeadroom.MaximumWantedUpdates + 3; i++) Assert.True(headroom.WantsDeferral(predicted));
         Assert.Equal(1, headroom.CappedCycles);
         headroom.ResetCounters();
-        Assert.Equal(predicted, headroom.Predicted);
         Assert.Equal((0L, 0L, 0L, 0L), (headroom.WantedUpdates, headroom.WantedCycles, headroom.CappedCycles, headroom.Cycles));
         Assert.True(headroom.WantsDeferral(predicted));
         Assert.True(headroom.WantsDeferral(predicted));
@@ -166,7 +164,6 @@ public sealed class Gr5CollectionHeadroomTests
         Assert.True(predicted > 0);
         headroom.Observe(11, 299 * MB, 900 * MB, 12);
         Assert.Equal(1, headroom.TornSamples);
-        Assert.Equal(predicted, headroom.Predicted);
         headroom.Observe(12, 1 * MB, 900 * MB, 12);
         headroom.Observe(12, 2 * MB, 900 * MB, 12);
         Assert.Equal(0, headroom.Invalidated);

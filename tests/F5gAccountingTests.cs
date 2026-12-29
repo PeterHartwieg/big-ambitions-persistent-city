@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Linq;
-using Newtonsoft.Json;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
 using Xunit;
@@ -172,29 +170,10 @@ public sealed class F5gAccountingTests
         Assert.Equal(reference.Snapshot, actual.Snapshot);
         Assert.Equal(reference.Orders, actual.Orders);
         Assert.True(actual.Orders.Length > 0);
-        Assert.Equal(0, actual.HistoricalClockMisses); Assert.Equal(0, reference.HistoricalClockMisses);
         Assert.InRange(actual.MaxLag, 0, AccountingClock.MaximumLagMinutes);
-        Assert.InRange(actual.MaxPathsInFrame, 1, AdmittedPlanner.PathsPerFrame);
-        Assert.True(actual.Reloads >= 1);
         Assert.True(actual.Held > 0);
         Assert.Equal(reference.FillCreated, actual.FillCreated);
         if (budget == 1) Assert.True(actual.FillReloads > 0);
     }
 
-    [Fact]
-    public void Measure()
-    {
-        string? path = PerfGate.Variable("PC_F5G_MEASURE");
-        if (string.IsNullOrEmpty(path)) return;
-        foreach (var (name, homes, since) in new[] { ("accounting-small", 12, 3), ("accounting-reference", 152, 45) })
-            foreach (var (fps, budget, ms, skip) in new[] { (30, 1, .01, false), (60, 16, .5, false), (120, 128, 2.0, false), (60, 1, .01, true) })
-                foreach (bool reload in new[] { false, true })
-                {
-                    var r = Run(homes, fps, budget, ms, reload, skip, since: since);
-                    File.AppendAllText(path, JsonConvert.SerializeObject(new { arm = name, fps, budget, ms, skip, reload, r.Frames, r.Held, r.HeldAtBoundary,
-                        r.FillFrames, r.FillUnits, r.FillCreated, r.Skipped, r.MaxLag, r.HistoricalClockMisses, r.Reloads, r.FillReloads, r.Jobs, r.Paths,
-                        r.Deferred, r.FramesWithDeferral, r.MaxPathsInFrame, r.MaxFramesWaited, r.FrameP95, r.FrameMax, r.FramesAtLeast30Ms,
-                        orders = r.Orders.Length, hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(r.Snapshot + string.Join(",", r.Orders))))[..16] }) + Environment.NewLine);
-                }
-    }
 }

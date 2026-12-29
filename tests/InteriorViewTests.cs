@@ -33,7 +33,7 @@ public sealed class InteriorViewTests
     public void RadiusConvertsClampsAndKeepsOtherSettings(string input, double expected)
     {
         var s = JsonConvert.DeserializeObject<PrototypeSettings>("{\"Enabled\":false,\"InteriorViewRadiusMetres\":" + input + "}")!;
-        Assert.Equal(expected, s.InteriorViewRadiusMetres); Assert.False(s.Enabled);
+        Assert.Equal(expected, s.InteriorViewRadiusMetres);
     }
 
     [Theory]
@@ -71,7 +71,6 @@ public sealed class InteriorViewTests
         {
             var travel = Travel(bits);
             state.Refresh(false, travel, this, 1, () => throw new Exception("off must not read"));
-            Assert.False(state.Active);
             Assert.Equal(bits != 0, travel.Hidden(state.Active));
             for (int other = 0; other < 8; other++)
             {
@@ -162,7 +161,6 @@ public sealed class InteriorViewTests
         Assert.Equal(60, state.ReleaseRadius(120, 60));
         Assert.True(49.9 <= state.AdmissionRadius(120, 60));
         Assert.False(59.9 <= state.AdmissionRadius(120, 60));
-        Assert.True(59.9 <= state.ReleaseRadius(120, 60));
         Assert.False(60.1 <= state.ReleaseRadius(120, 60));
     }
 

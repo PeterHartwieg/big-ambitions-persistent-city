@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using System.Linq;
-using PersistentCity.Core;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -38,24 +37,6 @@ public sealed class VendorLunchFrameTests
             + ", route calls=" + r.RouteCalls + ", vendor meals=" + r.VendorMeals + ", vendor sales=" + r.VendorPurchases + ", purchases=" + r.Purchases + ", hash=" + r.SaveSha256[..12];
         output.WriteLine(line);
         if (!string.IsNullOrEmpty(log)) System.IO.File.AppendAllText(log, line + Environment.NewLine);
-    }
-
-    [Fact]
-    public void MeasureLunchFrameCostAgainstFrameDeltaAndVehicles()
-    {
-        if (PerfGate.Variable("PC_VENDOR_LUNCH_MEASURE") != "1") return;
-        string? only = PerfGate.Variable("PC_VENDOR_LUNCH_CASE"), progress = PerfGate.Variable("PC_VENDOR_LUNCH_LOG");
-        if (!string.IsNullOrEmpty(progress)) VendorLunchReplay.Progress = text => System.IO.File.AppendAllText(progress, text + Environment.NewLine);
-        bool bodies = PerfGate.Variable("PC_VENDOR_LUNCH_BODIES") == "1";
-        double route = double.TryParse(PerfGate.Variable("PC_VENDOR_LUNCH_ROUTE_MS"), NumberStyles.Float, CultureInfo.InvariantCulture, out double r) ? r : 0;
-        var arms = PerfGate.Variable("PC_VENDOR_LUNCH_ARMS") == "both" ? new[] { false, true } : new[] { true };
-        foreach (int vehicles in new[] { 0, 2, 8 })
-            foreach (double ms in new[] { 16.7, 33, 66, 120, 250 })
-                foreach (bool forecast in arms)
-                    if (only == null || only == vehicles.ToString(CultureInfo.InvariantCulture) + ":" + ms.ToString(CultureInfo.InvariantCulture))
-                        Report((forecast ? "after " : "before") + " " + vehicles + " vehicles, " + ms.ToString("F1", CultureInfo.InvariantCulture) + " ms frames"
-                            + (bodies ? ", bodies" : "") + (route > 0 ? ", route " + route.ToString(CultureInfo.InvariantCulture) + " ms" : ""),
-                            VendorLunchReplay.Run(ms / 1000, vehicles: vehicles, bodies: bodies, routeMilliseconds: route, forecast: forecast));
     }
 
     [Fact]
