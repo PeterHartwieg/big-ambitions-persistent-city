@@ -115,6 +115,7 @@ namespace PersistentCity.Runtime
                 }
                 int capacity = (int)Capacity.Invoke(simulator, Array.Empty<object>())!;
                 if (capacity < 0 || capacity > 10000) throw new InvalidOperationException("Native capacity out of range.");
+                if (counters.Count > 0) capacity = Math.Min(10000, ShopQuality.PacedCapacity(capacity, counters.Average(c => c.customerService)));
                 foreach (var r in result.Values)
                 {
                     r.StaffedCounters = counters.Count; r.StockedCounters = stocked; r.BagUnits = bagUnits;

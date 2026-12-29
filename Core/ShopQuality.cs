@@ -13,6 +13,10 @@ namespace PersistentCity.Core
             return Math.Max(0, Math.Min(100, (int)Math.Round(mean + WeakestShare * (weakest - mean))));
         }
 
+        public static double Pace(double service) => .65 + .005 * Math.Max(0, Math.Min(100, service));
+
+        public static int PacedCapacity(int perHour, double service) => perHour <= 0 ? perHour : Math.Max(1, (int)Math.Round(perHour * Pace(service)));
+
         public static double AdStrength(double marketingPercent) => marketingPercent <= 0 ? 0 : 1 - Math.Pow(2, -Math.Min(100, marketingPercent) / AdHalfway);
 
         public static List<string> Expects(IEnumerable<KeyValuePair<string, double>> demands, double districtWeight, string shop, long hour, int order, int seed)
