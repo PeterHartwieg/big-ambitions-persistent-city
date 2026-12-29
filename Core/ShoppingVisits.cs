@@ -90,10 +90,13 @@ namespace PersistentCity.Core
             paid = Money.Zero; items = 0;
             var market = purchases!;
             var limit = HouseholdFinance.SpendingLimit(wallet);
-            var basket = ShoppingRules.PartyBasket(view.Profile, ((IShopOffers)market).Offers(view.Place.Id), live.Identity.Id, level, CitySpending.Tourist(live), limit, day, State.Seed, out var companions);
+            var savings = limit == Money.Zero ? Money.Zero : Money.FromCents((long)wallet.BaseIncomeCents * view.Profile.SavingDays);
+            var basket = ShoppingRules.PartyBasket(view.Profile, ((IShopOffers)market).Offers(view.Place.Id), live.Identity.Id, level, CitySpending.Tourist(live), limit + savings, day, State.Seed, out var others);
             if (basket.Count == 0) { PurchasesRefused++; return false; }
-            HouseholdFinance.ChipIn(wallet, companions);
-            var request = new PurchaseRequest(live.Identity.Id, view.Place.Id, PurchaseIntention.Need(view.Profile.Type), limit + companions, (long)Math.Floor(State.Minute), basket);
+            var total = Money.Sum(basket.Select(l => l.Price));
+            var added = others + Money.Max(Money.Zero, total - others - limit);
+            HouseholdFinance.ChipIn(wallet, added);
+            var request = new PurchaseRequest(live.Identity.Id, view.Place.Id, PurchaseIntention.Need(view.Profile.Type), limit + added, (long)Math.Floor(State.Minute), basket);
             PurchaseResult? result = null;
             market.Guarded(() =>
             {
@@ -102,8 +105,7 @@ namespace PersistentCity.Core
                 if (native != null) Calibrate(view.Place.Id, request.Minute / 60, native.NativeHourlyCount, result.IsBought);
             });
             var spent = result != null && result.IsBought ? result.Total : Money.Zero;
-            var own = Money.Sum(basket.Select(l => l.Price)) - companions;
-            HouseholdFinance.HandBack(wallet, companions - Money.Max(Money.Zero, spent - own));
+            HouseholdFinance.HandBack(wallet, added - Money.Max(Money.Zero, spent - (total - added)));
             if (result == null) return false;
             LastPurchase = result;
             RecordPurchase(live, result, view.Place.Id);
