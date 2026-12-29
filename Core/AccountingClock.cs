@@ -44,6 +44,15 @@ namespace PersistentCity.Core
             if (minute + allowed > end) allowed = Previous(allowed);
             return allowed;
         }
+        public const double TrailMinutes = .5;
+        public static float Trail(double logicalMinute, double nativeMinute, float requestedMinutes)
+        {
+            Validate(nativeMinute);
+            if (!Position.Finite(logicalMinute) || logicalMinute < Math.Floor(nativeMinute)
+                || (float)(nativeMinute % 60) >= Fence(nativeMinute)) return 0;
+            double room = TrailMinutes - (nativeMinute - logicalMinute);
+            return room <= 0 ? 0 : Limit(true, nativeMinute, (float)Math.Min(requestedMinutes, room));
+        }
         private static void Validate(double minute)
         {
             if (!Position.Finite(minute) || minute < 0 || minute > 1e9) throw new ArgumentOutOfRangeException(nameof(minute));
