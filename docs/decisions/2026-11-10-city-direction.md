@@ -93,6 +93,7 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - Drinks, sides, desserts and dishes from other mods do not weaken a focused menu.
   - A longer menu attracts more people, but beyond about four dishes every further one adds less. People without a favourite value a long menu most.
   - Supermarkets, fruit and vegetable stores and liquor stores keep the full benefit of a wide range.
+- **Tourist shopping, 29 December 2026:** how often tourists buy follows real visits per tourist and day, not a target share of customers. About 65% of the [12.3 million Broadway tickets in 2022-23](https://nyc.streetsblog.org/wp-content/uploads/sites/9/2024/07/Broadway-NY-Demographic-2022-2023.pdf) went to tourists, roughly 5% of tourists on a given day. Books and jewelry are estimates. Tourist shares stay high because the city has more tourists than residents.
 - **Eating out, 29 December 2026:** residents should buy a meal about five times a week, as in the [US survey](https://ers.usda.gov/webdocs/publications/90228/eib-196_ch5.pdf): 4.2 times at the lowest incomes, 5.5 at the highest. New Yorkers eat out [slightly more](https://zagat.googleblog.com/2015/10/zagat-new-york-city-dining-scene.html) than average.
   - The pull of cooking at home falls with income. Commuters and tourists rarely bring food.
   - The balance harness reports this as `MealsOutPerResidentWeek`.
