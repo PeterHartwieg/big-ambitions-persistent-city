@@ -82,8 +82,15 @@ namespace PersistentCity.Core
         {
             var observation = matchedRival; var person = Owner(meal);
             if (observation == null || person == null || observation.Id != meal.BusinessId) return null;
-            var menu = observation.Offers.Where(o => FoodProducts.Known(o.ProductId) && AcceptsPrice(meal, person, o.ProductId, o.Price, ExtraTaste(meal, person, o.ProductId), meal.PlaceId, RealMeal(meal, meal.ProductId)))
-                .Select(o => new FoodExtraOffer(o.ProductId, o.Price, null, FoodChoicePolicy.ExtraLiking(o.ProductId, Traits(meal, person), ExtraTaste(meal, person, o.ProductId)))).ToList();
+            var policy = ProductPolicy();
+            var menu = new List<FoodExtraOffer>(observation.Offers.Count);
+            foreach (var o in observation.Offers)
+            {
+                if (!policy.Executable(o.ProductId)) continue;
+                int taste = policy.TasteBand(o.ProductId, Traits(meal, person), city.State.Seed, meal.ResidentId);
+                if (AcceptsPrice(meal, person, o.ProductId, o.Price, taste, meal.PlaceId, RealMeal(meal, meal.ProductId)))
+                    menu.Add(new FoodExtraOffer(o.ProductId, o.Price, null, FoodChoicePolicy.ExtraLiking(o.ProductId, Traits(meal, person), taste)));
+            }
             var ticket = PlanTicket(meal, person, meal.BusinessId, meal.ProductId, meal.Price, menu, CurrentAllowance(meal));
             return ticket.Extras.Count == 0 ? null : ticket;
         }

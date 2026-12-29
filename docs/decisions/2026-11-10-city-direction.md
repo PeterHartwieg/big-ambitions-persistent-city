@@ -98,6 +98,7 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - The pull of cooking at home falls with income, and rises after each meal bought that day. Commuters and tourists rarely bring food.
   - People first weigh eating out against eating at home, then pick a shop. More shops share the customers and add only a little to how often people eat out.
   - Customer service counts 2.5 times as much as before. In a made-up city, service of 20% costs a shop about a quarter of its revenue.
+  - Competing restaurants, coffee shops and bakeries offer everything on their menu that counts as food, not only burgers, hot dogs and croissants. Other competitors still offer only those three.
   - The balance harness reports this as `MealsOutPerResidentWeek`.
 - **Food trips, 29 December 2026:** Peter: "we dont actually need people "on shift" for the full working time, lets balance around meal time on arrival instead of a break dictating how far they can go".
   - A trip counts if the person arrives at the shop during that meal's time. The way back may run up to 150 minutes past it.

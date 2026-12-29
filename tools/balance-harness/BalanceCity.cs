@@ -265,9 +265,6 @@ public sealed class BalanceCity
             if (!shop.Rival && shop.Items.Count == 0 || shop.Items.Any(i => i.ItemId.Length == 0 || i.PriceCents < 1 || i.NormalPriceCents < 1)) throw new HarnessInputException(shop.BusinessId + " needs items with a price and a normal price");
             if (shop.Hours.Any(h => h.Day < 0 || h.Day > 6 || h.From < 0 || h.From > 1439 || h.To < 0 || h.To > 1440 || h.From == h.To)) throw new HarnessInputException(shop.BusinessId + " has invalid hours");
         }
-        foreach (var rival in Rivals)
-            if (rival.PricesCents.Keys.FirstOrDefault(p => !FoodProducts.Known(p)) is { } unknown)
-                throw new HarnessInputException("rival " + rival.BusinessId + " sells " + unknown + ", which the mod does not offer from rivals");
         if (!(Travel.WalkDetour >= 1) || !(Travel.RoadDetour >= 1) || !(Travel.CarKilometresPerHour > 0)) throw new HarnessInputException("travel detours must be at least 1 and the car speed positive");
     }
 }

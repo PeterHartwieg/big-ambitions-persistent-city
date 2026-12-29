@@ -7,6 +7,8 @@ namespace PersistentCity.Runtime
     public sealed partial class NativeFoodMarket : IRivalFoodMarket
     {
         private RivalFoodCatalogue? rivalCatalogue;
+        private LoadedNameImage? rivalNames;
+        private bool RivalNamesChanged => LoadedNames != null && !ReferenceEquals(LoadedNames, rivalNames);
         private long unavailableRivalRevision;
         public string RivalUnavailable { get; private set; } = "";
         public long RivalRevision => RivalUnavailable.Length > 0 ? unavailableRivalRevision : rivalCatalogue?.MetadataRevision ?? 0;
@@ -15,14 +17,14 @@ namespace PersistentCity.Runtime
         public long RivalRefreshUnits { get; private set; }
         public long RivalDetailReads { get; private set; }
         public bool NeedsRivalRefresh(double minute) => RivalUnavailable.Length == 0
-            && (rivalCatalogue == null || rivalCatalogue.RefreshPending || minute >= nextRivalRefresh);
+            && (rivalCatalogue == null || rivalCatalogue.RefreshPending || minute >= nextRivalRefresh || RivalNamesChanged);
         public void ContinueRivalRefresh(double minute)
         {
             if (RivalUnavailable.Length > 0) return;
             try
             {
-                if (rivalCatalogue == null) rivalCatalogue = new RivalFoodCatalogue();
-                if (!rivalCatalogue.RefreshPending) rivalCatalogue.BeginRefresh(controllers);
+                if (rivalCatalogue == null) rivalCatalogue = new RivalFoodCatalogue(() => CurrentProductPolicy);
+                if (!rivalCatalogue.RefreshPending) { rivalNames = LoadedNames ?? rivalNames; rivalCatalogue.BeginRefresh(controllers); }
                 RivalRefreshUnits++;
                 if (rivalCatalogue.ContinueRefresh(rivalSettings.RivalReadsPerUnit))
                     nextRivalRefresh = minute + rivalSettings.RivalRefreshGameMinutes;

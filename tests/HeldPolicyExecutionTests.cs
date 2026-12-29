@@ -396,10 +396,14 @@ public sealed class HeldPolicyExecutionTests
     }
 
     [Fact]
-    public void RivalsStayOriginalThree()
+    public void FoodRivalsSellEveryLoadedFoodAndOtherRivalsOnlyTheOriginalThree()
     {
-        Assert.Throws<ArgumentException>(() => new FoodAdvertisedOffer(Dumplings, Money.FromCents(500)));
-        Assert.Throws<ArgumentException>(() => new FoodAdvertisedOffer(ChoppedCheese, Money.FromCents(500)));
+        var policy = Policy();
+        Assert.True(RivalFoodMenu.Sells("ba:businesstype_fastfoodrestaurant", Dumplings, policy));
+        Assert.False(RivalFoodMenu.Sells("ba:businesstype_fastfoodrestaurant", "ba:itemname_notloaded", policy));
+        Assert.False(RivalFoodMenu.Sells("ba:businesstype_supermarket", Dumplings, policy));
+        Assert.True(RivalFoodMenu.Sells("ba:businesstype_supermarket", FoodProducts.Croissant, policy));
+        Assert.Equal(Dumplings, new FoodAdvertisedOffer(Dumplings, Money.FromCents(500)).ProductId);
     }
 
     [Fact]

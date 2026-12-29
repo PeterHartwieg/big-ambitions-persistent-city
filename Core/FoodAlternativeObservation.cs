@@ -16,7 +16,7 @@ namespace PersistentCity.Core
         public FoodStockEvidenceKind Stock => FoodStockEvidenceKind.Unknown;
         public FoodAdvertisedOffer(string productId, Money price)
         {
-            if (string.IsNullOrWhiteSpace(productId) || !FoodProducts.Known(productId) || price <= Money.Zero
+            if (string.IsNullOrWhiteSpace(productId) || !FoodNameIdentity.IsCanonical(productId) || price <= Money.Zero
                 || price > Money.FromCents(Money.MaximumNativePriceCents)) throw new ArgumentException("Invalid advertised food offer.");
             ProductId = productId; Price = price;
         }
@@ -66,7 +66,7 @@ namespace PersistentCity.Core
                 || customerServicePercent < 0 || customerServicePercent > 100 || unsupportedProductCount < 0)
                 throw new ArgumentException("Invalid advertised business facts.");
             var copy = offers.OrderBy(o => o.ProductId, StringComparer.Ordinal).ToArray();
-            if (copy.Any(o => string.IsNullOrWhiteSpace(o.ProductId) || !FoodProducts.Known(o.ProductId) || o.Price <= Money.Zero
+            if (copy.Any(o => string.IsNullOrWhiteSpace(o.ProductId) || !FoodNameIdentity.IsCanonical(o.ProductId) || o.Price <= Money.Zero
                 || o.Price > Money.FromCents(Money.MaximumNativePriceCents))
                 || copy.Select(o => o.ProductId).Distinct(StringComparer.Ordinal).Count() != copy.Length)
                 throw new ArgumentException("Ambiguous advertised products.");

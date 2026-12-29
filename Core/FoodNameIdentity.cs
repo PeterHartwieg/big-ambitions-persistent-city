@@ -10,7 +10,8 @@ namespace PersistentCity.Core
         public const int MaximumNames = 256;
         public const int MaximumNameLength = 256;
         public const int MaximumTableWire = 512 * 1024;
-        public const int MaximumHeldWire = 8 * 1024;
+        public const int MaximumHeldTuples = FoodChoicePolicy.MaximumShortlist * FoodMenuPolicy.MaximumOffers;
+        public const int MaximumHeldWire = 32 * 1024;
         public static bool IsCanonical(string? name)
         {
             if (string.IsNullOrWhiteSpace(name) || name!.Length > MaximumNameLength) return false;
