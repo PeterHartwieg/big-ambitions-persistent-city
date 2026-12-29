@@ -139,6 +139,15 @@ namespace PersistentCity.Core
         public static ShiftType ShiftOf(CitizenState person) => person.Identity.Persona == Persona.NightOwl ? ShiftType.Late
             : person.Identity.Persona == Persona.Parent ? ShiftType.Early : ShiftType.Day;
 
+        public const int OwnMinuteSpread = 30;
+
+        internal static int OwnMinutes(CitizenState person, int seed, int day) => Own(person, seed, ":own-minutes:", day);
+
+        internal static int LeavingMinutes(CitizenState person, int seed, int day) => Own(person, seed, ":leaving-work:", day);
+
+        private static int Own(CitizenState person, int seed, string purpose, int day)
+            => (int)(StableRandom.Finish(StableRandom.AppendDecimal(StableRandom.Append(StableRandom.Append(StableRandom.Begin(seed), person.Identity.Id), purpose), day)) % OwnMinuteSpread);
+
         internal static int ShiftStart(ShiftType shift)
             => shift == ShiftType.Early ? 465 : shift == ShiftType.Late ? 720 : shift == ShiftType.Night ? 1320 : 510;
 
@@ -195,14 +204,14 @@ namespace PersistentCity.Core
                 if (leisureFallback != null) others.Add(leisureFallback);
                 if (!routine.HasShop || shopFallback != null)
                 {
-                    var shop = NeedModel.ScheduleVisit(person, day, needs!, planHome!, PlaceKind.Shop, others);
+                    var shop = NeedModel.ScheduleVisit(person, day, needs!, planHome!, PlaceKind.Shop, others, citySeed);
                     if (shop != null) { items.Add(shop); others.Add(shop); }
                     else if (shopFallback != null) { items.Add(shopFallback); others.Add(shopFallback); }
                 }
                 if (leisureFallback != null) others.Remove(leisureFallback);
                 if (!routine.HasLeisure || leisureFallback != null)
                 {
-                    var leisure = NeedModel.ScheduleVisit(person, day, needs!, planHome!, PlaceKind.Leisure, others);
+                    var leisure = NeedModel.ScheduleVisit(person, day, needs!, planHome!, PlaceKind.Leisure, others, citySeed);
                     if (leisure != null) items.Add(leisure);
                     else if (leisureFallback != null) items.Add(leisureFallback);
                 }

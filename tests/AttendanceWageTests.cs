@@ -50,11 +50,11 @@ public sealed class AttendanceWageTests
         var loaded = new CitySimulator(read.State!, routes); loaded.AttachFoodMarket(new Market()); return loaded;
     }
 
-    internal const string Pin42 = "63fb9079a50ef7f7b26a70543e1d2a0e730771236f12269f9de3dfa5e88966ba";
+    internal const string Pin42 = "88f23fd7107193e9c04fc6850e8ff5856c39c8853290124fc7126a7011f70a5a";
 
     [Theory]
     [InlineData(42, Pin42)]
-    [InlineData(9217, "be6b1a14a59045d51b9385c9e6dd849205cd259bb1b41bbb60457034405d7b46")]
+    [InlineData(9217, "9aa3accca0d152e99393e403165dc0fcd137050adb93ece5127f5c1eb2420264")]
     public void FreshWriterGoldenAndSnapshotArePinned(int seed, string pin)
     {
         var city = Fresh(seed); Advance(city, 1440 + 1100);
