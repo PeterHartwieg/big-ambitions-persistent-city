@@ -10,6 +10,8 @@ namespace PersistentCity.Runtime
         public long WalkingCacheMisses { get; internal set; }
         public long WalkingCacheEvictions { get; internal set; }
         public long WalkingCacheClears { get; internal set; }
+        public long WalkingCacheDistrusts { get; internal set; }
+        public long WalkingPathsWarmed { get; internal set; }
         public long WalkingCalculations { get; internal set; }
         public long WalkingFailedCalculations { get; internal set; }
         public double WalkingCalculationMilliseconds { get; internal set; }
