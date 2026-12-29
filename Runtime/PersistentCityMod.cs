@@ -669,7 +669,7 @@ namespace PersistentCity.Runtime
             try
             {
                 bool hiddenSkip = NativeCityClock.ProcessingEconomySkip;
-                var budget = new PopulationFrameBudget(Time.unscaledDeltaTime, hiddenSkip);
+                var budget = new PopulationFrameBudget(Time.unscaledDeltaTime, hiddenSkip, NativeCityClock.BehindSeconds > UpdateCityBudget.HeldAfterSeconds);
                 int citizenLimit = budget.CitizenEvents;
                 double timeBudget = hiddenSkip ? budget.Milliseconds : frameBudget.HeldAdvance(frameBudget.Advance(budget.Milliseconds, UpdateCityClock.Elapsed()),
                     UpdateCityClock.Elapsed(), NativeCityClock.BehindSeconds, Time.unscaledDeltaTime);

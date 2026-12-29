@@ -78,6 +78,12 @@ public sealed class WalkPathCacheTests
         Assert.Equal(8.5, budget.Retime(1.5));
         Assert.Equal(4, budget.Retime(9));
         Assert.Equal(2, budget.HeldAdvance(2, 9, 60));
+        var usual = new PopulationFrameBudget(.022, false);
+        var behind = new PopulationFrameBudget(.022, false, behind: true);
+        Assert.Equal(22, usual.CitizenEvents);
+        Assert.Equal(PopulationFrameBudget.BehindCitizenEvents, behind.CitizenEvents);
+        Assert.Equal(usual.Milliseconds, behind.Milliseconds);
+        Assert.Equal(128, new PopulationFrameBudget(.022, true, behind: true).CitizenEvents);
         Assert.True(budget.AdmitsWarmPath(1.5, 1.5));
         Assert.False(budget.AdmitsWarmPath(1.6, 1.5));
     }
