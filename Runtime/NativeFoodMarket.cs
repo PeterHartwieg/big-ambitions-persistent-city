@@ -105,7 +105,7 @@ namespace PersistentCity.Runtime
         private readonly FoodChangeJournal? changeJournal;
         private bool journalReady;
         public ShopObservation? JournalFor(string businessId) => changeJournal?.Find(businessId);
-        private readonly ShopObservedOffer[] journalOffers = new ShopObservedOffer[8];
+        private readonly ShopObservedOffer[] journalOffers = new ShopObservedOffer[FoodMenuPolicy.MaximumOffers];
         public NativeFoodMarket(FoodCommerceState state, IReadOnlyList<Place>? places = null, bool enrolling = false, RivalFoodSettings? rivalSettings = null, Action<string>? rivalWarning = null, int maximumOffers = FoodMenuPolicy.LiveMaximumOffers, EconomicLedger? economy = null)
         {
             if (active != null) throw new InvalidOperationException("A food market already owns the native hooks.");
@@ -338,7 +338,7 @@ namespace PersistentCity.Runtime
         private static string MenuRefusalText(FoodLiveMenuRefusal refusal) => refusal switch
         {
             FoodLiveMenuRefusal.Empty => "empty menu",
-            FoodLiveMenuRefusal.Width => "more than eight products",
+            FoodLiveMenuRefusal.Width => "more than " + FoodMenuPolicy.LiveMaximumOffers + " products",
             FoodLiveMenuRefusal.Duplicate => "duplicate menu product",
             FoodLiveMenuRefusal.Name => "malformed product name",
             FoodLiveMenuRefusal.NotLoaded => "menu product not in the loaded catalogue",

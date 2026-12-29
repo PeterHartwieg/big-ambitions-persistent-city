@@ -54,7 +54,7 @@ namespace PersistentCity.Runtime
         {
             var ids = products as string[] ?? products.Take(FoodMenuPolicy.MaximumOffers+1).ToArray();
             if (registration == null || ids.Length == 0 || ids.Length > FoodMenuPolicy.MaximumOffers || ids.Any(string.IsNullOrWhiteSpace))
-                throw new ArgumentException("A shop and one to eight products are required.");
+                throw new ArgumentException("A shop and a menu within its bounds are required.");
             for(int i=0;i<ids.Length;i++) for(int j=0;j<i;j++)
                 if(string.Equals(ids[i],ids[j],StringComparison.Ordinal)) throw new ArgumentException("Duplicate menu product.");
             var save = SaveGameManager.Current ?? throw new InvalidOperationException("No current city.");

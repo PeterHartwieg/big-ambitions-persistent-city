@@ -17,6 +17,7 @@ public sealed class DynamicAcquisitionTests
     private const string Burger = ContractWorld.Burger, HotDog = ContractWorld.HotDog, Croissant = ContractWorld.Croissant;
     private const string Donut = "ba:itemname_donut", Dumplings = "foodtrucks:itemname_dumplings";
     private static readonly string[] Extras = { Donut, Dumplings, "ba:itemname_cupcake", "ba:itemname_salad", "ba:itemname_bagel", "foodtrucks:itemname_choppedcheese" };
+    private static readonly string[] More = Enumerable.Range(0, FoodMenuPolicy.MaximumOffers).Select(i => "fixture:dish" + i).ToArray();
 
     private static FoodProductPolicy Policy(IEnumerable<string> loaded, params (string Name, MealClass Class)[] overrides)
         => new FoodProductPolicy(overrides.Length == 0 ? FoodProductMetadataResolver.Empty
@@ -27,13 +28,13 @@ public sealed class DynamicAcquisitionTests
     private static ContractWorld World(params (string Name, MealClass Class)[] overrides)
     {
         var world = new ContractWorld();
-        foreach (var name in Extras) world.Add(new ContractWorld.Item { itemName = name, retail = true });
-        world.Items[ContractWorld.ShelfItem].itemsThatCanShowcase = new[] { Burger, HotDog, Croissant }.Concat(Extras).ToArray();
+        foreach (var name in Extras.Concat(More)) world.Add(new ContractWorld.Item { itemName = name, retail = true });
+        world.Items[ContractWorld.ShelfItem].itemsThatCanShowcase = new[] { Burger, HotDog, Croissant }.Concat(Extras).Concat(More).ToArray();
         world.RebuildCatalogue();
         world.Policy = Policy(world.Items.Keys, overrides);
         return world;
     }
-    private static string[] Menu(int offers) => new[] { Burger, HotDog, Croissant }.Concat(Extras).Take(offers).ToArray();
+    private static string[] Menu(int offers) => new[] { Burger, HotDog, Croissant }.Concat(Extras).Concat(More).Take(offers).ToArray();
 
     [Theory]
     [InlineData(Donut)]
@@ -122,8 +123,10 @@ public sealed class DynamicAcquisitionTests
     [InlineData(4, true)]
     [InlineData(5, true)]
     [InlineData(8, true)]
-    [InlineData(9, false)]
-    public void MenusUpToEightOffersAreAcquiredAndNineStayNative(int offers, bool acquired)
+    [InlineData(15, true)]
+    [InlineData(FoodMenuPolicy.MaximumOffers, true)]
+    [InlineData(FoodMenuPolicy.MaximumOffers + 1, false)]
+    public void MenusOfAnyRealisticSizeAreAcquired(int offers, bool acquired)
     {
         var world = World();
         var shop = world.AddShop("address:main:1:shop", Menu(offers));
@@ -154,7 +157,7 @@ public sealed class DynamicAcquisitionTests
         for (int i = 0; i < 2; i++) { world.Boundary(world.Hour + 1); world.Drain(); world.VisitAll(); }
         Assert.True(narrow.Row.CanServe);
         Assert.False(wide.Row.Managed);
-        Assert.Equal(8, new FoodChoiceSettings { FoodMenuMaximumOffersPerShop = 99 }.Also(s => s.Clamp()).FoodMenuMaximumOffersPerShop);
+        Assert.Equal(FoodMenuPolicy.MaximumOffers, new FoodChoiceSettings { FoodMenuMaximumOffersPerShop = 99 }.Also(s => s.Clamp()).FoodMenuMaximumOffersPerShop);
     }
 
     [Fact]
@@ -602,7 +605,7 @@ public sealed class DynamicAcquisitionTests
     }
 
     [Fact]
-    public void HeldTuningKeepsRevisionOneAtFourOffersAndWritesEightExplicitly()
+    public void HeldTuningKeepsRevisionOneAtFourOffersAndWritesOtherWidthsExplicitly()
     {
         var four = FoodDecisionTuning.Capture(LegacyFoodChoice.Settings()).ToWire();
         var eight = FoodDecisionTuning.Capture(new FoodChoiceSettings()).ToWire();

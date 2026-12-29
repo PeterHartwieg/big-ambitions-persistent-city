@@ -63,7 +63,7 @@ public sealed class CompleteFoodMenuTests
         Assert.Equal(CompleteFoodMenuRefusal.MealClass, Check(image, Config(null)));
         Assert.Equal(CompleteFoodMenuRefusal.None, Check(image, Config(MealClass.Food)));
         Assert.Equal(CompleteFoodMenuRefusal.NativeContract, Check(image, Config(MealClass.Food), native: false));
-        Assert.Equal(CompleteFoodMenuRefusal.StockContract, Check(Image(Enumerable.Range(0,9).Select(i=>"fixture:"+i).ToArray()), Config(MealClass.Food)));
+        Assert.Equal(CompleteFoodMenuRefusal.StockContract, Check(Image(Enumerable.Range(0,FoodMenuPolicy.MaximumOffers+1).Select(i=>"fixture:"+i).ToArray()), Config(MealClass.Food)));
         Assert.Equal(CompleteFoodMenuRefusal.MealClass, Check(image, Config(excluded)));
         provider.Dispose();
         var defaults = FoodProductMetadataResolver.Empty.WithApi(registry.Publish(loaded));
@@ -81,13 +81,13 @@ public sealed class CompleteFoodMenuTests
         Assert.Equal(CompleteFoodMenuRefusal.None, Check(Image(stock: 0)));
         Assert.Equal(CompleteFoodMenuRefusal.Dirty, Check(Image(), current: false));
         Assert.Equal(CompleteFoodMenuRefusal.NativeContract, Check(Image(), native: false));
-        Assert.Equal(CompleteFoodMenuRefusal.StockContract, Check(Image(Enumerable.Range(0,9).Select(i=>"fixture:"+i).ToArray())));
+        Assert.Equal(CompleteFoodMenuRefusal.StockContract, Check(Image(Enumerable.Range(0,FoodMenuPolicy.MaximumOffers+1).Select(i=>"fixture:"+i).ToArray())));
     }
     [Fact]
-    public void AdmissionPreflightsNinthHistoryCellAnd257thName()
+    public void AdmissionPreflightsTheHistoryBoundAnd257thName()
     {
         Assert.Equal(CompleteFoodMenuRefusal.None, Check(Image(), history: new[] { Dumplings, Cheese }));
-        Assert.Equal(CompleteFoodMenuRefusal.HistoryCapacity, Check(Image(), history: Enumerable.Range(0,7).Select(i=>"old:"+i).ToArray()));
+        Assert.Equal(CompleteFoodMenuRefusal.HistoryCapacity, Check(Image(), history: Enumerable.Range(0,FoodMenuPolicy.MaximumOffers-1).Select(i=>"old:"+i).ToArray()));
         Assert.Equal(CompleteFoodMenuRefusal.NameCapacity, Check(Image(), names: Enumerable.Range(0,255).Select(i=>"old:"+i).ToArray()));
         Assert.Equal(CompleteFoodMenuRefusal.None, Check(Image(), names: Enumerable.Range(0,254).Select(i=>"old:"+i).ToArray()));
     }

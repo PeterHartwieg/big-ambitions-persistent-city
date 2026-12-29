@@ -5,7 +5,7 @@ namespace PersistentCity.Core
 {
     public static class LoadedStockLimits
     {
-        public const int Catalogue = 16384, Name = 256, Furniture = 2000, Rows = 128, Offers = 8, Shops = 1024;
+        public const int Catalogue = 16384, Name = 256, Furniture = 2000, Rows = 128, Offers = FoodMenuPolicy.MaximumOffers, Shops = 1024;
         public const int CataloguePerUnit = 256, FurniturePerUnit = 128;
         public static bool CanonicalName(string? name)
         {

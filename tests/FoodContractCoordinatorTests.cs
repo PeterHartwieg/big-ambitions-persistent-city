@@ -412,7 +412,7 @@ internal sealed class ContractWorld
         if (checkout) CaptureEpoch.Begin();
         var live = new Live(this, s); var changed = new List<FoodDefinitionDependency>();
         var refusal = FoodContractRecheck.Structure(image, live, CaptureEpoch, changed);
-        var current = new Money[8];
+        var current = new Money[FoodMenuPolicy.MaximumOffers];
         var prices = refusal == FoodContractRecheckRefusal.None ? FoodContractRecheck.Prices(image, live, current) : FoodPriceVerdict.Same;
         if (refusal == FoodContractRecheckRefusal.None && prices != FoodPriceVerdict.Refused)
         {
@@ -589,7 +589,7 @@ internal sealed class ContractWorld
         { RefuseStructural(s); s.Row.Observe(s.Signature, false, Hour); return false; }
         var live = new Live(this, s); var changed = new List<FoodDefinitionDependency>();
         var refusal = FoodContractRecheck.Structure(image, live, BoundaryEpoch, changed);
-        var current = new Money[8];
+        var current = new Money[FoodMenuPolicy.MaximumOffers];
         var prices = refusal == FoodContractRecheckRefusal.None ? FoodContractRecheck.Prices(image, live, current) : FoodPriceVerdict.Same;
         var admission = refusal == FoodContractRecheckRefusal.None && prices != FoodPriceVerdict.Refused
             ? Admission(s, image.Eligibility, Coordinator.VerifiedCatalogue(s.Key) == Catalogue.Revision) : CompleteFoodMenuRefusal.None;
@@ -1213,14 +1213,14 @@ public sealed class FoodContractCoordinatorTests
     }
 
     [Fact]
-    public void NinthHistoryCellAndTwoHundredFiftySeventhNameRefuseBeforeNativeEffects()
+    public void AFullHistoryAndTwoHundredFiftySeventhNameRefuseBeforeNativeEffects()
     {
         var world = new ContractWorld();
         var shop = world.AddShop("address:main:1:shop", Burger);
         world.VisitAll(); world.Drain(); world.VisitAll(); world.Boundary(world.Hour + 1); world.Drain(); world.VisitAll();
         Assert.True(shop.Row.CanServe);
         var row = new FoodShopDay { Day = (int)(world.Hour / 24), PlaceId = shop.Key, BusinessId = shop.Row.BusinessId };
-        for (int i = 0; i < 8; i++) row.ProductSales.Add(new FoodProductSales { ProductId = "fixture:old" + i });
+        for (int i = 0; i < FoodMenuPolicy.MaximumOffers; i++) row.ProductSales.Add(new FoodProductSales { ProductId = "fixture:old" + i });
         world.History.Add(row);
         world.BeginHour(world.Hour + 1); world.Drain();
         Assert.Equal(CompleteFoodMenuRefusal.HistoryCapacity, world.Coordinator.Image(shop.Key)!.Admission);

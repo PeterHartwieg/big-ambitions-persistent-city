@@ -33,7 +33,7 @@ namespace PersistentCity.Runtime
         [JsonConverter(typeof(RivalServiceProfilesConverter))]
         public System.Collections.Generic.Dictionary<string, RivalServiceProfile> RivalServiceProfiles { get => Rivals.RivalServiceProfiles; set => Rivals.RivalServiceProfiles=value; }
 
-        [JsonConverter(typeof(StreetLifeMinutesConverter), 1, 8)]
+        [JsonConverter(typeof(StreetLifeMinutesConverter), 1, FoodMenuPolicy.MaximumOffers)]
         public int FoodMenuMaximumOffersPerShop { get => FoodChoice.FoodMenuMaximumOffersPerShop; set => FoodChoice.FoodMenuMaximumOffersPerShop=value; }
         [JsonConverter(typeof(FoodMenuNumberConverter))]
         public double FoodMenuNewTasteWeight { get => FoodChoice.FoodMenuNewTasteWeight; set => FoodChoice.FoodMenuNewTasteWeight=value; }

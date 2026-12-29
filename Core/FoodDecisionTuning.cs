@@ -83,7 +83,7 @@ namespace PersistentCity.Core
             if (!In(ReadWord(wire, 145), 0, 3)) return false;
             if (!In(ReadWord(wire, 161), 0.1, 5)) return false;
             if (!In(ReadWord(wire, 177), 0.25, 4)) return false;
-            if(wire[0]=='2' && (!In(ReadWord(wire,193),1,8) || ReadWord(wire,193)!=Math.Truncate(ReadWord(wire,193))
+            if(wire[0]=='2' && (!In(ReadWord(wire,193),1,FoodMenuPolicy.MaximumOffers) || ReadWord(wire,193)!=Math.Truncate(ReadWord(wire,193))
                 || !In(ReadWord(wire,209),0,2) || !In(ReadWord(wire,225),0,2))) return false;
             if(wire[0]=='2' && ReadWord(wire,193)==4 && ReadWord(wire,209)==1 && ReadWord(wire,225)==0) return false;
             return true;
