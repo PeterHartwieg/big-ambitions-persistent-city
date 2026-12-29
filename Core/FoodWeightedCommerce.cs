@@ -446,14 +446,20 @@ namespace PersistentCity.Core
                 var ticket=CandidateTotal(meal,person,heldShop,c.ProductId,c.Price,allowance);
                 double queue=Math.Max(0,b.NextServiceMinute-c.AdmissionMinute!.Value);
                 var dynamic=HeldDynamic(heldShop,c.ProductId);
+                bool craving=Craves(meal,c.ProductId,HeldTaste(meal,person,heldShop,c.ProductId));
                 evaluated.Add(new EvaluatedFoodOffer(c.BusinessId,c.ProductId,c.Price,c.TravelMinutes!.Value,queue,
                     c.ServiceEndsAt!.Value-d.OriginAt+c.ReturnMinutes!.Value+intent.EatingMinutes,d.Deadline-d.OriginAt,
-                    c.CustomerServicePercent,c.DistrictDemandPercent,meal.Kind,heldShop.MemoryContribution,heldShop.AlternativeWeight,
+                    c.CustomerServicePercent,c.DistrictDemandPercent,meal.Kind,heldShop.MemoryContribution,
+                    heldShop.AlternativeWeight*(craving ? FoodChoicePolicy.CravingWeight : 1),
                     dynamic.HasValue ? dynamic.Value.TasteBand : FoodMenuPolicy.Code(c.ProductId)>3 ? FoodMenuPolicy.Taste(city.State.Seed,meal.ResidentId,FoodMenuPolicy.Code(c.ProductId)) : -1,
-                    campaignActive: d.Awareness?.CampaignActive(c.BusinessId)==true, ticket: ticket, metadata: dynamic));
+                    campaignActive: d.Awareness?.CampaignActive(c.BusinessId)==true, ticket: ticket, metadata: dynamic, normal: NormalPrice(c.ProductId),
+                    priceEffect: FoodChoicePolicy.PriceEffect(FoodChoicePolicy.Elasticity(c.ProductId),meal.Budget?.DailyIncomeCents,craving,HasCompetition(d,heldShop,c.ProductId))));
             }
             long choiceStarted=city.ObservingFood ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-            var pick=FoodChoicePolicy.Select(evaluated,Traits(meal,person),allowance,Draw(meal,d),d.Tuning.Settings,intent.OutsideOption!=FoodOutsideOption.None,d.WeatherTravelMultiplier);
+            bool visitor=person.IsVisitor && intent.OutsideOption==FoodOutsideOption.None && evaluated.Count>0;
+            if(visitor) {intent.OutsideOption=FoodOutsideOption.PackedMeal;intent.OutsideOptionScoreCents=0;}
+            var pick=FoodChoicePolicy.Select(evaluated,Traits(meal,person),allowance,Draw(meal,d),d.Tuning.Settings,intent.OutsideOption!=FoodOutsideOption.None,d.WeatherTravelMultiplier,
+                visitor ? FoodChoicePolicy.VisitorOutsideWeight : 1);
             if(choiceMilliseconds.HasValue) choiceMilliseconds+=(System.Diagnostics.Stopwatch.GetTimestamp()-choiceStarted)*1000.0/System.Diagnostics.Stopwatch.Frequency;
             d.Result=pick.Outside ? FoodDecisionResult.Outside : pick.Index>=0 ? FoodDecisionResult.Selected : FoodDecisionResult.NoFeasible;
             d.Reason=pick.Reason;d.Factor1=pick.Factor1;d.Factor2=pick.Factor2;
@@ -514,7 +520,8 @@ namespace PersistentCity.Core
             rivalSoldOutShops.Clear();
             foreach(var c in intent.Choices)
             {
-                if(c.ScoreCents.HasValue && !AcceptsPrice(meal,person,c.ProductId,c.Price)) {c.ScoreCents=null;c.Reason="Too expensive";continue;}
+                if(c.ScoreCents.HasValue && ShopById(d.Shops,c.BusinessId) is var seller
+                    && !AcceptsPrice(meal,person,c.ProductId,c.Price,HeldTaste(meal,person,seller,c.ProductId),HasCompetition(d,seller,c.ProductId))) {c.ScoreCents=null;c.Reason="Too expensive";continue;}
                 if(!c.ScoreCents.HasValue || !c.ServiceEndsAt.HasValue) continue;
                 var s=ShopById(d.Shops,c.BusinessId);
                 if(s.AlternativeKind!=FoodAlternativeKind.Rival || !SoldOut(s.PlaceId,RivalType(s),c.ServiceEndsAt.Value)) continue;

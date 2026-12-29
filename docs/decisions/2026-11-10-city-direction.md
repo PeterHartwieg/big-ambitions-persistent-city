@@ -66,7 +66,13 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
 ## Food choice, 8 November 2026
 
 - **Meals:** one main dish plus up to three affordable extras from the same shop in the same visit. Extras are mostly cheaper items; a second similarly priced dish is rare. Extras add no appetite, journey or service slot, and nothing is inferred from product names. The band edges are policy: an extra costs at most 75% of the main to count as cheaper, 75% to 125% is the rare band, and above 125% is never an extra. Smoothing that step would be a new owner decision. Rates are in `Core/FoodMealExtras.cs`.
-- **Price anchor:** a fixed $12.50 typical-meal reference gives a monopoly a demand penalty for raising its whole menu. The earlier $5 anchor came from a detached fixture and had no grounding in native meal prices; it was rejected. Hard wallet affordability stays. On 29 December 2026 Peter asked that a price of five times normal earns under 1% of normal revenue: a resident refuses a dish above 120% to 170% of its native default price, depending on price sensitivity. The weight and the acceptance criterion are in the [price weight record](2026-11-08-price-weight.md).
+- **Price anchor:** a fixed $12.50 typical-meal reference gives a monopoly a demand penalty for raising its whole menu. The earlier $5 anchor came from a detached fixture and had no grounding in native meal prices; it was rejected. Hard wallet affordability stays. On 29 December 2026 Peter asked that a price of five times normal earns under 1% of normal revenue: each resident has their own limit for each dish. The same day Peter set the direction: customers differ as in real life, copying the base game is not the goal, and even three times the normal price leaves barely any customers for most items.
+  - Price counts against the item's own normal price. The $12.50 reference remains only for items without one.
+  - Each item has a price elasticity: highest for fast food and groceries, lowest for luxury, for high and low prices alike.
+  - Richer residents mind price least and poorer ones most. Price sensitivity, taste and the day's mood also move the limit.
+  - A craving makes price matter less, and more so when no competitor sells the item.
+  - A visitor without a home meal can eat something they brought instead of buying, half as readily as a resident eats at home.
+  - Numbers are in `Core/FoodChoicePolicy.cs`. The weight and the acceptance criterion are in the [price weight record](2026-11-08-price-weight.md).
 
 ## Save schema, 9 November 2026
 

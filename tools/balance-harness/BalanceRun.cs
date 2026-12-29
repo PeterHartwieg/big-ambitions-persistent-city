@@ -45,7 +45,7 @@ internal static class BalanceRun
         if (days < 1 || warmupDays < 0) throw new HarnessInputException("a run needs at least one measured day and no negative warm-up");
         var state = input.NewState(seed);
         TravelTiming.Apply(state, BalanceRoutes.NativeWalkMetresPerSecond, settings.GameClockFactor);
-        var market = new BalanceMarket(shops, rivals, state, settings.FoodProductOverrides.Resolver);
+        var market = new BalanceMarket(shops, rivals, state, settings.FoodProductOverrides.Resolver, input.NormalPricesCents);
         var city = new CitySimulator(state, new BalanceRoutes(state, input.Travel, settings.GameClockFactor));
         city.AttachWorkplaceAvailability(market);
         city.AttachOrdinaryExchanges(new OutsideVisits(state, shops), new OrdinaryVisitPrices(settings.OrdinaryRetailVisitCents, settings.OrdinaryLeisureVisitCents));

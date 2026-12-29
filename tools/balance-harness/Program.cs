@@ -49,7 +49,7 @@ try
         {
             var original = CityFile.Parse<CityFile>(options["--city"]);
             string? save = original.Save == null ? null : Path.GetRelativePath(Path.GetDirectoryName(Path.GetFullPath(target))!, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(options["--city"]))!, original.Save));
-            File.WriteAllText(target, JsonConvert.SerializeObject(new CityFile { Save = save, Synthetic = original.Synthetic, Shops = city.Shops.ToList(), Rivals = city.Rivals.ToList(), Travel = city.Travel }, Formatting.Indented,
+            File.WriteAllText(target, JsonConvert.SerializeObject(new CityFile { Save = save, Synthetic = original.Synthetic, Shops = city.Shops.ToList(), Rivals = city.Rivals.ToList(), Travel = city.Travel, ReplaceShops = original.ReplaceShops, NormalPricesCents = original.NormalPricesCents }, Formatting.Indented,
                 new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
         }
         return 0;

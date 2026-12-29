@@ -24,8 +24,9 @@ internal sealed class BalanceMarket : IFoodMarket, ILocalFoodMarket, IFoodTicket
     internal long RevenueUnits { get; private set; }
     internal SortedDictionary<(int Day, string Business), Tally> Sales { get; } = new();
 
-    internal BalanceMarket(IEnumerable<ShopSpec> own, IEnumerable<ShopSpec> others, CityState state, FoodProductMetadataResolver metadata)
+    internal BalanceMarket(IEnumerable<ShopSpec> own, IEnumerable<ShopSpec> others, CityState state, FoodProductMetadataResolver metadata, IReadOnlyDictionary<string, int>? normal = null)
     {
+        normalPrices = normal ?? NormalPricesCents;
         foreach (var shop in own) shops.Add(shop.BusinessId, shop);
         foreach (var rival in others) { rivals.Add(rival.BusinessId, rival); rivalPlaces.Add(rival.PlaceId); }
         var policy = Policy(shops.Values, metadata);
@@ -43,7 +44,8 @@ internal sealed class BalanceMarket : IFoodMarket, ILocalFoodMarket, IFoodTicket
 
     internal static readonly IReadOnlyDictionary<string, int> NormalPricesCents = new Dictionary<string, int>(StringComparer.Ordinal)
     { [FoodProducts.Croissant] = 720, ["ba:itemname_donut"] = 380, [FoodProducts.HotDog] = 1165, [FoodProducts.Burger] = 1250 };
-    public Money? NormalPrice(string productId) => NormalPricesCents.TryGetValue(productId, out int cents) ? Money.FromCents(cents) : null;
+    private readonly IReadOnlyDictionary<string, int> normalPrices;
+    public Money? NormalPrice(string productId) => normalPrices.TryGetValue(productId, out int cents) ? Money.FromCents(cents) : null;
     public IFoodProductPolicy ProductPolicy { get; }
     private static FoodProductPolicy Policy(IEnumerable<ShopSpec> own, FoodProductMetadataResolver metadata)
     {

@@ -142,6 +142,25 @@ public sealed class WorkplaceCapacityTests
         ("banded-visitors-factor2-30h", () => { var (state, market) = Fresh(); var city = Start(state, market); Advance(city, state.Minute + 30 * 60); return city.State; }),
     };
 
+    [Fact]
+    public void VisitorsCanEatWhatTheyBroughtInsteadOfBuying()
+    {
+        var (state, market) = Fresh();
+        state.Food!.ChoicePolicyVersion = FoodChoicePolicy.Version; state.Food.ChoiceStartsDay = (int)(state.Minute / 1440);
+        var city = Start(state, market);
+        int bought = 0, brought = 0;
+        var visitors = state.Visitors.Select(v => v.Id).ToHashSet();
+        for (int hour = 0; hour < 54; hour++)
+        {
+            foreach (var meal in state.Food.Residents.Where(m => m.Budget != null && visitors.Contains(m.ResidentId))) meal.Budget!.HomeFoodFundedDay = -1;
+            Advance(city, state.Minute + 60);
+            foreach (var meal in state.Food!.Residents.Where(m => visitors.Contains(m.ResidentId)))
+                foreach (var outcome in meal.Today?.Meals ?? new())
+                { if (outcome.Status == MealOutcomeStatus.Bought) bought++; if (outcome.Outside == FoodOutsideOption.PackedMeal) brought++; }
+        }
+        Assert.True(bought > 0 && brought > 0, bought + " bought, " + brought + " brought");
+    }
+
     [Theory]
     [InlineData("banded-visitors-factor2-30h", "7596770dde88abe087e9a4badd411a133e8a832d029df675064591fb10b25854", 213982)]
     public void GoldenBandedCityBytesArePinned(string name, string sha256, int characters)

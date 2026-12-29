@@ -58,6 +58,8 @@ public sealed class CityFile
     public List<ShopSpec> Rivals { get; set; } = new();
     public string? RivalCapture { get; set; }
     public TravelSpec? Travel { get; set; }
+    public bool ReplaceShops { get; set; }
+    public SortedDictionary<string, int>? NormalPricesCents { get; set; }
 
     internal static readonly JsonSerializerSettings Strict = new() { MissingMemberHandling = MissingMemberHandling.Error, ObjectCreationHandling = ObjectCreationHandling.Replace };
     public static T Parse<T>(string path)
@@ -79,10 +81,17 @@ public sealed class BalanceCity
     public TravelSpec Travel { get; }
     public List<string> Notes { get; } = new();
     public bool FromSave => payload != null;
+    private readonly bool replaceShops;
+    internal IReadOnlyDictionary<string, int> NormalPricesCents { get; }
 
-    private BalanceCity(string? payload, SyntheticSpec? synthetic, List<ShopSpec>? shops, List<ShopSpec> rivals, TravelSpec? travel)
+    private BalanceCity(string? payload, SyntheticSpec? synthetic, List<ShopSpec>? shops, List<ShopSpec> rivals, TravelSpec? travel,
+        bool replaceShops = false, IReadOnlyDictionary<string, int>? normalPrices = null)
     {
-        this.payload = payload; this.synthetic = synthetic;
+        this.payload = payload; this.synthetic = synthetic; this.replaceShops = replaceShops;
+        var normal = new Dictionary<string, int>(BalanceMarket.NormalPricesCents, StringComparer.Ordinal);
+        if (normalPrices != null) foreach (var (product, cents) in normalPrices) normal[product] = cents > 0 ? cents : throw new HarnessInputException("the normal price of " + product + " must be positive");
+        NormalPricesCents = normal;
+        if (replaceShops && (payload == null || shops == null)) throw new HarnessInputException("ReplaceShops needs a Save and a list of Shops");
         if (payload != null)
         {
             var state = Load(payload);
@@ -90,6 +99,11 @@ public sealed class BalanceCity
             Travel = travel ?? SaveFacts.Travel(state, Notes);
             foreach (var shop in Shops)
             {
+                if (replaceShops)
+                {
+                    if (!state.Places.Any(p => p.Id == shop.PlaceId && p.Kind == PlaceKind.Shop)) throw new HarnessInputException("the save has no shop place " + shop.PlaceId + " for " + shop.BusinessId);
+                    continue;
+                }
                 var scope = state.Food!.Shops.FirstOrDefault(s => s.BusinessId == shop.BusinessId && s.AlternativeKind == FoodAlternativeKind.Player)
                     ?? throw new HarnessInputException("the save has no owned food shop " + shop.BusinessId);
                 shop.PlaceId = scope.PlaceId;
@@ -107,7 +121,7 @@ public sealed class BalanceCity
         }
         Rivals = rivals;
         Validate();
-        var unpriced = Shops.Concat(Rivals).SelectMany(s => s.PricesCents.Keys).Where(p => !BalanceMarket.NormalPricesCents.ContainsKey(p)).Distinct(StringComparer.Ordinal).OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        var unpriced = Shops.Concat(Rivals).SelectMany(s => s.PricesCents.Keys).Where(p => !NormalPricesCents.ContainsKey(p)).Distinct(StringComparer.Ordinal).OrderBy(p => p, StringComparer.Ordinal).ToArray();
         if (unpriced.Length > 0) Notes.Add("No normal price is known for " + string.Join(", ", unpriced) + ", so residents have no price limit for it here. The game has one.");
     }
 
@@ -121,7 +135,7 @@ public sealed class BalanceCity
             if (file.Rivals.Count > 0) throw new HarnessInputException("a city file has either Rivals or RivalCapture, not both");
             file.Rivals = ReadRivals(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, file.RivalCapture));
         }
-        return new BalanceCity(payload, payload == null ? file.Synthetic ?? new SyntheticSpec() : null, file.Shops, file.Rivals, file.Travel);
+        return new BalanceCity(payload, payload == null ? file.Synthetic ?? new SyntheticSpec() : null, file.Shops, file.Rivals, file.Travel, file.ReplaceShops, file.NormalPricesCents);
     }
     public static BalanceCity FromPayload(string payload, List<ShopSpec>? shops = null, List<ShopSpec>? rivals = null, TravelSpec? travel = null)
         => new(payload, null, shops, rivals ?? new List<ShopSpec>(), travel);
@@ -180,6 +194,15 @@ public sealed class BalanceCity
     {
         if (payload == null) return SyntheticCity.Build(synthetic!, Shops, Rivals, seed);
         var state = Load(payload);
+        if (replaceShops)
+        {
+            state.Food!.Shops.RemoveAll(s => s.AlternativeKind == FoodAlternativeKind.Player);
+            state.Food.Shops.AddRange(Shops.Select(s => new FoodScope { PlaceId = s.PlaceId, BusinessId = s.BusinessId, ProductId = s.PricesCents.Keys.First(), AdditionalProductIds = s.PricesCents.Keys.Skip(1).ToList() }));
+            state.Economy.Shops.Clear();
+            var places = state.Places.ToDictionary(p => p.Id, StringComparer.Ordinal);
+            foreach (var shop in Shops.Concat(Rivals))
+                places[shop.PlaceId].WeeklyHours = shop.Hours.Select(h => new OpeningWindow { Day = h.Day, FromMinute = h.From, ToMinute = h.To }).ToList();
+        }
         if (seed == 0) return state;
         state.Seed = unchecked(state.Seed + seed);
         var visitors = state.Visitors.Select(v => v.Id).ToHashSet(StringComparer.Ordinal);

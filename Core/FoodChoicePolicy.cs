@@ -8,11 +8,13 @@ namespace PersistentCity.Core
     {
         public EvaluatedFoodOffer(string business, string product, Money price, double travel, double queue,
             double usedTime, double window, int? quality, int? demand, MealKind kind, double memoryContribution = 0, double alternativeWeight = 1, int newTasteBand = -1, bool campaignActive = false,
-            Money? ticket = null, FoodProductMetadata? metadata = null)
-        { Metadata=metadata; Ticket=ticket ?? price; CampaignActive=campaignActive; NewTasteBand=newTasteBand; AlternativeWeight=alternativeWeight; MemoryContribution=memoryContribution; BusinessId=business; ProductId=product; Price=price; Travel=travel; Queue=queue; UsedTime=usedTime;
+            Money? ticket = null, FoodProductMetadata? metadata = null, Money? normal = null, double priceEffect = 1)
+        { Normal=normal; PriceEffect=priceEffect; Metadata=metadata; Ticket=ticket ?? price; CampaignActive=campaignActive; NewTasteBand=newTasteBand; AlternativeWeight=alternativeWeight; MemoryContribution=memoryContribution; BusinessId=business; ProductId=product; Price=price; Travel=travel; Queue=queue; UsedTime=usedTime;
           Window=window; Quality=quality; Demand=demand; Kind=kind; }
         public FoodProductMetadata? Metadata { get; }
         public Money Ticket { get; }
+        public Money? Normal { get; }
+        public double PriceEffect { get; }
         public bool CampaignActive { get; }
         public double MemoryContribution { get; }
         public double AlternativeWeight { get; }
@@ -66,13 +68,43 @@ namespace PersistentCity.Core
     {
         private static readonly double[] TasteRatios={.5,.75,1,1.5,2};
         private const double MealReferenceCents=1250;
-        private static readonly int[] MaximumPricePercent={170,155,140,130,120};
-        public static bool Acceptable(Money price,Money? normal,ResidentTraits traits)
-            => !(normal is Money reference) || reference<=Money.Zero
-                || (decimal)price.Units*100<=(decimal)reference.Units*MaximumPricePercent[traits.Band(ResidentTrait.PriceSensitivity)];
-        private static double PriceFactor(double cents,ResidentTraits traits,FoodChoiceSettings settings)
-            => Math.Min(4,Math.Pow(MealReferenceCents/cents,
-                2*settings.FoodChoicePriceWeight*(.5+.25*traits.Band(ResidentTrait.PriceSensitivity))));
+        private static readonly double[] SensitivityShift={.35,.15,0,-.15,-.3}, TasteShift={-.3,-.1,0,.1,.2};
+        private const double TypicalLimit=1.8, IncomeShift=.4, TypicalIncomeCents=20000, MoodShift=.15, CravingShift=.3, NoCompetitionShift=.3;
+        public const double CravingWeight=3, VisitorOutsideWeight=.5;
+        private static uint DayHash(int seed,string domain,string consumer,int day,string product)
+        {
+            uint h=StableRandom.Append(StableRandom.Append(StableRandom.Begin(seed),domain),consumer);
+            h=StableRandom.AppendDecimal(StableRandom.Append(h,'|'),day);
+            return StableRandom.Finish(StableRandom.Append(StableRandom.Append(h,'|'),product));
+        }
+        public static bool Craves(int seed,string consumer,int day,string product,int taste)
+            => taste>=ResidentTraits.Neutral && DayHash(seed,"pc:food-craving:v1|",consumer,day,product)%100<(taste-1)*5;
+        public static double PriceLimit(int seed,string consumer,int day,ResidentTraits traits,int? dailyIncomeCents,int taste,bool craving,bool competition,double elasticity=1)
+        {
+            double limit=TypicalLimit+SensitivityShift[traits.Band(ResidentTrait.PriceSensitivity)]+TasteShift[taste];
+            limit+=IncomeShift*IncomeLevel(dailyIncomeCents);
+            limit+=MoodShift*(DayHash(seed,"pc:food-mood:v1|",consumer,day,"")%2001/1000.0-1);
+            limit+=craving ? CravingShift+(competition ? 0 : NoCompetitionShift) : 0;
+            return Math.Max(1,1+(limit-1)/elasticity);
+        }
+        private static double IncomeLevel(int? dailyIncomeCents)
+            => dailyIncomeCents>0 ? Math.Max(-1,Math.Min(1,Math.Log(dailyIncomeCents.Value/TypicalIncomeCents)/Math.Log(2))) : 0;
+        public static double PriceEffect(double elasticity,int? dailyIncomeCents,bool craving,bool competition)
+            => .5*elasticity*Math.Pow(2,-.8*IncomeLevel(dailyIncomeCents))*(!craving ? 1 : competition ? .75 : .5);
+        public static double Elasticity(string product) => Elasticities.TryGetValue(product,out double value) ? value : 1;
+        private const double Everyday=1.3, Luxury=.5;
+        private static readonly Dictionary<string,double> Elasticities=new Dictionary<string,double>(StringComparer.Ordinal)
+        {
+            [FoodProducts.Burger]=Everyday,[FoodProducts.HotDog]=Everyday,["ba:itemname_frenchfries"]=Everyday,["ba:itemname_pizza"]=Everyday,
+            ["ba:itemname_kabob"]=Everyday,["ba:itemname_sodacan"]=Everyday,["ba:itemname_donut"]=Everyday,["ba:itemname_popcorn"]=Everyday,
+            ["ba:itemname_cottoncandy"]=Everyday,["ba:itemname_slushi"]=Everyday,["ba:itemname_energydrink"]=Everyday,
+            ["ba:itemname_carrot"]=Everyday,["ba:itemname_lettuce"]=Everyday,["ba:itemname_pear"]=Everyday,["ba:itemname_tomato"]=Everyday,
+            ["ba:itemname_apple"]=Everyday,["ba:itemname_banana"]=Everyday,["ba:itemname_frozenfood"]=Everyday,["ba:itemname_freshfood"]=Everyday,
+            ["ba:itemname_cheeseplatter"]=Luxury,["ba:itemname_bottleofwine"]=Luxury,["ba:itemname_whisky"]=Luxury,["ba:itemname_martini"]=Luxury
+        };
+        private static double PriceFactor(double cents,ResidentTraits traits,FoodChoiceSettings settings,double referenceCents=MealReferenceCents,double effect=1)
+            => Math.Min(4,Math.Pow(referenceCents/cents,
+                effect*2*settings.FoodChoicePriceWeight*(.5+.25*traits.Band(ResidentTrait.PriceSensitivity))));
         private static double TicketFactor(double mainCents,double ticketCents,ResidentTraits traits,FoodChoiceSettings settings)
             => ticketCents<=mainCents ? 1 : Math.Pow(mainCents/ticketCents,
                 2*settings.FoodChoicePriceWeight*(.5+.25*traits.Band(ResidentTrait.PriceSensitivity)));
@@ -112,7 +144,8 @@ namespace PersistentCity.Core
         {
             double taste=TasteRatios[band];
             double w=tasteWeight==1 ? taste : Math.Pow(taste,tasteWeight);
-            w*=PriceFactor(o.Price.ApproximateCents(),t,s);
+            w*=o.Normal is Money normal && normal>Money.Zero ? PriceFactor(o.Price.ApproximateCents(),t,s,normal.ApproximateCents(),o.PriceEffect)
+                : PriceFactor(o.Price.ApproximateCents(),t,s);
             w*=TicketFactor(o.Price.ApproximateCents(),o.Ticket.ApproximateCents(),t,s);
             w*=DistanceWeight(o.Travel,t,s,false,weatherTravelMultiplier,o.CampaignActive);
             w/=1+s.FoodChoiceQueueWeight*o.Queue/(2+3*t.Band(ResidentTrait.QueuePatience));
@@ -138,12 +171,12 @@ namespace PersistentCity.Core
         }
 
         public static FoodPolicyResult Select(IReadOnlyList<EvaluatedFoodOffer> offers,ResidentTraits traits,Money allowance,
-            FoodDrawContext draw,FoodChoiceSettings settings,bool fundedHousehold,double weatherTravelMultiplier=1)
+            FoodDrawContext draw,FoodChoiceSettings settings,bool fundedHousehold,double weatherTravelMultiplier=1,double outsideWeight=1)
         {
             if (offers.Count>MaximumShortlist*MaximumOffersPerShop || !traits.IsValid) throw new ArgumentException("Invalid policy inputs.");
             int selected=-1;
             double best=fundedHousehold ? FoodDrawContext.Rank(draw.OfferHash("",""),
-                Positive(settings.FoodChoiceHouseholdWeight*PriceFactor(MealReferenceCents,traits,settings),
+                Positive(outsideWeight*settings.FoodChoiceHouseholdWeight*PriceFactor(MealReferenceCents,traits,settings),
                     settings.FoodChoiceWeightFloor,settings.FoodChoiceTemperature)) : double.PositiveInfinity;
             for(int i=0;i<offers.Count;i++)
             {
