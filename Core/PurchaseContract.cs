@@ -278,9 +278,17 @@ namespace PersistentCity.Core
                 if (parts.Length != 3 || !long.TryParse(parts[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long minute)
                     || minute / 60 != hour) continue;
                 string building = Building(Uri.UnescapeDataString(parts[1]));
-                served.TryGetValue(building, out int count); served[building] = count + 1;
+                served.TryGetValue(building, out int count); served[building] = count + Guests(pair.Value.Split('|'), part => part);
             }
             return served;
+        }
+
+        public static int Guests(IReadOnlyList<PurchaseLine> lines) => Guests(lines, line => line.ItemId);
+        private static int Guests<T>(IReadOnlyList<T> lines, Func<T, string> item)
+        {
+            int tickets = 0;
+            for (int i = 0; i < lines.Count; i++) if (item(lines[i]).EndsWith("ticket", StringComparison.Ordinal)) tickets++;
+            return Math.Max(1, tickets);
         }
 
         public static int Prune(IDictionary<string, string> receipts, int day) => PruneBefore(receipts, day * 1440L);
