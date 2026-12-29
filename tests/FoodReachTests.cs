@@ -46,5 +46,32 @@ public sealed class FoodReachTests
         Assert.True(poor > typical && typical > rich && rich > FoodChoicePolicy.TouristPackedMeal);
         Assert.Equal(typical, FoodChoicePolicy.HomeCooking(null));
         Assert.True(FoodChoicePolicy.CommuterPackedMeal > FoodChoicePolicy.TouristPackedMeal);
+        Assert.True(FoodChoicePolicy.HomeCooking(20000, 1) > 2 * typical);
     }
+
+    private static int MealsBought(int shops, int service = 90, bool home = true)
+    {
+        var traits = new ResidentTraits { Bands = "2222222222" };
+        var offers = Enumerable.Range(0, shops).Select(i => new EvaluatedFoodOffer("shop" + i, FoodProducts.Burger,
+            Money.FromCents(1250), 1, 0, 12, i == 0 ? service : 90, null, null, MealKind.Lunch)).ToArray();
+        int bought = 0;
+        for (int seed = 0; seed < 4096; seed++)
+        {
+            var pick = FoodChoicePolicy.Select(offers, traits, Money.FromCents(5000), new FoodDrawContext(seed, "person", 1, MealKind.Lunch, "stay", 1), new(), home);
+            if (home ? !pick.Outside : pick.Index == 0) bought++;
+        }
+        return bought;
+    }
+
+    [Fact]
+    public void MoreShopsAddLittleToHowOftenPeopleEatOut()
+    {
+        int few = MealsBought(2), many = MealsBought(20);
+        Assert.True(many > few);
+        Assert.True(many < 2 * few, $"{few} meals with 2 shops, {many} with 20");
+    }
+
+    [Fact]
+    public void BadServiceCostsAShopAQuarterOfItsCustomersOrMore()
+        => Assert.True(MealsBought(8, 20, false) < .75 * MealsBought(8, 90, false));
 }

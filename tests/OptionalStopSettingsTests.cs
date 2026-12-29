@@ -12,7 +12,7 @@ public sealed class OptionalStopSettingsTests
     {
         var defaults=JsonConvert.DeserializeObject<PrototypeSettings>("{}")!;
         Assert.Equal(1,defaults.FoodChoiceTemperature);Assert.Equal(.02,defaults.FoodChoiceWeightFloor);
-        Assert.Equal(10,defaults.FoodChoiceDistanceScaleMinutes);Assert.Equal(.5,defaults.FoodChoiceQualityWeight);
+        Assert.Equal(10,defaults.FoodChoiceDistanceScaleMinutes);Assert.Equal(1.25,defaults.FoodChoiceQualityWeight);
         var settings=JsonConvert.DeserializeObject<PrototypeSettings>("{\"FoodChoiceTemperature\":-2,\"FoodChoiceWeightFloor\":9,\"FoodChoiceTasteWeight\":99,\"FoodChoicePriceWeight\":-1,\"FoodChoiceDistanceScaleMinutes\":100,\"FoodChoiceHouseholdWeight\":0,\"FoodShortlistTemperature\":100,\"OptionalStopChoicePercentage\":60}")!;
         var logs=new System.Collections.Generic.List<string>();settings.FoodChoice.Clamp(logs.Add);
         Assert.Equal(7,logs.Count);settings.FoodChoice.Clamp(logs.Add);Assert.Equal(7,logs.Count);

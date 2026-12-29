@@ -494,7 +494,7 @@ namespace PersistentCity.Core
             bool visitor=person.IsVisitor && intent.OutsideOption==FoodOutsideOption.None && evaluated.Count>0;
             if(visitor) {intent.OutsideOption=FoodOutsideOption.PackedMeal;intent.OutsideOptionScoreCents=0;}
             var pick=FoodChoicePolicy.Select(evaluated,Traits(meal,person),allowance,Draw(meal,d),d.Tuning.Settings,intent.OutsideOption!=FoodOutsideOption.None,d.WeatherTravelMultiplier,
-                visitor ? CitySpending.Tourist(person) ? FoodChoicePolicy.TouristPackedMeal : FoodChoicePolicy.CommuterPackedMeal : FoodChoicePolicy.HomeCooking(meal.Budget?.DailyIncomeCents));
+                visitor ? CitySpending.Tourist(person) ? FoodChoicePolicy.TouristPackedMeal : FoodChoicePolicy.CommuterPackedMeal : FoodChoicePolicy.HomeCooking(meal.Budget?.DailyIncomeCents,BoughtToday(meal)));
             if(choiceMilliseconds.HasValue) choiceMilliseconds+=(System.Diagnostics.Stopwatch.GetTimestamp()-choiceStarted)*1000.0/System.Diagnostics.Stopwatch.Frequency;
             d.Result=pick.Outside ? FoodDecisionResult.Outside : pick.Index>=0 ? FoodDecisionResult.Selected : FoodDecisionResult.NoFeasible;
             d.Reason=pick.Reason;d.Factor1=pick.Factor1;d.Factor2=pick.Factor2;
@@ -502,6 +502,12 @@ namespace PersistentCity.Core
             else if(pick.Outside) d.Outside=intent.OutsideOption;
             else d.Reason=FailureReason(intent);
             evaluated.Clear();
+        }
+        private static int BoughtToday(ResidentMeal meal)
+        {
+            int bought=0;
+            if(meal.Today!=null && meal.Today.Day==meal.Day) foreach(var record in meal.Today.Meals) if(record.Status==MealOutcomeStatus.Bought && record.Kind!=meal.Kind) bought++;
+            return bought;
         }
         private static bool OffersTreat(FoodIntent intent)
         {

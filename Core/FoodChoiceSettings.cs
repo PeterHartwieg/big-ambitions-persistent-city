@@ -13,7 +13,7 @@ namespace PersistentCity.Core
         public double FoodChoiceDistanceWeight { get; set; }=1;
         public double FoodChoiceDistanceScaleMinutes { get; set; }=10;
         public double FoodChoiceQueueWeight { get; set; }=1;
-        public double FoodChoiceQualityWeight { get; set; }=.5;
+        public double FoodChoiceQualityWeight { get; set; }=1.25;
         public double FoodChoiceTimePressureWeight { get; set; }=1;
         public double FoodChoiceHealthWeight { get; set; }=1;
         public double FoodChoiceHouseholdWeight { get; set; }=1;
@@ -49,7 +49,7 @@ namespace PersistentCity.Core
             FoodChoiceDistanceWeight=C(FoodChoiceDistanceWeight,0,3,1,nameof(FoodChoiceDistanceWeight));
             FoodChoiceDistanceScaleMinutes=C(FoodChoiceDistanceScaleMinutes,2,60,10,nameof(FoodChoiceDistanceScaleMinutes));
             FoodChoiceQueueWeight=C(FoodChoiceQueueWeight,0,3,1,nameof(FoodChoiceQueueWeight));
-            FoodChoiceQualityWeight=C(FoodChoiceQualityWeight,0,3,.5,nameof(FoodChoiceQualityWeight));
+            FoodChoiceQualityWeight=C(FoodChoiceQualityWeight,0,3,1.25,nameof(FoodChoiceQualityWeight));
             FoodChoiceTimePressureWeight=C(FoodChoiceTimePressureWeight,0,3,1,nameof(FoodChoiceTimePressureWeight));
             FoodChoiceHealthWeight=C(FoodChoiceHealthWeight,0,3,1,nameof(FoodChoiceHealthWeight));
             FoodChoiceHouseholdWeight=C(FoodChoiceHouseholdWeight,.1,5,1,nameof(FoodChoiceHouseholdWeight));

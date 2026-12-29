@@ -45,7 +45,7 @@
   "FoodChoiceDistanceWeight": 1.0,
   "FoodChoiceDistanceScaleMinutes": 10,
   "FoodChoiceQueueWeight": 1.0,
-  "FoodChoiceQualityWeight": 0.5,
+  "FoodChoiceQualityWeight": 1.25,
   "FoodChoiceTimePressureWeight": 1.0,
   "FoodChoiceHealthWeight": 1.0,
   "FoodChoiceHouseholdWeight": 1.0,

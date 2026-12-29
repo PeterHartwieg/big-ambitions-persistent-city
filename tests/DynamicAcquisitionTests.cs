@@ -299,7 +299,7 @@ public sealed class DynamicAcquisitionTests
     [InlineData(150, true, false, true)]
     public void APriceOnlyRefusalLetsTheSameResidentDecideAgainAtTheCounter(int cents, bool keepChanging, bool paid, bool budget = false)
     {
-        var (prepared, inner, planner) = WeightedFoodChoiceTests.Ready(12, 12);
+        var (prepared, inner, planner) = WeightedFoodChoiceTests.Ready(13, 12);
         var market = new PriceOnlyMarket(inner) { KeepChanging = keepChanging };
         var city = new CitySimulator(prepared.State, planner); city.AttachFoodMarket(market, LegacyFoodChoice.Settings());
         if (budget) city.EnableHouseholdFinances();
@@ -342,7 +342,7 @@ public sealed class DynamicAcquisitionTests
     [InlineData("sold-out", false)]
     public void ACounterReDecisionConsidersTheWholeLiveMenu(string change, bool budget)
     {
-        var (prepared, inner, planner) = WeightedFoodChoiceTests.Ready(12, 12);
+        var (prepared, inner, planner) = WeightedFoodChoiceTests.Ready(13, 12);
         var market = new PriceOnlyMarket(inner) { OtherPriceChanged = change == "other-price" };
         var city = new CitySimulator(prepared.State, planner); city.AttachFoodMarket(market, LegacyFoodChoice.Settings());
         if (budget) city.EnableHouseholdFinances();
@@ -377,7 +377,7 @@ public sealed class DynamicAcquisitionTests
     [InlineData(true)]
     public void AReplacementCheckoutThatThrowsSavesTheUncertainPurchaseAndNeverReplays(bool budget)
     {
-        var (prepared, inner, planner) = WeightedFoodChoiceTests.Ready(12, 12);
+        var (prepared, inner, planner) = WeightedFoodChoiceTests.Ready(13, 12);
         var market = new PriceOnlyMarket(inner);
         var city = new CitySimulator(prepared.State, planner); city.AttachFoodMarket(market, LegacyFoodChoice.Settings());
         if (budget) city.EnableHouseholdFinances();
@@ -437,7 +437,7 @@ public sealed class DynamicAcquisitionTests
     [InlineData(true)]
     public void CoreHoldsACommitmentWhileItsBusinessAwaitsStartupValidation(bool withdrawn)
     {
-        var (prepared, inner, planner) = WeightedFoodChoiceTests.Ready(12, 12);
+        var (prepared, inner, planner) = WeightedFoodChoiceTests.Ready(13, 12);
         var market = new StartupMarket(inner);
         var city = new CitySimulator(prepared.State, planner); city.AttachFoodMarket(market, LegacyFoodChoice.Settings());
         var m = city.State.Food!.Residents[0]; double at = m.DesiredAt;
