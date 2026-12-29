@@ -71,6 +71,7 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - Each item has a price elasticity: highest for fast food and groceries, lowest for luxury, for high and low prices alike.
   - Richer residents mind price least and poorer ones most. Price sensitivity, taste and the day's mood also move the limit.
   - A craving makes price matter less, and more so when no competitor sells the item.
+  - A visitor without a home meal can eat something they brought instead of buying, half as readily as a resident eats at home.
   - Numbers are in `Core/FoodChoicePolicy.cs`. The weight and the acceptance criterion are in the [price weight record](2026-11-08-price-weight.md).
 
 ## Save schema, 9 November 2026

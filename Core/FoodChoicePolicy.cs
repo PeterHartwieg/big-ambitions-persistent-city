@@ -70,7 +70,7 @@ namespace PersistentCity.Core
         private const double MealReferenceCents=1250;
         private static readonly double[] SensitivityShift={.35,.15,0,-.15,-.3}, TasteShift={-.3,-.1,0,.1,.2};
         private const double TypicalLimit=1.8, IncomeShift=.4, TypicalIncomeCents=20000, MoodShift=.15, CravingShift=.3, NoCompetitionShift=.3;
-        public const double CravingWeight=3;
+        public const double CravingWeight=3, VisitorOutsideWeight=.5;
         private static uint DayHash(int seed,string domain,string consumer,int day,string product)
         {
             uint h=StableRandom.Append(StableRandom.Append(StableRandom.Begin(seed),domain),consumer);
@@ -96,9 +96,11 @@ namespace PersistentCity.Core
         private static readonly Dictionary<string,double> Elasticities=new Dictionary<string,double>(StringComparer.Ordinal)
         {
             [FoodProducts.Burger]=Everyday,[FoodProducts.HotDog]=Everyday,["ba:itemname_frenchfries"]=Everyday,["ba:itemname_pizza"]=Everyday,
-            ["ba:itemname_kabob"]=Everyday,["ba:itemname_sodacan"]=Everyday,["ba:itemname_donut"]=Everyday,
+            ["ba:itemname_kabob"]=Everyday,["ba:itemname_sodacan"]=Everyday,["ba:itemname_donut"]=Everyday,["ba:itemname_popcorn"]=Everyday,
+            ["ba:itemname_cottoncandy"]=Everyday,["ba:itemname_slushi"]=Everyday,["ba:itemname_energydrink"]=Everyday,
+            ["ba:itemname_carrot"]=Everyday,["ba:itemname_lettuce"]=Everyday,["ba:itemname_pear"]=Everyday,["ba:itemname_tomato"]=Everyday,
             ["ba:itemname_apple"]=Everyday,["ba:itemname_banana"]=Everyday,["ba:itemname_frozenfood"]=Everyday,["ba:itemname_freshfood"]=Everyday,
-            ["ba:itemname_cheeseplatter"]=Luxury
+            ["ba:itemname_cheeseplatter"]=Luxury,["ba:itemname_bottleofwine"]=Luxury,["ba:itemname_whisky"]=Luxury,["ba:itemname_martini"]=Luxury
         };
         private static double PriceFactor(double cents,ResidentTraits traits,FoodChoiceSettings settings,double referenceCents=MealReferenceCents,double effect=1)
             => Math.Min(4,Math.Pow(referenceCents/cents,
@@ -169,12 +171,12 @@ namespace PersistentCity.Core
         }
 
         public static FoodPolicyResult Select(IReadOnlyList<EvaluatedFoodOffer> offers,ResidentTraits traits,Money allowance,
-            FoodDrawContext draw,FoodChoiceSettings settings,bool fundedHousehold,double weatherTravelMultiplier=1)
+            FoodDrawContext draw,FoodChoiceSettings settings,bool fundedHousehold,double weatherTravelMultiplier=1,double outsideWeight=1)
         {
             if (offers.Count>MaximumShortlist*MaximumOffersPerShop || !traits.IsValid) throw new ArgumentException("Invalid policy inputs.");
             int selected=-1;
             double best=fundedHousehold ? FoodDrawContext.Rank(draw.OfferHash("",""),
-                Positive(settings.FoodChoiceHouseholdWeight*PriceFactor(MealReferenceCents,traits,settings),
+                Positive(outsideWeight*settings.FoodChoiceHouseholdWeight*PriceFactor(MealReferenceCents,traits,settings),
                     settings.FoodChoiceWeightFloor,settings.FoodChoiceTemperature)) : double.PositiveInfinity;
             for(int i=0;i<offers.Count;i++)
             {

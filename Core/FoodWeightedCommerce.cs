@@ -456,7 +456,10 @@ namespace PersistentCity.Core
                     priceEffect: FoodChoicePolicy.PriceEffect(FoodChoicePolicy.Elasticity(c.ProductId),meal.Budget?.DailyIncomeCents,craving,HasCompetition(d,heldShop,c.ProductId))));
             }
             long choiceStarted=city.ObservingFood ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-            var pick=FoodChoicePolicy.Select(evaluated,Traits(meal,person),allowance,Draw(meal,d),d.Tuning.Settings,intent.OutsideOption!=FoodOutsideOption.None,d.WeatherTravelMultiplier);
+            bool visitor=person.IsVisitor && intent.OutsideOption==FoodOutsideOption.None && evaluated.Count>0;
+            if(visitor) {intent.OutsideOption=FoodOutsideOption.PackedMeal;intent.OutsideOptionScoreCents=0;}
+            var pick=FoodChoicePolicy.Select(evaluated,Traits(meal,person),allowance,Draw(meal,d),d.Tuning.Settings,intent.OutsideOption!=FoodOutsideOption.None,d.WeatherTravelMultiplier,
+                visitor ? FoodChoicePolicy.VisitorOutsideWeight : 1);
             if(choiceMilliseconds.HasValue) choiceMilliseconds+=(System.Diagnostics.Stopwatch.GetTimestamp()-choiceStarted)*1000.0/System.Diagnostics.Stopwatch.Frequency;
             d.Result=pick.Outside ? FoodDecisionResult.Outside : pick.Index>=0 ? FoodDecisionResult.Selected : FoodDecisionResult.NoFeasible;
             d.Reason=pick.Reason;d.Factor1=pick.Factor1;d.Factor2=pick.Factor2;
