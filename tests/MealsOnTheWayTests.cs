@@ -64,7 +64,8 @@ public sealed class MealsOnTheWayTests
         }
         Assert.Contains(legs, l => l.Kind == MealKind.Breakfast && l.From.StartsWith("home") && l.To == "work");
         Assert.Contains(legs, l => l.Kind == MealKind.Dinner && l.From == "park" && l.To.StartsWith("home"));
-        Assert.DoesNotContain(legs, l => l.From.StartsWith("home") && l.To.StartsWith("home"));
+        Assert.DoesNotContain(legs, l => l.Kind == MealKind.Breakfast && l.From.StartsWith("home") && l.To.StartsWith("home"));
+        Assert.Contains(legs, l => l.Kind == MealKind.Dinner && l.From.StartsWith("home") && l.To.StartsWith("home"));
         Assert.NotEmpty(late);
         Assert.All(late, l => Assert.True(l <= CitySimulator.OnwardWorkGraceMinutes + 5, l.ToString()));
     }

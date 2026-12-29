@@ -103,7 +103,7 @@ internal static class BalanceRun
 
     private sealed class Measures
     {
-        internal long Own, Rival, Home, Skipped, UnfedBefore, UnfedAfter, PersonDays, ArrearsDays;
+        internal long ResidentsOut, Own, Rival, Home, Skipped, UnfedBefore, UnfedAfter, PersonDays, ArrearsDays;
         internal readonly List<double> Median = new(), Low = new();
         internal readonly double[] People = new double[2], Spare = new double[3];
         internal int Middays;
@@ -128,9 +128,11 @@ internal static class BalanceRun
         }
         internal void Outcomes(CityState state, int day)
         {
+            var residents = state.Citizens.Select(c => c.Identity.Id).ToHashSet(StringComparer.Ordinal);
             foreach (var meal in state.Food!.Residents)
             {
                 if (meal.Today == null || meal.Today.Day != day) continue;
+                if (residents.Contains(meal.ResidentId)) ResidentsOut += meal.Today.Meals.Count(o => o.Status == MealOutcomeStatus.Bought);
                 foreach (var outcome in meal.Today.Meals)
                     if (outcome.Status == MealOutcomeStatus.Bought) { if (outcome.TargetKind == FoodAlternativeKind.Rival) Rival++; else Own++; }
                     else if (outcome.Status == MealOutcomeStatus.ChoseAlternative) Home++;
@@ -169,7 +171,7 @@ internal static class BalanceRun
         metrics["HomeSharePercent"] = Share(m.Home); metrics["SkippedSharePercent"] = Share(m.Skipped);
         metrics["ArrearsPercent"] = 100 * m.ArrearsDays / personDays; metrics["UnfedPercent"] = 100 * (m.UnfedAfter - m.UnfedBefore) / personDays;
         metrics["MedianWallet"] = m.Median.DefaultIfEmpty().Average(); metrics["LowWallet"] = m.Low.DefaultIfEmpty().Average();
-        metrics["PeakHourUsePercent"] = peak;
+        metrics["PeakHourUsePercent"] = peak; metrics["MealsOutPerResidentWeek"] = 7.0 * m.ResidentsOut / days / Math.Max(1, state.Citizens.Count);
         double middays = Math.Max(1, m.Middays);
         metrics["CommutersPerDay"] = m.People[0] / middays; metrics["TouristsPerDay"] = m.People[1] / middays;
         metrics["MoneyPerResident"] = m.Spare[0] / middays; metrics["MoneyPerCommuter"] = m.Spare[1] / middays; metrics["MoneyPerTourist"] = m.Spare[2] / middays;

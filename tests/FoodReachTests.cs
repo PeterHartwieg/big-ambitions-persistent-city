@@ -29,7 +29,7 @@ public sealed class FoodReachTests
     private static void Advance(CitySimulator city, double to) { while (!city.AdvanceTo(to, 64).CaughtUp) { } }
 
     [Theory]
-    [InlineData(20, '0', true)] [InlineData(30, '0', false)] [InlineData(60, '4', true)] [InlineData(70, '4', false)]
+    [InlineData(35, '0', true)] [InlineData(45, '0', false)] [InlineData(60, '4', true)] [InlineData(105, '4', false)]
     public void EachPersonHasTheirOwnWalkingLimit(double minutes, char willingness, bool goes)
     {
         var (city, meal, market) = Trip(minutes, willingness);
@@ -37,5 +37,14 @@ public sealed class FoodReachTests
         Assert.Equal(goes ? MealStatus.Travelling : MealStatus.Missed, meal.Status);
         Advance(city, 2880);
         Assert.Equal(goes ? 1 : 0, market.Orders.Count);
+    }
+
+    [Fact]
+    public void CookingAtHomeAppealsMostAtLowIncomesAndFoodFromHomeLeastToTourists()
+    {
+        double poor = FoodChoicePolicy.HomeCooking(10000), typical = FoodChoicePolicy.HomeCooking(20000), rich = FoodChoicePolicy.HomeCooking(40000);
+        Assert.True(poor > typical && typical > rich && rich > FoodChoicePolicy.TouristPackedMeal);
+        Assert.Equal(typical, FoodChoicePolicy.HomeCooking(null));
+        Assert.True(FoodChoicePolicy.CommuterPackedMeal > FoodChoicePolicy.TouristPackedMeal);
     }
 }

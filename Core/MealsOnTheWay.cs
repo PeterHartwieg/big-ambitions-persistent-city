@@ -20,7 +20,7 @@ namespace PersistentCity.Core
             if (person.PlaceId == person.HomeId && CommutingNext(person, departure))
                 return (person.DayPlaceId, person.CommutePreparation.WorkStartsAt + OnwardWorkGraceMinutes);
             var slot = DailyRoutine.At(person, State.Seed, departure, State.Places, places.TryGetValue(person.HomeId, out var home) ? home : null, places);
-            return (slot.PlaceId, slot.Activity == Activity.Home ? double.PositiveInfinity : slot.EndsAt - LeastVisitAfterMealMinutes);
+            return (slot.PlaceId, slot.Activity == Activity.Work || slot.Activity == Activity.Study ? slot.EndsAt - LeastVisitAfterMealMinutes : double.PositiveInfinity);
         }
 
         internal bool TryBeginMealOnTheWay(CitizenState person, string shopId, Route outward, double stayMinutes, Place? capturedHours)
