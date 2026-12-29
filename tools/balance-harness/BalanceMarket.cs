@@ -70,7 +70,7 @@ internal sealed class BalanceMarket : IFoodMarket, ILocalFoodMarket, IFoodTicket
     private int Units(string business, string product) => stock.TryGetValue((business, product), out int units) ? units : UnlimitedStock;
     private FoodBusiness Business(ShopSpec shop) => new()
     {
-        Id = shop.BusinessId, PlaceId = shop.PlaceId, Name = shop.BusinessId, MealsPerHour = shop.MealsPerHour, CustomerServicePercent = ShopQuality.Rating(shop.ServicePercent, shop.CleanlinessPercent ?? shop.ServicePercent, shop.InteriorPercent ?? shop.ServicePercent),
+        Id = shop.BusinessId, PlaceId = shop.PlaceId, Name = shop.BusinessId, MealsPerHour = ShopQuality.PacedCapacity(shop.MealsPerHour, shop.ServicePercent), CustomerServicePercent = ShopQuality.Rating(shop.ServicePercent, shop.CleanlinessPercent ?? shop.ServicePercent, shop.InteriorPercent ?? shop.ServicePercent),
         Hours = hours[shop.BusinessId],
         Offers = shop.PricesCents.Select(p => new FoodOffer { ProductId = p.Key, Price = Money.FromCents(p.Value), Units = Units(shop.BusinessId, p.Key) }).ToList(),
     };
