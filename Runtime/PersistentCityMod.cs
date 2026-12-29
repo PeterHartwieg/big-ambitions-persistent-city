@@ -477,7 +477,7 @@ namespace PersistentCity.Runtime
                     int collectionsBefore = GC.CollectionCount(0);
                     long sinceBefore = collectionGuard == 1 ? GcAllocationCounter.BytesSinceCollection() : -1;
                     double advanceTarget = HoldReplayLimit(Math.Max(AccountingClock.Target(target), simulation.State.Minute));
-                    try { AdvancePopulation(advanceTarget); }
+                    try { AdvancePopulation(advanceTarget); WarmUpcomingPaths(advanceTarget); }
                     finally { AdvanceAllocation.End(); }
                     long sinceAfter = sinceBefore >= 0 ? GcAllocationCounter.BytesSinceCollection() : -1;
                     if (sinceBefore >= 0 && GC.CollectionCount(0) == collectionsBefore) collectionHeadroom.NoteAdvance(sinceAfter - sinceBefore);
@@ -665,7 +665,8 @@ namespace PersistentCity.Runtime
                 bool hiddenSkip = NativeCityClock.ProcessingEconomySkip;
                 var budget = new PopulationFrameBudget(Time.unscaledDeltaTime, hiddenSkip);
                 int citizenLimit = budget.CitizenEvents;
-                double timeBudget = hiddenSkip ? budget.Milliseconds : frameBudget.Advance(budget.Milliseconds, UpdateCityClock.Elapsed());
+                double timeBudget = hiddenSkip ? budget.Milliseconds : frameBudget.HeldAdvance(frameBudget.Advance(budget.Milliseconds, UpdateCityClock.Elapsed()),
+                    UpdateCityClock.Elapsed(), NativeCityClock.WaitingSeconds);
                 try
                 {
                     for (int step = 0; step < budget.Units; step++)
@@ -750,6 +751,31 @@ namespace PersistentCity.Runtime
             long restarts = active.EventRestarts, inline = active.InlineAfterRestarts;
             eventRestarts += restarts - seenEventRestarts; inlineRestarts += inline - seenInlineRestarts;
             seenEventRestarts = restarts; seenInlineRestarts = inline;
+        }
+
+        private const int UpcomingPeoplePerFrame = 32;
+        private const double WarmPathFloorMilliseconds = 1;
+        private readonly List<UpcomingTrip> upcomingTrips = new List<UpcomingTrip>();
+        private readonly PathReserve warmPathReserve = new PathReserve();
+        private int upcomingTrip;
+        private CitySimulator? upcomingCity;
+
+        private void WarmUpcomingPaths(double target)
+        {
+            var active = simulation;
+            if (active == null || routes == null || NativeCityClock.ProcessingEconomySkip || !routes.ReadyForPopulation
+                || active.PlanningPending || active.State.Minute < target || NativeCityClock.WaitingSeconds > 0) return;
+            if (!frameBudget.AdmitsWarmPath(UpdateCityClock.Elapsed(), Math.Max(WarmPathFloorMilliseconds, warmPathReserve.Milliseconds(Time.frameCount)))) return;
+            if (!ReferenceEquals(upcomingCity, active)) { upcomingCity = active; upcomingTrips.Clear(); upcomingTrip = 0; }
+            if (upcomingTrip >= upcomingTrips.Count)
+            { upcomingTrips.Clear(); upcomingTrip = 0; active.CollectUpcomingTrips(UpcomingPeoplePerFrame, upcomingTrips); }
+            long started = Stopwatch.GetTimestamp();
+            while (upcomingTrip < upcomingTrips.Count)
+            {
+                if (routes.WarmOnePath(upcomingTrips[upcomingTrip]))
+                { warmPathReserve.Observe(Time.frameCount, 1, (Stopwatch.GetTimestamp() - started) * MillisecondsPerTimestamp, -1); return; }
+                upcomingTrip++;
+            }
         }
 
         private void ObserveStopCrossings(OptionalStopUnitSeams? unitSeams, double advanceMilliseconds)

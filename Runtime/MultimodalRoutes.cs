@@ -99,6 +99,7 @@ namespace PersistentCity.Runtime
                 || city == null || !ReferenceEquals(previous.roadCity, city)
                 || !previous.roadSceneSearched || previous.roadScene == null) return false;
             roadScene = previous.roadScene; roadCity = city; roadSceneSearched = true;
+            walking.AdoptPaths(previous.walking);
             return true;
         }
         private bool routeEventHeld, refreshDeferred, stationsDeferred;
@@ -112,7 +113,7 @@ namespace PersistentCity.Runtime
         {
             if (routeEventHeld) { refreshDeferred = true; roads?.BeginSweep(); return ""; }
             if (objects != null && !objects.Ready) return "";
-            walking.Clear();
+            walking.BeginPathEpoch();
             if (roads != null && roads.SceneMissing)
             { roads = null; roadSceneSearched = false; pendingRoadReason = "scene-missing-retry"; }
             if (access == null) return "";
@@ -121,6 +122,7 @@ namespace PersistentCity.Runtime
             if (objects == null) { searchFrame = Time.frameCount; changed = access.Refreshed(out change); }
             else changed = access.Refreshed(objects.Doors, out change);
             if (changed == null) { roads?.BeginSweep(); return ""; }
+            walking.Clear();
             access = changed; stations = null; roads = null; pendingRoadReason = "gate-change";
             return change;
         }
@@ -295,6 +297,23 @@ namespace PersistentCity.Runtime
             if (request == null) throw new ArgumentNullException(nameof(request));
             return Job(request.From, request.To, request.DepartureMinute, request.Citizen, request.Preferences,
                 preferenceOnly: request.Citizen == null);
+        }
+
+        private readonly List<Station> warmOrigins = new List<Station>(2), warmDestinations = new List<Station>(2);
+        public bool WarmOnePath(UpcomingTrip trip)
+        {
+            if (!ReadyForPopulation) return false;
+            var preferences = trip.Person.Preferences;
+            Position from = trip.From.Position, to = trip.To.Position;
+            double tolerance = preferences.WalkingToleranceMetres;
+            if (!from.IsFinite || !to.IsFinite) return false;
+            if (walking.WarmPath(from, to, tolerance)) return true;
+            if (preferences.OwnsCar && trip.Person.Car is CarState car && walking.WarmPath(from, car.ParkedPosition, tolerance)) return true;
+            if (!preferences.AllowTransit || walking.KnownMinutes(from, to, tolerance) <= TransportComposition.ModeLowerBound(TravelMode.Subway,
+                from, to, preferences, trip.Person.Identity.Id, walkingSpeed, gameMinutesPerScaledSecond: clockRate)) return false;
+            foreach (var station in Nearby(from, warmOrigins)) if (walking.WarmPath(from, station.Entrance.Position, tolerance)) return true;
+            foreach (var station in Nearby(to, warmDestinations)) if (walking.WarmPath(station.Entrance.Position, to, tolerance)) return true;
+            return false;
         }
 
         private PlanningJob? spareJob;
