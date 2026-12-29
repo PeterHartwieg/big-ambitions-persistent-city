@@ -125,6 +125,8 @@ namespace PersistentCity.Runtime
             discoveryPlaces = new string?[controllers.Length];
             if (places != null)
                 foreach (var place in places.Where(p => p.Kind == PlaceKind.Shop)) routinePlaces.Add(place.Id, place);
+            if (places != null)
+                foreach (var place in places.Where(p => p.Kind == PlaceKind.Leisure)) leisurePlaces.Add(place.Id, place);
             DiscoverShops(controllers.Length);
             foreach (var scope in state.Shops)
                 if (!scope.Products().All(FoodNameIdentity.IsCanonical)) throw new InvalidOperationException("Saved food scope contains a malformed product identity.");

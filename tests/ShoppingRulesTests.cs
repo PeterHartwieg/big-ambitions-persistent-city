@@ -190,4 +190,22 @@ public sealed class ShoppingRulesTests
         Assert.True(shoppers > 0);
         Assert.Equal(saved, SaveCodec.Write(SaveCodec.Read(saved).State!));
     }
+
+    [Fact]
+    public void LeisureVenuesInFormerShopsGetVisitorsAndTheCityStillSaves()
+    {
+        var city = BalanceCity.Create(AllTypes);
+        foreach (var shop in city.Goods) shop.FormerShop = Profile(shop.BusinessType).Kind == PlaceKind.Leisure;
+        string saved = "";
+        var types = new Dictionary<string, PlaceKind>(StringComparer.Ordinal);
+        var run = BalanceRun.Run(city, BalanceConfig.Build(Config, On()), city.Shops, city.Rivals, 0, 1, 6, simulator =>
+        {
+            foreach (var place in simulator.State.Places) if (ShoppingRules.For(place.BusinessType)?.Kind == PlaceKind.Leisure) types[place.BusinessType] = place.Kind;
+            saved = SaveCodec.Write(simulator.State);
+        }, city.Goods);
+        Assert.All(types.Values, kind => Assert.Equal(PlaceKind.Shop, kind));
+        Assert.True(run.NonFood[ShoppingRules.Gym].SalesPerDay > 0);
+        Assert.True(run.NonFood[ShoppingRules.Cinema].SalesPerDay > 0);
+        Assert.Equal(saved, SaveCodec.Write(SaveCodec.Read(saved).State!));
+    }
 }

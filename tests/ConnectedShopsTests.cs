@@ -59,13 +59,28 @@ public sealed class ConnectedShopsTests
     public void AnHourBelongsToTheGameOrToTheCityButNeverToBoth()
     {
         var hours = new ShopHours();
-        Assert.False(hours.Holds("s", 10));
-        Assert.True(hours.TakeHour("s", 10, false));
-        Assert.True(hours.Holds("s", 10));
-        Assert.False(hours.Holds("s", 11));
-        Assert.False(hours.Holds("other", 10));
-        Assert.False(hours.TakeHour("s", 11, true));
-        Assert.False(hours.Holds("s", 11));
+        Assert.True(hours.CityHas("s", 10));
+        Assert.True(hours.PlayerSeen("s", 11));
+        Assert.False(hours.PlayerSeen("s", 11));
+        Assert.False(hours.CityHas("s", 11));
+        Assert.True(hours.CityHas("s", 10) && hours.CityHas("s", 12) && hours.CityHas("other", 11));
+        Assert.True(hours.PlayerSeen("s", 12));
+        Assert.False(hours.CityHas("s", 11) || hours.CityHas("s", 12));
+        Assert.True(hours.CityHas("s", 13));
+    }
+
+    [Fact]
+    public void AGymInAFormerShopTakesVisitorsUnlessTheBuildingHasItsOwnLeisurePlace()
+    {
+        var gym = Shop("address:a:1:shop", ShoppingRules.Gym);
+        var twin = Shop("address:b:2:shop", ShoppingRules.Gym);
+        var leisure = Shop("address:b:2:leisure", ShoppingRules.Gym); leisure.Kind = PlaceKind.Leisure;
+        var work = Shop("address:a:1:work", ShoppingRules.Gym); work.Kind = PlaceKind.Work;
+        var view = new ShoppingMarket(new[] { gym, twin, leisure, work }, null, 80, 1);
+        Assert.NotNull(view.Find(gym.Id));
+        Assert.Null(view.Find(twin.Id));
+        Assert.NotNull(view.Find(leisure.Id));
+        Assert.Null(view.Find(work.Id));
     }
 
     [Fact]

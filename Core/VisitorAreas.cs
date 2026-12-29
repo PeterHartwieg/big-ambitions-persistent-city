@@ -236,10 +236,11 @@ namespace PersistentCity.Core
             if (purchases != null && !(purchases is IShopOffers)) return null;
             var offers = purchases as IShopOffers;
             var venues = new double[areas.Areas.Count];
+            var leisure = LeisureVenues.Ids(State.Places);
             foreach (var place in State.Places)
             {
-                double draw = place.Kind == PlaceKind.Leisure ? TourismPolicy.Draw(place.BusinessType) : 0;
-                if (draw == 0) continue;
+                double draw = TourismPolicy.Draw(place.BusinessType);
+                if (draw == 0 || !LeisureVenues.Hosts(place, leisure)) continue;
                 for (int i = 0; i < venues.Length; i++)
                 {
                     if (areas.Areas[i].District != place.District) continue;

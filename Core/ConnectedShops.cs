@@ -25,21 +25,39 @@ namespace PersistentCity.Core
             => Math.Max(0, Math.Min(100, (int)Math.Round((customerService + cleanliness + facility) / 3.0)));
     }
 
+    internal static class LeisureVenues
+    {
+        private const string ShopEnd = ":shop", LeisureEnd = ":leisure";
+
+        internal static HashSet<string> Ids(IReadOnlyList<Place> places)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var place in places) if (place.Kind == PlaceKind.Leisure) ids.Add(place.Id);
+            return ids;
+        }
+
+        internal static bool Hosts(Place place, HashSet<string> leisure)
+            => place.Kind == PlaceKind.Leisure || place.Kind == PlaceKind.Shop && !(place.Id.EndsWith(ShopEnd, StringComparison.Ordinal)
+                && leisure.Contains(place.Id.Substring(0, place.Id.Length - ShopEnd.Length) + LeisureEnd));
+    }
+
     public sealed class ShopHours
     {
-        private readonly Dictionary<string, long> held = new Dictionary<string, long>(StringComparer.Ordinal);
+        private readonly Dictionary<string, List<long>> visits = new Dictionary<string, List<long>>(StringComparer.Ordinal);
         private readonly Dictionary<string, int> capacities = new Dictionary<string, int>(StringComparer.Ordinal);
         private Dictionary<string, int> before = new Dictionary<string, int>(StringComparer.Ordinal);
         private long loadHour = long.MinValue;
 
-        public bool TakeHour(string shop, long hour, bool playerInside)
+        public bool PlayerSeen(string shop, long hour)
         {
-            if (playerInside) { held.Remove(shop); return false; }
-            held[shop] = hour;
+            if (!visits.TryGetValue(shop, out var seen)) visits.Add(shop, seen = new List<long>());
+            if (seen.Contains(hour)) return false;
+            seen.RemoveAll(at => at < hour - 1);
+            seen.Add(hour);
             return true;
         }
 
-        public bool Holds(string shop, long hour) => held.TryGetValue(shop, out long at) && at == hour;
+        public bool CityHas(string shop, long hour) => !(visits.TryGetValue(shop, out var seen) && seen.Contains(hour));
 
         public void SawCapacity(string shop, int customers) { if (customers > 0) capacities[shop] = customers; }
 
