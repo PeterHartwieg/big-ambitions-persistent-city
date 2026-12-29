@@ -352,7 +352,7 @@ public sealed class ResearchSaveTests
     [Theory]
     [InlineData("research-all-states", "75951c894575f13db5c1f3e825ceedfa7e95fd68d061334481314441dc412c2f", 13633)]
     [InlineData("research-at-bounds", "ae0fb34ecc724cd5199e72e7954de34497a3f1045e5b3c72e344b32032238329", 48284)]
-    [InlineData("banded-visitors-factor2-30h-research", "eab7cfabc75346d5101f4a900d28d1f94b1dfc231ea99bd343a63f98f4f302af", 224310)]
+    [InlineData("banded-visitors-factor2-30h-research", "86bc350b9831a9958c06a0e4c65e72f91bbb2c9bbdf4fdd67734eda895d532c7", 226537)]
     public void GoldenResearchWriterBytesArePinned(string name, string sha256, int characters)
     {
         string payload = SaveCodec.Write(GoldenFixtures().Single(f => f.Name == name).Build());

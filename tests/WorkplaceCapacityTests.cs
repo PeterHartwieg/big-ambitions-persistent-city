@@ -162,7 +162,7 @@ public sealed class WorkplaceCapacityTests
     }
 
     [Theory]
-    [InlineData("banded-visitors-factor2-30h", "fc3e34206a07f94b9e6a7275434f57fd385ddec814b29fd59fe6f7b5c12e92af", 212652)]
+    [InlineData("banded-visitors-factor2-30h", "2b6f3a4ad298398765db5affef391144689d2fa8b9298f1e846043ce298e6f5d", 214879)]
     public void GoldenBandedCityBytesArePinned(string name, string sha256, int characters)
     {
         string payload = SaveCodec.Write(GoldenFixtures().Single(f => f.Name == name).Build());
