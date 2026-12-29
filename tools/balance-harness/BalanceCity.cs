@@ -224,7 +224,25 @@ public sealed class BalanceCity
         return state;
     }
 
-    internal PopulationFillCatalogue? Fill() => synthetic == null ? null : SyntheticCity.Catalogue(synthetic, Shops, Rivals, Goods);
+    internal PopulationFillCatalogue? Fill(bool visitorAreas) => synthetic == null ? visitorAreas ? SavedFill() : null : SyntheticCity.Catalogue(synthetic, Shops, Rivals, Goods);
+
+    private PopulationFillCatalogue SavedFill()
+    {
+        var places = Load(payload!).Places;
+        return new PopulationFillCatalogue(places, places.Where(p => p.Kind == PlaceKind.Work)
+            .Select(p => new CensusWorkplace { WorkPlaceId = p.Id, AreaSquareMetres = AreaFor(p.Capacity) }).ToList());
+    }
+
+    private static double AreaFor(int capacity)
+    {
+        int low = 1, high = 20000;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (WorkplaceCapacityPolicy.Work(middle, false) >= capacity) high = middle; else low = middle + 1;
+        }
+        return low;
+    }
 
     private void Validate()
     {

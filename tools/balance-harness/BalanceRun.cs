@@ -60,7 +60,7 @@ internal static class BalanceRun
         if (goodsMarket != null) { city.AttachPurchases(goodsMarket); city.AttachShoppingRules(); }
         city.AttachSpending(settings.Spending());
         if (settings.Areas() is { } areas) city.AttachVisitorAreas(areas, new Dictionary<string, string>(StringComparer.Ordinal));
-        if (input.Fill() is { } fill) city.AttachPopulationFill(fill);
+        if (input.Fill(settings.VisitorAreasEnabled) is { } fill) city.AttachPopulationFill(fill);
 
         double start = state.Minute;
         long epoch = (long)Math.Floor(start);

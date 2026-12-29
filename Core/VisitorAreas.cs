@@ -66,6 +66,30 @@ namespace PersistentCity.Core
         public long Tourists { get; }
         public long TouristPool { get; }
 
+        public VisitorAreas In(IReadOnlyList<Place> places)
+        {
+            var present = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var place in places) if (!string.IsNullOrWhiteSpace(place.District)) present.Add(place.District);
+            var asked = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var area in areas) asked.Add(area.District);
+            var resolved = new List<VisitorArea>();
+            foreach (var area in areas)
+            {
+                string name = area.District;
+                if (!present.Contains(name))
+                    foreach (string district in present)
+                        if (AreaName(district) == AreaName(name) && asked.Add(district)) { name = district; break; }
+                resolved.Add(new VisitorArea(name, area.Commuters, area.Tourists));
+            }
+            return new VisitorAreas(resolved, WeekendPercent, MaximumPercent, ReactionDays);
+        }
+
+        private static string AreaName(string district)
+        {
+            int at = district.LastIndexOf("neighborhood_", StringComparison.Ordinal);
+            return at < 0 ? district : district.Substring(at + "neighborhood_".Length);
+        }
+
         internal int AreaFor(string id, int seed, VisitorPattern pattern)
         {
             bool tourist = pattern == VisitorPattern.DayVisit;
@@ -195,7 +219,7 @@ namespace PersistentCity.Core
         public void AttachVisitorAreas(VisitorAreas areas, IDictionary<string, string>? memory = null)
         {
             if (areas == null) throw new ArgumentNullException(nameof(areas));
-            crowd = new VisitorCrowd(areas, (int)(State.Minute / 1440), memory);
+            crowd = new VisitorCrowd(areas.In(State.Places), (int)(State.Minute / 1440), memory);
             foreach (var visitor in State.Visitors) crowd.Join(visitor, State.Seed);
             fillPlan = null;
         }
