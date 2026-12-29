@@ -118,6 +118,42 @@ namespace PersistentCity.Core
         public static int ExtraLiking(string product,ResidentTraits traits,int taste)
             => Math.Max(0,Math.Min(ResidentTraits.MaximumBand,taste
                 +(int)Math.Round(Healthiness(product)*(traits.Band(ResidentTrait.HealthOrientation)-ResidentTraits.Neutral),MidpointRounding.AwayFromZero)));
+        private const double Drink=.1, Snack=.25, Side=.5;
+        private static readonly Dictionary<string,double> LightItems=new Dictionary<string,double>(StringComparer.Ordinal)
+        {
+            ["ba:itemname_sodacan"]=Drink,["ba:itemname_energydrink"]=Drink,["ba:itemname_slushi"]=Drink,["ba:itemname_beer"]=Drink,
+            ["ba:itemname_margarita"]=Drink,["ba:itemname_martini"]=Drink,["ba:itemname_whisky"]=Drink,["ba:itemname_bottleofwine"]=Drink,
+            ["ba:itemname_cupofcoffee"]=Drink,["ba:itemname_cupoftea"]=Drink,
+            ["ba:itemname_apple"]=Snack,["ba:itemname_banana"]=Snack,["ba:itemname_pear"]=Snack,["ba:itemname_carrot"]=Snack,
+            ["ba:itemname_lettuce"]=Snack,["ba:itemname_tomato"]=Snack,["ba:itemname_icecream"]=Snack,["ba:itemname_popcorn"]=Snack,
+            ["ba:itemname_cottoncandy"]=Snack,["ba:itemname_donut"]=Snack,["ba:itemname_cupcake"]=Snack,
+            ["ba:itemname_frenchfries"]=Side
+        };
+        private static readonly HashSet<string> BreakfastItems=new HashSet<string>(StringComparer.Ordinal)
+        {
+            "ba:itemname_cupofcoffee","ba:itemname_cupoftea","ba:itemname_apple","ba:itemname_banana","ba:itemname_pear","ba:itemname_donut","ba:itemname_cupcake"
+        };
+        private static readonly HashSet<string> Treats=new HashSet<string>(StringComparer.Ordinal)
+        {
+            "ba:itemname_sodacan","ba:itemname_energydrink","ba:itemname_slushi","ba:itemname_beer","ba:itemname_margarita","ba:itemname_martini",
+            "ba:itemname_whisky","ba:itemname_bottleofwine","ba:itemname_cupofcoffee","ba:itemname_cupoftea","ba:itemname_icecream",
+            "ba:itemname_popcorn","ba:itemname_cottoncandy","ba:itemname_donut","ba:itemname_cupcake"
+        };
+        private static readonly HashSet<string> Groceries=new HashSet<string>(StringComparer.Ordinal)
+        { "ba:businesstype_supermarket","ba:businesstype_fruitandvegetablestore","ba:businesstype_liquorstore" };
+        private const double TreatWithMeal=.6, TreatAtGrocery=1.2, GroceryPull=3, RestaurantPull=.1, MealInstead=.02;
+        private const uint TreatPercent=4;
+        public static bool IsTreat(string product) => Treats.Contains(product);
+        public static bool IsGrocery(string? businessType) => businessType!=null && Groceries.Contains(businessType);
+        public static bool WantsOnlyATreat(int seed,string consumer,int day,MealKind meal)
+            => meal!=MealKind.Breakfast && DayHash(seed,"pc:food-treat:v1|",consumer,day,MealKey(meal))%100<TreatPercent;
+        private static string MealKey(MealKind meal) => meal==MealKind.Lunch ? "lunch" : meal==MealKind.Dinner ? "dinner" : "meal";
+        public static double TreatFit(string product,string? businessType,bool servesMeals)
+            => !IsTreat(product) ? MealInstead : IsGrocery(businessType) ? GroceryPull : servesMeals ? RestaurantPull : 1;
+        public static double ElasticityAt(string product,string? businessType,bool withMeal)
+            => Elasticity(product)*(!IsTreat(product) ? 1 : IsGrocery(businessType) ? TreatAtGrocery : withMeal ? TreatWithMeal : 1);
+        public static double Filling(string product,MealKind meal)
+            => meal==MealKind.Breakfast && BreakfastItems.Contains(product) || !LightItems.TryGetValue(product,out double value) ? 1 : value;
         private static double PriceFactor(double cents,ResidentTraits traits,FoodChoiceSettings settings,double referenceCents=MealReferenceCents,double effect=1)
             => Math.Min(4,Math.Pow(referenceCents/cents,
                 effect*2*settings.FoodChoicePriceWeight*(.5+.25*traits.Band(ResidentTrait.PriceSensitivity))));
