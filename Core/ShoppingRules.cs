@@ -360,7 +360,7 @@ namespace PersistentCity.Core
             foreach (var view in row)
             {
                 double metres = Position.Distance(anchor, view.Place.Position);
-                if (metres > withinMetres || !open(view)) continue;
+                if (metres > withinMetres || !open(view) || view.Served && ShopQuality.Avoids(personId, view.Service, seed)) continue;
                 double value = Utility(view, metres, care, lastVenue);
                 if (value < OutsideOption) continue;
                 if (companions != null) value += CompanionPull * companions(view);

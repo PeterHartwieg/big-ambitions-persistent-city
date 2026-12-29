@@ -232,6 +232,7 @@ namespace PersistentCity.Core
                 }
                 var b=market is IFoodCandidateMarket capture ? capture.CaptureBusiness(scope.BusinessId,now) : ReadBusiness(scope.BusinessId,now);
                 if(b==null || b.Id!=scope.BusinessId || b.PlaceId!=scope.PlaceId) continue;
+                if(b.CustomerServicePercent is int rating && ShopQuality.Avoids(meal.ResidentId,rating,city.State.Seed)) continue;
                 int scopedOffers=scope.AdditionalProductIds.Count+1;
                 if(scopedOffers>d.Tuning.Settings.FoodMenuMaximumOffersPerShop || b.Offers.Count>FoodMenuPolicy.MaximumOffers) continue;
                 bool supportedMenu=b.Offers.Count<=scopedOffers;
@@ -271,6 +272,7 @@ namespace PersistentCity.Core
         private FoodDecisionShop? RivalDecisionShop(FoodScope scope,FoodAlternativeObservation o,FoodDecisionState d,IFoodProductPolicy policy,double contribution,double now,ResidentMeal meal,CitizenState person)
         {
             if(o.Id!=scope.BusinessId || o.PlaceId!=scope.PlaceId) return null;
+            if(o.CustomerServicePercent is int rating && ShopQuality.Avoids(meal.ResidentId,rating,city.State.Seed)) return null;
             var offers=o.Offers;
             int scopedOffers=scope.AdditionalProductIds.Count+1;
             if(scopedOffers>d.Tuning!.Settings.FoodMenuMaximumOffersPerShop || offers.Count>FoodMenuPolicy.MaximumOffers) return null;
