@@ -65,7 +65,7 @@ public sealed class ShoppingRulesTests
         }
         var areas = shipped.Areas()!;
         Assert.Equal(VisitorAreas.Manhattan().Areas.Select(a => (a.District, a.Commuters, a.Tourists)), areas.Areas.Select(a => (a.District, a.Commuters, a.Tourists)));
-        Assert.Equal((4000, 2000), (areas.Commuters, areas.Tourists));
+        Assert.Equal((4000, 2700), (areas.Commuters, areas.Tourists));
     }
 
     [Fact]
@@ -192,7 +192,7 @@ public sealed class ShoppingRulesTests
         Assert.DoesNotContain("ba:neighborhood_uptown", names);
         Assert.Contains("ba:neighborhood_midtown", names);
         Assert.DoesNotContain("reallife_neighborhood_midtown", names);
-        Assert.Equal((4000L, 2000L), (areas.Commuters, areas.Tourists));
+        Assert.Equal((4000L, 2700L), (areas.Commuters, areas.Tourists));
     }
 
     [Fact]

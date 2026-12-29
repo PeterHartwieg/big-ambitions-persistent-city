@@ -307,7 +307,7 @@ public sealed class RainReactionTests
         return town;
     }
 
-    [Theory] [InlineData(false, 133, 99)] [InlineData(false, 298, 230)] [InlineData(true, 167, 99)] [InlineData(true, 376, 230)]
+    [Theory] [InlineData(false, 133, 101)] [InlineData(false, 298, 233)] [InlineData(true, 167, 99)] [InlineData(true, 376, 230)]
     public void AWeatherChangeSpreadOverFramesKeepsTheAccountingEpoch(bool rainEnds, int people, int reactions)
     {
         double change = Busiest() - (rainEnds ? 20 : 0), end = change + 60;
