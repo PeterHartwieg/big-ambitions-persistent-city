@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Stopwatch = System.Diagnostics.Stopwatch;
 using Extensions;
 using PersistentCity.Core;
@@ -12,18 +11,16 @@ namespace PersistentCity.Runtime
     {
         public NativeRouteMetrics Metrics { get; } = new NativeRouteMetrics();
         private static readonly double MillisecondsPerTick = 1000.0 / Stopwatch.Frequency;
-        private const int CacheLimit = 1024;
         private const int MaxLegs = 512;
         private const float EndpointTolerance = 0.05f;
         private readonly double metresPerGameMinute;
         private readonly Func<Position, Position, bool>? publicSegment;
-        private readonly Dictionary<PathKey, CachedPath> cache = new Dictionary<PathKey, CachedPath>();
-        private readonly Queue<PathKey> insertionOrder = new Queue<PathKey>();
+        private WalkPathCache<CachedPath> cache = new WalkPathCache<CachedPath>();
         private readonly NavMeshPath navigation = new NavMeshPath();
         private Vector3[] corners = new Vector3[64];
         private bool quoteOperation;
         private CachedPath? observed;
-        private PathKey observedKey;
+        private WalkPathKey observedKey;
         private NavMeshQueryFilter observedFilter;
 
         public WalkingRoutes(double metresPerGameMinute = 84, Func<Position, Position, bool>? publicSegment = null)
@@ -34,9 +31,47 @@ namespace PersistentCity.Runtime
         }
 
         public void Clear() { DropGeometry(); observed = null; }
-        internal object RetainedPaths => cache;
-        internal const int RetainedPathLimit = CacheLimit;
-        private void DropGeometry() { cache.Clear(); insertionOrder.Clear(); Metrics.WalkingCacheClears++; Generation++; }
+        internal object RetainedPaths => cache.Retained;
+        internal const int RetainedPathLimit = WalkPathCache<object>.DefaultLimit;
+        private void DropGeometry() { cache.Clear(); Metrics.WalkingCacheClears++; Generation++; }
+        private void DistrustGeometry() { cache.Distrust(); Metrics.WalkingCacheDistrusts++; Generation++; }
+        internal void BeginPathEpoch() { cache.BeginEpoch(); observed = null; Generation++; }
+        internal void AdoptPaths(WalkingRoutes previous)
+        {
+            cache = previous.cache; previous.cache = new WalkPathCache<CachedPath>();
+            Generation++;
+        }
+
+        internal bool WarmPath(Position from, Position to, double toleranceMetres)
+        {
+            if (!from.IsFinite || !to.IsFinite || !FitsVector(from) || !FitsVector(to) || Position.Distance(from, to) > toleranceMetres) return false;
+            var key = new WalkPathKey(from, to);
+            if (!cache.NeedsWork(key)) return false;
+            var path = Calculate(from, to, DryFilter);
+            cache.Put(key, path, path.Route != null);
+            Metrics.WalkingPathsWarmed++;
+            return true;
+        }
+
+        internal double KnownMinutes(Position from, Position to, double toleranceMetres)
+            => cache.TryGet(new WalkPathKey(from, to), out CachedPath? path) && path!.Route != null && path.Metres <= toleranceMetres
+                ? path.Metres / metresPerGameMinute : double.PositiveInfinity;
+
+        private CachedPath AtPace(WalkPathKey key, CachedPath path)
+        {
+            if (path.Route == null || path.MetresPerGameMinute == metresPerGameMinute) return path;
+            var route = new Route(new RouteLegs(path.Route.Legs.Count));
+            foreach (var leg in path.Route.Legs)
+            {
+                double length = Position.Distance(leg.From, leg.To);
+                route.Legs.Add(new RouteLeg { From = leg.From, To = leg.To, Mode = TravelMode.Walk,
+                    Minutes = length < 0.000001 ? leg.Minutes : length / metresPerGameMinute });
+            }
+            var paced = new CachedPath(TransportComposition.Shared(route), path.Metres, metresPerGameMinute);
+            cache.Replace(key, paced);
+            return paced;
+        }
+
         public long Generation { get; private set; }
 
         public void BeginWalkingQuote()
@@ -66,8 +101,8 @@ namespace PersistentCity.Runtime
                 || !Position.Finite(departureMinute) || departureMinute < 0 || !Position.Finite(preferences.WalkingToleranceMetres) || preferences.WalkingToleranceMetres < 0
                 || !FitsVector(from.Position) || !FitsVector(to.Position)) { Metrics.WalkingInvalidInputs++; return null; }
             if (Position.Distance(from.Position, to.Position) > preferences.WalkingToleranceMetres) { Metrics.WalkingDistanceRejects++; return null; }
-            var key = new PathKey(from.Position, to.Position);
-            if (!cache.TryGetValue(key, out CachedPath? path))
+            var key = new WalkPathKey(from.Position, to.Position);
+            if (!cache.TryGet(key, out CachedPath? path))
             {
                 Metrics.WalkingCacheMisses++; Metrics.WalkingCalculations++;
                 long started = Stopwatch.GetTimestamp();
@@ -79,12 +114,14 @@ namespace PersistentCity.Runtime
                     Metrics.MaximumWalkingCalculationMilliseconds = Math.Max(Metrics.MaximumWalkingCalculationMilliseconds, elapsed);
                 }
                 if (path.Route == null) Metrics.WalkingFailedCalculations++;
-                if (cache.Count >= CacheLimit) { cache.Remove(insertionOrder.Dequeue()); Metrics.WalkingCacheEvictions++; }
-                cache.Add(key, path); insertionOrder.Enqueue(key);
+                long evictions = cache.Evictions;
+                cache.Put(key, path, path.Route != null);
+                Metrics.WalkingCacheEvictions += cache.Evictions - evictions;
             }
             else
             {
                 Metrics.WalkingCacheHits++;
+                path = AtPace(key, path!);
                 if (path.Route == null) Metrics.WalkingNegativeCacheHits++;
             }
             if (path.Route == null || path.Metres > preferences.WalkingToleranceMetres) return null;
@@ -96,7 +133,7 @@ namespace PersistentCity.Runtime
         {
             var filter = DryFilter;
             if (!quoteOperation) return Calculate(from, to, filter);
-            var key = new PathKey(from, to);
+            var key = new WalkPathKey(from, to);
             if (observed != null && observedKey.Equals(key)
                 && observedFilter.agentTypeID == filter.agentTypeID && observedFilter.areaMask == filter.areaMask)
             { Metrics.NavMeshPathReuses++; return observed; }
@@ -117,7 +154,7 @@ namespace PersistentCity.Runtime
             {
                 var stationary = new Route(new RouteLegs(1));
                 stationary.Legs.Add(new RouteLeg { From = from, To = to, Minutes = 0.01, Mode = TravelMode.Walk });
-                return new CachedPath(TransportComposition.Shared(stationary), 0);
+                return new CachedPath(TransportComposition.Shared(stationary), 0, metresPerGameMinute);
             }
             Metrics.NavMeshPathQueries++;
             bool calculated;
@@ -161,7 +198,7 @@ namespace PersistentCity.Runtime
                 }
             }
             if (route.Legs.Count == 0 || route.Legs.Count > MaxLegs || !Position.Finite(metres) || !Position.Finite(route.Minutes)) return new CachedPath(null, 0);
-            return new CachedPath(TransportComposition.Shared(route), metres);
+            return new CachedPath(TransportComposition.Shared(route), metres, metresPerGameMinute);
         }
 
         public bool IsWalkingQuoteValid(Place from, Place to, Route route, TravelPreferences preferences)
@@ -196,20 +233,21 @@ namespace PersistentCity.Runtime
                 metres += length;
                 if (metres > preferences.WalkingToleranceMetres) return false;
                 if (publicSegment != null && !publicSegment(leg.From, leg.To))
-                { DropGeometry(); return false; }
+                { DistrustGeometry(); return false; }
                 previous = leg.To;
             }
             if (Position.Distance(previous, to.Position) > .001) return false;
-            var current = Observe(from.Position, to.Position).Route;
+            var observedPath = Observe(from.Position, to.Position);
+            var current = observedPath.Route;
             if (current == null || current.Legs.Count != route.Legs.Count)
-            { DropGeometry(); return false; }
+            { DistrustGeometry(); cache.Put(new WalkPathKey(from.Position, to.Position), observedPath, current != null); return false; }
             for (int i = 0; i < current.Legs.Count; i++)
             {
                 var fresh = current.Legs[i]; var quoted = route.Legs[i];
                 if (Position.Distance(fresh.From, quoted.From) > .001 || Position.Distance(fresh.To, quoted.To) > .001
-                    || Math.Abs(fresh.Minutes - quoted.Minutes) > .000001
                     || (publicSegment != null && !publicSegment(fresh.From, fresh.To)))
-                { DropGeometry(); return false; }
+                { DistrustGeometry(); cache.Put(new WalkPathKey(from.Position, to.Position), observedPath, current != null); return false; }
+                if (Math.Abs(fresh.Minutes - quoted.Minutes) > .000001) return false;
             }
             return true;
         }
@@ -223,29 +261,11 @@ namespace PersistentCity.Runtime
         private static Position Point(Vector3 value) => new Position(value.x, value.y, value.z);
         private static Vector3 Vector(Position value) => new Vector3((float)value.X, (float)value.Y, (float)value.Z);
         private static bool FitsVector(Position value) => Math.Abs(value.X) <= float.MaxValue && Math.Abs(value.Y) <= float.MaxValue && Math.Abs(value.Z) <= float.MaxValue;
-        private readonly struct PathKey : IEquatable<PathKey>
-        {
-            private readonly long ax, ay, az, bx, by, bz;
-            public PathKey(Position a, Position b)
-            {
-                ax = BitConverter.DoubleToInt64Bits(a.X); ay = BitConverter.DoubleToInt64Bits(a.Y); az = BitConverter.DoubleToInt64Bits(a.Z);
-                bx = BitConverter.DoubleToInt64Bits(b.X); by = BitConverter.DoubleToInt64Bits(b.Y); bz = BitConverter.DoubleToInt64Bits(b.Z);
-            }
-            public bool Equals(PathKey other) => ax == other.ax && ay == other.ay && az == other.az && bx == other.bx && by == other.by && bz == other.bz;
-            public override bool Equals(object? obj) => obj is PathKey other && Equals(other);
-            public override int GetHashCode()
-            {
-                unchecked
-                {
-                    long hash = ax;
-                    hash = hash * 31 + ay; hash = hash * 31 + az; hash = hash * 31 + bx; hash = hash * 31 + by; hash = hash * 31 + bz;
-                    return (int)hash ^ (int)(hash >> 32);
-                }
-            }
-        }
         private sealed class CachedPath
         {
-            public CachedPath(Route? route, double metres) { Route = route; Metres = metres; }
+            public CachedPath(Route? route, double metres, double metresPerGameMinute = 0)
+            { Route = route; Metres = metres; MetresPerGameMinute = metresPerGameMinute; }
+            public double MetresPerGameMinute { get; }
             public Route? Route { get; }
             public double Metres { get; }
         }

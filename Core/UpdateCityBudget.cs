@@ -27,6 +27,14 @@ namespace PersistentCity.Core
             return Math.Min(nativeMilliseconds, Math.Max(AdvanceFloorMilliseconds, target - elapsedMilliseconds - ReserveMilliseconds));
         }
 
+        public const double HeldAdvanceMilliseconds = 8, HeldAfterSeconds = 2;
+
+        public double HeldAdvance(double advanceMilliseconds, double elapsedMilliseconds, double heldSeconds)
+            => heldSeconds > HeldAfterSeconds ? Math.Max(advanceMilliseconds, HeldAdvanceMilliseconds - Math.Max(0, elapsedMilliseconds)) : advanceMilliseconds;
+
+        public bool AdmitsWarmPath(double elapsedMilliseconds, double pathMilliseconds)
+            => elapsedMilliseconds + pathMilliseconds <= target - ReserveMilliseconds;
+
         public const double MinimumSliceMilliseconds = 1;
 
         public double Slice(double elapsedMilliseconds, double maximumMilliseconds)

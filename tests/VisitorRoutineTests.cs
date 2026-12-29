@@ -109,7 +109,7 @@ public sealed class VisitorRoutineTests
     };
 
     [Theory]
-    [InlineData("fresh-visitors-factor2-30h", "d7ce57e13ae4fab9f22536deb134d61c31ccdf907ef5d666f00fb9a29948e260", 14631)]
+    [InlineData("fresh-visitors-factor2-30h", "4b2dadc2d442190bcb5a6a777b700dcb1d0168ecd929a470f97df988ec923f27", 14866)]
     public void GoldenVisitorCityBytesArePinned(string name, string sha256, int characters)
     {
         string payload = SaveCodec.Write(GoldenFixtures().Single(f => f.Name == name).Build());

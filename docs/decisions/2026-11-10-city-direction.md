@@ -93,12 +93,15 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - Drinks, sides, desserts and dishes from other mods do not weaken a focused menu.
   - A longer menu attracts more people, but beyond about four dishes every further one adds less. People without a favourite value a long menu most.
   - Supermarkets, fruit and vegetable stores and liquor stores keep the full benefit of a wide range.
+- **Eating out, 29 December 2026:** residents should buy a meal about five times a week, as in the [US survey](https://ers.usda.gov/webdocs/publications/90228/eib-196_ch5.pdf): 4.2 times at the lowest incomes, 5.5 at the highest. New Yorkers eat out [slightly more](https://zagat.googleblog.com/2015/10/zagat-new-york-city-dining-scene.html) than average.
+  - The pull of cooking at home falls with income. Commuters and tourists rarely bring food.
+  - The balance harness reports this as `MealsOutPerResidentWeek`.
 - **Food trips, 29 December 2026:** Peter: "we dont actually need people "on shift" for the full working time, lets balance around meal time on arrival instead of a break dictating how far they can go".
   - A trip counts if the person arrives at the shop during that meal's time. The way back may run up to 150 minutes past it.
   - The usual break only limits the time spent at the shop: queue, service and eating.
-  - Each person has their own limits for walking (25 to 65 game minutes, by travel willingness) and for queueing (by queue patience).
+  - Each person has their own limits for walking (40 to 100 game minutes, by travel willingness, which is 240 to 600 metres at the default clock) and for queueing (by queue patience).
   - Someone about to leave a place can eat on the way to the next one, without going back. Peter: "meals on the way make a lot of sense e.g. for coffee or dinner". A shop on the route counts as closer than a detour.
-  - People leave up to an hour early to eat on the way to work, and skip shops that would make them more than 15 minutes late. Before an evening out they only stop if at least 30 minutes of it remain.
+  - People leave up to an hour early to eat on the way to work, and skip shops that would make them more than 15 minutes late. Dinner or lunch out may take the place of an outing; before work or study it may not.
   - A visitor who has gone home before eating is outside the city and is not counted as skipping.
   - Time away from work is still unpaid.
 
