@@ -132,7 +132,7 @@ namespace PersistentCity.Persistence
             var supply = new List<ShopObservedOffer>();
             while (reader.Read() && reader.TokenType != JsonToken.EndArray)
             {
-                Require(reader.TokenType == JsonToken.String && supply.Count < 8, "Invalid supply image.");
+                Require(reader.TokenType == JsonToken.String && supply.Count < FoodMenuPolicy.MaximumOffers, "Invalid supply image.");
                 string cell = (string)reader.Value!;
                 Require(cell.Length == 22 && (text == null || text.LiteralAsciiString((IJsonLineInfo)reader, cell)), "Invalid supply cell.");
                 supply.Add(new ShopObservedOffer { ProductId = Cell(cell, 0, 2).ToString(CultureInfo.InvariantCulture), PriceUnits = Cell(cell, 2, 13), Stock = checked((int)(Cell(cell, 15, 7) - 1)) });
@@ -242,7 +242,7 @@ namespace PersistentCity.Persistence
                 Require(state.Food!.Shops.Any(s => s.BusinessId == reference.BusinessId && s.PlaceId == reference.PlaceId), "Observed shop is not managed.");
                 previous = shop.BusinessRef;
                 Require(ValidFingerprint(shop.Fingerprint), "Invalid shop fingerprint.");
-                Require(shop.Evicted >= 0 && shop.Supply != null && shop.Supply.Length <= 8 && shop.StaffedCounters >= -1
+                Require(shop.Evicted >= 0 && shop.Supply != null && shop.Supply.Length <= FoodMenuPolicy.MaximumOffers && shop.StaffedCounters >= -1
                     && (shop.Supply.Length != 0 || shop.StaffedCounters == -1), "Invalid observed supply.");
                 string? priorProduct = null;
                 foreach (var offer in shop.Supply)

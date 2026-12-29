@@ -34,6 +34,18 @@ public sealed class ChangeJournalTests
             StockoutObserved = true, PeriodCauses = new MealPeriodCauses { Counts = Enumerable.Range(0,16).ToArray() } });
         return state;
     }
+    [Fact]
+    public void TheLongestMenuIsJournaledAndSurvivesASave()
+    {
+        var state = Fresh(); var shop = state.Food!.Shops[0];
+        var menu = Enumerable.Range(0, FoodMenuPolicy.MaximumOffers + 1).Select(i => new ShopObservedOffer { ProductId = "mod:dish" + i.ToString("00"), PriceUnits = Money.FromCents(900 + i).Units, Stock = 5 }).ToArray();
+        var journal = new FoodChangeJournal(state.Food, state.Economy);
+        journal.ObserveSupply(shop.BusinessId, shop.PlaceId, 1900, menu, FoodMenuPolicy.MaximumOffers, 1);
+        Assert.Throws<ArgumentException>(() => journal.ObserveSupply(shop.BusinessId, shop.PlaceId, 1901, menu, menu.Length, 1));
+        string payload = SaveCodec.Write(state); var read = SaveCodec.Read(payload);
+        Assert.True(read.Status == SaveReadStatus.Loaded, read.Error);
+        Assert.Equal(payload, SaveCodec.Write(read.State!));
+    }
     [Theory]
     [InlineData(5150, Corpus, 0)]
     [InlineData(9217, "fb97bbee069cd9cf8df1c792b97ce9ce81e34ac52a6fcfff47101956a17184ea", 235691)]

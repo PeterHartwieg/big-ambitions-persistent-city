@@ -27,7 +27,7 @@ namespace PersistentCity.Core
 
     public static partial class FoodMenuPolicy
     {
-        public const int MaximumOffers = 8;
+        public const int MaximumOffers = 64;
         public const int LiveMaximumOffers = MaximumOffers;
         public const int MaximumDefinitions = 16;
         public const int Version = 1;

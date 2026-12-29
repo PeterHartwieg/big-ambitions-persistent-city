@@ -9,7 +9,7 @@
   "RivalMealPeriodUnits": 60,
   "RivalServiceProfiles": {},
 
-  "FoodMenuMaximumOffersPerShop": 4,
+  "FoodMenuMaximumOffersPerShop": 64,
   "FoodMenuNewTasteWeight": 1.0,
   "FoodMenuHealthWeight": 0,
   "WeatherEnabled": true,
