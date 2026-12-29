@@ -195,7 +195,8 @@ public sealed class WeightedFoodChoiceTests
         int household=0,bought=0;
         for(int seed=0;seed<64;seed++)
         {
-            var (city,_,_)=Ready(seed,1);city.EnableHouseholdFinances();var m=city.State.Food!.Residents.Single();
+            var (city,market,_)=Ready(seed,1);city.EnableHouseholdFinances();var m=city.State.Food!.Residents.Single();
+            foreach(var offer in market.Shops[0].Offers) offer.Price=Money.FromCents(1000);
             m.Budget!.HomeFoodFundedDay=m.Day;
             while(!city.AdvanceTo(m.DesiredAt,1).CaughtUp) {}
             if(m.Status==MealStatus.Declined) {household++;Assert.Equal(FoodOutsideOption.FundedHouseholdFood,m.Today!.Find(m.Kind)!.Outside);}
