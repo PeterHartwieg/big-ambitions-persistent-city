@@ -126,6 +126,17 @@ public sealed class FirstRoutineSpreadTests
         Assert.True(busiest * 40 < held, "busiest minute " + busiest);
     }
 
+    [Fact]
+    public void ACityThatStartsAtMidnightPlansTheWayToWorkOverTheFirstHour()
+    {
+        int held = Start(City(1440), 0).City.DuePersonEventsAtOrBefore(1440);
+        var after = Start(City(1440), FirstRoutines.DefaultSpreadMinutes);
+        int left = after.City.DuePersonEventsAtOrBefore(1440);
+        Advance(after.City, 1440 + 120);
+        output.WriteLine("persons due at midnight: " + held + " -> " + left + "; route requests at midnight " + after.Planner.PerMinute.GetValueOrDefault(1440));
+        Assert.True(left * 5 < held, held + " -> " + left);
+    }
+
     [Theory]
     [InlineData(Morning, 1.0)] [InlineData(Morning, 3.0)] [InlineData(1440 + 420, 1.0)] [InlineData(1440 + 660, 2.0)] [InlineData(1440, 1.5)]
     public void NobodyWhoWouldHaveBeenOnTimeBecomesLate(int start, double detour)
