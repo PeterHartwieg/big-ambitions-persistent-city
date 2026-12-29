@@ -123,7 +123,7 @@ namespace PersistentCity.Core
             if (paid == Money.Zero)
             {
                 receipts[key] = "declined|" + identity;
-                return new PurchaseProbeResult(key, ProbeRefusal.NativeDeclined, ProbeReceiptStatus.Declined, quote, Money.Zero, "Native price check refused every line");
+                return new PurchaseProbeResult(key, ProbeRefusal.NativeDeclined, ProbeReceiptStatus.Declined, quote, Money.Zero, "The game sold no line: no stock, paper bags or register, or a refused price");
             }
             try { Debit(wallet, request.Kind, paid); }
             catch (Exception error) { return Reverse(key, identity, quote, receipts, native, "Wallet debit failed: " + error.Message); }
