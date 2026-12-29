@@ -83,13 +83,6 @@ namespace PersistentCity.Core
             return Math.Max(city.State.Minute, Math.Min(latest, commute.WorkStartsAt + CitySimulator.OnwardWorkGraceMinutes - commute.TravelMinutes));
         }
 
-        private double OnwardDetourMinutes(CitizenState person, FoodRoutineStop stop, string shopId, double walked)
-        {
-            var next = city.FindPlace(city.NextStopAfter(person, stop.DepartureAt)).Position;
-            var from = city.FindPlace(stop.PlaceId).Position; var shop = city.FindPlace(shopId).Position;
-            return DetourMinutes(from, shop, next, walked);
-        }
-
         internal static double DetourMinutes(Position from, Position shop, Position next, double walked)
         {
             double straight = Position.Distance(from, shop);

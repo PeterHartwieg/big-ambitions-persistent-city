@@ -462,6 +462,7 @@ namespace PersistentCity.Core
             RivalSellOutExclusions+=rivalSoldOutShops.Count;
             double usualBreak=UsualBreak(meal,person,stop);
             var allowance=AvailableForMeal(meal);
+            var next=Onward(d) ? city.FindPlace(city.NextStopAfter(person,stop.DepartureAt)).Position : default;
             foreach(var c in intent.Choices)
             {
                 if(!c.ScoreCents.HasValue) continue;
@@ -471,7 +472,7 @@ namespace PersistentCity.Core
                 double queue=Math.Max(0,b.NextServiceMinute-c.AdmissionMinute!.Value);
                 var dynamic=HeldDynamic(heldShop,c.ProductId);
                 bool craving=Craves(meal,c.ProductId,HeldTaste(meal,person,heldShop,c.ProductId));
-                double travel=Onward(d) ? OnwardDetourMinutes(person,stop,heldShop.PlaceId,c.TravelMinutes!.Value) : c.TravelMinutes!.Value;
+                double travel=Onward(d) ? DetourMinutes(city.FindPlace(stop.PlaceId).Position,city.FindPlace(heldShop.PlaceId).Position,next,c.TravelMinutes!.Value) : c.TravelMinutes!.Value;
                 double back=Onward(d) ? 2*travel-c.TravelMinutes.Value : c.ReturnMinutes!.Value;
                 evaluated.Add(new EvaluatedFoodOffer(c.BusinessId,c.ProductId,c.Price,travel,queue,
                     c.ServiceEndsAt!.Value-d.OriginAt+back+intent.EatingMinutes,atStop ? d.Deadline-d.OriginAt : usualBreak,
