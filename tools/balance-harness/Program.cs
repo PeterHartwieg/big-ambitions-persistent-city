@@ -60,7 +60,7 @@ try
         var compared = BalanceCompare.Run(city, BalanceCity.ReadPayload(Need("--later")), BalanceConfig.Build(Config(), new Dictionary<string, JToken>()), threads);
         Console.WriteLine("Days " + compared.FirstDay + " to " + (compared.FirstDay + compared.Days - 1) + ", averages per day");
         foreach (var row in compared.Shops.Append(compared.Total))
-            Console.WriteLine((row.Within(tolerance) ? "  ok    " : "  DIFF  ") + row.BusinessId + ": items sold game " + F(row.GameItems) + ", harness " + F(row.HarnessItems) + " (" + F(row.ItemsDifferencePercent) + "%, other seeds "
+            Console.WriteLine((row.Within(tolerance) ? "  ok    " : "  DIFF  ") + row.BusinessId + ": items sold game " + F(row.GameItems) + ", harness " + F(row.HarnessItems) + " (" + F(row.ItemsDifferencePercent) + "%, average of all seeds " + F(row.AverageSeedItems) + ", range "
                 + F(row.LowestSeedItems) + " to " + F(row.HighestSeedItems) + "); revenue game $" + F(row.GameRevenue) + ", harness $" + F(row.HarnessRevenue) + " (" + F(row.RevenueDifferencePercent) + "%)");
         Notes(city.Notes.Concat(compared.Notes));
         bool within = compared.Shops.Append(compared.Total).All(r => r.Within(tolerance));

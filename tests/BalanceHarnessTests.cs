@@ -58,6 +58,19 @@ public sealed class BalanceHarnessTests
         Assert.All(compared.Shops.Append(compared.Total), r => { Assert.Equal(r.GameItems, r.HarnessItems, 9); Assert.Equal(r.GameRevenue, r.HarnessRevenue, 6); });
         Assert.True(compared.Total.HighestSeedItems > compared.Total.LowestSeedItems);
 
+        Assert.DoesNotContain(compared.Notes, n => n.Contains("changed price or staff"));
+        string Staffed(params int[] counters)
+        {
+            var state = SaveCodec.Read(later).State!;
+            var journal = new FoodChangeJournal(state.Food!, state.Economy);
+            for (int i = 0; i < counters.Length; i++)
+                journal.ObserveSupply(origin.Shops[0].BusinessId, origin.Shops[0].PlaceId, (int)state.Minute - 600 + i * 60,
+                    new[] { new ShopObservedOffer { ProductId = FoodProducts.Burger, PriceUnits = Money.FromCents(1250).Units, Stock = 5 } }, 1, counters[i]);
+            return SaveCodec.Write(state);
+        }
+        Assert.DoesNotContain(BalanceCompare.Run(city, Staffed(0, 1, 0), Settings(), 4).Notes, n => n.Contains("changed price or staff"));
+        Assert.Contains(BalanceCompare.Run(city, Staffed(1, 2), Settings(), 4).Notes, n => n.Contains("changed price or staff"));
+
         var dearer = BalanceCity.FromPayload(start, BalanceSweep.Scale(origin.Shops, 300, 100), origin.Rivals.ToList(), origin.Travel);
         Assert.False(BalanceCompare.Run(dearer, later, Settings(), 4).Total.Within(15));
         Assert.Throws<HarnessInputException>(() => BalanceCompare.Run(city, start, Settings(), 1));
