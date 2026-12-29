@@ -486,8 +486,11 @@ namespace PersistentCity.Core
                     meal.ServiceMinutes = 60.0 / available.MealsPerHour.Value;
                     var scope = state.Shops.Single(s => s.PlaceId == meal.PlaceId);
                     meal.ServiceAt = Math.Max(now, scope.NextServiceAt) + meal.ServiceMinutes;
-                    if (meal.HostSlot > 0 && Math.Max(0, scope.NextServiceAt - now) > meal.Excursion!.MaximumQueueMinutes)
+                    if (QueueTooLongOnArrival(meal, person, scope.NextServiceAt - now))
+                    {
+                        if (meal.HostSlot == 0) Experience(meal, ShopExperience.Queue, now);
                         Finish(meal, MealStatus.Missed, "Queue exceeds patience on arrival");
+                    }
                     else if (meal.HostSlot > 0 && (!close.HasValue || meal.ServiceAt >= close.Value))
                         Finish(meal, MealStatus.Missed, "Service no longer fits shop opening hours");
                     else if (meal.ServiceAt + MealRhythm.EatingMinutes(meal.Kind) + meal.ReturnMinutes > meal.Deadline)

@@ -1192,7 +1192,7 @@ namespace PersistentCity.Persistence
                     Require(foodPlaces.Contains(meal.PlaceId, (int)PlaceKind.Shop) && meal.BusinessId.Length > 0 && meal.ProductId.Length > 0, "Meal lost its historical business/place identity.");
                 if (meal.Status == MealStatus.Travelling || meal.Status == MealStatus.Serving)
                     Require(meal.PlaceId.Length > 0 && meal.Price > Money.Zero && meal.ServiceMinutes > 0
-                        && meal.Deadline <= meal.ExpiresAt, "Active meal lost its outing.");
+                        && meal.Deadline <= meal.ExpiresAt + MealRhythm.ReturnAllowanceMinutes, "Active meal lost its outing.");
                 Require(meal.ExistingStopPurchases >= 0 && meal.ExistingStopPurchases <= meal.Purchases, "Invalid existing-stop purchase count.");
                 Require(!meal.ExistingStop || meal.PlaceId.Length > 0 && meal.ReturnMinutes == 0
                     && meal.Status != MealStatus.Travelling, "Existing-stop purchase cannot own a second trip.");

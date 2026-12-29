@@ -73,6 +73,12 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - A craving makes price matter less, and more so when no competitor sells the item.
   - A visitor without a home meal can eat something they brought instead of buying, half as readily as a resident eats at home.
   - Numbers are in `Core/FoodChoicePolicy.cs`. The weight and the acceptance criterion are in the [price weight record](2026-11-08-price-weight.md).
+- **Food trips, 29 December 2026:** Peter: "we dont actually need people "on shift" for the full working time, lets balance around meal time on arrival instead of a break dictating how far they can go".
+  - A trip counts if the person arrives at the shop during that meal's time. The way back may run up to 150 minutes past it.
+  - The usual break only limits the time spent at the shop: queue, service and eating.
+  - Each person has their own limits for walking (25 to 65 game minutes, by travel willingness) and for queueing (by queue patience).
+  - Someone about to leave a place decides about the meal again afterwards. A visitor who has gone home by then eats there, outside the city, and is not counted as skipping.
+  - Time away from work is still unpaid.
 
 ## Save schema, 9 November 2026
 

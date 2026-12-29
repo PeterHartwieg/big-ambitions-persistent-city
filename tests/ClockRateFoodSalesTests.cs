@@ -174,15 +174,15 @@ public sealed class ClockRateFoodSalesTests
         Assert.Empty(market.Orders);
         Assert.Empty(market.PaidReceiptIntents);
         Assert.Equal(0, city.State.Food!.Residents.Sum(m => m.Purchases));
-        double nearestWork = city.State.Places.Where(p => p.Kind == PlaceKind.Work).Min(p => Position.Distance(p.Position, new Position(0, 0, 0)));
-        Assert.True(FoodClockReach.LunchReachMetres(routes.WalkingMetresPerMinute) < nearestWork);
-        Assert.True(FoodClockReach.LunchReachMetres(WalkMetresPerSecond / Speed1) > nearestWork);
+        double[] work = city.State.Places.Where(p => p.Kind == PlaceKind.Work).Select(p => Position.Distance(p.Position, new Position(0, 0, 0))).ToArray();
+        Assert.True(work.Count(d => d < FoodClockReach.LunchReachMetres(routes.WalkingMetresPerMinute)) < work.Length / 10);
+        Assert.All(work, d => Assert.True(d < FoodClockReach.LunchReachMetres(WalkMetresPerSecond / Speed1)));
         Assert.Contains(FoodClockReach.Outcomes(city.State.Food, 8), o => o.Outcome.StartsWith("Missed", StringComparison.Ordinal));
     }
 
     [Theory]
-    [InlineData(1.0 / 3, "Food reach at clock rate 0.333 game minutes per second: walking covers 6.0 m per game minute, so a 60-minute lunch break with 20 minutes eating and 1 minute service reaches food shops within 117 m one way.")]
-    [InlineData(20.0 / 3, "Food reach at clock rate 6.667 game minutes per second: walking covers 0.3 m per game minute, so a 60-minute lunch break with 20 minutes eating and 1 minute service reaches food shops within 6 m one way.")]
+    [InlineData(1.0 / 3, "Food reach at clock rate 0.333 game minutes per second: walking covers 6.0 m per game minute, so arriving within the 120-minute lunch window reaches food shops within 720 m one way.")]
+    [InlineData(20.0 / 3, "Food reach at clock rate 6.667 game minutes per second: walking covers 0.3 m per game minute, so arriving within the 120-minute lunch window reaches food shops within 36 m one way.")]
     public void RetimeLineNamesTheWalkingReach(double rate, string expected)
         => Assert.Equal(expected, FoodClockReach.RetimeLine(rate, WalkMetresPerSecond / rate));
 

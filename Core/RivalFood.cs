@@ -241,7 +241,7 @@ namespace PersistentCity.Core
             double start = rivalLoad.NextFree(meal.PlaceId, now, RivalSettings.Lanes(type)), finish = start + meal.ServiceMinutes;
             if (SoldOut(meal.PlaceId, type, finish))
             { RivalSellOutRefusals++; RivalExperience(meal, ShopExperience.Stockout, now); Finish(meal, MealStatus.Missed, "Service unavailable on arrival"); return; }
-            if (meal.HostSlot > 0 && start - now > meal.Excursion!.MaximumQueueMinutes)
+            if (QueueTooLongOnArrival(meal, person, start - now))
             { RivalLaneRefusals++; RivalExperience(meal, ShopExperience.Queue, now); Finish(meal, MealStatus.Missed, "Queue exceeds patience on arrival"); return; }
             if (finish + eating + meal.ReturnMinutes > meal.Deadline || finish >= close)
             { RivalLaneRefusals++; RivalExperience(meal, ShopExperience.Queue, now); Finish(meal, MealStatus.Missed, "Arrival or queue no longer fits the break"); return; }

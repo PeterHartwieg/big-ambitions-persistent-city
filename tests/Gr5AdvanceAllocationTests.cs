@@ -247,7 +247,7 @@ public sealed class Gr5AdvanceAllocationTests
         output.WriteLine(label + " total " + w.Total + " B, planner fixture " + w.PlannerBytes + " B");
     }
 
-    private const string Reference = "3D68B31A28AD40407F0F7FE63EC6B5530A644F43C03BD0EDBC7B5CDBE4106F8A";
+    private const string Reference = "8FA23C63CD118E77D826E33E50EF75928C2C88A2F597E492E92DA3A7FCD1EA78";
 
     [Fact]
     public void AdvanceSegmentsFrom1530StayUnderTheirBytesPerCallAndKeepTheSaveHash()
@@ -264,7 +264,7 @@ public sealed class Gr5AdvanceAllocationTests
         Assert.True(w.Per(GcAllocationSegment.AdvancePlanningFinish) < 110, "planning finish bytes per call " + w.Per(GcAllocationSegment.AdvancePlanningFinish));
         Assert.True(w.Per(GcAllocationSegment.AdvancePlanningSlice) < 1, "planning slice bytes per call " + w.Per(GcAllocationSegment.AdvancePlanningSlice));
         Assert.True(w.Per(GcAllocationSegment.AdvanceEventsOther) < 1, "idle bytes per call " + w.Per(GcAllocationSegment.AdvanceEventsOther));
-        Assert.Equal(Reference, hash);
+        Assert.True(Reference == hash, hash);
     }
 
     [Fact]

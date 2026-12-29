@@ -370,7 +370,7 @@ public sealed class F6jMealExtrasTests
     [Fact]
     public void CandidateTicketsEnterTheShopChoice()
     {
-        TicketMarket Market(bool extrasAtB) { var m = new TicketMarket { ExtrasAt = new() { extrasAtB ? "b" : "none" } };
+        TicketMarket Market(bool extrasAtB) { var m = new TicketMarket { MealsPerHour = 240, ExtrasAt = new() { extrasAtB ? "b" : "none" } };
             m.Menus["b"] = new() { [FoodProducts.Croissant] = (Money.FromCents(1250), 500), [FoodProducts.HotDog] = (Money.FromCents(600), 500) };
             m.Menus["b2"] = new() { [FoodProducts.Croissant] = (Money.FromCents(1250), 500), [FoodProducts.HotDog] = (Money.FromCents(600), 500) }; return m; }
         (CitySimulator, TicketMarket) Build(bool extrasAtB)

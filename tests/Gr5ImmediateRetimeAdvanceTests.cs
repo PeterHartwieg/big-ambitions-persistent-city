@@ -14,7 +14,7 @@ public sealed class Gr5ImmediateRetimeAdvanceTests
     public Gr5ImmediateRetimeAdvanceTests(ITestOutputHelper output) { this.output = output; }
 
     private const double Day = 2 * 1440, Start = Day + 15.5 * 60;
-    private const string Reference = "D09C3D5A0D7E2F597DF1533EB151FD28E0F69099D22E76B6FF8C1E132C8E71FA";
+    private const string Reference = "0CB33815BB75EC036DAAEB7F5FD279C11D5D7C8F8DFFF4E2C93893DA6C0F5CF3";
 
     internal static void Run(CitySimulator city, Gr5AdvanceAllocationTests.Planner planner, double from, double to, double rate,
         Gr5AdvanceAllocationTests.Window? window, Action<GcAllocationSegment>? commit = null, Gr5AdvanceAllocationTests.Market? market = null)
@@ -98,7 +98,7 @@ public sealed class Gr5ImmediateRetimeAdvanceTests
         Assert.True(window.Per(GcAllocationSegment.AdvanceEventsOther) < 1, "idle bytes per call " + window.Per(GcAllocationSegment.AdvanceEventsOther));
         Assert.True(window.Per(GcAllocationSegment.AdvanceEventsRouteBegin) < 420, "route begin bytes per call " + window.Per(GcAllocationSegment.AdvanceEventsRouteBegin));
         Assert.True(window.Total < 17_100_000, "window bytes " + window.Total);
-        Assert.Equal(Reference, hash);
+        Assert.True(Reference == hash, hash);
     }
 
     private static FoodAlternativeObservation Rival(string owner = "rival-owner", int opens = 0) =>
