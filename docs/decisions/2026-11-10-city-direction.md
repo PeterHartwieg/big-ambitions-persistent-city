@@ -86,7 +86,7 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - For about one lunch or dinner in 25, a person wants only a drink or dessert. They prefer supermarkets, fruit and vegetable stores and liquor stores, and rarely go to a restaurant for it.
   - Drink and dessert prices matter less as an extra with a restaurant meal, and more at those stores.
 - **Menus, 29 December 2026:** Peter: "we shouldnt have limits". Asked whether a pizza shop that also sells sushi should lose Italian food lovers, Peter agreed to the rules below.
-  - The code accepts up to 64 products per shop, a bound for save size only. `FoodMenuMaximumOffersPerShop` sets how many are used.
+  - The code accepts up to 64 products per shop, a bound for save size only. `FoodMenuMaximumOffersPerShop` sets how many are used; Peter approved raising it from 4 to 64.
   - About 70% of people have a favourite kind of food: burgers and hot dogs, pizza, kebab, salad or bakery. They prefer shops where most main dishes are of that kind and accept a somewhat higher price there. The more other dishes a shop sells, the weaker this gets.
   - Drinks, sides, desserts and dishes from other mods do not weaken a focused menu.
   - A longer menu attracts more people, but beyond about four dishes every further one adds less. People without a favourite value a long menu most.
