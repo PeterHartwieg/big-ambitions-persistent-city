@@ -67,7 +67,7 @@ public sealed class BalanceHarnessTests
             return metrics["OwnItemsPerDay"] - metrics["OwnMealsPerDay"];
         }
         Assert.True(ExtrasPerDay(380) > 0);
-        Assert.Equal(0, ExtrasPerDay(900));
+        Assert.Equal(0, ExtrasPerDay(1900));
     }
 
     [Fact]

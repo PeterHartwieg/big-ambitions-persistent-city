@@ -14,11 +14,9 @@ namespace PersistentCity.Core
         IFoodProductPolicy ProductPolicy { get; }
     }
 
-    public enum FoodPriceClass { Working, Middle, Upper }
-
-    public interface IFoodPriceLimits
+    public interface IFoodNormalPrices
     {
-        Money? MaximumPrice(string productId, string district, FoodPriceClass priceClass);
+        Money? NormalPrice(string productId);
     }
 
     public sealed class FoodProductPolicy : IFoodProductPolicy
