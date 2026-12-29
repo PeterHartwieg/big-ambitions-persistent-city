@@ -198,6 +198,10 @@ public sealed class BalanceCity
         {
             state.Food!.Shops.RemoveAll(s => s.AlternativeKind == FoodAlternativeKind.Player);
             state.Food.Shops.AddRange(Shops.Select(s => new FoodScope { PlaceId = s.PlaceId, BusinessId = s.BusinessId, ProductId = s.PricesCents.Keys.First(), AdditionalProductIds = s.PricesCents.Keys.Skip(1).ToList() }));
+            state.Economy.Shops.Clear();
+            var places = state.Places.ToDictionary(p => p.Id, StringComparer.Ordinal);
+            foreach (var shop in Shops.Concat(Rivals))
+                places[shop.PlaceId].WeeklyHours = shop.Hours.Select(h => new OpeningWindow { Day = h.Day, FromMinute = h.From, ToMinute = h.To }).ToList();
         }
         if (seed == 0) return state;
         state.Seed = unchecked(state.Seed + seed);

@@ -75,7 +75,13 @@ public sealed class BalanceHarnessTests
     {
         var origin = City();
         var (start, _, _) = RecordedCity(origin);
+        var saved = SaveCodec.Read(start).State!;
+        new FoodChangeJournal(saved.Food!, saved.Economy).ObserveSupply(origin.Shops[0].BusinessId, origin.Shops[0].PlaceId, (int)saved.Minute,
+            new[] { new ShopObservedOffer { ProductId = FoodProducts.Burger, PriceUnits = Money.FromCents(1250).Units, Stock = 5 } }, 1, 1);
+        Assert.NotEmpty(saved.Economy.Shops);
+        start = SaveCodec.Write(saved);
         var shop = origin.Shops[0].Copy(); shop.BusinessId = "other"; shop.PlaceId = origin.Shops[1].PlaceId;
+        shop.Hours = Enumerable.Range(0, 7).Select(d => new HoursSpec { Day = d, From = 600, To = 1300 }).ToList();
         string folder = Directory.CreateTempSubdirectory().FullName;
         try
         {
@@ -84,6 +90,9 @@ public sealed class BalanceHarnessTests
             File.WriteAllText(Path.Combine(folder, "city.json"), JObject.FromObject(file).ToString());
             var city = BalanceCity.FromFile(Path.Combine(folder, "city.json"));
             Assert.Equal(100, city.NormalPricesCents[FoodProducts.Burger]);
+            var state = city.NewState(0);
+            Assert.All(state.Places.Single(p => p.Id == shop.PlaceId).WeeklyHours, h => Assert.Equal((600, 1300), (h.FromMinute, h.ToMinute)));
+            Assert.Empty(state.Economy.Shops);
             var run = Run(city, 0, 2);
             Assert.Equal("other", Assert.Single(run.Shops).Key);
             Assert.True(run.Metrics["OwnMealsPerDay"] > 0);
