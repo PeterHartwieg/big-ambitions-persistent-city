@@ -135,6 +135,36 @@ public sealed class Gr5RetimeSliceTests
     }
 
     [Fact]
+    public void ASpeedChangeInTheMiddleOfAMinuteWaitsUntilTheCityHasFinishedIt()
+    {
+        var (state, city) = Gr5RetimeRepeatAllocationTests.TrafficCity();
+        Assert.NotNull(city.Traffic);
+        state.Food = new FoodCommerceState { MealRhythmVersion = MealRhythm.PolicyVersion, RepresentationFactor = 1, ChoicePolicyVersion = FoodChoicePolicy.Version };
+        var market = new Gr5AdvanceAllocationTests.Market(state) { RefreshUnits = 4 };
+        city.AttachFoodMarket(market, rivalSettings: new RivalFoodSettings());
+        double end = state.Minute;
+        int unfinished = 0;
+        while (market.RefreshUnits > 0)
+        {
+            if (city.PlanningPending) { city.ContinuePlanning(double.PositiveInfinity); continue; }
+            Assert.False(city.AdvanceFrameSlice(end + 2880, 1).CaughtUp);
+            if (market.RefreshUnits is 0 or 4) continue;
+            unfinished++;
+            Assert.NotNull(city.Traffic);
+            Assert.Equal(state.Minute, city.Traffic!.Clock);
+        }
+        Assert.Equal(3, unfinished);
+        Assert.True(ClockRetimeStages.FinishesMinuteFirst(2, state.TravelClockRate, false, city.IsCaughtUpTo(end + 2880)));
+        Assert.False(ClockRetimeStages.FinishesMinuteFirst(2, state.TravelClockRate, true, false));
+        Assert.False(ClockRetimeStages.FinishesMinuteFirst(2, state.TravelClockRate, false, true));
+        Assert.False(ClockRetimeStages.FinishesMinuteFirst(state.TravelClockRate, state.TravelClockRate, false, false));
+        var driver = new ClockRetimeDriver();
+        var outcome = ClockRetimeOutcome.None;
+        for (int i = 0; i < 20 && outcome != ClockRetimeOutcome.Committed; i++) outcome = driver.Update(state, 2, false, 2, 1000);
+        Assert.Equal(ClockRetimeOutcome.Committed, outcome);
+    }
+
+    [Fact]
     public void AnAccountingBoundaryBetweenSlicesRestartsTheRetimeInSlicesAndMatchesTheUnslicedRetimeAtTheNewMinute()
     {
         var whole = new ModUpdates(false, atFence: true);

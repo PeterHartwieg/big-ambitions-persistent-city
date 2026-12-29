@@ -131,8 +131,9 @@ public sealed class Gr5AdvanceAllocationTests
         public FoodBusiness? CaptureBusiness(string businessId, double minute) => players.TryGetValue(businessId, out var b) ? b : null;
         public bool CanServe(string businessId) => players.ContainsKey(businessId);
         public void CloseRivals() { }
-        public bool NeedsRivalRefresh(double minute) => false;
-        public void ContinueRivalRefresh(double minute) { }
+        public int RefreshUnits;
+        public bool NeedsRivalRefresh(double minute) => RefreshUnits > 0;
+        public void ContinueRivalRefresh(double minute) => RefreshUnits--;
         public IEnumerable<FoodScope> RivalScopes => rivalScopes;
         public bool IsRivalCandidate(FoodScope scope) => rivals.ContainsKey(scope.BusinessId);
         public bool RivalAtPlace(string place) => rivalPlaces.Contains(place);

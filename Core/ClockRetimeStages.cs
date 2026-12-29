@@ -116,6 +116,9 @@ namespace PersistentCity.Core
             if (Math.Abs(nativeRate - stateRate) <= Tolerance) return ClockRetimeStage.None;
             return bodiesLive ? ClockRetimeStage.ReleaseBodies : ClockRetimeStage.RetimeAndRebuild;
         }
+
+        public static bool FinishesMinuteFirst(double nativeRate, double stateRate, bool retimeStarted, bool caughtUp)
+            => !retimeStarted && !caughtUp && Next(nativeRate, stateRate, false) != ClockRetimeStage.None;
     }
 
     public sealed class ClockRetimeDriver
