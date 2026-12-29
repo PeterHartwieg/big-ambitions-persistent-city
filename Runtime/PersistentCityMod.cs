@@ -355,12 +355,17 @@ namespace PersistentCity.Runtime
                     retimeFrames.Observe(RetimeFrameStage.Routes, (Stopwatch.GetTimestamp() - retimeStarted) * MillisecondsPerTimestamp, "", Time.frameCount);
                     WaitForRetime(); return;
                 }
+                if (ClockRetimeStages.FinishesMinuteFirst(clockRate, simulation.State.TravelClockRate, retimeHoldsClock && !retimeSettling || retimeDriver.Holding || physical?.ReleasingForRetime == true,
+                    simulation.IsCaughtUpTo(AccountingClock.Target(target))))
+                { retimeHoldsClock = retimeSettling = true; goto advance; }
+                retimeSettling = false;
                 double retimeBudget = frameBudget.Retime(UpdateCityClock.Elapsed());
                 GcAllocationCounter.Probe();
                 var retimeMark = GcAllocationCounter.Mark();
                 var retime = retimeDriver.Update(simulation.State, clockRate, physical != null, NativeTravelPace.WalkingMetresPerSecond, retimeBudget);
                 var updated = retime == ClockRetimeOutcome.None ? retimeMark : GcAllocationCounter.Mark();
                 retimeAllocation.Observe(retime);
+                retimeHoldsClock = retime != ClockRetimeOutcome.None && retime != ClockRetimeOutcome.Committed;
                 if (retime != ClockRetimeOutcome.None)
                 {
                     OpenRetimeTally();
@@ -420,6 +425,7 @@ namespace PersistentCity.Runtime
                     else retimeFrames.Observe(RetimeFrameStage.Journeys, (Stopwatch.GetTimestamp() - retimeStarted) * MillisecondsPerTimestamp, "", Time.frameCount);
                     WaitForRetime(); return;
                 }
+                advance:
                 ModFrames.Detail(GcAllocationSegment.ModRoutesRetime);
                 long prepareStarted = Stopwatch.GetTimestamp();
                 bool prepared = routes == null || routes.Prepare();
@@ -841,6 +847,7 @@ namespace PersistentCity.Runtime
             }
         }
 
+        private bool retimeHoldsClock, retimeSettling;
         private double retimeReleaseMilliseconds, retimedRoutesRate;
         private int retimeReleaseUpdates;
         private readonly ClockRetimeDriver retimeDriver = new ClockRetimeDriver();
@@ -1093,10 +1100,11 @@ namespace PersistentCity.Runtime
 
         private void StartCityClock(object save)
         {
+            retimeHoldsClock = retimeSettling = false;
             NativeCityClock.Start(save, settings.GameClockFactor,
-                () => simulation != null && !retimeDriver.Holding && routeRebuild == null && routes?.ReadyForPopulation == true && simulation.IsCaughtUpTo(AccountingClock.Target(Now())),
+                () => simulation != null && !retimeHoldsClock && !retimeDriver.Holding && routeRebuild == null && routes?.ReadyForPopulation == true && simulation.IsCaughtUpTo(AccountingClock.Target(Now())),
                 () => true, Now, () => simulation?.State.Minute ?? Now(), native => simulation == null || simulation.IsAccountingEpochDrained(native),
-                () => simulation != null && !retimeDriver.Holding && routeRebuild == null && routes?.ReadyForPopulation == true);
+                () => simulation != null && !retimeHoldsClock && !retimeDriver.Holding && routeRebuild == null && routes?.ReadyForPopulation == true);
             NativeCityClock.StartupHold = true;
         }
 

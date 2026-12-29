@@ -416,6 +416,7 @@ namespace PersistentCity.Core
                 if (next == activation) { State.Capabilities.Active = true; count++; continue; }
                 if(food?.NeedsAwarenessPreparation(next)==true)
                 {
+                    traffic?.AdvanceTo(next, 0);
                     long foodStarted = FoodClock(); food.ContinueAwarenessPreparation(); FoodTimed(foodStarted); count++; foodContinuationCount++; continue;
                 }
                 bool postingFirst = food?.PostingDueAt(next) == true
