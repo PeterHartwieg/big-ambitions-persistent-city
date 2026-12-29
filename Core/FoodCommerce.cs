@@ -611,7 +611,8 @@ namespace PersistentCity.Core
         }
         private void ConfirmPurchase(ResidentMeal meal, string reason, IReadOnlyList<FoodTicketLine>? extras = null)
         {
-            Experience(meal, ShopExperience.Served, meal.ServiceAt);
+            var seller = meal.TargetKind == FoodAlternativeKind.Player ? ReadBusiness(meal.BusinessId, meal.ServiceAt) : null;
+            Experience(meal, ShopExperience.Served, meal.ServiceAt, seller?.PlaceId == meal.PlaceId ? seller.CustomerServicePercent : null);
             RecordPurchase(meal, extras); meal.Purchases++; meal.Spent += meal.Price;
             if (meal.ExistingStop) meal.ExistingStopPurchases++;
             meal.Status = MealStatus.Paid; meal.Reason = reason;

@@ -56,6 +56,30 @@ public sealed partial class FoodMemoryTests
     }
 
     [Fact]
+    public void GoodServiceBuildsRegularsAndPoorServiceLosesThem()
+    {
+        double Affinity(int? service, int quality)
+        {
+            double sum = 0;
+            for (int n = 0; n < 500; n++)
+            {
+                var store = new FoodMemoryStore(new FoodCommerceState()); var meal = Meal(); meal.ResidentId = "r" + n;
+                for (int day = 1; day <= 4; day++)
+                {
+                    meal.Day = day; Assert.True(store.CommitStage(meal, ExperienceStage.Committed));
+                    Assert.True(store.Experience(meal, ShopExperience.Served, day, new ResidentTraits { Bands = "22222222" + quality + "2" }, new(), servicePercent: service));
+                }
+                sum += meal.Memory.Entries.Single().Affinity;
+            }
+            return sum / 500;
+        }
+        Assert.Equal(Affinity(null, 2), Affinity(50, 2));
+        Assert.True(Affinity(20, 2) < Affinity(50, 2) - .7);
+        Assert.True(Affinity(95, 2) > Affinity(50, 2) + 1);
+        Assert.True(Affinity(20, 4) < Affinity(20, 0) - .5);
+    }
+
+    [Fact]
     public void EvictionTieOrderingIsIndependentOfListAndSlotOrder()
     {
         var s = new FoodMemorySettings(); var traits = Traits();

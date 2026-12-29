@@ -36,6 +36,7 @@ namespace PersistentCity.Core
                 if (entry.Outcome == ShopExperience.Stockout) words.Add("was let down by a stockout at " + name);
                 else if (entry.Outcome == ShopExperience.Closed) words.Add("found " + name + " closed");
                 else if (entry.Outcome == ShopExperience.Queue) words.Add("was let down by the queue at " + name);
+                else if (entry.Outcome == ShopExperience.Served && entry.Affinity <= 0) words.Add("was not impressed by " + name);
             }
             return words;
         }

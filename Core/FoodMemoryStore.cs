@@ -95,7 +95,7 @@ namespace PersistentCity.Core
         }
 
         public bool Experience(ResidentMeal meal, ShopExperience cause, int experienceDay, ResidentTraits traits, FoodMemorySettings settings,
-            string? businessId = null, string? placeId = null)
+            string? businessId = null, string? placeId = null, int? servicePercent = null)
         {
             var w = meal.Memory.Watermark;
             if (w == null || Compare(w, meal) != 0 || w.Stage >= ExperienceStage.Failed) return false;
@@ -115,7 +115,8 @@ namespace PersistentCity.Core
             {
                 ShopMemory? previous = index < 0 || FoodMemoryPolicy.Expired(entries[index], experienceDay, settings) ? null : entries[index];
                 int affinity = previous == null ? 0 : FoodMemoryPolicy.EffectiveAffinity(previous, experienceDay, traits, settings);
-                int change = cause == ShopExperience.Served ? settings.FoodMemoryServedGain : -FoodMemoryPolicy.Penalty(cause, traits, settings);
+                int change = cause == ShopExperience.Served ? FoodMemoryPolicy.ServedChange(servicePercent, traits, settings,
+                    servicePercent.HasValue ? StableRandom.Hash(meal.ResidentId + ":service-memory", experienceDay) / 4294967296.0 : 0) : -FoodMemoryPolicy.Penalty(cause, traits, settings);
                 affinity = Math.Max(-8, Math.Min(8, affinity + change));
                 bool keepAge = cause != ShopExperience.Served && previous != null && affinity > 0;
                 if (keepAge) affinity = Math.Max(-8, Math.Min(8, previous!.Affinity + change));

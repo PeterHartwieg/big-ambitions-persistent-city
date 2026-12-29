@@ -4,6 +4,12 @@ namespace PersistentCity.Core
 {
     public static class FoodMemoryPolicy
     {
+        private const double NeutralService = 50, ServicePoints = .01;
+
+        public static int ServedChange(int? servicePercent, ResidentTraits traits, FoodMemorySettings settings, double draw)
+            => settings.FoodMemoryServedGain + (servicePercent.HasValue
+                ? (int)Math.Floor((servicePercent.Value - NeutralService) * ServicePoints * (.5 + .25 * traits.Band(ResidentTrait.QualityOrientation)) + draw) : 0);
+
         public static bool Expired(ShopMemory entry, int day, FoodMemorySettings settings)
             => day - entry.Day > settings.FoodMemoryForgetAfterDays;
 
