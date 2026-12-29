@@ -690,7 +690,8 @@ namespace PersistentCity.Core
                     +(s.ReturnQuote==FoodQuoteState.Answered || s.ReturnQuote==FoodQuoteState.Refused ? 1 : 0))});
             if(d.Result==FoodDecisionResult.Selected && !atStop && meal.HostSlot==0) city.ObserveFoodDeparture(person);
         }
-        private static string ChoiceWords(FoodDecisionState d) => "Chose food"+(d.Factor1==MealFactor.Taste ? "; likes it" : "")
+        private static string ChoiceWords(FoodDecisionState d) => "Chose food"+(d.Factor1==MealFactor.Health ? "; eats healthy" : "")
+            +(d.Factor1==MealFactor.Taste || d.Factor2==MealFactor.Taste ? "; likes it" : "")
             +(d.Factor1==MealFactor.Quality || d.Factor2==MealFactor.Quality ? "; values quality" : "");
     }
 }

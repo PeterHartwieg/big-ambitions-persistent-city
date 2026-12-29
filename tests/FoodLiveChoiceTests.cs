@@ -14,7 +14,7 @@ public sealed class FoodLiveChoiceTests
         double Weight(int? q,int? d)=>FoodChoicePolicy.Weight(Offer(q,d),traits,Money.FromCents(1000),settings);
         Assert.Equal(Weight(null,null),Weight(50,50));Assert.True(Weight(100,100)>Weight(null,null));
         settings.FoodChoiceHealthWeight=3;
-        Assert.Equal(Weight(null,null),FoodChoicePolicy.Weight(Offer(null,null),new ResidentTraits {Bands="2222222042"},Money.FromCents(1000),settings));
+        Assert.Equal(System.Math.Pow(2,1.5)*Weight(null,null),FoodChoicePolicy.Weight(Offer(null,null),new ResidentTraits {Bands="2222222042"},Money.FromCents(1000),settings),12);
         var vector=new EvaluatedFoodOffer("b",FoodProducts.Burger,Money.FromCents(300),5,0,20,90,null,null,MealKind.Legacy);
         Assert.Equal(2.1818181818181817,FoodChoicePolicy.Weight(vector,new ResidentTraits {Bands="2222222222"},Money.FromCents(1000),new FoodChoiceSettings()),12);
     }

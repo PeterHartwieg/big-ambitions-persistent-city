@@ -54,7 +54,7 @@ namespace PersistentCity.Core
                 int taste = FoodProducts.Known(offer.ProductId) ? ExtraTaste(meal, person!, offer.ProductId)
                     : policy.TasteBand(offer.ProductId, Traits(meal, person!), city.State.Seed, meal.ResidentId);
                 if (!AcceptsPrice(meal, person!, offer.ProductId, offer.Price, taste)) continue;
-                menu.Add(new FoodExtraOffer(offer.ProductId, offer.Price, Math.Max(0, offer.Units.Value - held), taste));
+                menu.Add(new FoodExtraOffer(offer.ProductId, offer.Price, Math.Max(0, offer.Units.Value - held), FoodChoicePolicy.ExtraLiking(offer.ProductId, Traits(meal, person!), taste)));
             }
             var ticket = PlanTicket(meal, person!, meal.BusinessId, meal.ProductId, meal.Price, menu, CurrentAllowance(meal));
             return ticket.Extras.Count == 0 ? null : ticket;
@@ -80,7 +80,7 @@ namespace PersistentCity.Core
             var observation = matchedRival; var person = Owner(meal);
             if (observation == null || person == null || observation.Id != meal.BusinessId) return null;
             var menu = observation.Offers.Where(o => FoodProducts.Known(o.ProductId) && AcceptsPrice(meal, person, o.ProductId, o.Price, ExtraTaste(meal, person, o.ProductId)))
-                .Select(o => new FoodExtraOffer(o.ProductId, o.Price, null, ExtraTaste(meal, person, o.ProductId))).ToList();
+                .Select(o => new FoodExtraOffer(o.ProductId, o.Price, null, FoodChoicePolicy.ExtraLiking(o.ProductId, Traits(meal, person), ExtraTaste(meal, person, o.ProductId)))).ToList();
             var ticket = PlanTicket(meal, person, meal.BusinessId, meal.ProductId, meal.Price, menu, CurrentAllowance(meal));
             return ticket.Extras.Count == 0 ? null : ticket;
         }
@@ -120,7 +120,8 @@ namespace PersistentCity.Core
                 bool dynamic = o.Metadata != null && o.Metadata.Revision == 2 && o.Metadata.MealClass == FoodMealClass.Food;
                 if ((FoodProducts.Known(o.ProductId) || dynamic) && (rival || o.Units >= 0) && AcceptsPrice(meal, person, o.ProductId, o.Price, HeldTaste(meal, person, shop, o.ProductId)))
                     menu.Add(new FoodExtraOffer(o.ProductId, o.Price, rival ? (int?)null : o.Units,
-                        dynamic && !FoodProducts.Known(o.ProductId) ? o.Metadata!.TasteBand : ExtraTaste(meal, person, o.ProductId)));
+                        FoodChoicePolicy.ExtraLiking(o.ProductId, Traits(meal, person),
+                            dynamic && !FoodProducts.Known(o.ProductId) ? o.Metadata!.TasteBand : ExtraTaste(meal, person, o.ProductId))));
             }
             return true;
         }

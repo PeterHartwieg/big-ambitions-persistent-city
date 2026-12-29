@@ -102,6 +102,22 @@ namespace PersistentCity.Core
             ["ba:itemname_apple"]=Everyday,["ba:itemname_banana"]=Everyday,["ba:itemname_frozenfood"]=Everyday,["ba:itemname_freshfood"]=Everyday,
             ["ba:itemname_cheeseplatter"]=Luxury,["ba:itemname_bottleofwine"]=Luxury,["ba:itemname_whisky"]=Luxury,["ba:itemname_martini"]=Luxury
         };
+        private static readonly double[] HealthLean={-.5,-.25,0,.75,1.5};
+        public static double Healthiness(string product) => Healthy.TryGetValue(product,out double value) ? value : 0;
+        private static readonly Dictionary<string,double> Healthy=new Dictionary<string,double>(StringComparer.Ordinal)
+        {
+            [FoodProducts.Burger]=-1,[FoodProducts.HotDog]=-1,[FoodProducts.Croissant]=-.5,["ba:itemname_frenchfries"]=-1,["ba:itemname_pizza"]=-.75,
+            ["ba:itemname_kabob"]=-.5,["ba:itemname_donut"]=-1,["ba:itemname_cupcake"]=-1,["ba:itemname_popcorn"]=-.5,["ba:itemname_cottoncandy"]=-1,
+            ["ba:itemname_slushi"]=-1,["ba:itemname_sodacan"]=-1,["ba:itemname_energydrink"]=-1,["ba:itemname_frozenfood"]=-.5,["ba:itemname_icecream"]=-1,
+            ["ba:itemname_beer"]=-1,["ba:itemname_margarita"]=-1,["ba:itemname_martini"]=-1,["ba:itemname_whisky"]=-1,["ba:itemname_bottleofwine"]=-.5,
+            ["ba:itemname_salad"]=1,["ba:itemname_freshfood"]=1,["ba:itemname_apple"]=1,["ba:itemname_banana"]=1,["ba:itemname_carrot"]=1,
+            ["ba:itemname_lettuce"]=1,["ba:itemname_pear"]=1,["ba:itemname_tomato"]=1
+        };
+        public static double HealthFactor(string product,ResidentTraits traits,double weight)
+            => Math.Pow(2,weight*HealthLean[traits.Band(ResidentTrait.HealthOrientation)]*Healthiness(product));
+        public static int ExtraLiking(string product,ResidentTraits traits,int taste)
+            => Math.Max(0,Math.Min(ResidentTraits.MaximumBand,taste
+                +(int)Math.Round(Healthiness(product)*(traits.Band(ResidentTrait.HealthOrientation)-ResidentTraits.Neutral),MidpointRounding.AwayFromZero)));
         private static double PriceFactor(double cents,ResidentTraits traits,FoodChoiceSettings settings,double referenceCents=MealReferenceCents,double effect=1)
             => Math.Min(4,Math.Pow(referenceCents/cents,
                 effect*2*settings.FoodChoicePriceWeight*(.5+.25*traits.Band(ResidentTrait.PriceSensitivity))));
@@ -146,6 +162,7 @@ namespace PersistentCity.Core
             double w=tasteWeight==1 ? taste : Math.Pow(taste,tasteWeight);
             w*=o.Normal is Money normal && normal>Money.Zero ? PriceFactor(o.Price.ApproximateCents(),t,s,normal.ApproximateCents(),o.PriceEffect)
                 : PriceFactor(o.Price.ApproximateCents(),t,s);
+            w*=HealthFactor(o.ProductId,t,s.FoodChoiceHealthWeight);
             w*=TicketFactor(o.Price.ApproximateCents(),o.Ticket.ApproximateCents(),t,s);
             w*=DistanceWeight(o.Travel,t,s,false,weatherTravelMultiplier,o.CampaignActive);
             w/=1+s.FoodChoiceQueueWeight*o.Queue/(2+3*t.Band(ResidentTrait.QueuePatience));
@@ -192,6 +209,8 @@ namespace PersistentCity.Core
                 fundedHousehold ? MealFactor.Household : MealFactor.None);
             var chosen=offers[selected];
             MealFactor first=OfferTaste(chosen,traits)>2 && (chosen.NewTasteBand<0 ? settings.FoodChoiceTasteWeight : settings.FoodMenuNewTasteWeight)>0 ? MealFactor.Taste : MealFactor.None;
+            if(Healthiness(chosen.ProductId)>0 && traits.Band(ResidentTrait.HealthOrientation)>2 && settings.FoodChoiceHealthWeight>0)
+                return new FoodPolicyResult(selected,false,MealReasonCode.Bought,MealFactor.Health,first);
             MealFactor second=chosen.Quality>50 && traits.Band(ResidentTrait.QualityOrientation)>2 && settings.FoodChoiceQualityWeight>0 ? MealFactor.Quality : MealFactor.None;
             if(first==MealFactor.None) {first=second;second=MealFactor.None;}
             return new FoodPolicyResult(selected,false,MealReasonCode.Bought,first,second);

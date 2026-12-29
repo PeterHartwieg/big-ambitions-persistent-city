@@ -73,6 +73,11 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - A craving makes price matter less, and more so when no competitor sells the item.
   - A visitor without a home meal can eat something they brought instead of buying, half as readily as a resident eats at home.
   - Numbers are in `Core/FoodChoicePolicy.cs`. The weight and the acceptance criterion are in the [price weight record](2026-11-08-price-weight.md).
+- **Healthy eating, 29 December 2026:** Peter: "some are more conscious on their food".
+  - Known items are marked healthy (salad, fruit, vegetables, fresh food) or unhealthy (fast food, sweets, soda, alcohol). Any other item is neutral.
+  - The more health-conscious a person is, the more they prefer healthy items as a main dish and as extras. People who enjoy hearty food lean the other way.
+  - With only fast food nearby, health-conscious people eat at home more often. It is a preference, not a ban: a craving can still win.
+  - `FoodChoiceHealthWeight` sets the strength for main dishes; 0 turns that part off.
 - **Food trips, 29 December 2026:** Peter: "we dont actually need people "on shift" for the full working time, lets balance around meal time on arrival instead of a break dictating how far they can go".
   - A trip counts if the person arrives at the shop during that meal's time. The way back may run up to 150 minutes past it.
   - The usual break only limits the time spent at the shop: queue, service and eating.
