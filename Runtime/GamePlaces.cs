@@ -166,7 +166,9 @@ namespace PersistentCity.Runtime
         }
 
         internal static bool IsRetailShopActivity(string? businessType) => businessType != "ba:businesstype_school"
-            && (businessType == null || !LeisureTypes.Contains(businessType));
+            && !IsLeisureActivity(businessType);
+
+        internal static bool IsLeisureActivity(string? businessType) => businessType != null && LeisureTypes.Contains(businessType);
 
         internal static bool BuildingAccessible(CityBuildingController controller)
         {

@@ -276,6 +276,7 @@ namespace PersistentCity.Runtime
         private static void AfterNativeTick()
         {
             EnsureSave();
+            NativePurchaseMarket.WatchPlayer();
             if (StandDown != null) { if (!boundary && StandDown.HandBack(Hour)) HandBackToNative(StandDown); return; }
             if (boundary || Error.Length > 0 || Hour <= lastBoundaryHour
                 || market == null && !releaseWithoutMarket) return;

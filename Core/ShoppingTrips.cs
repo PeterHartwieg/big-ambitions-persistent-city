@@ -80,7 +80,7 @@ namespace PersistentCity.Core
                         view => Clear(planned, start, Ends(view)) && OpenFor(view.Place, start, Ends(view)),
                         maximumStops == 1 ? null : (Func<ShopView, int>)(view => Companions(market, wants, view)));
                     if (first == null) continue;
-                    var stops = new List<PlanItem> { Stop(kind, first, start, Ends(first)) };
+                    var stops = new List<PlanItem> { Stop(first, start, Ends(first)) };
                     if (kind == PlaceKind.Shop) AddNearby(stops, first, want, wants, market, person.Identity.Id, level, tourist, day, seed, planned, maximumStops);
                     return stops;
                 }
@@ -103,7 +103,7 @@ namespace PersistentCity.Core
                 var next = market.Choose(want.Profile, from, reach, ShoppingRules.PriceCare(want.Profile, level, tourist), want.LastVenue, personId, day, seed,
                     view => Clear(planned, start, Ends(view)) && OpenFor(view.Place, start, Ends(view)));
                 if (next == null) continue;
-                stops.Add(Stop(PlaceKind.Shop, next, start, Ends(next)));
+                stops.Add(Stop(next, start, Ends(next)));
                 at = next;
             }
         }
@@ -116,7 +116,7 @@ namespace PersistentCity.Core
             return Math.Min(ShoppingRules.MaximumStops - 1, count);
         }
 
-        private static PlanItem Stop(PlaceKind kind, ShopView view, double start, double ends) => kind == PlaceKind.Leisure
+        private static PlanItem Stop(ShopView view, double start, double ends) => view.Place.Kind == PlaceKind.Leisure
             ? new PlanItem(PlanItemKind.Leisure, Activity.Leisure, view.Place.Id, start, ends, ends, PlanPriority.Optional)
             : new PlanItem(PlanItemKind.Need, Activity.Shop, view.Place.Id, start, ends, ends, PlanPriority.Optional);
 

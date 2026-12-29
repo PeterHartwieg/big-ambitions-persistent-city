@@ -45,7 +45,7 @@ internal static class SyntheticCity
         foreach (var shop in goods.OrderBy(g => g.BusinessId, StringComparer.Ordinal))
         {
             var street = streets[random.Next(streets.Length)];
-            places.Add(new Place { Id = shop.PlaceId, Name = shop.BusinessId, Kind = ShoppingRules.For(shop.BusinessType)!.Kind, Capacity = 16,
+            places.Add(new Place { Id = shop.PlaceId, Name = shop.BusinessId, Kind = shop.FormerShop ? PlaceKind.Shop : ShoppingRules.For(shop.BusinessType)!.Kind, Capacity = 16,
                 Position = new(street.X + (random.NextDouble() - .5) * ShoppingStreetMetres, 0, street.Z + (random.NextDouble() - .5) * 30) });
         }
         Equip(places, goods);

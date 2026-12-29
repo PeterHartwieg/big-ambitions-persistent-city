@@ -231,10 +231,11 @@ namespace PersistentCity.Core
             foreach (var place in places) if (PortalPlaces.Is(place)) portals.Add(place);
             var offers = market as IShopOffers;
             var luxury = new List<ShopView>();
+            var leisure = LeisureVenues.Ids(places);
             foreach (var place in places)
             {
                 var profile = ShoppingRules.For(place.BusinessType);
-                if (profile == null || place.Kind != profile.Kind) continue;
+                if (profile == null || !(profile.Kind == PlaceKind.Leisure ? LeisureVenues.Hosts(place, leisure) : place.Kind == profile.Kind)) continue;
                 if (offers != null && offers.LeftToGame(place.Id)) continue;
                 bool served = offers != null && market!.Serves(place.Id);
                 ShopView view;

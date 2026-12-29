@@ -21,6 +21,7 @@ public sealed class GoodsSpec
     public string PlaceId { get; set; } = "";
     public string BusinessType { get; set; } = "";
     public bool Rival { get; set; }
+    public bool FormerShop { get; set; }
     public int CustomersPerHour { get; set; } = 30;
     public int ServicePercent { get; set; } = 50;
     public List<GoodsItem> Items { get; set; } = new();
