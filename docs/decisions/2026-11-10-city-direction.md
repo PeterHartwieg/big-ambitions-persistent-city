@@ -78,7 +78,7 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - The usual break only limits the time spent at the shop: queue, service and eating.
   - Each person has their own limits for walking (25 to 65 game minutes, by travel willingness) and for queueing (by queue patience).
   - Someone about to leave a place can eat on the way to the next one, without going back. Peter: "meals on the way make a lot of sense e.g. for coffee or dinner". A shop on the route counts as closer than a detour.
-  - People leave up to 30 minutes early to eat on the way to work, and skip shops that would make them more than 15 minutes late.
+  - People leave up to 45 minutes early to eat on the way to work, and skip shops that would make them more than 15 minutes late. Before an evening out they only stop if at least 30 minutes of it remain.
   - A visitor who has gone home before eating is outside the city and is not counted as skipping.
   - Time away from work is still unpaid.
 

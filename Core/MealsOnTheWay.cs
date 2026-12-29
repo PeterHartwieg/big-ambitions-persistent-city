@@ -13,9 +13,15 @@ namespace PersistentCity.Core
                 && from < next.WorkStartsAt && from >= next.WorkStartsAt - next.TravelMinutes - .01;
         }
 
-        internal string NextStopAfter(CitizenState person, double departure)
-            => person.PlaceId == person.HomeId && CommutingNext(person, departure) ? person.DayPlaceId
-                : DailyRoutine.At(person, State.Seed, departure, State.Places, places.TryGetValue(person.HomeId, out var home) ? home : null, places).PlaceId;
+        internal const double LeastVisitAfterMealMinutes = 30;
+
+        internal (string PlaceId, double ArriveBy) NextStopAfter(CitizenState person, double departure)
+        {
+            if (person.PlaceId == person.HomeId && CommutingNext(person, departure))
+                return (person.DayPlaceId, person.CommutePreparation.WorkStartsAt + OnwardWorkGraceMinutes);
+            var slot = DailyRoutine.At(person, State.Seed, departure, State.Places, places.TryGetValue(person.HomeId, out var home) ? home : null, places);
+            return (slot.PlaceId, slot.Activity == Activity.Home ? double.PositiveInfinity : slot.EndsAt - LeastVisitAfterMealMinutes);
+        }
 
         internal bool TryBeginMealOnTheWay(CitizenState person, string shopId, Route outward, double stayMinutes, Place? capturedHours)
         {
@@ -47,7 +53,7 @@ namespace PersistentCity.Core
 
     public sealed partial class FoodCommerce
     {
-        internal const double CommuteMealLeadMinutes = 30;
+        internal const double CommuteMealLeadMinutes = 45;
         private const double LeavingSoonMinutes = 60;
         private const string OnwardPrefix = "onward:";
         private static bool Onward(FoodDecisionState d) => d.ContextKey.StartsWith(OnwardPrefix, StringComparison.Ordinal);
@@ -63,7 +69,7 @@ namespace PersistentCity.Core
             double at = Math.Max(from, departure - (commuting ? CommuteMealLeadMinutes : 1));
             if (at >= meal.ExpiresAt || at >= departure) return null;
             if (!afterTrip && !commuting && departure - from > LeavingSoonMinutes && !(person.IsVisitor && VisitorSchedules.Dormant(person))) return null;
-            return city.NextStopAfter(person, departure) == person.PlaceId ? null : at;
+            return city.NextStopAfter(person, departure).PlaceId == person.PlaceId ? null : at;
         }
 
         private bool EatOnTheWay(ResidentMeal meal, CitizenState person)
@@ -75,12 +81,14 @@ namespace PersistentCity.Core
             return true;
         }
 
-        private double OnwardDeadline(ResidentMeal meal, CitizenState person, FoodRoutineStop stop)
+        private double OnwardMinutes(CitizenState person, FoodRoutineStop stop, string shopId, Position next)
         {
-            double latest = meal.ExpiresAt + MealRhythm.ReturnAllowanceMinutes;
-            if (person.PlaceId != person.HomeId || !city.CommutingNext(person, stop.DepartureAt)) return latest;
-            var commute = person.CommutePreparation;
-            return Math.Max(city.State.Minute, Math.Min(latest, commute.WorkStartsAt + CitySimulator.OnwardWorkGraceMinutes - commute.TravelMinutes));
+            double pace = routes is IFoodWalkingPace walking ? walking.WalkingMetresPerMinute : 120;
+            var from = city.FindPlace(stop.PlaceId).Position;
+            double ahead = Position.Distance(city.FindPlace(shopId).Position, next), walk = ahead / pace, whole = Position.Distance(from, next);
+            if (stop.PlaceId != person.HomeId || whole <= .01 || !city.CommutingNext(person, stop.DepartureAt)) return walk;
+            double commute = person.CommutePreparation.TravelMinutes;
+            return Math.Max(commute * ahead / whole, Math.Min(walk, commute));
         }
 
         internal static double DetourMinutes(Position from, Position shop, Position next, double walked)

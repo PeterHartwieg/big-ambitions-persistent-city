@@ -200,7 +200,7 @@ namespace PersistentCity.Core
             { Finish(meal,MealStatus.Missed,meal.LastContextKey==context ? "This meal situation was already considered" : "Meal decision limit reached");return; }
             double now=city.State.Minute;
             double deadline=atStop ? Math.Min(meal.ExpiresAt,stop.DepartureAt)
-                : onward ? OnwardDeadline(meal,person,stop) : Math.Min(stop.DepartureAt,meal.ExpiresAt+MealRhythm.ReturnAllowanceMinutes);
+                : Math.Min(onward ? double.PositiveInfinity : stop.DepartureAt,meal.ExpiresAt+MealRhythm.ReturnAllowanceMinutes);
             var d=new FoodDecisionState {Tuning=CaptureTuning(),IntentId=meal.IntentId,ContextKey=context,Attempt=meal.ContextAttempts+1,OriginAt=now,Deadline=deadline};
             using(var captureBatch=(market as IFoodCandidateMarket)?.BeginCapture(now))
             {
@@ -462,7 +462,7 @@ namespace PersistentCity.Core
             RivalSellOutExclusions+=rivalSoldOutShops.Count;
             double usualBreak=UsualBreak(meal,person,stop);
             var allowance=AvailableForMeal(meal);
-            var next=Onward(d) ? city.FindPlace(city.NextStopAfter(person,stop.DepartureAt)).Position : default;
+            var next=Onward(d) ? city.FindPlace(city.NextStopAfter(person,stop.DepartureAt).PlaceId).Position : default;
             foreach(var c in intent.Choices)
             {
                 if(!c.ScoreCents.HasValue) continue;
@@ -546,8 +546,18 @@ namespace PersistentCity.Core
             refusals.Clear();
             rivalSoldOutShops.Clear();
             bool atStop=d.ContextKey.StartsWith("stop:",StringComparison.Ordinal);double usualBreak=UsualBreak(meal,person,stop),walkLimit=WalkLimit(meal,person);
+            var onward=Onward(d) ? city.NextStopAfter(person,stop.DepartureAt) : default;
+            var from=city.FindPlace(stop.PlaceId).Position;var next=Onward(d) ? city.FindPlace(onward.PlaceId).Position : default;
             foreach(var c in intent.Choices)
             {
+                if(c.ScoreCents.HasValue && Onward(d))
+                {
+                    string shopId=ShopById(d.Shops,c.BusinessId).PlaceId;
+                    if(c.ServiceEndsAt+intent.EatingMinutes+OnwardMinutes(person,stop,shopId,next)>onward.ArriveBy)
+                    {c.ScoreCents=null;c.Reason="Service and return do not fit available time";continue;}
+                    if(2*DetourMinutes(from,city.FindPlace(shopId).Position,next,c.TravelMinutes!.Value)>walkLimit)
+                    {c.ScoreCents=null;c.Reason="Too far to walk";continue;}
+                }
                 if(c.ScoreCents.HasValue && (c.AdmissionMinute>meal.ExpiresAt
                     || !atStop && c.ServiceEndsAt-d.OriginAt-c.TravelMinutes+intent.EatingMinutes>usualBreak))
                 {c.ScoreCents=null;c.Reason="Service and return do not fit available time";continue;}
