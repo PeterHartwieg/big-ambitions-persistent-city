@@ -349,6 +349,13 @@ namespace PersistentCity.Core
                     for(int x=-1;x<=1;x++) for(int z=-1;z<=1;z++)
                         if(levels[level].Cells.TryGetValue((cell.Item1+x,cell.Item2+z),out var bucket)) {buckets[n++]=bucket;mass+=bucket.Count;}
                 }
+                bool Matches(Entry e) => wanted!(e) && Position.Distance(anchor!.Value,e.Position)<=settings.RadiusMetres;
+                if(wanted!=null && mass>0)
+                {
+                    int matching=0;
+                    for(int b=0;b<n;b++) for(int k=0;k<buckets[b].Count;k++) if(Matches(entries[levels[level].Slots[buckets[b].Start+k]])) matching++;
+                    mass=matching;
+                }
                 bool present=source==FoodAwarenessSource.Origin && presentPlace!=null;
                 if(present)
                 {
@@ -360,12 +367,19 @@ namespace PersistentCity.Core
                     Entry? entry=null;
                     if(mass>0)
                     {
-                        int drawn=(int)(Key(prefix,i)%(uint)mass);
-                        for(int step=0;step<(wanted==null ? 1 : mass);step++)
+                        int draw=(int)(Key(prefix,i)%(uint)mass);
+                        for(int b=0;b<n;b++)
                         {
-                            int draw=(drawn+step)%mass;
-                            for(int b=0;b<n;b++) {if(draw<buckets[b].Count) {entry=entries[levels[level].Slots[buckets[b].Start+draw]];break;}draw-=buckets[b].Count;}
-                            if(wanted==null || wanted(entry!) && Position.Distance(anchor!.Value,entry!.Position)<=settings.RadiusMetres) break;
+                            if(wanted==null)
+                            {
+                                if(draw<buckets[b].Count) {entry=entries[levels[level].Slots[buckets[b].Start+draw]];break;}
+                                draw-=buckets[b].Count;continue;
+                            }
+                            for(int k=0;k<buckets[b].Count && entry==null;k++)
+                            {
+                                var candidate=entries[levels[level].Slots[buckets[b].Start+k]];
+                                if(Matches(candidate) && draw--==0) entry=candidate;
+                            }
                         }
                     }
                     bool inside=entry!=null && Position.Distance(anchor!.Value,entry.Position)<=settings.RadiusMetres;
