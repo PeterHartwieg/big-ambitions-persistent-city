@@ -20,9 +20,6 @@ namespace PersistentCity.Core
 
         public static double Fit(PurchaseFamily family, double impact)
             => family == PurchaseFamily.Gym || family == PurchaseFamily.Hairdresser ? Math.Min(.9, impact) : impact;
-
-        public static int ServicePercent(int customerService, int cleanliness, int facility)
-            => Math.Max(0, Math.Min(100, (int)Math.Round((customerService + cleanliness + facility) / 3.0)));
     }
 
     internal static class LeisureVenues

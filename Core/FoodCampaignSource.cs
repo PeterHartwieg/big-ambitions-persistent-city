@@ -8,6 +8,7 @@ namespace PersistentCity.Core
         bool HasEvidence { get; }
         void Prepare(string consumer, int day, double minute);
         bool Active(string business);
+        double Strength(string business);
     }
 
     public sealed partial class FoodCampaignSource : IFoodCampaignAwarenessProvider
@@ -48,6 +49,7 @@ namespace PersistentCity.Core
             for(int type=0;type<8;type++) if((image.Mask(preparedDay,type)&bit)!=0) return true;
             return false;
         }
+        public double Strength(string business) => imagesByBusiness.TryGetValue(business,out var image) && image.Marketing<=100 ? ShopQuality.AdStrength(image.Marketing) : ShopQuality.UnknownAd;
         internal FoodMemoryStore ReferencesFor(FoodCommerceState owner)
             => ReferenceEquals(owner, food) ? references : throw new ArgumentException("Campaign source belongs to another city.");
 
@@ -95,7 +97,7 @@ namespace PersistentCity.Core
                 if (reference < 0) reference = references.RegisterCampaign(business.BusinessId, eligiblePlaces[business.BusinessId]);
                 if (reference < 0) continue;
                 old.TryGetValue(reference, out var previous);
-                var image = FoodCampaignImage.Observe(previous, reference, hour, types);
+                var image = FoodCampaignImage.Observe(previous, reference, hour, types, business.Marketing);
                 if (image != null) next.Add(image);
             }
             foreach(var previous in food.Campaigns)
@@ -203,7 +205,7 @@ namespace PersistentCity.Core
                 int lastHour = (int)(minute / 60) - exposureDay * 24;
                 uint permitted = lastHour < 0 ? 0 : lastHour >= 23 ? 0xffffff : (1u << (lastHour + 1)) - 1;
                 uint gate = StableRandom.Finish(StableRandom.Append(Hash(consumer, exposureDay, 0, "pc:campaign:reach:1"), entry.Id));
-                double probability = settings.ReachProbability
+                double probability = 1.5 * Strength(entry.Id) * settings.ReachProbability
                     * Math.Pow(settings.DailyReachDecay, day - exposureDay);
                 bool admitted = (entry.Hours & permitted) != 0 && (gate + .5) / 4294967296.0 < probability;
                 for (int previous = 0; previous < slot; previous++) if (selected[previous] == entry.Id) admitted = false;

@@ -392,7 +392,7 @@ namespace PersistentCity.Core
             if(diagnostic!=null) diagnostic.Image=image;
             return image;
         }
-        public Entry[] Rank(FoodAwarenessImage image,Position origin,ResidentTraits traits,FoodChoiceSettings settings,FoodDrawContext draw,double pace,Func<string,double>? memoryContribution=null,double rivalWeight=1,double weatherTravelMultiplier=1)
+        public Entry[] Rank(FoodAwarenessImage image,Position origin,ResidentTraits traits,FoodChoiceSettings settings,FoodDrawContext draw,double pace,Func<string,double>? memoryContribution=null,double rivalWeight=1,double weatherTravelMultiplier=1,Func<string,double>? adStrength=null)
         {
             if(image.CatalogueRevision!=Revision || image.Union.Count>MaximumSourceSlots) throw new ArgumentException("Invalid awareness image.");
             var selected=new Entry[8];var ranks=new double[8];int count=0;
@@ -401,7 +401,7 @@ namespace PersistentCity.Core
             {
                 if(!candidate.Eligible) continue;
                 var entry=Find(candidate.BusinessId);if(entry==null || entry.Kind==FoodAwarenessAlternativeKind.External && rivalWeight==0) continue;
-                double rank=FoodDrawContext.Rank(draw.ShopHash(entry.BusinessId),FoodChoicePolicy.ApplyMemory(preference.Weight(Position.Distance(origin,entry.Position)/pace,true,(candidate.Sources & FoodAwarenessSource.ActiveCampaign)!=0),memoryContribution?.Invoke(entry.BusinessId) ?? 0,settings.FoodChoiceWeightFloor)*(entry.Kind==FoodAwarenessAlternativeKind.External ? rivalWeight : 1));
+                double rank=FoodDrawContext.Rank(draw.ShopHash(entry.BusinessId),FoodChoicePolicy.ApplyMemory(preference.Weight(Position.Distance(origin,entry.Position)/pace,true,(candidate.Sources & FoodAwarenessSource.ActiveCampaign)!=0 ? adStrength?.Invoke(entry.BusinessId) ?? ShopQuality.UnknownAd : 0),memoryContribution?.Invoke(entry.BusinessId) ?? 0,settings.FoodChoiceWeightFloor)*(entry.Kind==FoodAwarenessAlternativeKind.External ? rivalWeight : 1));
                 int at=0;while(at<count && (ranks[at]<rank || ranks[at]==rank && StringComparer.Ordinal.Compare(selected[at].BusinessId,entry.BusinessId)<0)) at++;
                 if(at==8) continue;
                 for(int j=Math.Min(count,7);j>at;j--) {selected[j]=selected[j-1];ranks[j]=ranks[j-1];}

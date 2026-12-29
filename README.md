@@ -44,7 +44,7 @@ dotnet run -c Release -- run --city examples/synthetic-city.json --plan examples
 - **Shops, leisure and visitors:** `examples/all-types-city.json` with `examples/all-types-plan.json` runs supermarkets, clothing, cinemas and the other customer types, with commuters and tourists per area. It uses `ShoppingRulesEnabled`, `SpendingRulesEnabled` and `VisitorAreasEnabled`, which are all on by default. `"Goods"` lists shops one by one. Offices are not simulated here; in the game their clients mind the fee.
 - **Trust check:** `compare --city city.json --later later-save.json` replays the days between two saves of one city and reports the difference in items sold and revenue per shop.
 
-Not simulated: traffic jams, rain, street-life stops, offices, marketing campaigns, food vehicles and wholesale costs. It gives sales and wallets, not profit. Seed 0 is the saved city as it is; other seeds redraw tastes and choices.
+Not simulated: traffic jams, rain, street-life stops, offices, food vehicles and wholesale costs. A shop can set `ServicePercent`, `CleanlinessPercent`, `InteriorPercent` and `MarketingPercent` (the game's own scores, 0 to 100). It gives sales and wallets, not profit. Seed 0 is the saved city as it is; other seeds redraw tastes and choices.
 
 ## Status
 

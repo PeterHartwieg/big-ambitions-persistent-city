@@ -177,7 +177,7 @@ namespace PersistentCity.Runtime
             if (process == null) return PurchaseNativeOutcome.Interrupted("RetailBusinessSimulator.ProcessCustomer(CustomerEntry) not found");
             var customer = new CustomerEntry { spawnTime = TimeHelper.Now(), order = new Order {
                 entries = lines.Where(l => l.ItemId != fee || !l.Mandatory).Select(l => new OrderEntry { itemName = l.ItemId }).ToList(),
-                customerDemandTypes = claimed?.order.customerDemandTypes != null ? new List<string>(claimed.order.customerDemandTypes) : new List<string>() } };
+                customerDemandTypes = claimed?.order.customerDemandTypes != null ? new List<string>(claimed.order.customerDemandTypes) : ShopExpectations.For(reg) } };
             int orders = reg.unprocessedCompletedOrders.Count;
             var simulator = UnityEngine.Object.Instantiate(type.simulator);
             Exception? failure = null;
@@ -364,7 +364,13 @@ namespace PersistentCity.Runtime
         {
             Refresh();
             var rating = served.TryGetValue(venueId, out var reg) ? reg.satisfaction : null;
-            return rating == null ? 50 : ConnectedShops.ServicePercent(rating.customerService, rating.cleanliness, rating.facility);
+            return rating == null ? 50 : ShopQuality.Rating(rating.customerService, rating.cleanliness, rating.facility);
+        }
+
+        public double AdStrength(string venueId)
+        {
+            Refresh();
+            return served.TryGetValue(venueId, out var reg) && reg.promotion != null ? ShopQuality.AdStrength(reg.promotion.marketing) : 0;
         }
 
         public int Seats(string venueId) { Refresh(); return served.TryGetValue(venueId, out var reg) ? Math.Max(0, reg.customerCapacity) : 0; }

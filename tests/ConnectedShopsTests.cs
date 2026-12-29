@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using PersistentCity.Core;
 using Xunit;
 
@@ -7,7 +8,7 @@ namespace PersistentCity.Tests;
 
 public sealed class ConnectedShopsTests
 {
-    private sealed class Market : IPurchaseMarket, IShopOffers
+    private class Market : IPurchaseMarket, IShopOffers
     {
         internal readonly HashSet<string> Connected = new(StringComparer.Ordinal), Native = new(StringComparer.Ordinal);
         internal ShopOffer[] Goods = { new("a", Money.FromCents(600), Money.FromCents(600), 20) };
@@ -20,7 +21,14 @@ public sealed class ConnectedShopsTests
         public int ServicePercent(string venueId) => 50;
         public double Load(string venueId) => 0;
         public int Seats(string venueId) => 100;
+        public virtual double AdStrength(string venueId) => 0;
         public bool LeftToGame(string venueId) => Native.Contains(venueId);
+    }
+
+    private sealed class AdMarket : Market
+    {
+        internal double Ad;
+        public override double AdStrength(string venueId) => venueId == "far" ? Ad : 0;
     }
 
     private static Place Shop(string id, string type) => new()
@@ -163,9 +171,37 @@ public sealed class ConnectedShopsTests
     }
 
     [Fact]
-    public void ServiceIgnoresTheGamesOwnPriceRating()
+    public void TheWeakestSideOfAShopCountsMost()
     {
-        Assert.Equal(60, ConnectedShops.ServicePercent(90, 60, 30));
-        Assert.Equal(100, ConnectedShops.ServicePercent(200, 200, 200));
+        Assert.Equal(70, ShopQuality.Rating(70, 70, 70));
+        Assert.True(ShopQuality.Rating(100, 100, 10) < ShopQuality.Rating(70, 70, 70));
+        Assert.Equal(52, ShopQuality.Rating(90, 60, 30));
+        Assert.Equal(100, ShopQuality.Rating(200, 200, 200));
+    }
+
+    [Fact]
+    public void DemandingDistrictsExpectMoreOfAShop()
+    {
+        var demands = new[] { new KeyValuePair<string, double>("music", 1), new KeyValuePair<string, double>("toilet", .5) };
+        int Count(double district, string name) => Enumerable.Range(0, 2000).Count(order => ShopQuality.Expects(demands, district, "shop", 30, order, 0).Contains(name));
+        Assert.InRange(Count(.8, "music"), 1500, 1700);
+        Assert.InRange(Count(.8, "toilet"), 700, 900);
+        Assert.InRange(Count(.2, "music"), 330, 470);
+        Assert.Equal(0, Count(0, "music"));
+    }
+
+    [Fact]
+    public void AdsBringCustomersFromFurtherAway()
+    {
+        var market = new AdMarket(); market.Connected.Add("near"); market.Connected.Add("far");
+        Place At(string id, float x) => new() { Id = id, Name = id, Kind = PlaceKind.Shop, BusinessType = ShoppingRules.Clothing, District = "d", Position = new(x, 0, 0), Capacity = 10, OpenMinute = 0, CloseMinute = 1440 };
+        int Far(double ad)
+        {
+            market.Ad = ad;
+            var shops = new ShoppingMarket(new[] { At("near", 0), At("far", 600) }, market, 80, 1);
+            return Enumerable.Range(0, 1000).Count(i => shops.Choose(ShoppingRules.For(ShoppingRules.Clothing)!, new Position(0, 0, 0), 5000, 1, "", "p" + i, 1, 1, _ => true)!.Place.Id == "far");
+        }
+        int quiet = Far(0), small = Far(.25), large = Far(.9);
+        Assert.True(quiet > 0 && small > quiet * 1.1 && large > small * 1.3, quiet + " " + small + " " + large);
     }
 }

@@ -608,7 +608,7 @@ namespace PersistentCity.Runtime
             after = before;
             int orders = reg.unprocessedCompletedOrders.Count;
             var customer = new CustomerEntry { spawnTime = TimeHelper.Now(), order = new Order {
-                entries = new List<OrderEntry> { new OrderEntry { itemName = product } } } };
+                entries = new List<OrderEntry> { new OrderEntry { itemName = product } }, customerDemandTypes = ShopExpectations.For(reg) } };
             var simulator = ScriptableObject.CreateInstance<FullServiceBusinessSimulator>();
             try
             {

@@ -28,6 +28,9 @@ public sealed class ShopSpec
     public SortedDictionary<string, int> DailyStock { get; set; } = new(StringComparer.Ordinal);
     public int MealsPerHour { get; set; }
     public int ServicePercent { get; set; } = 50;
+    public int? CleanlinessPercent { get; set; }
+    public int? InteriorPercent { get; set; }
+    public int MarketingPercent { get; set; }
     public List<HoursSpec> Hours { get; set; } = new();
     public ShopSpec Copy() => JsonConvert.DeserializeObject<ShopSpec>(JsonConvert.SerializeObject(this), CityFile.Strict)!;
 }

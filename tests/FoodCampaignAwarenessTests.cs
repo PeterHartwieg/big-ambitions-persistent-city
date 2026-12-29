@@ -44,11 +44,12 @@ public sealed class FoodCampaignAwarenessTests
         source.Publish(Snapshot(50,Business("b",Campaign())),places);
         image=Assert.Single(food.Campaigns);Assert.Equal(1u << 2,image.Mask(2,0)); Assert.Equal(1u,image.Mask(1,0));
         Assert.Equal(image.Encode(),FoodCampaignImage.Decode(image.Encode()).Encode());
+        double strength=source.Strength("b");Assert.InRange(strength,.01,1);Assert.Equal(strength,Source(food).Strength("b"));
     }
     [Fact]
     public void RetentionDecayAndExpiryUseStableSharedReachDraws()
     {
-        var food = new FoodCommerceState(); var settings = new FoodCampaignSettings { ReachProbability=1,DailyReachDecay=.5 };
+        var food = new FoodCommerceState(); var settings = new FoodCampaignSettings { ReachProbability=1/ShopQuality.AdStrength(100)/1.5,DailyReachDecay=.5 };
         var source = Source(food,settings:settings); source.Publish(Snapshot(0,Business("b",Campaign())),Places("b"));
         int yesterday=0,today=0;
         for(int consumer=0;consumer<1000;consumer++)
@@ -134,20 +135,33 @@ public sealed class FoodCampaignAwarenessTests
         Assert.False(Capture(1,1450).CampaignActive("b"));
     }
     [Fact]
+    public void MoreAdvertisingReachesMoreButEachDollarAddsLess()
+    {
+        double Strength(int marketing)
+        {
+            var source=Source(new FoodCommerceState());
+            source.Publish(new CampaignSnapshot(0,0,new[]{new BusinessCampaignSnapshot("b",CampaignReadStatus.Observed,new[]{Campaign()},null,marketing,null)}),Places("b"));
+            return source.Strength("b");
+        }
+        double small=Strength(9),medium=Strength(44),large=Strength(100);
+        Assert.InRange(small,.1,.3);Assert.InRange(medium,.6,.8);Assert.InRange(large,.9,1);
+        Assert.True(medium-small>large-medium);
+    }
+    [Fact]
     public void ActiveCampaignRaisesPickProbabilityAndSoftensDistanceForEveryTraitProfile()
     {
         var settings=new FoodChoiceSettings();var allowance=Money.FromCents(1000);
         foreach(var traits in new[]{Health,Neutral,new ResidentTraits {Bands="0000000000"},new ResidentTraits {Bands="4444444444"}})
         {
-            EvaluatedFoodOffer Offer(double travel,bool active)=>new("b",FoodProducts.Croissant,Money.FromCents(300),travel,0,5,90,50,50,MealKind.Lunch,campaignActive:active);
+            EvaluatedFoodOffer Offer(double travel,bool active)=>new("b",FoodProducts.Croissant,Money.FromCents(300),travel,0,5,90,50,50,MealKind.Lunch,ad:active ? .5 : 0);
             double near=FoodChoicePolicy.Weight(Offer(5,false),traits,allowance,settings);
             double far=FoodChoicePolicy.Weight(Offer(60,false),traits,allowance,settings);
             double nearActive=FoodChoicePolicy.Weight(Offer(5,true),traits,allowance,settings);
             double farActive=FoodChoicePolicy.Weight(Offer(60,true),traits,allowance,settings);
             Assert.True(nearActive>near && farActive>far);
-            Assert.True(FoodChoicePolicy.DistanceWeight(60,traits,settings,false,true)/FoodChoicePolicy.DistanceWeight(5,traits,settings,false,true)
+            Assert.True(FoodChoicePolicy.DistanceWeight(60,traits,settings,false,ad:.5)/FoodChoicePolicy.DistanceWeight(5,traits,settings,false,ad:.5)
                 > FoodChoicePolicy.DistanceWeight(60,traits,settings,false)/FoodChoicePolicy.DistanceWeight(5,traits,settings,false));
-            Assert.True(FoodChoicePolicy.DistanceWeight(0,traits,settings,false,true)>FoodChoicePolicy.DistanceWeight(0,traits,settings,false));
+            Assert.True(FoodChoicePolicy.DistanceWeight(0,traits,settings,false,ad:.5)>FoodChoicePolicy.DistanceWeight(0,traits,settings,false));
             int baseline=0,advertised=0;
             for(int seed=0;seed<2000;seed++)
             {
@@ -251,14 +265,14 @@ public sealed class FoodCampaignAwarenessTests
     {
         var traits=new ResidentTraits {Bands="2222222222"};var settings=new FoodChoiceSettings();
         var plain=new EvaluatedFoodOffer("b",FoodProducts.Croissant,Money.FromCents(100),40,0,1,200,null,null,MealKind.Lunch);
-        var active=new EvaluatedFoodOffer("b",FoodProducts.Croissant,Money.FromCents(100),40,0,1,200,null,null,MealKind.Lunch,campaignActive:true);
-        var half=new EvaluatedFoodOffer("b",FoodProducts.Croissant,Money.FromCents(100),20,0,1,200,null,null,MealKind.Lunch);
+        var active=new EvaluatedFoodOffer("b",FoodProducts.Croissant,Money.FromCents(100),40,0,1,200,null,null,MealKind.Lunch,ad:.5);
+        var half=new EvaluatedFoodOffer("b",FoodProducts.Croissant,Money.FromCents(100),40*(1-.5*FoodChoicePolicy.AdReach),0,1,200,null,null,MealKind.Lunch);
         double weight=FoodChoicePolicy.Weight(active,traits,Money.FromCents(1000),settings,1.3);
-        Assert.Equal(1.25*FoodChoicePolicy.Weight(half,traits,Money.FromCents(1000),settings,1.3),weight,12);
+        Assert.Equal((1+.5*FoodChoicePolicy.AdPull)*FoodChoicePolicy.Weight(half,traits,Money.FromCents(1000),settings,1.3),weight,12);
         Assert.True(weight>FoodChoicePolicy.Weight(plain,traits,Money.FromCents(1000),settings,1.3));
         Assert.True(weight<FoodChoicePolicy.Weight(active,traits,Money.FromCents(1000),settings));
-        Assert.Equal(1.25*FoodChoicePolicy.DistanceWeight(20,traits,settings,true,1.3),
-            FoodChoicePolicy.DistanceWeight(40,traits,settings,true,1.3,true),12);
+        Assert.Equal((1+.5*FoodChoicePolicy.AdPull)*FoodChoicePolicy.DistanceWeight(40*(1-.5*FoodChoicePolicy.AdReach),traits,settings,true,1.3),
+            FoodChoicePolicy.DistanceWeight(40,traits,settings,true,1.3,.5),12);
     }
     [Fact]
     public void CampaignImageCountsExactlyOnceAndRejectsCorruptOrForeignReferences()
