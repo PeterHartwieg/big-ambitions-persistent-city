@@ -283,7 +283,9 @@ namespace PersistentCity.Core
             return served;
         }
 
-        public static int Prune(IDictionary<string, string> receipts, int day)
+        public static int Prune(IDictionary<string, string> receipts, int day) => PruneBefore(receipts, day * 1440L);
+
+        public static int PruneBefore(IDictionary<string, string> receipts, long before)
         {
             var old = new List<string>();
             foreach (var pair in receipts)
@@ -291,7 +293,7 @@ namespace PersistentCity.Core
                 if (!IsReceiptKey(pair.Key) || pair.Value.StartsWith("uncertain|", StringComparison.Ordinal)) continue;
                 int colon = pair.Key.LastIndexOf(':');
                 if (colon > 0 && long.TryParse(pair.Key.Substring(colon + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long minute)
-                    && minute / 1440 < day) old.Add(pair.Key);
+                    && minute < before) old.Add(pair.Key);
             }
             foreach (var key in old) receipts.Remove(key);
             return old.Count;

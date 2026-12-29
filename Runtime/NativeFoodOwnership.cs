@@ -253,7 +253,8 @@ namespace PersistentCity.Runtime
         }
         private static bool HourlyCustomers(RetailBusinessSimulator __instance)
         {
-            if (RloOverrule.AdmitsNative(NativeShopPath.Batch, Suppress((BuildingRegistration)Registration.GetValue(__instance)!, BatchHour(__instance)))) return true;
+            if (RloOverrule.AdmitsNative(NativeShopPath.Batch, Suppress((BuildingRegistration)Registration.GetValue(__instance)!, BatchHour(__instance))))
+                return !NativePurchaseMarket.TakesBatch((BuildingRegistration)Registration.GetValue(__instance)!, BatchHour(__instance));
             SuppressedBatches++; return false;
         }
         private static bool CustomerSale(RetailBusinessSimulator __instance)

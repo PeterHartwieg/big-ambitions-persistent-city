@@ -76,6 +76,7 @@ namespace PerfUnionProbe
             P(Dialog, ScopeKind.Postfix, R + "ResearchAgencyDialog", "CampaignSettingsPostfix", "MarketingAgencyDialog.CampaignSettings", "Runtime/ResearchAgencyDialog.cs"),
             P(BodyMerge, ScopeKind.Prefix, R + "BodyMerge", "MergePrefix", "SkinnedMeshCombiner.DoCombineMeshs_OneMeshPerMaterial", "Runtime/BodyMerge.cs"),
             P(SalePath, ScopeKind.Prefix, R + "NativeSalePath", "DeferRefillWhileSelling", "ReStockingHelper.RefillSingleItemWithLimit", "Runtime/NativeSalePath.cs"),
+            P(SalePath, ScopeKind.Prefix, R + "NativeSalePath", "DecidedPrice", "CitizenData.IsPriceAcceptable", "Runtime/NativeSalePath.cs"),
             P(SaveHandOff, ScopeKind.Prefix, R + "NativeSaveHandOff", "CompressPrefix", "SaveGameSerializationHelper.CompressBinaryData", "Runtime/NativeSaveHandOff.cs"),
             P(SaveHandOff, ScopeKind.Prefix, R + "NativeSaveHandOff", "SavePrefix", "SaveGameManager.Save", "Runtime/NativeSaveHandOff.cs"),
             P(SaveHandOff, ScopeKind.Postfix, R + "NativeSaveHandOff", "SavePostfix", "SaveGameManager.Save", "Runtime/NativeSaveHandOff.cs"),

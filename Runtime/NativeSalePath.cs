@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using AI.Citizens;
 using AI.Customers.CustomerEntries;
 using BigAmbitions.Items;
 using Buildings;
@@ -20,7 +21,7 @@ namespace PersistentCity.Runtime
     {
         private static BuildingRegistration? selling;
         private static NativeSalePath? current;
-        private static MethodInfo? process, refill, capacity;
+        private static MethodInfo? process, refill, capacity, accepts;
         private static bool patched;
         private const string PatchId = "persistentcity.sale-path";
         private static readonly Harmony patches = new Harmony(PatchId);
@@ -31,11 +32,21 @@ namespace PersistentCity.Runtime
             return false;
         }
 
+        private static bool DecidedPrice(string itemName, float price, ref bool __result)
+        {
+            if (current == null || !current.decided || !Money.TryFromNative(price, out var asked)) return true;
+            foreach (var line in current.Basket)
+                if (line.ItemId == itemName && line.Price == asked) { __result = true; return false; }
+            return true;
+        }
+
         private static bool EnsurePatched()
         {
             if (patched) return true;
             refill ??= AccessTools.Method(typeof(ReStockingHelper), "RefillSingleItemWithLimit", new[] { typeof(ItemInstance) });
-            if (refill == null) return false;
+            accepts ??= AccessTools.Method(typeof(CitizenData), "IsPriceAcceptable", new[] { typeof(string), typeof(float) });
+            if (refill == null || accepts == null) return false;
+            patches.Patch(accepts, prefix: new HarmonyMethod(typeof(NativeSalePath), nameof(DecidedPrice)) { priority = Priority.First });
             patches.Patch(refill, prefix: new HarmonyMethod(typeof(NativeSalePath), nameof(DeferRefillWhileSelling)) { priority = Priority.First });
             patched = true;
             return true;
@@ -55,20 +66,25 @@ namespace PersistentCity.Runtime
         private readonly CustomerEntry? claimed;
         private readonly string? fee;
         private readonly int hour;
+        private readonly bool decided;
         internal readonly Dictionary<string, object?> Evidence = new Dictionary<string, object?>(StringComparer.Ordinal);
         private readonly List<(List<CargoInstance> list, CargoInstance[] cargo, int[] amounts, float[] prices)> stock = new List<(List<CargoInstance>, CargoInstance[], int[], float[])>();
         private string[] itemIds = Array.Empty<string>();
         private int ordersBefore = -1, claimedSlot = -1;
         private readonly List<ItemInstance> refills = new List<ItemInstance>();
 
-        private NativeSalePath(object save, BuildingRegistration reg, BusinessType type, PurchaseFamily family, CustomerEntry? claimed, string? fee, List<PurchaseLine> basket)
-        { this.save = save; this.reg = reg; this.type = type; Family = family; this.claimed = claimed; this.fee = fee; Basket = basket; hour = SaveGameManager.Current.Hour; }
+        private NativeSalePath(object save, BuildingRegistration reg, BusinessType type, PurchaseFamily family, CustomerEntry? claimed, string? fee, IReadOnlyList<PurchaseLine> basket,
+            bool decided = false)
+        { this.decided = decided; this.save = save; this.reg = reg; this.type = type; Family = family; this.claimed = claimed; this.fee = fee; Basket = basket; hour = SaveGameManager.Current.Hour; }
 
         public PurchaseFamily Family { get; }
         public IReadOnlyList<PurchaseLine> Basket { get; }
         public int ServedThisHour { get; internal set; }
         public int CapacityThisHour { get; internal set; }
         public int? NativeHourlyCount { get; internal set; }
+        internal int StaffedCapacity { get; private set; }
+        internal static bool PlayerInside(BuildingRegistration reg)
+            => BuildingManager.IsInsideBuilding && BuildingManager.Instance != null && ReferenceEquals(BuildingManager.Instance.buildingRegistration, reg);
 
         internal static PurchaseFamily FamilyOf(BusinessSimulator? simulator)
         {
@@ -91,6 +107,14 @@ namespace PersistentCity.Runtime
             foreach (var entry in CustomerEntriesHelper.GetEntriesByAddress(reg.Address) ?? new List<CustomerEntry>())
                 if (entry?.spawnTime != null && entry.spawnTime.Day == save.Day && entry.spawnTime.Hour == save.Hour) count++;
             return count;
+        }
+
+        internal static NativeSalePath? PrepareBasket(BuildingRegistration reg, IReadOnlyList<PurchaseLine> basket, out string refusal)
+        {
+            var type = BusinessTypeHelper.GetData(reg.businessTypeName);
+            var family = FamilyOf(type?.simulator);
+            refusal = type == null || !ConnectedShops.Connects(reg.businessTypeName, family) ? "Shop is not connected to the shopping rules" : "";
+            return refusal.Length > 0 ? null : new NativeSalePath(SaveGameManager.Current, reg, type!, family, null, null, basket, decided: true);
         }
 
         internal static NativeSalePath? Prepare(BuildingRegistration reg, out PurchaseFamily family, out string refusal)
@@ -154,7 +178,7 @@ namespace PersistentCity.Runtime
             {
                 simulator.SetUp(reg, hour);
                 if (!ReferenceEquals(save, SaveGameManager.Current) || SaveGameManager.Current.Hour != hour || !reg.RentedByPlayer
-                    || !reg.HasEstablishedBusiness || !BusinessHelper.IsBusinessOpen(reg) || BuildingManager.IsInsideBuilding
+                    || !reg.HasEstablishedBusiness || !BusinessHelper.IsBusinessOpen(reg) || (decided ? PlayerInside(reg) : BuildingManager.IsInsideBuilding)
                     || lines.Any(l => Price(l.ItemId, reg) != l.Price))
                     return PurchaseNativeOutcome.Interrupted("Save, hour, opening, player position or a price changed during native setup");
                 if (Family == PurchaseFamily.CinemaTheater && BusinessHelper.ShouldWarnTheaterHasNoActors(reg))
@@ -163,7 +187,7 @@ namespace PersistentCity.Runtime
                 if (capacity == null || capacity.GetParameters().Length != 0)
                     return PurchaseNativeOutcome.Interrupted("RetailBusinessSimulator.GetMaxCustomerCapacityThisHour() not found");
                 int staffed = Convert.ToInt32(capacity.Invoke(simulator, null));
-                Evidence["staffedCapacityThisHour"] = staffed;
+                Evidence["staffedCapacityThisHour"] = StaffedCapacity = staffed;
                 if (ServedThisHour >= staffed)
                     return PurchaseNativeOutcome.Refused(PurchaseRefusal.VenueFull, "Venue served its staffed capacity this hour (" + staffed + ")");
                 if (!EnsurePatched()) return PurchaseNativeOutcome.Interrupted("ReStockingHelper.RefillSingleItemWithLimit(ItemInstance) not found");
@@ -260,7 +284,7 @@ namespace PersistentCity.Runtime
         }
     }
 
-    internal sealed class NativePurchaseMarket : IPurchaseMarket
+    internal sealed class NativePurchaseMarket : IPurchaseMarket, IShopOffers
     {
         private readonly IDictionary<string, string> receipts;
         private readonly Action<Action> guarded;
@@ -269,11 +293,55 @@ namespace PersistentCity.Runtime
         private readonly Dictionary<string, int> soldThisHour = new Dictionary<string, int>(StringComparer.Ordinal);
         private long refreshedHour = long.MinValue, soldHour = long.MinValue;
         private int prunedDay = int.MinValue;
+        private static NativePurchaseMarket? taking;
+        private readonly object? save = SaveGameManager.Current;
+        private readonly HashSet<string> owned = new HashSet<string>(StringComparer.Ordinal);
+        private readonly ShopHours hours = new ShopHours();
+        private readonly Func<bool>? shopping;
 
-        internal NativePurchaseMarket(IDictionary<string, string> receipts, Action<Action> guarded)
+        internal NativePurchaseMarket(IDictionary<string, string> receipts, Action<Action> guarded, Func<bool>? shopping = null)
         {
+            this.shopping = shopping;
+            taking = shopping == null ? null : this;
             this.receipts = receipts ?? throw new ArgumentNullException(nameof(receipts));
             this.guarded = guarded ?? throw new ArgumentNullException(nameof(guarded));
+        }
+
+        internal static void Release() => taking = null;
+
+        internal static bool TakesBatch(BuildingRegistration reg, long hour)
+        {
+            var market = taking;
+            if (market == null || !ReferenceEquals(market.save, SaveGameManager.Current) || !market.shopping!() || !Connected(reg)) return false;
+            if (!market.hours.TakeHour(NativeFoodMarket.PlaceId(reg), hour, NativeSalePath.PlayerInside(reg))) return false;
+            foreach (var entry in CustomerEntriesHelper.GetEntriesByAddress(reg.Address) ?? new List<CustomerEntry>())
+                if (entry?.spawnTime != null && entry.spawnTime.Hour == hour % 24) entry.completed = true;
+            return true;
+        }
+
+        private static bool Connected(BuildingRegistration reg)
+            => reg.RentedByPlayer && reg.HasEstablishedBusiness && !NativeSalePath.FoodOwned(reg)
+                && ConnectedShops.Connects(reg.businessTypeName, NativeSalePath.FamilyOf(BusinessTypeHelper.GetData(reg.businessTypeName)?.simulator));
+
+        public bool LeftToGame(string venueId) { Refresh(); return owned.Contains(venueId) && !served.ContainsKey(venueId); }
+
+        public IReadOnlyList<ShopOffer> Offers(string venueId)
+        {
+            Refresh();
+            return served.TryGetValue(venueId, out var reg) && Connected(reg) ? NativeShelves.Read(reg) : Array.Empty<ShopOffer>();
+        }
+
+        public int ServicePercent(string venueId)
+        {
+            Refresh();
+            var rating = served.TryGetValue(venueId, out var reg) ? reg.satisfaction : null;
+            return rating == null ? 50 : ConnectedShops.ServicePercent(rating.customerService, rating.cleanliness, rating.facility);
+        }
+
+        public double Load(string venueId)
+        {
+            Refresh();
+            return served.TryGetValue(venueId, out var reg) ? hours.Load(PurchaseContract.Building(venueId), Hour(), receipts, reg.customerCapacity) : 0;
         }
 
         public IDictionary<string, string> Receipts => receipts;
@@ -292,13 +360,20 @@ namespace PersistentCity.Runtime
             long hour = Hour();
             if (hour == refreshedHour) return;
             refreshedHour = hour;
-            served.Clear(); venues.Clear();
+            served.Clear(); venues.Clear(); owned.Clear();
             var controllers = CityManager.Instance?.cityBuildingControllers;
             if (controllers == null) return;
             foreach (var c in controllers)
             {
                 var reg = c?.buildingRegistration;
                 if (reg == null || !reg.RentedByPlayer || !reg.HasEstablishedBusiness || NativeSalePath.FoodOwned(reg)) continue;
+                if (shopping != null)
+                {
+                    string shop = NativeFoodMarket.PlaceId(reg);
+                    owned.Add(shop); owned.Add(Leisure(shop));
+                    if (Connected(reg) && !served.ContainsKey(shop)) { served.Add(shop, reg); venues.Add(shop); }
+                    continue;
+                }
                 if (NativeSalePath.FamilyOf(BusinessTypeHelper.GetData(reg.businessTypeName)?.simulator) == PurchaseFamily.Unsupported) continue;
                 string place = NativeFoodMarket.PlaceId(reg);
                 foreach (var id in new[] { place, Leisure(place) })
@@ -316,8 +391,12 @@ namespace PersistentCity.Runtime
             if (!Serves(request.VenueId) || !served.TryGetValue(request.VenueId, out var reg))
             { refusal = PurchaseRefusal.Unsupported; reason = "Not a supported player business"; return null; }
             if (!BusinessHelper.IsBusinessOpen(reg)) { refusal = PurchaseRefusal.Closed; reason = "Closed"; return null; }
-            if (BuildingManager.IsInsideBuilding) { refusal = PurchaseRefusal.PlayerInside; reason = "Player is inside a building"; return null; }
-            var native = NativeSalePath.Prepare(reg, out var family, out var why);
+            if (shopping != null ? NativeSalePath.PlayerInside(reg) : BuildingManager.IsInsideBuilding) { refusal = PurchaseRefusal.PlayerInside; reason = "Player is inside a building"; return null; }
+            var family = PurchaseFamily.SelfService;
+            string why = "", place = NativeFoodMarket.PlaceId(reg);
+            if (shopping != null && !hours.Holds(place, Hour()))
+            { refusal = PurchaseRefusal.VenueNotReady; reason = "The game already served this hour"; return null; }
+            var native = shopping != null ? NativeSalePath.PrepareBasket(reg, request.Basket ?? Array.Empty<PurchaseLine>(), out why) : NativeSalePath.Prepare(reg, out family, out why);
             if (native == null) { refusal = family == PurchaseFamily.Unsupported ? PurchaseRefusal.Unsupported : PurchaseRefusal.VenueNotReady; reason = family + ": " + why; return null; }
             long hour = request.Minute / 60;
             if (hour != soldHour)
@@ -330,14 +409,14 @@ namespace PersistentCity.Runtime
             native.ServedThisHour = sold;
             native.CapacityThisHour = Math.Max(0, reg.customerCapacity);
             native.NativeHourlyCount = NativeSalePath.NativeEntriesThisHour(reg);
-            return new Counted(native, delta => { soldThisHour.TryGetValue(building, out int now); soldThisHour[building] = Math.Max(0, now + delta); });
+            return new Counted(native, staffed => hours.SawCapacity(place, staffed), delta => { soldThisHour.TryGetValue(building, out int now); soldThisHour[building] = Math.Max(0, now + delta); });
         }
 
         private sealed class Counted : IPurchaseNative
         {
-            private readonly NativeSalePath inner; private readonly Action<int> count;
+            private readonly NativeSalePath inner; private readonly Action<int> count, staffed;
             private bool counted;
-            public Counted(NativeSalePath inner, Action<int> count) { this.inner = inner; this.count = count; }
+            public Counted(NativeSalePath inner, Action<int> staffed, Action<int> count) { this.inner = inner; this.staffed = staffed; this.count = count; }
             public PurchaseFamily Family => inner.Family;
             public IReadOnlyList<PurchaseLine> Basket => inner.Basket;
             public int ServedThisHour => inner.ServedThisHour;
@@ -346,6 +425,7 @@ namespace PersistentCity.Runtime
             public PurchaseNativeOutcome Sell(IReadOnlyList<PurchaseLine> lines)
             {
                 var outcome = inner.Sell(lines);
+                staffed(inner.StaffedCapacity);
                 if (outcome.Sold) { count(1); counted = true; }
                 return outcome;
             }

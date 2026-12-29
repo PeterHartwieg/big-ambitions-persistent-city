@@ -24,6 +24,7 @@ namespace PersistentCity.Core
         IReadOnlyList<ShopOffer> Offers(string venueId);
         int ServicePercent(string venueId);
         double Load(string venueId);
+        bool LeftToGame(string venueId);
     }
 
     public sealed class ShoppingProfile
@@ -212,6 +213,7 @@ namespace PersistentCity.Core
             {
                 var profile = ShoppingRules.For(place.BusinessType);
                 if (profile == null || place.Kind != profile.Kind) continue;
+                if (offers != null && offers.LeftToGame(place.Id)) continue;
                 bool served = offers != null && market!.Serves(place.Id);
                 ShopView view;
                 if (served)
