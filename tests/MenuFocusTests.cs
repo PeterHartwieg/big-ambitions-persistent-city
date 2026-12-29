@@ -12,6 +12,30 @@ public sealed class MenuFocusTests
     private static double Fan(string type, params string[] menu) => MenuFocus.Devotion(Cuisine.Italian, Pizza, 2, Menu(menu), type);
 
     [Fact]
+    public void ADishIsTrustedLessAtAShopThatMostlySellsOtherFood()
+    {
+        double Trust(string product, int band, params string[] menu) => MenuFocus.Trust(product, Menu(menu), band, Restaurant);
+        const string Coffee = "ba:itemname_cupofcoffee", Tea = "ba:itemname_cupoftea", Soda = "ba:itemname_sodacan";
+        Assert.Equal(1, Trust(Pizza, 4, Pizza, Soda, Coffee));
+        Assert.InRange(Trust(Pizza, 2, Pizza, Salad), .7, .8);
+        Assert.True(Trust(Pizza, 4, Pizza, Salad) < Trust(Pizza, 0, Pizza, Salad));
+        Assert.True(Trust(Pizza, 2, Pizza, Coffee, Tea) < 1);
+        Assert.Equal(1, Trust(FoodProducts.Croissant, 2, FoodProducts.Croissant, Coffee, Tea));
+        Assert.Equal(1, Trust(Coffee, 2, Pizza, Coffee, Tea));
+        Assert.Equal(1, MenuFocus.Trust(Pizza, Menu(Pizza, Salad), 4, "ba:businesstype_supermarket"));
+    }
+
+    [Fact]
+    public void EveryFurtherKindOfFoodSlowsTheKitchen()
+    {
+        Assert.Equal(1, MenuFocus.Pace(new[] { FoodProducts.Burger, FoodProducts.HotDog, "ba:itemname_frenchfries" }, null));
+        Assert.Equal(1 / 1.15, MenuFocus.Pace(new[] { FoodProducts.Burger, Pizza }, null), 6);
+        Assert.Equal(1 / 1.3, MenuFocus.Pace(new[] { FoodProducts.Burger, Pizza, Salad }, Restaurant), 6);
+        Assert.Equal(31, ShopQuality.PacedCapacity(40, 70, new[] { FoodProducts.Burger, Pizza, Salad }, Restaurant));
+        Assert.Equal(40, ShopQuality.PacedCapacity(40, 70, new[] { FoodProducts.Burger, Pizza, Salad }, Supermarket));
+    }
+
+    [Fact]
     public void FansLikeAFocusedMenuMostAndSidesDrinksAndUnknownDishesDoNotDiluteIt()
     {
         Assert.Equal(1, Fan(Restaurant, Pizza));

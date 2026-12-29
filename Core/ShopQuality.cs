@@ -24,7 +24,7 @@ namespace PersistentCity.Core
 
         public static double Pace(double service) => .65 + .005 * Math.Max(0, Math.Min(100, service));
 
-        public static int PacedCapacity(int perHour, double service) => perHour <= 0 ? perHour : Math.Max(1, (int)Math.Round(perHour * Pace(service)));
+        public static int PacedCapacity(int perHour, double service, IEnumerable<string> menu, string? businessType) => perHour <= 0 ? perHour : Math.Max(1, (int)Math.Round(perHour * Pace(service) * MenuFocus.Pace(menu, businessType)));
 
         public static double AdStrength(double marketingPercent) => marketingPercent <= 0 ? 0 : 1 - Math.Pow(2, -Math.Min(100, marketingPercent) / AdHalfway);
 
