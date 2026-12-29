@@ -152,7 +152,17 @@ namespace PersistentCity.Runtime
                 + ms.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) + " ms");
             AttachVendorDecisionDiagnostics(current);
             return new FoodMarkets(current.State.Food!, shops, vendorMarket, id => simulation!.FindPlace(id).Position, policy,
-                name => Money.TryFromNative(global::ItemHelper.GetDefaultMarketPrice(name), out var price) ? price : (Money?)null);
+                MaximumDishPrice);
+        }
+        private static Money? MaximumDishPrice(string name, string district, FoodPriceClass priceClass)
+        {
+            var social = priceClass == FoodPriceClass.Upper ? AI.Citizens.SocialClass.Upper
+                : priceClass == FoodPriceClass.Middle ? AI.Citizens.SocialClass.Middle : AI.Citizens.SocialClass.Working;
+            float maximum;
+            try { maximum = global::ItemHelper.CalculateMaxAcceptablePrice(name, district, social); }
+            catch (Exception)
+            { maximum = global::ItemHelper.GetDefaultMarketPrice(name) * (priceClass == FoodPriceClass.Upper ? 1.7f : priceClass == FoodPriceClass.Middle ? 1.4f : 1.2f); }
+            return Money.TryFromNative(maximum, out var price) ? price : (Money?)null;
         }
         public object? FoodAwareness(string consumerId, int? day=null) => simulation?.InspectFoodAwareness(consumerId,day);
         public object? RivalMenuDiagnostics => simulation?.DumpRivalMenus();

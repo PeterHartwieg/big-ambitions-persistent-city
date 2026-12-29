@@ -66,10 +66,11 @@ namespace PersistentCity.Core
     {
         private static readonly double[] TasteRatios={.5,.75,1,1.5,2};
         private const double MealReferenceCents=1250;
-        private static readonly int[] MaximumPricePercent={170,155,140,130,120};
-        public static bool Acceptable(Money price,Money? normal,ResidentTraits traits)
-            => !(normal is Money reference) || reference<=Money.Zero
-                || (decimal)price.Units*100<=(decimal)reference.Units*MaximumPricePercent[traits.Band(ResidentTrait.PriceSensitivity)];
+        public static FoodPriceClass PriceClass(ResidentTraits traits)
+        {
+            int sensitivity=traits.Band(ResidentTrait.PriceSensitivity);
+            return sensitivity==0 ? FoodPriceClass.Upper : sensitivity<3 ? FoodPriceClass.Middle : FoodPriceClass.Working;
+        }
         private static double PriceFactor(double cents,ResidentTraits traits,FoodChoiceSettings settings)
             => Math.Min(4,Math.Pow(MealReferenceCents/cents,
                 2*settings.FoodChoicePriceWeight*(.5+.25*traits.Band(ResidentTrait.PriceSensitivity))));

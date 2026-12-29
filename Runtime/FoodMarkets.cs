@@ -6,25 +6,29 @@ using PersistentCity.Core;
 namespace PersistentCity.Runtime
 {
     public sealed class FoodMarkets : IFoodMarket, IFoodTicketMarket, IFoodTicketEvidence, ILocalFoodMarket, IFoodCandidateMarket, IFoodBusinessAuthority,
-        IFoodSaleEvidence, IFoodFailureMarket, IFoodClosedStandMarket, IRivalFoodMarket, IFoodAwarenessRevision, IFoodProductPolicyMarket, IFoodNormalPrices, IFoodStartupValidation, IDisposable
+        IFoodSaleEvidence, IFoodFailureMarket, IFoodClosedStandMarket, IRivalFoodMarket, IFoodAwarenessRevision, IFoodProductPolicyMarket, IFoodPriceLimits, IFoodStartupValidation, IDisposable
     {
         private readonly FoodCommerceState state;
         private readonly IFoodMarket shops, vehicles;
         private readonly Func<string, Position> position;
         private readonly FoodProductPolicySource? policy;
-        private readonly Func<string, Money?>? readNormalPrice;
+        private readonly Func<string, string, FoodPriceClass, Money?>? readMaximumPrice;
         private bool disposed;
         public FoodMarkets(FoodCommerceState state, IFoodMarket shops, IFoodMarket vehicles, Func<string, Position> position,
-            FoodProductPolicySource? policy = null, Func<string, Money?>? normalPrice = null)
-        { this.state = state; this.shops = shops; this.vehicles = vehicles; this.position = position; this.policy = policy; readNormalPrice = normalPrice; }
+            FoodProductPolicySource? policy = null, Func<string, string, FoodPriceClass, Money?>? maximumPrice = null)
+        { this.state = state; this.shops = shops; this.vehicles = vehicles; this.position = position; this.policy = policy; readMaximumPrice = maximumPrice; }
         public IFoodProductPolicy ProductPolicy => policy?.Current ?? FoodProductPolicy.OriginalThree;
-        private readonly Dictionary<string, Money?> normalPrices = new Dictionary<string, Money?>(StringComparer.Ordinal);
-        public Money? NormalPrice(string productId)
+        private readonly Dictionary<(string Product, string District, FoodPriceClass Class), Money?> maximumPrices
+            = new Dictionary<(string Product, string District, FoodPriceClass Class), Money?>();
+        private long maximumPricesHour = -1;
+        public Money? MaximumPrice(string productId, string district, FoodPriceClass priceClass)
         {
-            if (normalPrices.TryGetValue(productId, out var known)) return known;
-            var normal = readNormalPrice?.Invoke(productId);
-            if (normal.HasValue) normalPrices[productId] = normal;
-            return normal;
+            if (readMaximumPrice == null || district.Length == 0) return null;
+            long hour = (long)Math.Floor(shops.EarliestMinute / 60);
+            if (hour != maximumPricesHour) { maximumPrices.Clear(); maximumPricesHour = hour; }
+            var key = (productId, district, priceClass);
+            if (!maximumPrices.TryGetValue(key, out var maximum)) maximumPrices[key] = maximum = readMaximumPrice(productId, district, priceClass);
+            return maximum;
         }
         private IFoodMarket Market(string id)
         {

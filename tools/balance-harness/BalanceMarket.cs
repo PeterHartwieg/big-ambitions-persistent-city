@@ -6,7 +6,7 @@ using PersistentCity.Core;
 namespace PersistentCity.BalanceHarness;
 
 internal sealed class BalanceMarket : IFoodMarket, ILocalFoodMarket, IFoodTicketMarket, IFoodTicketEvidence, IFoodCandidateMarket, IFoodBusinessAuthority,
-    IFoodFailureMarket, IFoodSaleEvidence, IFoodAwarenessRevision, IRivalFoodMarket, IWorkplaceAvailability, IFoodProductPolicyMarket, IFoodNormalPrices
+    IFoodFailureMarket, IFoodSaleEvidence, IFoodAwarenessRevision, IRivalFoodMarket, IWorkplaceAvailability, IFoodProductPolicyMarket, IFoodPriceLimits
 {
     internal const int UnlimitedStock = 100000;
     internal sealed class Tally { public long Meals, Items, RevenueUnits; public readonly long[] Hours = new long[24]; }
@@ -24,8 +24,10 @@ internal sealed class BalanceMarket : IFoodMarket, ILocalFoodMarket, IFoodTicket
     internal long RevenueUnits { get; private set; }
     internal SortedDictionary<(int Day, string Business), Tally> Sales { get; } = new();
 
-    internal BalanceMarket(IEnumerable<ShopSpec> own, IEnumerable<ShopSpec> others, CityState state, FoodProductMetadataResolver metadata)
+    internal BalanceMarket(IEnumerable<ShopSpec> own, IEnumerable<ShopSpec> others, CityState state, FoodProductMetadataResolver metadata, IReadOnlyDictionary<string, int>? normal = null)
     {
+        normalPrices = normal ?? NormalPricesCents;
+        districts = state.Places.ToDictionary(p => p.Id, p => p.District, StringComparer.Ordinal);
         foreach (var shop in own) shops.Add(shop.BusinessId, shop);
         foreach (var rival in others) { rivals.Add(rival.BusinessId, rival); rivalPlaces.Add(rival.PlaceId); }
         var policy = Policy(shops.Values, metadata);
@@ -43,7 +45,29 @@ internal sealed class BalanceMarket : IFoodMarket, ILocalFoodMarket, IFoodTicket
 
     internal static readonly IReadOnlyDictionary<string, int> NormalPricesCents = new Dictionary<string, int>(StringComparer.Ordinal)
     { [FoodProducts.Croissant] = 720, ["ba:itemname_donut"] = 380, [FoodProducts.HotDog] = 1165, [FoodProducts.Burger] = 1250 };
-    public Money? NormalPrice(string productId) => NormalPricesCents.TryGetValue(productId, out int cents) ? Money.FromCents(cents) : null;
+    private static readonly IReadOnlyDictionary<string, (int Working, int Middle, int Upper)> ClassMix = new Dictionary<string, (int, int, int)>(StringComparer.OrdinalIgnoreCase)
+    { ["garment"] = (70, 22, 8), ["hell"] = (6, 82, 12), ["industry"] = (80, 18, 2), ["lower"] = (77, 19, 4), ["midtown"] = (0, 6, 94), ["murray"] = (65, 11, 24), ["hamptons"] = (2, 18, 80) };
+    internal static double? Index(string district)
+    {
+        foreach (var (name, mix) in ClassMix)
+            if (district.Contains(name, StringComparison.OrdinalIgnoreCase)) return (1.2 * mix.Working + 1.4 * mix.Middle + 1.7 * mix.Upper) / (mix.Working + mix.Middle + mix.Upper);
+        return null;
+    }
+    private readonly Dictionary<(string Product, string District), (double Reference, bool Monopoly)> references = new();
+    private readonly IReadOnlyDictionary<string, int> normalPrices;
+    private readonly Dictionary<string, string> districts;
+    public Money? MaximumPrice(string productId, string district, FoodPriceClass priceClass)
+    {
+        if (!normalPrices.TryGetValue(productId, out int normal)) return null;
+        if (!references.TryGetValue((productId, district), out var known))
+        {
+            bool Here(ShopSpec s) => districts[s.PlaceId] == district && s.PricesCents.ContainsKey(productId);
+            var sellers = shops.Values.Concat(rivals.Values).Where(Here).Select(s => s.PricesCents[productId]).ToArray();
+            references[(productId, district)] = known = (Math.Min(normal, sellers.DefaultIfEmpty(normal).Min()), shops.Values.Any(Here) && !rivals.Values.Any(Here));
+        }
+        double limit = Math.Max(priceClass == FoodPriceClass.Upper ? 1.7 : priceClass == FoodPriceClass.Middle ? 1.4 : 1.2, Index(district) ?? 0);
+        return Money.FromCents((int)Math.Ceiling(known.Reference * (limit + (known.Monopoly ? .3 : 0))));
+    }
     public IFoodProductPolicy ProductPolicy { get; }
     private static FoodProductPolicy Policy(IEnumerable<ShopSpec> own, FoodProductMetadataResolver metadata)
     {

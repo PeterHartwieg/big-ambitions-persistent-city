@@ -352,10 +352,14 @@ public sealed class HeldPolicyExecutionTests
         Assert.True(failing.Current.Executable(ChoppedCheese)); Assert.Equal("", failing.Failure); Assert.Single(reports);
         Assert.Same(FoodProductPolicy.OriginalThree, new FoodMarkets(new FoodCommerceState(), new Seller(), new Seller(), _ => new Position(0, 0, 0)).ProductPolicy);
         Assert.True(apiCalls > 0);
-        Money? native = null;
-        var priced = new FoodMarkets(new FoodCommerceState(), new Seller(), new Seller(), _ => new Position(0, 0, 0), normalPrice: _ => native);
-        Assert.Null(priced.NormalPrice(Dumplings));
-        native = Money.FromCents(720); Assert.Equal(native, priced.NormalPrice(Dumplings));
+        int reads = 0; var shop = new Seller();
+        var priced = new FoodMarkets(new FoodCommerceState(), shop, new Seller(), _ => new Position(0, 0, 0),
+            maximumPrice: (_, district, c) => { reads++; return district == "Midtown" ? Money.FromCents(c == FoodPriceClass.Upper ? 1224 : 1211) : null; });
+        Assert.Equal(Money.FromCents(1224), priced.MaximumPrice(Dumplings, "Midtown", FoodPriceClass.Upper));
+        Assert.Equal(Money.FromCents(1211), priced.MaximumPrice(Dumplings, "Midtown", FoodPriceClass.Working));
+        Assert.Equal(Money.FromCents(1211), priced.MaximumPrice(Dumplings, "Midtown", FoodPriceClass.Working));
+        Assert.Equal(2, reads);
+        Assert.Null(priced.MaximumPrice(Dumplings, "", FoodPriceClass.Working));
     }
 
     [Fact]

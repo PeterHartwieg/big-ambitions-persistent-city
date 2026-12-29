@@ -67,7 +67,28 @@ public sealed class BalanceHarnessTests
             return metrics["OwnItemsPerDay"] - metrics["OwnMealsPerDay"];
         }
         Assert.True(ExtrasPerDay(380) > 0);
-        Assert.Equal(0, ExtrasPerDay(760));
+        Assert.Equal(0, ExtrasPerDay(900));
+    }
+
+    [Fact]
+    public void ASavedCityCanRunWithOtherShopsInItsPlaces()
+    {
+        var origin = City();
+        var (start, _, _) = RecordedCity(origin);
+        var shop = origin.Shops[0].Copy(); shop.BusinessId = "other"; shop.PlaceId = origin.Shops[1].PlaceId;
+        string folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "save.json"), start);
+            var file = new CityFile { Save = "save.json", ReplaceShops = true, Shops = new() { shop }, NormalPricesCents = new() { [FoodProducts.Burger] = 100 } };
+            File.WriteAllText(Path.Combine(folder, "city.json"), JObject.FromObject(file).ToString());
+            var city = BalanceCity.FromFile(Path.Combine(folder, "city.json"));
+            Assert.Equal(100, city.NormalPricesCents[FoodProducts.Burger]);
+            var run = Run(city, 0, 2);
+            Assert.Equal("other", Assert.Single(run.Shops).Key);
+            Assert.True(run.Metrics["OwnMealsPerDay"] > 0);
+        }
+        finally { Directory.Delete(folder, true); }
     }
 
     [Fact]

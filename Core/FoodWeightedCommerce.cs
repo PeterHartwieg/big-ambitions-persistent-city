@@ -514,7 +514,7 @@ namespace PersistentCity.Core
             rivalSoldOutShops.Clear();
             foreach(var c in intent.Choices)
             {
-                if(c.ScoreCents.HasValue && !AcceptsPrice(meal,person,c.ProductId,c.Price)) {c.ScoreCents=null;c.Reason="Too expensive";continue;}
+                if(c.ScoreCents.HasValue && !AcceptsPrice(meal,person,ShopById(d.Shops,c.BusinessId).PlaceId,c.ProductId,c.Price)) {c.ScoreCents=null;c.Reason="Too expensive";continue;}
                 if(!c.ScoreCents.HasValue || !c.ServiceEndsAt.HasValue) continue;
                 var s=ShopById(d.Shops,c.BusinessId);
                 if(s.AlternativeKind!=FoodAlternativeKind.Rival || !SoldOut(s.PlaceId,RivalType(s),c.ServiceEndsAt.Value)) continue;
