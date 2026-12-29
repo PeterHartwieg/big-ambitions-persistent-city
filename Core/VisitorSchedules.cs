@@ -123,17 +123,26 @@ namespace PersistentCity.Core
             return (visitor, routine);
         }
 
-        private double Uniform(string id, string purpose, string place)
-            => (StableRandom.Hash(id + purpose + place, city.Seed) + 1.0) / (uint.MaxValue + 2.0);
+        private uint Draws(string id, string purpose) => StableRandom.Append(StableRandom.Append(StableRandom.Begin(city.Seed), id), purpose);
+        private static double Uniform(uint draws, string place) => (StableRandom.Finish(StableRandom.Append(draws, place)) + 1.0) / (uint.MaxValue + 2.0);
+
+        private readonly Dictionary<(PlaceKind, string), List<Place>> byDistrict = new Dictionary<(PlaceKind, string), List<Place>>();
+        private List<Place> Inside(PlaceKind kind, string district)
+        {
+            if (byDistrict.TryGetValue((kind, district), out var inside)) return inside;
+            inside = candidates[kind].FindAll(place => place.District == district);
+            byDistrict.Add((kind, district), inside);
+            return inside;
+        }
 
         private string AreaWorkplace(string id, PlaceKind kind, string district)
         {
             string best = ""; double bestScore = double.PositiveInfinity;
-            foreach (var place in candidates[kind])
+            uint draws = Draws(id, ":area-day:");
+            foreach (var place in Inside(kind, district))
             {
-                if (place.District != district || !vacant(place)) continue;
-                double score = -Math.Log(Uniform(id, ":area-day:", place.Id)) / place.Capacity;
-                if (score < bestScore) { best = place.Id; bestScore = score; }
+                double score = -Math.Log(Uniform(draws, place.Id)) / place.Capacity;
+                if (score < bestScore && vacant(place)) { best = place.Id; bestScore = score; }
             }
             return best;
         }
@@ -145,7 +154,7 @@ namespace PersistentCity.Core
                 inside = new List<Place>();
                 foreach (var kind in new[] { PlaceKind.Shop, PlaceKind.Leisure, PlaceKind.Work })
                 {
-                    foreach (var place in candidates[kind]) if (place.District == district) inside.Add(place);
+                    inside.AddRange(Inside(kind, district));
                     if (inside.Count != 0) break;
                 }
                 spots.Add(district, inside);
@@ -156,9 +165,10 @@ namespace PersistentCity.Core
         private string NearestPortal(string id, Place around)
         {
             string best = city.Portals[0]; double bestScore = double.PositiveInfinity;
+            uint draws = Draws(id, ":area-portal:");
             foreach (var portal in city.Portals)
             {
-                double score = Position.Distance(places[portal].Position, around.Position) * (.7 + .6 * Uniform(id, ":area-portal:", portal));
+                double score = Position.Distance(places[portal].Position, around.Position) * (.7 + .6 * Uniform(draws, portal));
                 if (score < bestScore) { best = portal; bestScore = score; }
             }
             return best;

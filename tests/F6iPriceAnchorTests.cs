@@ -67,8 +67,31 @@ public sealed class F6iPriceAnchorTests
         double neutral = Weight(100, Cap);
         double loved = Weight(100, Cap, new ResidentTraits { Bands = "2422222222" });
         double disliked = Weight(100, Cap, new ResidentTraits { Bands = "2022222222" });
-        Assert.InRange(neutral, 1, 4);
+        Assert.InRange(neutral, 4, 16);
         Assert.True(loved > neutral); Assert.True(disliked < neutral);
+    }
+
+    [Fact]
+    public void RaisingAPriceCostsCustomersEvenFarBelowTheNormalPrice()
+    {
+        var settings = new FoodChoiceSettings();
+        int Buyers(int cents) => Enumerable.Range(0, 4096).Count(seed => FoodChoicePolicy.Select(new[] { Offer(cents), Offer(500, "other") }, Neutral, Cap, Draw(seed), settings, true).Index == 0);
+        Assert.InRange(Weight(500, Cap) / Weight(750, Cap), 2.5, 2.8);
+        Assert.True(Buyers(750) < Buyers(500) * .75);
+    }
+
+    [Fact]
+    public void OverpricingCostsMoreCustomersWhenTheNeighboursAreCheaper()
+    {
+        var settings = new FoodChoiceSettings();
+        double Kept(int neighbours)
+        {
+            int Buyers(int cents) => Enumerable.Range(0, 4096).Count(seed => FoodChoicePolicy.Select(new[] { Offer(cents) }.Concat(Enumerable.Range(0, 7).Select(i => Offer(neighbours, "shop" + i))).ToArray(), Neutral, Cap, Draw(seed), settings, true).Index == 0);
+            return Buyers(1875) / (double)Buyers(1250);
+        }
+        output.WriteLine($"kept with normal neighbours {Kept(1250)}, with dear neighbours {Kept(2100)}");
+        Assert.True(Kept(1250) < .4);
+        Assert.True(Kept(2100) > Kept(1250) * 1.1);
     }
 
     [Fact]
@@ -105,7 +128,7 @@ public sealed class F6iPriceAnchorTests
         for (int seed = 0; seed < 4096; seed++)
             if (FoodChoicePolicy.Select(offers, Neutral, Cap, Draw(seed), settings, false).Index == 0) cheaper++;
         output.WriteLine($"cheaper {cheaper}");
-        Assert.InRange(cheaper, 2800, 3050);
+        Assert.InRange(cheaper, 3250, 3500);
         double baseline = Weight(1250, Cap);
         double disliked = Weight(1250, Cap, new ResidentTraits { Bands = "2022222222" });
         double distant = FoodChoicePolicy.Weight(Offer(1250, travel: 10), Neutral, Cap, settings);

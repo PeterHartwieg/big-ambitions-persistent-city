@@ -71,7 +71,8 @@ namespace PersistentCity.Core
         private static readonly double[] SensitivityShift={.35,.15,0,-.15,-.3}, TasteShift={-.3,-.1,0,.1,.2};
         private const double TypicalLimit=1.8, IncomeShift=.4, TypicalIncomeCents=20000, MoodShift=.15, CravingShift=.3, NoCompetitionShift=.3;
         public const double CravingWeight=3, CommuterPackedMeal=.17, TouristPackedMeal=.05;
-        private const double ChoiceGrowth=.25, HomePull=.12, PriceLevelEffect=.5, HomeIncomeSlope=.5, AlreadyAteOut=6;
+        private const double ChoiceGrowth=.25, HomePull=.12, PriceLevelEffect=.5, HomeIncomeSlope=.5, AlreadyAteOut=6, DiscountCap=16, DearerThanOthers=1.5;
+        [ThreadStatic] private static double[]? weights;
         public static double HomeCooking(int? dailyIncomeCents,int boughtToday=0) => HomePull*Math.Pow(2,-HomeIncomeSlope*IncomeLevel(dailyIncomeCents))*Math.Pow(AlreadyAteOut,boughtToday);
         private static uint DayHash(int seed,string domain,string consumer,int day,string product)
         {
@@ -157,7 +158,7 @@ namespace PersistentCity.Core
         public static double Filling(string product,MealKind meal)
             => meal==MealKind.Breakfast && BreakfastItems.Contains(product) || !LightItems.TryGetValue(product,out double value) ? 1 : value;
         private static double PriceFactor(double cents,ResidentTraits traits,FoodChoiceSettings settings,double referenceCents=MealReferenceCents,double effect=1)
-            => Math.Min(4,Math.Pow(referenceCents/cents,
+            => Math.Min(DiscountCap,Math.Pow(referenceCents/cents,
                 effect*2*settings.FoodChoicePriceWeight*(.5+.25*traits.Band(ResidentTrait.PriceSensitivity))));
         private static double TicketFactor(double mainCents,double ticketCents,ResidentTraits traits,FoodChoiceSettings settings)
             => ticketCents<=mainCents ? 1 : Math.Pow(mainCents/ticketCents,
@@ -194,7 +195,7 @@ namespace PersistentCity.Core
                 FoodProducts.KnownLegacy(o.ProductId) ? s.FoodChoiceTasteWeight : s.FoodMenuNewTasteWeight,weatherTravelMultiplier);
 
         private static double PriceLevel(EvaluatedFoodOffer o)
-            => Math.Max(-.5,Math.Min(1,Math.Log(o.Price.ApproximateCents()/(o.Normal is Money normal && normal>Money.Zero ? normal.ApproximateCents() : MealReferenceCents))));
+            => Math.Max(-2,Math.Min(1,Math.Log(o.Price.ApproximateCents()/(o.Normal is Money normal && normal>Money.Zero ? normal.ApproximateCents() : MealReferenceCents))));
         private static double WeightCore(EvaluatedFoodOffer o, ResidentTraits t, FoodChoiceSettings s,
             int band, int fitPenalty, double tasteWeight, double weatherTravelMultiplier)
         {
@@ -233,12 +234,28 @@ namespace PersistentCity.Core
             if (offers.Count>MaximumShortlist*MaximumOffersPerShop || !traits.IsValid) throw new ArgumentException("Invalid policy inputs.");
             int selected=-1;
             double best=double.PositiveInfinity,appeal=0,squares=0,priceLevel=0;
+            var scratch=weights??=new double[MaximumShortlist*MaximumOffersPerShop];
             for(int i=0;i<offers.Count;i++)
             {
-                var o=offers[i];
+                var o=offers[i];scratch[i]=0;
                 if(o.AlternativeWeight<=0 || o.Price<=Money.Zero || o.Price>allowance) continue;
                 double weight=o.Metadata.HasValue ? Weight(o,traits,allowance,settings,o.Metadata.Value,weatherTravelMultiplier) : Weight(o,traits,allowance,settings,weatherTravelMultiplier);
                 weight*=o.AlternativeWeight;appeal+=weight;squares+=weight*weight;priceLevel+=weight*PriceLevel(o);
+                scratch[i]=weight;
+            }
+            double all=appeal,level=priceLevel,own=0,ownLevel=0;string? shop=null;appeal=squares=0;
+            for(int i=0;i<offers.Count;i++)
+            {
+                if(scratch[i]<=0) continue;
+                var o=offers[i];
+                if(o.BusinessId!=shop)
+                {
+                    shop=o.BusinessId;own=ownLevel=0;
+                    for(int j=0;j<offers.Count;j++) if(scratch[j]>0 && offers[j].BusinessId==shop) {own+=scratch[j];ownLevel+=scratch[j]*PriceLevel(offers[j]);}
+                }
+                double weight=scratch[i],others=all-own;
+                if(others>all*1e-6) weight*=Math.Exp(-DearerThanOthers*Math.Max(0,PriceLevel(o)-(level-ownLevel)/others));
+                appeal+=weight;squares+=weight*weight;
                 double rank=FoodDrawContext.Rank(draw.OfferHash(o.BusinessId,o.ProductId),weight);
                 int tie=selected<0 ? 1 : StringComparer.Ordinal.Compare(o.BusinessId,offers[selected].BusinessId);
                 if(tie==0) tie=StringComparer.Ordinal.Compare(o.ProductId,offers[selected].ProductId);
@@ -246,7 +263,7 @@ namespace PersistentCity.Core
             }
             if(selected>=0 && fundedHousehold && FoodDrawContext.Rank(draw.OfferHash("",""),
                 Positive(outsideWeight*settings.FoodChoiceHouseholdWeight*PriceFactor(MealReferenceCents,traits,settings),
-                    settings.FoodChoiceWeightFloor,settings.FoodChoiceTemperature)*Math.Pow(appeal*appeal/squares,1-ChoiceGrowth)*Math.Exp(PriceLevelEffect*priceLevel/appeal))<=best) selected=-1;
+                    settings.FoodChoiceWeightFloor,settings.FoodChoiceTemperature)*Math.Pow(appeal*appeal/squares,1-ChoiceGrowth)*Math.Exp(PriceLevelEffect*level/all))<=best) selected=-1;
             if(selected<0) return new FoodPolicyResult(-1,fundedHousehold,fundedHousehold ? MealReasonCode.PrefersAlternative : MealReasonCode.NoFeasibleOffer,
                 fundedHousehold ? MealFactor.Household : MealFactor.None);
             var chosen=offers[selected];
