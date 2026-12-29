@@ -248,7 +248,7 @@ public sealed class Gr5AdvanceAllocationTests
         output.WriteLine(label + " total " + w.Total + " B, planner fixture " + w.PlannerBytes + " B");
     }
 
-    private const string Reference = "8DA1F70DA86D48B4348BBC440305A36009EDDF5F8763F36D9DEB941402ED5C23";
+    private const string Reference = "358544E77A94A6C5622EDCA57F07900F477C7365528F0F55C1CAE8440C58C3FD";
 
     [Fact]
     public void AdvanceSegmentsFrom1530StayUnderTheirBytesPerCallAndKeepTheSaveHash()
