@@ -18,7 +18,7 @@ namespace PersistentCity.Core
         public static IEnumerable<string> Ids => Fits.Keys;
         public static bool Known(string product) => Fits.ContainsKey(product);
         public static bool KnownLegacy(string product) => product==Croissant || product==Burger || product==HotDog;
-        public static int Penalty(MealKind kind, string product) => kind == MealKind.Legacy ? 0
+        public static int Penalty(MealKind kind, string product) => kind == MealKind.Legacy || CoffeeRuns.Is(kind) ? 0
             : Fits.TryGetValue(product, out var fit) ? fit[(int)kind - 1] : 0;
     }
 }

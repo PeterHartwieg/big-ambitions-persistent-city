@@ -100,7 +100,7 @@ namespace PersistentCity.Core
             if (string.CompareOrdinal(text, 1, "-------", 0, 7) != 0)
             {
                 int day = Number(text, 1, 4), meal = Number(text, 5, 1), context = Number(text, 6, 1), stage = Number(text, 7, 1);
-                if (day > MaximumDay || meal > 3 || context < 1 || context > 4 || stage < 1 || stage > 4)
+                if (day > MaximumDay || meal > 5 || context < 1 || context > 4 || stage < 1 || stage > 4)
                     throw new FormatException("Invalid experience watermark.");
             }
             int previous = -1;
@@ -117,7 +117,7 @@ namespace PersistentCity.Core
         {
             if (memory == null || memory.Entries == null || memory.Entries.Count > 4) throw new FormatException("Invalid memory arity.");
             var w = memory.Watermark;
-            if (w != null && (w.Day < 0 || w.Day > day || w.Day > MaximumDay || (int)w.Meal < 0 || (int)w.Meal > 3
+            if (w != null && (w.Day < 0 || w.Day > day || w.Day > MaximumDay || (int)w.Meal < 0 || (int)w.Meal > 5
                 || w.Context < 1 || w.Context > 4 || (int)w.Stage < 1 || (int)w.Stage > 4)) throw new FormatException("Invalid experience watermark.");
             int previous = -1;
             foreach (var e in memory.Entries)

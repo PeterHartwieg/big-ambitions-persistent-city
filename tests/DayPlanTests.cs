@@ -586,7 +586,7 @@ public sealed class DayPlanTests
             Assert.True(pin == sha, "golden " + seed + ": " + sha);
         }
         string visitors = WithoutPlans(SaveCodec.Write(VisitorRoutineTests.Running(2, 30).State));
-        Assert.True("18a2c42302a08402cf3eca07eabe205a4e441a478fde27f30dd2f86ad7d056af 14202" == EconomicLedgerTests.Sha(visitors) + " " + visitors.Length, EconomicLedgerTests.Sha(visitors) + " " + visitors.Length);
+        Assert.True("1b672c3e180b52072e3e183a4140d07f2cd34a548f9d89fe72ddc852319d94ea 14094" == EconomicLedgerTests.Sha(visitors) + " " + visitors.Length, EconomicLedgerTests.Sha(visitors) + " " + visitors.Length);
         string full = SaveCodec.Write(ChangeJournalTests.Fixture(5150));
         Assert.Equal(Corpus(Path.Combine("schema-01", "full.json")), full);
         Assert.Equal(Corpus("retired-pre-plan-full.json"), WithoutPlans(full));

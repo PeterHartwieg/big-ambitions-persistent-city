@@ -641,7 +641,7 @@ namespace PersistentCity.Core
                         case MealOutcomeStatus.Skipped: plan.Restore(i, PlanItemState.Missed, MealCause(outcome.Reason)); break;
                         default: plan.Restore(i, PlanItemState.Active, PlanMissCause.None); break;
                     }
-                else if (!current && !DayPlan.Terminal(plan.StateOf(i)) && (record.Day > plan.Day || record.Day == plan.Day && record.Kind > item.Meal))
+                else if (!current && !DayPlan.Terminal(plan.StateOf(i)) && (record.Day > plan.Day || record.Day == plan.Day && MealRhythm.Order(record.Kind) > MealRhythm.Order(item.Meal)))
                     plan.Restore(i, PlanItemState.Cancelled, PlanMissCause.None);
             }
         }

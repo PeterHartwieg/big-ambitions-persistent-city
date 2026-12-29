@@ -112,6 +112,7 @@ internal static class BalanceRun
 
     private sealed class Measures
     {
+        internal readonly long[] Coffee = new long[6];
         internal long ResidentsOut, Own, Rival, Home, Skipped, UnfedBefore, UnfedAfter, PersonDays, ArrearsDays;
         internal readonly List<double> Median = new(), Low = new();
         internal readonly double[] People = new double[2], Spare = new double[3];
@@ -141,9 +142,10 @@ internal static class BalanceRun
             foreach (var meal in state.Food!.Residents)
             {
                 if (meal.Today == null || meal.Today.Day != day) continue;
-                if (residents.Contains(meal.ResidentId)) ResidentsOut += meal.Today.Meals.Count(o => o.Status == MealOutcomeStatus.Bought);
+                if (residents.Contains(meal.ResidentId)) ResidentsOut += meal.Today.Meals.Count(o => o.Status == MealOutcomeStatus.Bought && !CoffeeRuns.Is(o.Kind));
                 foreach (var outcome in meal.Today.Meals)
-                    if (outcome.Status == MealOutcomeStatus.Bought) { if (outcome.TargetKind == FoodAlternativeKind.Rival) Rival++; else Own++; }
+                    if (CoffeeRuns.Is(outcome.Kind)) Coffee[(outcome.Kind == MealKind.Break ? 3 : 0) + (outcome.Status == MealOutcomeStatus.Bought ? 0 : outcome.Status == MealOutcomeStatus.ChoseAlternative ? 1 : 2)]++;
+                    else if (outcome.Status == MealOutcomeStatus.Bought) { if (outcome.TargetKind == FoodAlternativeKind.Rival) Rival++; else Own++; }
                     else if (outcome.Status == MealOutcomeStatus.ChoseAlternative) Home++;
                     else if (outcome.Status == MealOutcomeStatus.Skipped) Skipped++;
             }
@@ -181,6 +183,9 @@ internal static class BalanceRun
         metrics["ArrearsPercent"] = 100 * m.ArrearsDays / personDays; metrics["UnfedPercent"] = 100 * (m.UnfedAfter - m.UnfedBefore) / personDays;
         metrics["MedianWallet"] = m.Median.DefaultIfEmpty().Average(); metrics["LowWallet"] = m.Low.DefaultIfEmpty().Average();
         metrics["PeakHourUsePercent"] = peak; metrics["MealsOutPerResidentWeek"] = 7.0 * m.ResidentsOut / days / Math.Max(1, state.Citizens.Count);
+        metrics["MorningCoffeesPerDay"] = (double)m.Coffee[0] / days; metrics["MorningCoffeesNotBoughtPerDay"] = (double)(m.Coffee[1] + m.Coffee[2]) / days;
+        metrics["AfternoonBreaksPerDay"] = (double)m.Coffee[3] / days; metrics["AfternoonBreaksNotBoughtPerDay"] = (double)(m.Coffee[4] + m.Coffee[5]) / days;
+        metrics["CoffeeOrdersDroppedPerDay"] = (double)(m.Coffee[2] + m.Coffee[5]) / days;
         double middays = Math.Max(1, m.Middays);
         metrics["CommutersPerDay"] = m.People[0] / middays; metrics["TouristsPerDay"] = m.People[1] / middays;
         metrics["MoneyPerResident"] = m.Spare[0] / middays; metrics["MoneyPerCommuter"] = m.Spare[1] / middays; metrics["MoneyPerTourist"] = m.Spare[2] / middays;

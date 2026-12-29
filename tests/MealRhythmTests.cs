@@ -101,7 +101,7 @@ public sealed partial class FoodCommerceTests
             Assert.False(FoodSaleReceipts.AlreadyPaid(data, meal)); FoodSaleReceipts.Begin(data, meal); FoodSaleReceipts.Confirm(data, meal);
             Assert.True(FoodSaleReceipts.AlreadyPaid(data, meal));
         }
-        FoodSaleReceipts.Prune(data, 3); Assert.Equal(4, data.Count);
+        FoodSaleReceipts.Prune(data, 3); Assert.Equal(6, data.Count);
         FoodSaleReceipts.Prune(data, 4); Assert.Empty(data);
     }
 

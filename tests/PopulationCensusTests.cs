@@ -284,7 +284,7 @@ public sealed class PopulationCensusTests
         Assert.Equal(SaveCodec.MaxCitizens, HousingPolicy.MaximumResidents);
         Assert.Equal(PopulationCensusPolicy.MaximumPersons, HousingPolicy.MaximumResidents + PopulationCensusPolicy.MaximumVisitors);
         Assert.Equal(PopulationCensusPolicy.MaximumPersons, SaveCodec.MaxCitizens * 3);
-        Assert.Equal(3, Enum.GetValues(typeof(MealKind)).Length - 1);
+        Assert.Equal(MealRhythm.KindsPerDay, Enum.GetValues(typeof(MealKind)).Length - 1);
         Assert.False(PopulationCensusPolicy.VisitorsDrive);
         Assert.True(PopulationCensusPolicy.ExcludePlayerOwnedWorkplaces);
     }

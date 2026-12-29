@@ -50,7 +50,7 @@ public sealed class Gr5FoodDecisionTests
         return calls;
     }
 
-    private const string Lunch = "DFD0B8DAECA2D03801934A1912AD5A8CD3071A2C5C41F783B0A7669CA2F16591";
+    private const string Lunch = "724E641076599A2C4600653C43E9286BF1F4204CA694A5ED3BEA3E9041A6ECAB";
 
     [Fact]
     public void WeightedFoodDecisionsKeepTheSaveHashThroughALunchAndDinner()

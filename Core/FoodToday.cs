@@ -205,7 +205,7 @@ namespace PersistentCity.Core
         };
         private const string ExistingStopPrefix = "Existing stop: ";
 
-        public static int Index(MealKind kind) => kind == MealKind.Legacy ? 0 : kind - MealKind.Breakfast;
+        public static int Index(MealKind kind) => kind == MealKind.Legacy ? 0 : MealRhythm.Order(kind) - 1;
 
         public static MealOutcomeStatus? StatusFor(MealStatus status) => status == MealStatus.Paid ? MealOutcomeStatus.Bought
             : status == MealStatus.Declined ? MealOutcomeStatus.ChoseAlternative : status == MealStatus.Missed ? MealOutcomeStatus.Skipped
@@ -240,7 +240,7 @@ namespace PersistentCity.Core
             {
                 record = new MealOutcomeRecord { Kind = meal.Kind };
                 int at = 0;
-                while (at < today.Meals.Count && today.Meals[at].Kind < meal.Kind) at++;
+                while (at < today.Meals.Count && MealRhythm.Order(today.Meals[at].Kind) < MealRhythm.Order(meal.Kind)) at++;
                 today.Meals.Insert(at, record);
             }
             Fill(record, meal, status.Value, Minute(minute), checkout, checkout ? Minute(meal.ServiceAt) : 0, outside);
@@ -269,7 +269,7 @@ namespace PersistentCity.Core
         {
             int today = (int)Math.Floor(cityMinute / 1440);
             if (meal.Day > today)
-                return new ResidentFoodToday { Day = today, Unrecorded = legacyRhythm ? 1 : 3 };
+                return new ResidentFoodToday { Day = today, Unrecorded = legacyRhythm ? 1 : MealRhythm.KindsPerDay };
             var record = new ResidentFoodToday { Day = meal.Day, Unrecorded = Index(meal.Kind) };
             var status = StatusFor(meal.Status);
             if (status.HasValue)
