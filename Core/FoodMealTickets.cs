@@ -25,7 +25,7 @@ namespace PersistentCity.Core
                     meal.Budget?.DailyIncomeCents, taste, Craves(meal, product, taste), competition,
                     FoodChoicePolicy.ElasticityAt(product, city.FindPlace(placeId).BusinessType, withMeal)) - 1));
 
-        private static bool RealMeal(ResidentMeal meal, string product) => FoodChoicePolicy.Filling(product, meal.Kind) == 1;
+        private static bool RealMeal(ResidentMeal meal, string product) => !CoffeeRuns.Is(meal.Kind) && FoodChoicePolicy.Filling(product, meal.Kind) == 1;
 
         private static bool HasCompetition(FoodDecisionState decision, FoodDecisionShop shop, string product)
         {

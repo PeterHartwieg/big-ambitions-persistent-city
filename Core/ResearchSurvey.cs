@@ -250,7 +250,7 @@ namespace PersistentCity.Core
             if (meal.Day < day) return 7;
             int bits = 0;
             for (var kind = MealKind.Breakfast; kind <= MealKind.Dinner; kind++)
-                if (kind > meal.Kind || kind == meal.Kind && Unresolved(meal.Status)) bits |= 1 << ((int)kind - 1);
+                if (MealRhythm.Order(kind) > MealRhythm.Order(meal.Kind) || kind == meal.Kind && Unresolved(meal.Status)) bits |= 1 << ((int)kind - 1);
             return (byte)bits;
         }
         private static bool Unresolved(MealStatus status)

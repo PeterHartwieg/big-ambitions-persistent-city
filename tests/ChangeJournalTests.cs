@@ -313,12 +313,12 @@ public sealed partial class FoodCommerceTests
         foreach (var row in rows)
         {
             Assert.True(row.StockoutObserved);
-            Assert.Equal(Enumerable.Range(0, 4).SelectMany(_ => new[] { 1, 1, 2, 1 }), row.PeriodCauses.Counts);
-            Assert.Equal(4, row.StaffRejections); Assert.Equal(4, row.StockRejections); Assert.Equal(8, row.ServiceRejections); Assert.Equal(4, row.ClosedRejections);
+            Assert.Equal(new[] { 1, 2, 2, 1 }.SelectMany(kinds => new[] { kinds, kinds, 2 * kinds, kinds }), row.PeriodCauses.Counts);
+            Assert.Equal(6, row.StaffRejections); Assert.Equal(6, row.StockRejections); Assert.Equal(12, row.ServiceRejections); Assert.Equal(6, row.ClosedRejections);
         }
         var text = new StringBuilder(); FoodFeedbackV2.AppendPeriods(text, rows, 20, 1);
-        Assert.Contains("Lunch: 7 evaluated offers found no staffed counter (last week 7) · change +0", text.ToString());
-        Assert.Contains("Lunch: 14 evaluated offers found service/queue (last week 14)", text.ToString());
+        Assert.Contains("Lunch: 14 evaluated offers found no staffed counter (last week 14) · change +0", text.ToString());
+        Assert.Contains("Lunch: 28 evaluated offers found service/queue (last week 28)", text.ToString());
         string saved = SaveCodec.Write(city.State); var read = SaveWire.Read(saved); Assert.True(read.Status == SaveReadStatus.Loaded, read.Error);
         var restoredText = new StringBuilder(); FoodFeedbackV2.AppendPeriods(restoredText, read.State!.Food!.History, 20, 1);
         Assert.Equal(saved, SaveCodec.Write(read.State));

@@ -154,6 +154,7 @@ namespace PersistentCity.Core
         {
             int available = FoodRoutinePlanning.BreakMinutes(person.Identity.Id, city.State.Seed, stop.Activity);
             if (kind == MealKind.Legacy || kind == MealKind.Lunch) return available;
+            if (CoffeeRuns.Is(kind)) return 20;
             if (kind == MealKind.Breakfast) return Math.Min(45, available);
             return stop.Activity == Activity.Work || stop.Activity == Activity.Study ? available : 90;
         }

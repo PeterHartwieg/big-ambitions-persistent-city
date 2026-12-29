@@ -14,7 +14,7 @@ public sealed class Gr5ImmediateRetimeAdvanceTests
     public Gr5ImmediateRetimeAdvanceTests(ITestOutputHelper output) { this.output = output; }
 
     private const double Day = 2 * 1440, Start = Day + 15.5 * 60;
-    private const string Reference = "ED610929986ADE2DEE0F147A94ED8F22C2B7810E39A3A661C99E5141BCF2011E";
+    private const string Reference = "198E3327FAAEBF31566F02C826D8C43A04529C9F696F208043BE7F7A833B0595";
 
     internal static void Run(CitySimulator city, Gr5AdvanceAllocationTests.Planner planner, double from, double to, double rate,
         Gr5AdvanceAllocationTests.Window? window, Action<GcAllocationSegment>? commit = null, Gr5AdvanceAllocationTests.Market? market = null)
@@ -97,7 +97,7 @@ public sealed class Gr5ImmediateRetimeAdvanceTests
         Assert.True(window.Per(GcAllocationSegment.AdvancePlanningFinish) < 200, "planning finish bytes per call " + window.Per(GcAllocationSegment.AdvancePlanningFinish));
         Assert.True(window.Per(GcAllocationSegment.AdvanceEventsOther) < 1, "idle bytes per call " + window.Per(GcAllocationSegment.AdvanceEventsOther));
         Assert.True(window.Per(GcAllocationSegment.AdvanceEventsRouteBegin) < 420, "route begin bytes per call " + window.Per(GcAllocationSegment.AdvanceEventsRouteBegin));
-        Assert.True(window.Total < 17_100_000, "window bytes " + window.Total);
+        Assert.True(window.Total < 17_500_000, "window bytes " + window.Total);
         Assert.True(Reference == hash, hash);
     }
 

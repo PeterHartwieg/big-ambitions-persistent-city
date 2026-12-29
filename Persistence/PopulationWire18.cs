@@ -341,7 +341,7 @@ namespace PersistentCity.Persistence
                 Require(reader.Read(), "Missing rollup version.");
                 Require(reader.Read(), "Missing rollup day."); today.Day = checked((int)(long)reader.Value!);
                 Require(reader.Read(), "Missing rollup count."); today.Unrecorded = checked((int)(long)reader.Value!);
-                while (reader.Read() && reader.TokenType != JsonToken.EndArray) { Require(today.Meals.Count < 3, "Surplus rollup slot."); today.Meals.Add(serializer.Deserialize<MealOutcomeRecord>(reader)!); }
+                while (reader.Read() && reader.TokenType != JsonToken.EndArray) { Require(today.Meals.Count < MaxMealOutcomes, "Surplus rollup slot."); today.Meals.Add(serializer.Deserialize<MealOutcomeRecord>(reader)!); }
                 return today;
             }
         }

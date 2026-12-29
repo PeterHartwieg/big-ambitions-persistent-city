@@ -320,13 +320,13 @@ namespace PersistentCity.Core
         [ThreadStatic] private static Bucket[]? bucketScratch;
         public FoodAwarenessImage Sample(int seed,string consumer,int day,Position? home,Position? routine,Position? origin,
             FoodAwarenessSettings settings,Func<Entry,bool> eligible,IFoodAwarenessProvider? memory=null,
-            IFoodAwarenessProvider? campaign=null,FoodAwarenessDump? diagnostic=null,string? presentPlace=null,string? requiredPlace=null)
+            IFoodAwarenessProvider? campaign=null,FoodAwarenessDump? diagnostic=null,string? presentPlace=null,string? requiredPlace=null,Func<Entry,bool>? wanted=null)
         {
             var image=new FoodAwarenessImage {CatalogueRevision=Revision};
             image.ClearCampaignModifier();
             void Add(Entry? entry,FoodAwarenessSource source,int slot,bool exposed,string reason)
             {
-                bool admitted=entry!=null && exposed && (requiredPlace==null || entry.PlaceId==requiredPlace) && eligible(entry);
+                bool admitted=entry!=null && exposed && (requiredPlace==null || entry.PlaceId==requiredPlace) && eligible(entry) && (wanted==null || wanted(entry));
                 if(diagnostic!=null) diagnostic.Samples.Add(new FoodAwarenessSample {Source=source,Slot=slot,BusinessId=entry?.BusinessId ?? "",Result=admitted ? "eligible" : reason});
                 if(entry==null) return;
                 foreach(var old in image.Union)
@@ -360,8 +360,13 @@ namespace PersistentCity.Core
                     Entry? entry=null;
                     if(mass>0)
                     {
-                        int draw=(int)(Key(prefix,i)%(uint)mass);
-                        for(int b=0;b<n;b++) {if(draw<buckets[b].Count) {entry=entries[levels[level].Slots[buckets[b].Start+draw]];break;}draw-=buckets[b].Count;}
+                        int drawn=(int)(Key(prefix,i)%(uint)mass);
+                        for(int step=0;step<(wanted==null ? 1 : mass);step++)
+                        {
+                            int draw=(drawn+step)%mass;
+                            for(int b=0;b<n;b++) {if(draw<buckets[b].Count) {entry=entries[levels[level].Slots[buckets[b].Start+draw]];break;}draw-=buckets[b].Count;}
+                            if(wanted==null || wanted(entry!) && Position.Distance(anchor!.Value,entry!.Position)<=settings.RadiusMetres) break;
+                        }
                     }
                     bool inside=entry!=null && Position.Distance(anchor!.Value,entry.Position)<=settings.RadiusMetres;
                     Add(entry,source,i,inside,"outside radius, missing or ineligible");

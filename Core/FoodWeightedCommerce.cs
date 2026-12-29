@@ -69,7 +69,14 @@ namespace PersistentCity.Core
                 campaigns.Prepare(meal.ResidentId,day,city.State.Minute);
             return AwarenessCatalogue().Sample(city.State.Seed,meal.ResidentId,day,Anchor(person.HomeId),Anchor(person.DayPlaceId),Anchor(stop.PlaceId),
                 AwarenessSettings,awarenessEligible ??= AwarenessEligible,
-                city.State.Capabilities.Active ? MemoryProvider ?? storedMemoryProvider : EmptyFoodAwarenessProvider.Instance,CampaignProvider,dump,atStop ? stop.PlaceId : null,atStop ? stop.PlaceId : null);
+                city.State.Capabilities.Active ? MemoryProvider ?? storedMemoryProvider : EmptyFoodAwarenessProvider.Instance,CampaignProvider,dump,atStop ? stop.PlaceId : null,atStop ? stop.PlaceId : null,CoffeeRuns.Is(meal.Kind) ? sellsCoffeeOrCake : null);
+        }
+        private static readonly Func<FoodAwarenessCatalogue.Entry,bool> sellsCoffeeOrCake=e=>SellsCoffeeOrCake(e.Scope!);
+        private static bool SellsCoffeeOrCake(FoodScope scope)
+        {
+            if(CoffeeRuns.Sells(scope.ProductId)) return true;
+            foreach(string product in scope.AdditionalProductIds) if(CoffeeRuns.Sells(product)) return true;
+            return false;
         }
         private double AdStrength(string business) => (CampaignProvider as IFoodCampaignAwarenessProvider)?.Strength(business) ?? ShopQuality.UnknownAd;
         private Func<FoodAwarenessCatalogue.Entry,bool>? awarenessEligible;
@@ -116,7 +123,7 @@ namespace PersistentCity.Core
         private int QueueLimit(ResidentMeal meal,CitizenState person,Activity activity)
             => (int)Math.Round(MealRhythm.QueueMinutes(meal.Kind,activity)*(.5+.25*Traits(meal,person).Band(ResidentTrait.QueuePatience)));
         private double WalkLimit(ResidentMeal meal,CitizenState person)
-            => MealRhythm.ShortestWalkLimitMinutes+MealRhythm.WalkLimitStepMinutes*Traits(meal,person).Band(ResidentTrait.TravelWillingness);
+            => CoffeeRuns.Is(meal.Kind) ? CoffeeRuns.ShortestWalkMinutes+CoffeeRuns.WalkStepMinutes*Traits(meal,person).Band(ResidentTrait.TravelWillingness) : MealRhythm.ShortestWalkLimitMinutes+MealRhythm.WalkLimitStepMinutes*Traits(meal,person).Band(ResidentTrait.TravelWillingness);
         private bool TryAgainLater(ResidentMeal meal,CitizenState person,FoodDecisionState d,FoodRoutineStop stop)
         {
             if(meal.HostSlot>0 || d.Result!=FoodDecisionResult.NoFeasible || meal.ContextAttempts>=FoodChoicePolicy.MaximumContextsPerMeal) return false;
@@ -354,7 +361,7 @@ namespace PersistentCity.Core
             double pace=routes is IFoodWalkingPace walking ? walking.WalkingMetresPerMinute : 120;
             foreach(var scope in state.Shops)
             {
-                if(!VendorCandidate(scope)) continue;
+                if(!VendorCandidate(scope) || CoffeeRuns.Is(meal.Kind) && !SellsCoffeeOrCake(scope)) continue;
                 double minutes=Position.Distance(origin.Position,city.FindPlace(scope.PlaceId).Position)/pace;
                 double contribution=MemoryContribution(meal,person,scope.BusinessId);
                 double rank=FoodDrawContext.Rank(draw.ShopHash(scope.BusinessId),FoodChoicePolicy.ApplyMemory(distancePreference.Weight(minutes,true),contribution,tuning.FoodChoiceWeightFloor));
@@ -470,6 +477,7 @@ namespace PersistentCity.Core
             var favourite=MenuFocus.Favourite(city.State.Seed,meal.ResidentId);
             ForgetCandidateMenus();
             bool treat=FoodChoicePolicy.WantsOnlyATreat(city.State.Seed,meal.ResidentId,meal.Day,meal.Kind) && OffersTreat(intent);
+            bool coffee=CoffeeRuns.Is(meal.Kind),sweet=coffee && CoffeeRuns.WantsSweet(city.State.Seed,meal.ResidentId,meal.Day,meal.Kind);
             foreach(var c in intent.Choices)
             {
                 if(!c.ScoreCents.HasValue) continue;
@@ -485,12 +493,12 @@ namespace PersistentCity.Core
                 bool craving=Craves(meal,c.ProductId,taste);
                 double travel=Onward(d) ? DetourMinutes(city.FindPlace(stop.PlaceId).Position,city.FindPlace(heldShop.PlaceId).Position,next,c.TravelMinutes!.Value) : c.TravelMinutes!.Value;
                 double back=Onward(d) ? 2*travel-c.TravelMinutes.Value : c.ReturnMinutes!.Value;
-                evaluated.Add(new EvaluatedFoodOffer(c.BusinessId,c.ProductId,c.Price,travel,queue,
+                evaluated.Add(new EvaluatedFoodOffer(c.BusinessId,c.ProductId,c.Price,coffee ? CoffeeRuns.TravelCare*travel : travel,queue,
                     c.ServiceEndsAt!.Value-d.OriginAt+back+intent.EatingMinutes,atStop ? d.Deadline-d.OriginAt : usualBreak,
                     c.CustomerServicePercent,c.DistrictDemandPercent,meal.Kind,heldShop.MemoryContribution,
                     heldShop.AlternativeWeight*(craving ? FoodChoicePolicy.CravingWeight : 1)*MenuFocus.Pull(devotion)
-                        *MenuFocus.Breadth(favourite,heldShop.Offers,meal.Kind,servesMeals,shopType)*(treat ? FoodChoicePolicy.TreatFit(c.ProductId,shopType,servesMeals)
-                        : servesMeals ? FoodChoicePolicy.Filling(c.ProductId,meal.Kind) : 1),
+                        *(coffee ? CoffeeRuns.Fit(c.ProductId,sweet)*CoffeeRuns.Focus(heldShop.Offers) : MenuFocus.Breadth(favourite,heldShop.Offers,meal.Kind,servesMeals,shopType)*(treat ? FoodChoicePolicy.TreatFit(c.ProductId,shopType,servesMeals)
+                        : servesMeals ? FoodChoicePolicy.Filling(c.ProductId,meal.Kind) : 1)),
                     dynamic.HasValue ? dynamic.Value.TasteBand : FoodMenuPolicy.Code(c.ProductId)>3 ? FoodMenuPolicy.Taste(city.State.Seed,meal.ResidentId,FoodMenuPolicy.Code(c.ProductId)) : -1,
                     ad: d.Awareness?.CampaignActive(c.BusinessId)==true ? AdStrength(c.BusinessId) : 0, ticket: ticket, metadata: dynamic, normal: NormalPrice(c.ProductId),
                     priceEffect: FoodChoicePolicy.PriceEffect(FoodChoicePolicy.ElasticityAt(c.ProductId,shopType,false),meal.Budget?.DailyIncomeCents,craving,HasCompetition(d,heldShop,c.ProductId))));
@@ -500,7 +508,7 @@ namespace PersistentCity.Core
             bool visitor=person.IsVisitor && intent.OutsideOption==FoodOutsideOption.None && evaluated.Count>0;
             if(visitor) {intent.OutsideOption=FoodOutsideOption.PackedMeal;intent.OutsideOptionScoreCents=0;}
             var pick=FoodChoicePolicy.Select(evaluated,Traits(meal,person),allowance,Draw(meal,d),d.Tuning.Settings,intent.OutsideOption!=FoodOutsideOption.None,d.WeatherTravelMultiplier,
-                visitor ? CitySpending.Tourist(person) ? FoodChoicePolicy.TouristPackedMeal : FoodChoicePolicy.CommuterPackedMeal : FoodChoicePolicy.HomeCooking(meal.Budget?.DailyIncomeCents,BoughtToday(meal)));
+                coffee ? CoffeeRuns.MakeOwnCoffee : visitor ? CitySpending.Tourist(person) ? FoodChoicePolicy.TouristPackedMeal : FoodChoicePolicy.CommuterPackedMeal : FoodChoicePolicy.HomeCooking(meal.Budget?.DailyIncomeCents,BoughtToday(meal)));
             if(choiceMilliseconds.HasValue) choiceMilliseconds+=(System.Diagnostics.Stopwatch.GetTimestamp()-choiceStarted)*1000.0/System.Diagnostics.Stopwatch.Frequency;
             d.Result=pick.Outside ? FoodDecisionResult.Outside : pick.Index>=0 ? FoodDecisionResult.Selected : FoodDecisionResult.NoFeasible;
             d.Reason=pick.Reason;d.Factor1=pick.Factor1;d.Factor2=pick.Factor2;
@@ -512,7 +520,7 @@ namespace PersistentCity.Core
         private static int BoughtToday(ResidentMeal meal)
         {
             int bought=0;
-            if(meal.Today!=null && meal.Today.Day==meal.Day) foreach(var record in meal.Today.Meals) if(record.Status==MealOutcomeStatus.Bought && record.Kind!=meal.Kind) bought++;
+            if(meal.Today!=null && meal.Today.Day==meal.Day) foreach(var record in meal.Today.Meals) if(record.Status==MealOutcomeStatus.Bought && record.Kind!=meal.Kind && !CoffeeRuns.Is(record.Kind)) bought++;
             return bought;
         }
         private static bool OffersTreat(FoodIntent intent)
