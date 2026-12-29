@@ -28,7 +28,7 @@ namespace PersistentCity.Core
         }
 
         public const double HeldAdvanceMilliseconds = 8, MaximumHeldAdvanceMilliseconds = 20, HeldFrameShare = .2, HeldAfterSeconds = .25,
-            LongHoldAfterSeconds = 2, LongHoldMilliseconds = 50;
+            LongHoldAfterSeconds = 1, LongHoldMilliseconds = 50;
 
         public double HeldAdvance(double advanceMilliseconds, double elapsedMilliseconds, double heldSeconds, double frameSeconds = 0)
         {

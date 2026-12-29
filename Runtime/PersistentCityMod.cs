@@ -1154,7 +1154,8 @@ namespace PersistentCity.Runtime
             if (!ReferenceEquals(currentEpoch, prepared.EpochMarker)) { Fail("Save-epoch marker changed during initialization. Every saved key is retained."); return; }
             var source = ReadRlo("activation");
             rloDiffers = source.Status == RloReadStatus.Ready && !source.MatchesPopulation(state);
-            if (!source.MatchesPopulation(state))
+            bool refreshing = DonorReads.AttachesWhile(source.Reason);
+            if (!refreshing && !source.MatchesPopulation(state))
             {
                 string changed = "RLO donor catalogue changed during initialization (" + source.Continuity(state) + ", " + source.Reason + ").";
                 log?.Info(RloPopulationKeyCheck.TryDescribe("activation-" + source.Continuity(state), state, source, KeyReadiness()));
@@ -1166,7 +1167,8 @@ namespace PersistentCity.Runtime
                 { if (dependencyStarting) SayDependencyWait(provisional); else SayKeyRecheck(provisional); return; }
                 Fail(changed + " Original payload retained."); return;
             }
-            rloTransient = false;
+            rloTransient = refreshing;
+            if (refreshing) log?.Info("RLO began refreshing its citizens while the city was prepared; the city starts with the citizens read before.");
             keyRetry.Reset();
             log?.Info(prepared.KeyCheck);
             if (state.Minute > Now() + 0.001) { Fail("Population snapshot is ahead of this save's clock; original payload retained."); return; }
