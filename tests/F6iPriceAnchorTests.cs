@@ -81,6 +81,20 @@ public sealed class F6iPriceAnchorTests
     }
 
     [Fact]
+    public void OverpricingCostsMoreCustomersWhenTheNeighboursAreCheaper()
+    {
+        var settings = new FoodChoiceSettings();
+        double Kept(int neighbours)
+        {
+            int Buyers(int cents) => Enumerable.Range(0, 4096).Count(seed => FoodChoicePolicy.Select(new[] { Offer(cents) }.Concat(Enumerable.Range(0, 7).Select(i => Offer(neighbours, "shop" + i))).ToArray(), Neutral, Cap, Draw(seed), settings, true).Index == 0);
+            return Buyers(1875) / (double)Buyers(1250);
+        }
+        output.WriteLine($"kept with normal neighbours {Kept(1250)}, with dear neighbours {Kept(2100)}");
+        Assert.True(Kept(1250) < .4);
+        Assert.True(Kept(2100) > Kept(1250) * 1.1);
+    }
+
+    [Fact]
     public void SoleShopMarkupLosesToFundedHomeWithoutAnyCompetingShop()
     {
         var settings = new FoodChoiceSettings();
@@ -114,7 +128,7 @@ public sealed class F6iPriceAnchorTests
         for (int seed = 0; seed < 4096; seed++)
             if (FoodChoicePolicy.Select(offers, Neutral, Cap, Draw(seed), settings, false).Index == 0) cheaper++;
         output.WriteLine($"cheaper {cheaper}");
-        Assert.InRange(cheaper, 2800, 3050);
+        Assert.InRange(cheaper, 3250, 3500);
         double baseline = Weight(1250, Cap);
         double disliked = Weight(1250, Cap, new ResidentTraits { Bands = "2022222222" });
         double distant = FoodChoicePolicy.Weight(Offer(1250, travel: 10), Neutral, Cap, settings);
