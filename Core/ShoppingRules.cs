@@ -73,14 +73,14 @@ namespace PersistentCity.Core
 
         private static readonly ShoppingProfile[] Rows =
         {
-            new ShoppingProfile(Supermarket, PlaceKind.Shop, 100, 4, 1, 7, 11, 600, 2) { TouristBasisPoints = 1000 },
-            new ShoppingProfile(FruitAndVegetables, PlaceKind.Shop, 50, 7, 2, 4, 6, 250, 2) { TouristBasisPoints = 300 },
+            new ShoppingProfile(Supermarket, PlaceKind.Shop, 100, 7, 2, 7, 11, 600, 2) { TouristBasisPoints = 600 },
+            new ShoppingProfile(FruitAndVegetables, PlaceKind.Shop, 50, 7, 2, 5, 8, 250, 2) { TouristBasisPoints = 800 },
             new ShoppingProfile(Liquor, PlaceKind.Shop, 50, 14, 4, 1, 3, 1500, 1.4) { TouristBasisPoints = 500, MinimumAge = 21 },
-            new ShoppingProfile(Clothing, PlaceKind.Shop, 100, 35, 10, 1, 3, 7500, 1.3) { TouristBasisPoints = 1000, VisitMinutes = 25, LuxuryWhenDear = true },
+            new ShoppingProfile(Clothing, PlaceKind.Shop, 100, 70, 20, 1, 3, 7500, 1.3) { TouristBasisPoints = 600, VisitMinutes = 25, LuxuryWhenDear = true },
             new ShoppingProfile(Electronics, PlaceKind.Shop, 100, 180, 40, 1, 1, 45000, 1.4) { TouristBasisPoints = 200 },
-            new ShoppingProfile(Jewelry, PlaceKind.Shop, 33, 365, 90, 1, 1, 16000, .6) { TouristBasisPoints = 30, IncomeLean = 1, DearItemTilt = -1.2, Luxury = true },
+            new ShoppingProfile(Jewelry, PlaceKind.Shop, 60, 300, 75, 1, 1, 16000, .6) { TouristBasisPoints = 150, IncomeLean = 1, DearItemTilt = -1.2, Luxury = true },
             new ShoppingProfile(Gifts, PlaceKind.Shop, 100, 30, 10, 1, 2, 2200, 1) { TouristBasisPoints = 3000 },
-            new ShoppingProfile(Florist, PlaceKind.Shop, 100, 30, 10, 1, 2, 3000, 1),
+            new ShoppingProfile(Florist, PlaceKind.Shop, 100, 30, 10, 1, 3, 3000, 1) { TouristBasisPoints = 400 },
             new ShoppingProfile(Books, PlaceKind.Shop, 33, 30, 10, 1, 2, 2500, 1.2) { TouristBasisPoints = 100 },
             new ShoppingProfile(Hairdresser, PlaceKind.Shop, 100, 35, 10, 1, 2, 8500, 1.2) { TouristBasisPoints = 50, Loyalty = 2.5, VisitMinutes = 40 },
             new ShoppingProfile(Cinema, PlaceKind.Leisure, 100, 21, 7, 2, 3, 1100, 1.2) { TouristBasisPoints = 500, VisitMinutes = 120 },
