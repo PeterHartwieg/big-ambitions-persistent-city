@@ -70,7 +70,7 @@ public sealed class FoodProductMetadataTests
     [Theory] [MemberData(nameof(MealsAndWeights))]
     public void DefaultFitIsMedianForEveryMealAtSupportedTasteWeights(MealKind meal,double weight,int band)
     {
-        var settings=new FoodChoiceSettings {FoodChoiceTasteWeight=weight,FoodMenuNewTasteWeight=weight,FoodChoiceWeightFloor=.001};
+        var settings=new FoodChoiceSettings {FoodChoiceTasteWeight=weight,FoodMenuNewTasteWeight=weight,FoodChoiceWeightFloor=.001,FoodChoiceHealthWeight=0};
         var traits=new ResidentTraits {Bands=new string((char)('0'+band),10)};
         var resolver=Parse(Entry("\"MealClass\":\"Food\",\"TasteBand\":"+band)).FoodProductOverrides.Resolver;
         var metadata=resolver.Resolve(Dumplings,traits,957,"consumer");

@@ -586,8 +586,8 @@ namespace PersistentCity.Core
                 if (!(offer.Units - reserved > 0) || offer.Price > limit || !scope.ContainsProduct(offer.ProductId)
                     || !policy.Executable(offer.ProductId)) continue;
                 int taste = offer.ProductId == chosen ? int.MaxValue
-                    : FoodProducts.Known(offer.ProductId) ? ExtraTaste(meal, person, offer.ProductId)
-                    : policy.TasteBand(offer.ProductId, Traits(meal, person), city.State.Seed, meal.ResidentId);
+                    : FoodChoicePolicy.ExtraLiking(offer.ProductId, Traits(meal, person), FoodProducts.Known(offer.ProductId) ? ExtraTaste(meal, person, offer.ProductId)
+                    : policy.TasteBand(offer.ProductId, Traits(meal, person), city.State.Seed, meal.ResidentId));
                 candidates.Add((offer, taste));
             }
             candidates.Sort((a, b) => a.Taste != b.Taste ? b.Taste.CompareTo(a.Taste)
@@ -633,7 +633,9 @@ namespace PersistentCity.Core
             if((status==MealStatus.Uncertain || status==MealStatus.Paid && meal.TargetKind==FoodAlternativeKind.Rival)
                 && meal.Today?.Find(meal.Kind) is MealOutcomeRecord outcome)
             {
-                if(choiceReason.Contains("likes it")) outcome.Factor1=MealFactor.Taste;
+                if(choiceReason.Contains("eats healthy")) outcome.Factor1=MealFactor.Health;
+                if(choiceReason.Contains("likes it"))
+                {if(outcome.Factor1==MealFactor.None) outcome.Factor1=MealFactor.Taste;else outcome.Factor2=MealFactor.Taste;}
                 if(choiceReason.Contains("values quality"))
                 {if(outcome.Factor1==MealFactor.None) outcome.Factor1=MealFactor.Quality;else outcome.Factor2=MealFactor.Quality;}
             }

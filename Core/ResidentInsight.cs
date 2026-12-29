@@ -416,7 +416,8 @@ namespace PersistentCity.Core
             : outside == FoodOutsideOption.HomePreparation ? "chose to prepare food at home"
             : outside == FoodOutsideOption.PackedMeal ? "chose a packed meal" : "chose food from home instead of buying";
 
-        private static string FactorWords(MealOutcomeRecord outcome) => (outcome.Factor1==MealFactor.Taste ? "; likes it" : "")
+        private static string FactorWords(MealOutcomeRecord outcome) => (outcome.Factor1==MealFactor.Health ? "; eats healthy" : "")
+            +(outcome.Factor1==MealFactor.Taste || outcome.Factor2==MealFactor.Taste ? "; likes it" : "")
             +(outcome.Factor1==MealFactor.Quality || outcome.Factor2==MealFactor.Quality ? "; values quality" : "");
 
         public static string ReasonWords(MealReasonCode reason)
