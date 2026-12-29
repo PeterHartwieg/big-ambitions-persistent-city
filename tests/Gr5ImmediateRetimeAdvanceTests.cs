@@ -14,7 +14,7 @@ public sealed class Gr5ImmediateRetimeAdvanceTests
     public Gr5ImmediateRetimeAdvanceTests(ITestOutputHelper output) { this.output = output; }
 
     private const double Day = 2 * 1440, Start = Day + 15.5 * 60;
-    private const string Reference = "B6B9F8D0308F7634A6D924E62168A437C58EA9974574343176FFB98A810A24E1";
+    private const string Reference = "B5E2259C2FB30CDB310BCCB428D50B7085A5B1AF0DD99FFC44AADBCB04471D06";
 
     internal static void Run(CitySimulator city, Gr5AdvanceAllocationTests.Planner planner, double from, double to, double rate,
         Gr5AdvanceAllocationTests.Window? window, Action<GcAllocationSegment>? commit = null, Gr5AdvanceAllocationTests.Market? market = null)

@@ -237,13 +237,13 @@ namespace PersistentCity.Core
 
         public const double ScheduledVisitMinutes = 45;
 
-        public static PlanItem? ScheduleVisit(CitizenState person, int day, NeedPlanning planning, Place home, PlaceKind kind, IReadOnlyList<PlanItem> planned)
+        public static PlanItem? ScheduleVisit(CitizenState person, int day, NeedPlanning planning, Place home, PlaceKind kind, IReadOnlyList<PlanItem> planned, int seed)
         {
             if (person.Needs == null || planning == null || home == null) return null;
             bool anyDue = false;
             foreach (var need in person.Needs.Needs) if (Due(need, day)) { anyDue = true; break; }
             if (!anyDue) return null;
-            for (double start = day * 1440.0 + 600; start <= day * 1440.0 + 1200; start += 30)
+            for (double start = day * 1440.0 + 600 + DayPlanner.OwnMinutes(person, seed, day); start <= day * 1440.0 + 1200; start += 30)
             {
                 double ends = start + ScheduledVisitMinutes;
                 bool clear = true;

@@ -47,7 +47,7 @@ namespace PersistentCity.Core
             bool weekend = DayPlanner.Weekend(day);
             uint draw = StableRandom.Finish(StableRandom.AppendDecimal(StableRandom.Append(StableRandom.Append(StableRandom.Begin(citySeed), household.HomeId), ":outing:"), day));
             if (draw % 100 >= (uint)(weekend ? WeekendPercent : EveningPercent)) return null;
-            double start = day * 1440.0 + (weekend ? WeekendStartMinute : EveningStartMinute);
+            double start = day * 1440.0 + (weekend ? WeekendStartMinute : EveningStartMinute) + draw / 100 % DayPlanner.OwnMinuteSpread;
             double latest = start + GraceMinutes, ends = start + (weekend ? WeekendMinutes : EveningMinutes);
             string key = household.HomeId + ":outing-venue:" + day.ToString(CultureInfo.InvariantCulture);
             string venue = DestinationChoice.Choose(catalogue, home, PlaceKind.Leisure, key, citySeed,

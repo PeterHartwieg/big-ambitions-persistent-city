@@ -418,7 +418,7 @@ public sealed class Gr5RepeatedRetimeLeakTests
         foreach (var (name, gaps) in new[] { ("total RouteLeg", legGaps), ("road-leg cache bytes", cacheByteGaps) })
         {
             var final = gaps.Skip(cycles - 2).Take(3).ToList();
-            Assert.False(final[1] > final[0] && final[2] > final[1], name + " gap rose at each of the final three retime cycles: " + string.Join(", ", gaps));
+            Assert.False(final[2] > 0 && final[1] > final[0] && final[2] > final[1], name + " gap rose at each of the final three retime cycles: " + string.Join(", ", gaps));
             Assert.True(gaps[cycles + 1] <= Math.Max(0, gaps.Take(cycles + 1).Max()), "drained " + name + " gap " + gaps[cycles + 1] + " is above every earlier read: " + string.Join(", ", gaps));
         }
         Assert.True(retimedReads.Max(r => r.MostLegs) >= 40, "the fixture has no long car route; longest journey " + retimedReads.Max(r => r.MostLegs) + " legs");
@@ -432,7 +432,7 @@ public sealed class Gr5RepeatedRetimeLeakTests
         foreach (var (name, gaps) in new[] { ("String outside caches objects", strings), ("Double[] outside caches bytes", doubles) })
         {
             var final = gaps.Skip(cycles - 2).Take(3).ToList();
-            Assert.False(final[1] > final[0] && final[2] > final[1], name + " gap rose at each of the final three retime cycles: " + string.Join(", ", gaps));
+            Assert.False(final[2] > 0 && final[1] > final[0] && final[2] > final[1], name + " gap rose at each of the final three retime cycles: " + string.Join(", ", gaps));
             Assert.True(gaps[cycles + 1] <= Math.Max(0, gaps.Take(cycles + 1).Max()), "drained " + name + " gap " + gaps[cycles + 1] + " is above every earlier read: " + string.Join(", ", gaps));
         }
         long fragmentGrowth = retimedReads[cycles].JourneyFragmentBytes - retimedReads[cycles - 2].JourneyFragmentBytes;

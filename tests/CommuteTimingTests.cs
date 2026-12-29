@@ -250,6 +250,20 @@ public sealed class CommuteTimingTests
     }
 
     [Fact]
+    public void PeopleWithTheSameShiftLeaveWorkOverHalfAnHour()
+    {
+        var place = new Place { Id = "work", Name = "Work", Kind = PlaceKind.Work, Capacity = 60, Position = new Position(100, 0, 0), OpenMinute = 540, CloseMinute = 1020 };
+        var state = Population.Create(Enumerable.Range(0, 60).Select(i => new CitizenIdentity { Id = "worker" + i, Name = "Worker " + i, Age = 35, Persona = Persona.Commuter }),
+            new[] { new Place { Id = "home", Name = "Home", Kind = PlaceKind.Home, Capacity = 60 }, place }, "leaving", "0.40.4", 7, 1440);
+        var planner = new NativePacePlanner { Minutes = 10 }; var engine = new CitySimulator(state, planner);
+        engine.AdvanceTo(2 * 1440);
+        var left = planner.Queries.Where(query => query.From == "work").Select(query => query.At - 1440).ToArray();
+        Assert.Equal(60, left.Length);
+        Assert.All(left, at => Assert.InRange(at, 1020, 1020 + DayPlanner.OwnMinuteSpread - 1));
+        Assert.True(left.GroupBy(at => at).Max(group => group.Count()) <= 12, "too many leave at once");
+    }
+
+    [Fact]
     public void RepeatedShiftsReuseMeasuredDurationAndQueryOnlyAtActualDeparture()
     {
         var state = City(); var person = state.Citizens[0];
@@ -263,7 +277,7 @@ public sealed class CommuteTimingTests
             engine.AdvanceTo(shift.StartsAt - 120);
             Assert.Equal(callsBeforeDeparture + 1, planner.Queries.Count(query => query.From == "home"));
             Assert.Equal(shift.StartsAt - 120, person.DepartureMinute);
-            engine.AdvanceTo(shift.EndsAt + 120);
+            engine.AdvanceTo(shift.EndsAt + DayPlanner.OwnMinuteSpread + 120);
         }
         var outbound = planner.Queries.Where(query => query.From == "home").ToArray();
         Assert.Equal(6, outbound.Length);

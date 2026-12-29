@@ -23,9 +23,9 @@ public sealed class Gr5CensusCacheTests
         var city = new CitySimulator(state, new Gr5AdvanceSegmentMeasure.Straight());
         city.AttachFoodMarket(new VisitorRoutineTests.Market { Shops = F5gPopulationFillTests.Shops(state) });
         city.AttachOptionalStops(new Gr5AllocationMeasure.StopSpots(), OptionalStopPolicy.ApprovedChoicePercentage);
-        city.AdvanceTo(Math.Floor(state.Minute / 1440) * 1440 + 1440 + 15.5 * 60, int.MaxValue);
+        city.AdvanceTo(Math.Floor(state.Minute / 1440) * 1440 + 1440 + 17.25 * 60, int.MaxValue);
         var journeys = PersonTable.Schedules(state).Where(p => p.Journey != null).Select(p => p.Journey!).ToList();
-        Assert.True(journeys.Count >= 8, "travellers at 15:30: " + journeys.Count);
+        Assert.True(journeys.Count >= 8, "travellers at 17:15: " + journeys.Count);
         int cached = journeys.Count - 1;
         var cache = new Dictionary<int, Route>();
         int exclusive = 0;

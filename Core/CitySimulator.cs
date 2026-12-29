@@ -882,6 +882,17 @@ namespace PersistentCity.Core
             return StepAfterEmployment(s);
         }
 
+        private double? LeavesWorkAt(CitizenState person, double now)
+        {
+            double end = person.ActivityUntilMinute;
+            if (now < end || person.Phase != CitizenPhase.AtPlace || person.MealOuting != null || person.PlaceId != person.DayPlaceId
+                || (person.Activity != Activity.Work && person.Activity != Activity.Study)) return null;
+            var shift = DailyRoutine.WorkOnDay(person, State.Seed, Math.Max(0, end - 480), places);
+            if (!shift.HasValue || shift.Value.EndsAt != end) return null;
+            double leaves = end + DayPlanner.LeavingMinutes(person, State.Seed, (int)Math.Floor(shift.Value.StartsAt / 1440));
+            return now < leaves ? leaves : (double?)null;
+        }
+
         private bool StepAfterEmployment(EventSteps s)
         {
             var person = s.Person; double now = s.Now;
@@ -889,6 +900,11 @@ namespace PersistentCity.Core
             if (s.Arrived && person.Activity == Activity.Home && now < person.ActivityUntilMinute)
             {
                 person.NextEventMinute = HomeEvent(person, person.ActivityUntilMinute, now);
+                return false;
+            }
+            if (LeavesWorkAt(person, now) is { } leaves)
+            {
+                person.NextEventMinute = leaves;
                 return false;
             }
             if (person.CommutePreparation.PlaceId != person.DayPlaceId)

@@ -57,12 +57,13 @@ namespace PersistentCity.Core
             if (wants.Count == 0 || !wants[0].Due) return null;
             bool tourist = CitySpending.Tourist(person);
             places.TryGetValue(person.DayPlaceId, out var job);
-            double homeAgain = work.HasValue && job != null ? work.Value.EndsAt + market.TravelMinutes(person, job.Position, home.Position) : 0;
+            double leavesWork = work.HasValue ? work.Value.EndsAt + DayPlanner.LeavingMinutes(person, seed, day) : 0;
+            double homeAgain = work.HasValue && job != null ? leavesWork + market.TravelMinutes(person, job.Position, home.Position) : 0;
             var fromHome = new Dictionary<string, double>(StringComparer.Ordinal);
             var fromWork = new Dictionary<string, double>(StringComparer.Ordinal);
-            foreach (double start in Starts(person, day, seed, kind, routineFrom, work, tourist, wants[0].Profile))
+            foreach (double start in Starts(person, day, seed, kind, routineFrom, work, tourist, wants[0].Profile, leavesWork))
             {
-                bool afterWork = work.HasValue && job != null && start == work.Value.EndsAt;
+                bool afterWork = work.HasValue && job != null && start == leavesWork;
                 if (work.HasValue && !afterWork && start >= work.Value.StartsAt && start < homeAgain) continue;
                 var anchor = afterWork ? job! : home;
                 var travel = afterWork ? fromWork : fromHome;
@@ -120,16 +121,17 @@ namespace PersistentCity.Core
             ? new PlanItem(PlanItemKind.Leisure, Activity.Leisure, view.Place.Id, start, ends, ends, PlanPriority.Optional)
             : new PlanItem(PlanItemKind.Need, Activity.Shop, view.Place.Id, start, ends, ends, PlanPriority.Optional);
 
-        private static IEnumerable<double> Starts(CitizenState person, int day, int seed, PlaceKind kind, double routineFrom, WorkWindow? work, bool tourist, ShoppingProfile first)
+        private static IEnumerable<double> Starts(CitizenState person, int day, int seed, PlaceKind kind, double routineFrom, WorkWindow? work, bool tourist, ShoppingProfile first, double leavesWork)
         {
             double midnight = day * 1440.0;
+            int own = DayPlanner.OwnMinutes(person, seed, day);
             if (first.Show) yield return midnight + ShoppingRules.ShowStart(first, person.Identity.Id, day, seed);
-            if (work.HasValue) yield return work.Value.EndsAt;
+            if (work.HasValue) yield return leavesWork;
             if (tourist && kind == PlaceKind.Shop) yield return midnight + 660 + Math.Floor(ShoppingRules.Uniform(seed, person.Identity.Id, "start", "tourist", day) * 300);
             else if (routineFrom > 0) yield return routineFrom;
             if (kind == PlaceKind.Leisure)
-                foreach (int evening in new[] { 1140, 1200, 1080, 1260, 1320 }) yield return midnight + evening;
-            for (double start = midnight + 600; start <= midnight + 1200; start += 30) yield return start;
+                foreach (int evening in new[] { 1140, 1200, 1080, 1260, 1320 }) yield return midnight + evening + own;
+            for (double start = midnight + 600 + own; start <= midnight + 1200; start += 30) yield return start;
         }
 
         private static bool Clear(IReadOnlyList<PlanItem> planned, double start, double ends)
