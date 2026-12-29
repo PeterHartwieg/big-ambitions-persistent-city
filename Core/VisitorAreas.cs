@@ -38,7 +38,7 @@ namespace PersistentCity.Core
             new VisitorArea("ba:neighborhood_thehamptons", 0, 150),
         });
 
-        public VisitorAreas(IEnumerable<VisitorArea> areas, int weekendPercent = 150, int maximumPercent = 150, int reactionDays = 14)
+        public VisitorAreas(IEnumerable<VisitorArea> areas, int weekendPercent = 125, int maximumPercent = 150, int reactionDays = 14)
         {
             if (areas == null) throw new ArgumentNullException(nameof(areas));
             if (weekendPercent < 50 || weekendPercent > 300) throw new ArgumentOutOfRangeException(nameof(weekendPercent));

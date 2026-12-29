@@ -357,13 +357,13 @@ namespace PersistentCity.Core
             var result = new RoutineDay { ShopVenue = person.ShopId, LeisureVenue = person.LeisureId };
             int shift = keys.HourShift;
             result.Work = WorkOn(person, day, shift, places);
-            bool weekend = person.IsVisitor ? Weekend(day) : DayOff(person, day, places);
             bool dayVisit = person.Visitor?.Stay.Pattern == VisitorPattern.DayVisit;
-            if (person.IsVisitor && !VisitorSchedules.PresentOn(person, keys, day, dayVisit ? VisitorPattern.DayVisit : VisitorPattern.Commuter)) return result;
+            bool leisurely = dayVisit ? RoutineKeys.Draw(keys.LeisureDay, day) % 2 == 0 : DayOff(person, day, places);
+            if (person.IsVisitor && (dayVisit ? !VisitorSchedules.PresentOn(person, keys, day) : leisurely)) return result;
             result.Present = true;
             double midnight = day * 1440.0;
             bool late = person.Identity.Persona == Persona.NightOwl;
-            double shopFrom = midnight + (late ? 1230 : weekend ? 660 : 1050) + shift;
+            double shopFrom = midnight + (late ? 1230 : leisurely ? 660 : 1050) + shift;
             double shopUntil = Math.Min(MaxMinute, shopFrom + 45);
             if (person.ShopId.Length > 0 && shopUntil > shopFrom
                 && (dayVisit || person.Identity.Persona == Persona.Foodie || RoutineKeys.Draw(keys.ShopDay, day) % 3 != 0))
@@ -371,10 +371,10 @@ namespace PersistentCity.Core
                 double until = quiet.OptionalEndsAt(shopFrom, shopUntil);
                 if (until > shopFrom) { result.ShopFrom = shopFrom; result.ShopUntil = until; }
             }
-            double leisureFrom = midnight + (late ? 1320 : weekend ? 840 : 1140) + shift;
-            double leisureUntil = Math.Min(MaxMinute, leisureFrom + (weekend ? 120 : 75));
+            double leisureFrom = midnight + (late ? 1320 : leisurely ? 840 : 1140) + shift;
+            double leisureUntil = Math.Min(MaxMinute, leisureFrom + (leisurely ? 120 : 75));
             if (person.LeisureId.Length > 0 && leisureUntil > leisureFrom
-                && (dayVisit || weekend || person.Identity.Persona == Persona.Sporty || late || RoutineKeys.Draw(keys.LeisureDay, day) % 2 == 0))
+                && (dayVisit || leisurely || person.Identity.Persona == Persona.Sporty || late || RoutineKeys.Draw(keys.LeisureDay, day) % 2 == 0))
             {
                 double until = quiet.OptionalEndsAt(leisureFrom, leisureUntil);
                 if (until > leisureFrom) { result.LeisureFrom = leisureFrom; result.LeisureUntil = until; }
@@ -389,7 +389,8 @@ namespace PersistentCity.Core
         public static int DaysOff(CitizenState person, IReadOnlyDictionary<string, Place>? places) => DaysOff(person, Workplace(person, places));
 
         private static int DaysOff(CitizenState person, Place? workplace)
-            => person.IsVisitor || workplace == null || workplace.BusinessType.Length == 0 ? DefaultDaysOff
+            => person.IsVisitor && person.DayPlaceId.Length == 0 ? WorkSchedules.AnyDaysOff(person.Identity.Id ?? "")
+                : workplace == null || workplace.BusinessType.Length == 0 ? DefaultDaysOff
                 : WorkSchedules.DaysOffFor(workplace, person.Identity.Id ?? "");
 
         private static Place? Workplace(CitizenState person, IReadOnlyDictionary<string, Place>? places)
@@ -478,12 +479,25 @@ namespace PersistentCity.Core
         internal static int DaysOffFor(Place workplace, string personId)
         {
             int open = OpenWeekdays(workplace);
-            return (open & DayPlanner.DefaultDaysOff) == 0 ? DayPlanner.DefaultDaysOff : DaysOff(workplace, open, DaysOffDraw(personId));
+            return DaysOff(workplace, open, DaysOffDraw(personId));
+        }
+
+        internal static int AnyDaysOff(string personId) => Blocks[DaysOffDraw(personId) % (uint)Blocks.Length];
+
+        private const int MondayToFriday = 0b0011111, SaturdayAndSunday = 0b1100000;
+        private static readonly int[] OfficeDaysOffPercent = { 29, 3, 5, 13, 50 };
+
+        private static int OfficeDaysOff(uint draw)
+        {
+            int at = (int)(draw % 100), day = 0;
+            while (at >= OfficeDaysOffPercent[day]) at -= OfficeDaysOffPercent[day++];
+            return SaturdayAndSunday | 1 << day;
         }
 
         private static int DaysOff(Place workplace, int open, uint draw)
         {
             if ((open & DayPlanner.DefaultDaysOff) == 0) return DayPlanner.DefaultDaysOff;
+            if (open == MondayToFriday) return OfficeDaysOff(draw);
             int best = int.MaxValue, count = 0;
             for (int start = 0; start < 7; start++)
             {

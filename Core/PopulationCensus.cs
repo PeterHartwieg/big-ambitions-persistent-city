@@ -59,7 +59,6 @@ namespace PersistentCity.Core
         public const int CommuterWorkFillPercent = 80;
         public const int DayVisitorSharePercent = 15;
         public const int DayVisitProbabilityPercent = 25;
-        private static readonly int[] CommuterDays = { 10000, 10000, 10000, 10000, 0, 0, 0 };
         private static readonly int[] DayVisitDays = { 1375, 1375, 1375, 1375, 4000, 4000, 4000 };
 
         public static readonly IReadOnlyList<VisitorGroup> Groups = new[]
@@ -72,10 +71,10 @@ namespace PersistentCity.Core
                 ("ba:businesstype_electronicsstore", 1.5), ("ba:businesstype_florist", 1.5))
         };
 
-        public static int BasisPoints(VisitorPattern kind, int weekday)
+        public static int DayVisitBasisPoints(int weekday)
         {
             if (weekday < 0 || weekday > 6) throw new ArgumentOutOfRangeException(nameof(weekday));
-            return kind == VisitorPattern.DayVisit ? DayVisitDays[weekday] : CommuterDays[weekday];
+            return DayVisitDays[weekday];
         }
 
         public static VisitorGroup GroupOf(string visitorId, int seed)

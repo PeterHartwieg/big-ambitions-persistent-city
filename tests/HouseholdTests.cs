@@ -265,6 +265,32 @@ public sealed class HouseholdTests
     }
 
     [Fact]
+    public void CommutersWorkFourDaysAWeekWhenTheirWorkplaceIsOpen()
+    {
+        Place Work(int days) => new Place { Id = "work", Kind = PlaceKind.Work, BusinessType = "ba:businesstype_giftshop",
+            WeeklyHours = Enumerable.Range(0, days).Select(d => new OpeningWindow { Day = d, FromMinute = 480, ToMinute = 1200 }).ToList() };
+        int[] Workers(Place? work)
+        {
+            var places = work == null ? new Dictionary<string, Place>() : new Dictionary<string, Place> { [work.Id] = work };
+            var counts = new int[7];
+            for (int n = 0; n < 1000; n++)
+            {
+                var person = new VisitorRoutine { Identity = new CitizenIdentity { Id = PersonIds.Visitor(n + 1), Persona = Persona.Commuter, Age = 30 }, DayPlaceId = work?.Id ?? "" };
+                VisitorSchedules.Link(new VisitorPerson { Id = person.Identity.Id }, person);
+                int mask = DayPlanner.DaysOff(person, places);
+                Assert.Equal(4, Enumerable.Range(0, 7).Count(d => (mask >> d & 1) == 0));
+                for (int d = 0; d < 7; d++) if ((mask >> d & 1) == 0) counts[d]++;
+            }
+            return counts;
+        }
+        var office = Workers(Work(5));
+        Assert.InRange(office[4] / office.Take(4).Average(), .5, .65);
+        Assert.True(office[0] < office[1] && office[5] == 0 && office[6] == 0);
+        foreach (var shop in new[] { Workers(Work(7)), Workers(null) })
+            Assert.All(shop, count => Assert.InRange(count, 500, 640));
+    }
+
+    [Fact]
     public void OnTheEveningBeforeADayOffSomeResidentsGoOutLateToANightlifeVenue()
     {
         var (state, _) = WorkplaceCapacityTests.Fresh(3, 5150);
