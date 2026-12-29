@@ -76,7 +76,7 @@ namespace PersistentCity.Core
                     : choice.Reason == "Service unavailable" || choice.Reason.Contains("queue") || choice.Reason.Contains("Service and return") ? 2 : -1;
                 if (cause >= 0 && !choice.ScoreCents.HasValue)
                 {
-                    int cell = (int)period * 4 + cause;
+                    int cell = (int)MealRhythm.Period(period) * 4 + cause;
                     if (row.PeriodCauses.Counts[cell] < MealPeriodCauses.MaximumCount) row.PeriodCauses.Counts[cell]++;
                     if (cause == 1) row.StockoutObserved = true;
                 }
@@ -117,11 +117,11 @@ namespace PersistentCity.Core
             row.Purchases++; row.Revenue += revenue;
             if (meal.ExistingStop) row.ExistingStopPurchases++;
             row.PurchaseHours[(int)(meal.ServiceAt % 1440 / 60)]++;
-            row.PurchaseMeals[(int)meal.Kind]++;
+            row.PurchaseMeals[(int)MealRhythm.Period(meal.Kind)]++;
             var product = row.ProductSales.FirstOrDefault(p => p.ProductId == productId);
             if (product == null) { product = new FoodProductSales { ProductId = productId }; row.ProductSales.Add(product); }
             product.Purchases++; product.Revenue += revenue;
-            product.PurchaseMeals[(int)meal.Kind]++;
+            product.PurchaseMeals[(int)MealRhythm.Period(meal.Kind)]++;
             var group = row.BuyerDistricts.FirstOrDefault(d => d.DistrictId == district);
             if (group == null) { group = new FoodBuyerDistrict { DistrictId = district }; row.BuyerDistricts.Add(group); }
             group.Purchases++;

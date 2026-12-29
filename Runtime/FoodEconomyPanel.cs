@@ -233,7 +233,7 @@ namespace PersistentCity.Runtime
                 + NativeCityClock.WithheldMinutes.ToString("F1", CultureInfo.InvariantCulture) + ". Holds and boundary caps extend wall time; they are not repaid by speeding up.");
             string detail = AccountingDetailLine(fresh: false);
             if (detail.Length > 0) text.AppendLine(detail);
-            if (food.MealRhythmVersion != 0) text.AppendLine("Breakfast, lunch and dinner follow each resident's waking hours and preferences. All meals share one wallet; eating at home remains an option.");
+            if (food.MealRhythmVersion != 0) text.AppendLine("Breakfast, lunch and dinner follow each resident's waking hours and preferences. On some days people also go out for a morning coffee or an afternoon break. All meals share one wallet; eating at home remains an option.");
             text.AppendLine(PopulationWords.Lines(city.VisitorCount, city.PortalCount));
             text.AppendLine("Workplaces and travel patterns shape nearby demand.");
             string rain = simulation.Rain.Text();

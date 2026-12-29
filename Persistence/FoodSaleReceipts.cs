@@ -144,7 +144,7 @@ namespace PersistentCity.Persistence
             day = 0;
             var parts = key.Substring(Prefix.Length).Split(':');
             if ((parts.Length != 3 && parts.Length != 4) || parts[0] != "food" || !CanonicalText(parts[1])) return false;
-            if (parts.Length == 4 && parts[2] != "breakfast" && parts[2] != "lunch" && parts[2] != "dinner") return false;
+            if (parts.Length == 4 && parts[2] != "breakfast" && parts[2] != "lunch" && parts[2] != "dinner" && parts[2] != "coffee" && parts[2] != "break") return false;
             string value = parts[parts.Length - 1];
             return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out day)
                 && day.ToString(CultureInfo.InvariantCulture) == value;

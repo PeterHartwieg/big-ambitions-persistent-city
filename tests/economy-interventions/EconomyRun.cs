@@ -284,7 +284,7 @@ public static class EconomyRun
             if (today.Day != day) continue;
             foreach (var o in today.Meals)
             {
-                metrics.Resolved++; metrics.OutcomeMeals[MealOutcomes.Index(o.Kind)]++;
+                metrics.Resolved++; metrics.OutcomeMeals[MealOutcomes.Index(MealRhythm.Period(o.Kind)) switch { 0 => 0, 2 => 1, _ => 2 }]++;
                 if (o.Status == MealOutcomeStatus.Bought) { if (o.TargetKind == FoodAlternativeKind.Rival) { metrics.RivalMeals++; metrics.RivalHours[o.CheckoutAt % 1440 / 60]++; } else
                     {
                         metrics.OwnMeals++;

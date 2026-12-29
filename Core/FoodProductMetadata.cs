@@ -19,7 +19,7 @@ namespace PersistentCity.Core
         public int BreakfastFitCents { get; }
         public int LunchFitCents { get; }
         public int DinnerFitCents { get; }
-        public int Penalty(MealKind meal) => meal == MealKind.Legacy ? 0 : meal == MealKind.Breakfast ? BreakfastFitCents
+        public int Penalty(MealKind meal) => meal == MealKind.Legacy || CoffeeRuns.Is(meal) ? 0 : meal == MealKind.Breakfast ? BreakfastFitCents
             : meal == MealKind.Lunch ? LunchFitCents : meal == MealKind.Dinner ? DinnerFitCents : throw new ArgumentOutOfRangeException(nameof(meal));
     }
     public readonly struct FoodProductMetadataOverride

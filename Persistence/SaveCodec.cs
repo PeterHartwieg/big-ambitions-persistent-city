@@ -42,7 +42,7 @@ namespace PersistentCity.Persistence
         public const int MaxOpeningWindows = 64;
         public const int MaxTrafficLinks = 250000;
         public const int MaxTrafficLinkCapacity = 1024;
-        public const int MaxMealOutcomes = 3;
+        public const int MaxMealOutcomes = MealRhythm.KindsPerDay;
         public const int MaxMealOutcomeWire = 600;
         private const double MaxMinute = 1000000000;
         private const double MaxCoordinate = 10000000;
@@ -390,7 +390,7 @@ namespace PersistentCity.Persistence
                 int count = 0;
                 while (reader.Read() && reader.TokenType != JsonToken.EndArray)
                 {
-                    Require(++count <= 3, "Surplus rollup slot.");
+                    Require(++count <= MaxMealOutcomes, "Surplus rollup slot.");
                     CheckShape(reader, typeof(MealOutcomeRecord), resolver, ref records, text, fieldNames);
                 }
                 Require(reader.TokenType == JsonToken.EndArray, "Incomplete rollup.");
@@ -1241,21 +1241,21 @@ namespace PersistentCity.Persistence
             if (today == null) return 1;
             bool legacy = food.MealRhythmVersion == 0;
             Require(today.Day >= 0 && today.Day <= currentDay && today.Day <= meal.Day, "Invalid current-day meal outcomes.");
-            Require(today.Unrecorded >= 0 && today.Unrecorded <= (legacy ? 1 : 3), "Invalid unrecorded meal count.");
+            Require(today.Unrecorded >= 0 && today.Unrecorded <= (legacy ? 1 : MaxMealOutcomes), "Invalid unrecorded meal count.");
             Require(today.Meals != null && today.Meals.Count <= (legacy ? 1 : MaxMealOutcomes), "Oversized current-day meal outcomes.");
-            var previous = (MealKind)(-1);
+            int previous = -1;
             foreach (var record in today.Meals!)
             {
                 Require(record != null, "Null meal outcome.");
                 RivalWire21.ValidateOutcome(record!);
-                Dense((int)record!.Kind, (int)MealKind.Dinner, "Meal outcome kind"); Dense((int)record.Status, (int)MealOutcomeStatus.Unconfirmed, "Meal outcome status");
+                Dense((int)record!.Kind, (int)MealKind.Break, "Meal outcome kind"); Dense((int)record.Status, (int)MealOutcomeStatus.Unconfirmed, "Meal outcome status");
                 Dense((int)record.Reason, (int)MealReasonCode.FundsUnavailable, "Meal outcome reason");
                 Dense((int)record.Outside, (int)FoodOutsideOption.FundedHouseholdFood, "Meal outcome alternative");
                 Dense((int)record.Factor1, (int)MealFactor.Household, "Meal outcome factor"); Dense((int)record.Factor2, (int)MealFactor.Household, "Meal outcome factor");
                 Require(record.ProductId.IndexOf('|') < 0, "Meal outcome product cannot contain '|'.");
                 Require(legacy ? record.Kind == MealKind.Legacy : record.Kind != MealKind.Legacy, "Meal outcome kind differs from rhythm policy.");
-                Require(record.Kind > previous, "Duplicate or unordered meal outcomes.");
-                previous = record.Kind;
+                Require(MealRhythm.Order(record.Kind) > previous, "Duplicate or unordered meal outcomes.");
+                previous = MealRhythm.Order(record.Kind);
                 Require(MealOutcomes.Index(record.Kind) >= today.Unrecorded, "Outcome recorded for a meal marked unrecorded.");
                 Require(record.Factor2 == MealFactor.None || record.Factor1 != MealFactor.None && record.Factor1 != record.Factor2, "Invalid meal outcome factors.");
                 Text(record.PlaceId, "Meal outcome shop", IdentityBound(record.PlaceId, 256), true); Text(record.ProductId, "Meal outcome product", 256, true);

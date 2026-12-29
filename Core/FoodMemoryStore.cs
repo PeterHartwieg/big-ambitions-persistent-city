@@ -75,7 +75,7 @@ namespace PersistentCity.Core
         private static int Compare(ExperienceWatermark w, ResidentMeal meal)
         {
             int order = w.Day.CompareTo(meal.Day);
-            if (order == 0) order = ((int)w.Meal).CompareTo((int)meal.Kind);
+            if (order == 0) order = MealRhythm.Order(w.Meal).CompareTo(MealRhythm.Order(meal.Kind));
             return order == 0 ? w.Context.CompareTo(meal.ContextAttempts) : order;
         }
 

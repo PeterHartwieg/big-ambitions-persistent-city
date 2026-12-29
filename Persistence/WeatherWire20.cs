@@ -14,7 +14,7 @@ namespace PersistentCity.Persistence
             if(string.CompareOrdinal(wire,1,"-------",0,7)!=0)
             {
                 int day=MemoryWire.Number(wire,1,4),meal=MemoryWire.Number(wire,5,1),context=MemoryWire.Number(wire,6,1),stage=MemoryWire.Number(wire,7,1);
-                Require(day<=MemoryWire.MaximumDay && meal<=3 && context>=1 && context<=4 && stage>=1 && stage<=4,"Invalid schema-20 watermark.");
+                Require(day<=MemoryWire.MaximumDay && meal<=5 && context>=1 && context<=4 && stage>=1 && stage<=4,"Invalid schema-20 watermark.");
             }
             int previous=-1;
             for(int i=8;i<length;i+=10)

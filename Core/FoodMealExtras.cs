@@ -113,7 +113,7 @@ namespace PersistentCity.Core
                 {
                     var offer = menu[i];
                     if (Seen(seen, offer.ProductId) || offer.Price <= Money.Zero || offer.Units.HasValue && offer.Units.Value <= 0) continue;
-                    var band = Band(main.Price, offer.Price);
+                    var band = CoffeeRuns.Is(kind) && CoffeeRuns.GoWell(main.ProductId, offer.ProductId) ? FoodExtraBand.Cheaper : Band(main.Price, offer.Price);
                     double chance = Chance(band, offer.TasteBand);
                     if (chance <= 0 || Uniform(prefix, "like", offer.ProductId) >= chance) continue;
                     double weight = TasteRatios[Math.Max(0, Math.Min(ResidentTraits.MaximumBand, offer.TasteBand))];

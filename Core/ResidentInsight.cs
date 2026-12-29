@@ -168,7 +168,7 @@ namespace PersistentCity.Core
         }
 
         public static string KindName(MealKind kind) => kind == MealKind.Breakfast ? "Breakfast" : kind == MealKind.Lunch ? "Lunch"
-            : kind == MealKind.Dinner ? "Dinner" : "Meal";
+            : kind == MealKind.Dinner ? "Dinner" : kind == MealKind.Coffee ? "Morning coffee" : kind == MealKind.Break ? "Afternoon break" : "Meal";
 
         public static string Clock(double minute)
         {
@@ -371,7 +371,16 @@ namespace PersistentCity.Core
                 return meals;
             }
             foreach (var slot in meals) Fill(slot, meal, recorded, today, label, productName, now);
-            return meals;
+            var shown = new List<ResidentMealInsight>(meals);
+            for (var kind = MealKind.Coffee; kind <= MealKind.Break; kind++)
+            {
+                bool under = meal.Day == today && meal.Kind == kind && (meal.Status == MealStatus.Travelling || meal.Status == MealStatus.Serving);
+                if (!under && recorded?.Find(kind)?.Status != MealOutcomeStatus.Bought) continue;
+                var slot = new ResidentMealInsight { Kind = kind };
+                Fill(slot, meal, recorded, today, label, productName, now);
+                shown.Insert(kind == MealKind.Coffee ? 1 : shown.Count - 1, slot);
+            }
+            return shown;
         }
 
         private static void Fill(ResidentMealInsight slot, ResidentMeal meal, ResidentFoodToday? recorded, int today,
@@ -392,7 +401,7 @@ namespace PersistentCity.Core
             if (recorded != null && MealOutcomes.Index(slot.Kind) < recorded.Unrecorded)
             { slot.State = ResidentMealState.NotRecorded; slot.Text = "not recorded (before the upgrade)"; return; }
             if (current) { slot.State = State(meal.Status); slot.Text = Describe(meal, label, productName, now); return; }
-            if (meal.Today == null && (meal.Day > today || meal.Day == today && slot.Kind < meal.Kind))
+            if (meal.Today == null && (meal.Day > today || meal.Day == today && MealRhythm.Order(slot.Kind) < MealRhythm.Order(meal.Kind)))
             { slot.State = ResidentMealState.NotRecorded; slot.Text = "not recorded"; }
         }
 

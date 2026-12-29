@@ -78,16 +78,16 @@ public sealed partial class FoodCommerceTests
         ResidentMeal Meal(MealKind kind, MealStatus status, int mealDay = 3) => new ResidentMeal { ResidentId = "r", AnchorId = "r", Day = mealDay, Kind = kind,
             Status = status, PlaceId = "shop", ProductId = FoodProducts.Burger, DesiredAt = mealDay * 1440 + 720, ServiceAt = mealDay * 1440 + 740, Reason = "Native fake confirmed" };
         var paid = MealOutcomes.Upgrade(Meal(MealKind.Lunch, MealStatus.Paid), minute, legacyRhythm: false);
-        Assert.Equal(1, paid.Unrecorded);
+        Assert.Equal(2, paid.Unrecorded);
         var record = Assert.Single(paid.Meals);
         Assert.Equal((MealKind.Lunch, MealOutcomeStatus.Bought, MealReasonCode.Bought, "shop", FoodProducts.Burger, day * 1440 + 740),
             (record.Kind, record.Status, record.Reason, record.PlaceId, record.ProductId, record.CheckoutAt));
         var uncertain = MealOutcomes.Upgrade(Meal(MealKind.Dinner, MealStatus.Uncertain), minute, false);
-        Assert.Equal(2, uncertain.Unrecorded); Assert.Equal(MealOutcomeStatus.Unconfirmed, uncertain.Meals.Single().Status);
+        Assert.Equal(4, uncertain.Unrecorded); Assert.Equal(MealOutcomeStatus.Unconfirmed, uncertain.Meals.Single().Status);
         var pending = MealOutcomes.Upgrade(Meal(MealKind.Breakfast, MealStatus.Pending), minute, false);
         Assert.Equal(0, pending.Unrecorded); Assert.Empty(pending.Meals);
         var tomorrow = MealOutcomes.Upgrade(Meal(MealKind.Breakfast, MealStatus.Pending, day + 1), minute, false);
-        Assert.Equal((day, 3), (tomorrow.Day, tomorrow.Unrecorded));
+        Assert.Equal((day, MealRhythm.KindsPerDay), (tomorrow.Day, tomorrow.Unrecorded));
         var legacy = MealOutcomes.Upgrade(Meal(MealKind.Legacy, MealStatus.Declined), minute, legacyRhythm: true);
         Assert.Equal(0, legacy.Unrecorded); Assert.Equal(MealOutcomeStatus.ChoseAlternative, legacy.Meals.Single().Status);
         Assert.Equal(1, MealOutcomes.Upgrade(Meal(MealKind.Legacy, MealStatus.Pending, day + 1), minute, true).Unrecorded);
@@ -187,7 +187,7 @@ public sealed partial class FoodCommerceTests
         Assert.True(MealOutcomeRecord.TryParse(record.ToWire(), out parsed)); Assert.Equal("legacy|odd", parsed.PlaceId);
         foreach (string bad in new[] { "", "2|0|2|0|1|2|2163|2161|x", "02|0|2|0|1|2|2163|2161|x|y", "2|0|2|0|1|2|+2163|2161|x|y", "2|0|2|0|1|2|99999999999|2161|x|y", "2|0|2|0|1|2| 1|2161|x|y" })
             Assert.False(MealOutcomeRecord.TryParse(bad, out _), bad);
-        Assert.Equal(MealKind.Dinner, Enum.GetValues<MealKind>().Max());
+        Assert.Equal(MealKind.Break, Enum.GetValues<MealKind>().Max());
         Assert.Equal(MealOutcomeStatus.Unconfirmed, Enum.GetValues<MealOutcomeStatus>().Max());
         Assert.Equal(MealReasonCode.FundsUnavailable, Enum.GetValues<MealReasonCode>().Max());
         Assert.Equal(FoodOutsideOption.FundedHouseholdFood, Enum.GetValues<FoodOutsideOption>().Max());
