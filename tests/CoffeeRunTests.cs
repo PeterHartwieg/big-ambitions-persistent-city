@@ -41,6 +41,19 @@ public sealed class CoffeeRunTests
     }
 
     [Fact]
+    public void EveryCoffeeShopNearbyComesToMindEquallyOftenWhateverStandsBetweenThem()
+    {
+        var entries = Enumerable.Range(0, 12).Select(i => new FoodAwarenessCatalogue.Entry("b" + i.ToString("00"), "p" + i, new Position(i, 0, 0))).ToArray();
+        var catalogue = new FoodAwarenessCatalogue(entries);
+        var seen = new Dictionary<string, int> { ["b10"] = 0, ["b11"] = 0 };
+        for (int i = 0; i < 2000; i++)
+            foreach (var c in catalogue.Sample(7, "person" + i, 1, new Position(0, 0, 0), null, null, new FoodAwarenessSettings { DrawsPerAnchor = 1 }, _ => true,
+                wanted: e => e.BusinessId is "b10" or "b11").Union.Where(c => c.Eligible)) seen[c.BusinessId]++;
+        Assert.InRange(seen["b10"] / (double)(seen["b10"] + seen["b11"]), .46, .54);
+        Assert.True(seen["b10"] + seen["b11"] >= 2000);
+    }
+
+    [Fact]
     public void APastryGoesWithACoffeeOnACoffeeRun()
     {
         int With(MealKind kind) => Enumerable.Range(0, 1000).Sum(i => FoodMealExtras.Plan(7, "p" + i, 1, kind, "shop", new FoodTicketLine(Coffee, Money.FromCents(390)),
