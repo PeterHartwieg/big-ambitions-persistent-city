@@ -7,7 +7,7 @@ namespace PersistentCity.Core
     {
         public const string Households = "Residents who share a home form one household.";
         public const string Workplaces = "Residents and commuters take the seats at the city's workplaces. Residents without a workplace live on a pension or on support income.";
-        public const string Visitors = "Visitors live outside the city and arrive and leave by subway. Commuters come on weekdays, usually to work; day visitors come to shop and for leisure, mostly at weekends. Visitors are not shown on the street yet.";
+        public const string Visitors = "Visitors live outside the city and arrive and leave by subway. Commuters come on four days a week, usually to work, and on weekends too when their workplace is open; day visitors come to shop and for leisure, mostly at weekends. Visitors are not shown on the street yet.";
         public const string NoStation = "No visitors come to this city: it has no subway station to arrive through.";
         public const string Wallets = "Each person has their own wallet for food at home and prepared meals; residents also pay their bills from it.";
 

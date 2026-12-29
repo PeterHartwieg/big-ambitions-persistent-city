@@ -36,7 +36,9 @@ internal static class SyntheticCity
             places.Add(new Place { Id = "home:" + N(i), Name = "Home " + i, Kind = PlaceKind.Home, Capacity = 7, ResidentialAreaSquareMetres = 160, Position = Next() });
         for (int i = 0; i < spec.Workplaces; i++)
             places.Add(new Place { Id = "address:work:" + N(i) + ":work", Name = "Work " + i, Kind = PlaceKind.Work, Position = Next(),
-                Capacity = WorkplaceCapacityPolicy.Work(spec.WorkplaceSquareMetres, false), EvidenceSource = WorkplaceCapacityPolicy.Evidence });
+                Capacity = WorkplaceCapacityPolicy.Work(spec.WorkplaceSquareMetres, false), EvidenceSource = WorkplaceCapacityPolicy.Evidence,
+                BusinessType = i % 5 == 0 ? "ba:businesstype_webdevelopmentagency" : "ba:businesstype_giftshop",
+                WeeklyHours = Enumerable.Range(0, i % 5 == 0 ? 5 : 7).Select(d => new OpeningWindow { Day = d, FromMinute = 8 * 60, ToMinute = i % 5 == 0 ? 18 * 60 : 22 * 60 }).ToList() });
         for (int i = 0; i < spec.LeisurePlaces; i++)
             places.Add(new Place { Id = "leisure:" + N(i), Name = "Park " + i, Kind = PlaceKind.Leisure, Capacity = 64, Position = Next() });
         foreach (var shop in shops.Concat(rivals).OrderBy(s => s.BusinessId, StringComparer.Ordinal))

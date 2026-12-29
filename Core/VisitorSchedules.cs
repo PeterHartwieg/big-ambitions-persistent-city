@@ -202,11 +202,11 @@ namespace PersistentCity.Core
         }
 
         public static bool VisitsOn(CitizenState person, int seed, int day)
-            => PresentOn(person, RoutineKeys.For(person, seed), day, VisitorPattern.DayVisit);
+            => PresentOn(person, RoutineKeys.For(person, seed), day);
 
-        internal static bool PresentOn(CitizenState person, RoutineKeys keys, int day, VisitorPattern pattern)
-            => RoutineKeys.Draw(keys.VisitDay, day) % 10000 < (pattern == VisitorPattern.DayVisit && person.Visitor?.Crowd is { } crowd
-                ? crowd.BasisPoints(person.Visitor.CrowdArea, day) : VisitorTable.BasisPoints(pattern, DayPlanner.Weekday(day)));
+        internal static bool PresentOn(CitizenState person, RoutineKeys keys, int day)
+            => RoutineKeys.Draw(keys.VisitDay, day) % 10000 < (person.Visitor?.Crowd is { } crowd
+                ? crowd.BasisPoints(person.Visitor.CrowdArea, day) : VisitorTable.DayVisitBasisPoints(DayPlanner.Weekday(day)));
 
         public static TravelPreferences Preferences(string id, Persona persona, int seed) => new TravelPreferences
         {

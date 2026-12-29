@@ -99,6 +99,10 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - People first weigh eating out against eating at home, then pick a shop. More shops share the customers and add only a little to how often people eat out. When the places around them are expensive, people eat at home more often.
   - Customer service counts 2.5 times as much as before. In a made-up city, service of 20% costs a shop about a quarter of its revenue.
   - Competing restaurants, coffee shops and bakeries offer everything on their menu that counts as food, not only burgers, hot dogs and croissants. Other competitors still offer only those three.
+- **Weekends, 29 December 2026:** Friday to Sunday should trade almost like the rest of the week. Weekly street counts by the Garment District Alliance for October and November 2026 put Friday at about 95% of the Monday to Thursday average, Saturday at 85% and Sunday at 72%. Times Square is about 4% busier at weekends than on an average day.
+  - Commuters work four days a week, on days their workplace is open. Before, all of them came Monday to Thursday and none came from Friday to Sunday.
+  - Where an office opens Monday to Friday only, half of the staff work on Friday and Monday is the next quietest day. Placer.ai office visits for 2025 put Friday at about 57% of the Monday to Thursday average.
+  - There are 25% more tourists from Friday to Sunday, instead of 50%. This is an estimate that fits the Times Square count. Each day about half of the tourists go out by day and half in the evening, on weekdays as well.
   - The balance harness reports this as `MealsOutPerResidentWeek`.
 - **Food trips, 29 December 2026:** Peter: "we dont actually need people "on shift" for the full working time, lets balance around meal time on arrival instead of a break dictating how far they can go".
   - A trip counts if the person arrives at the shop during that meal's time. The way back may run up to 150 minutes past it.

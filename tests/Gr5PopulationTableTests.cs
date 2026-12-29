@@ -131,9 +131,9 @@ public sealed class Gr5PopulationTableTests
     {
         for (int day = 0; day < 7; day++)
         {
-            Assert.InRange(VisitorTable.BasisPoints(VisitorPattern.Commuter, day), 0, 10000);
+            Assert.InRange(VisitorTable.DayVisitBasisPoints(day), 0, 10000);
         }
-        Assert.Throws<ArgumentOutOfRangeException>(() => VisitorTable.BasisPoints(VisitorPattern.DayVisit, 7));
+        Assert.Throws<ArgumentOutOfRangeException>(() => VisitorTable.DayVisitBasisPoints(7));
         var counts = VisitorTable.Groups.ToDictionary(g => g.Id, _ => 0);
         for (int n = 1; n <= 20000; n++) counts[VisitorTable.GroupOf(PersonIds.Visitor(n), 7).Id]++;
         foreach (var group in VisitorTable.Groups) Assert.InRange(counts[group.Id], group.ShareBasisPoints * 2 - 400, group.ShareBasisPoints * 2 + 400);

@@ -22,6 +22,7 @@ namespace PersistentCity.Core
             private readonly RoutineKeys keys;
             private readonly double bed;
             private readonly double wake;
+            private readonly bool holiday;
             private bool hasFirst, hasSecond;
             private int firstDay, secondDay;
             private QuietWindow first, second;
@@ -37,6 +38,7 @@ namespace PersistentCity.Core
                 bool late = person.Identity.Persona == Persona.NightOwl;
                 bed = late ? 1430 : earlier ? 1290 : student ? 1350 : 1380;
                 wake = late ? 1980 : earlier ? 1830 : student ? 1860 : 1890;
+                holiday = person.Visitor?.Stay.Pattern == VisitorPattern.DayVisit;
                 hasFirst = hasSecond = false; firstDay = secondDay = 0;
                 first = second = default;
             }
@@ -47,7 +49,7 @@ namespace PersistentCity.Core
                 if (hasSecond && secondDay == day) return second;
                 int personal = keys.QuietPersonal;
                 int daily = (int)(RoutineKeys.Draw(keys.QuietDay, day) % 31) - 15;
-                bool weekendWake = WeekendWake(day);
+                bool weekendWake = holiday || WeekendWake(day);
                 double midnight = day * 1440.0;
                 var window = new QuietWindow(midnight + bed + personal + daily + (weekendWake ? 30 : 0),
                     midnight + wake + personal + daily + (weekendWake ? 60 : 0));
@@ -62,7 +64,7 @@ namespace PersistentCity.Core
                 for (int offset = -1; offset <= 0; offset++)
                 {
                     int quietDay = day + offset;
-                    bool weekendWake = WeekendWake(quietDay);
+                    bool weekendWake = holiday || WeekendWake(quietDay);
                     double midnight = quietDay * 1440.0;
                     double earliestBed = midnight + bed - 60 + (weekendWake ? 30 : 0);
                     double latestWake = midnight + wake + 60 + (weekendWake ? 60 : 0);

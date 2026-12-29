@@ -17,14 +17,14 @@ namespace PersistentCity.Runtime
     internal sealed partial class PrototypeSettings
     {
         public const int MaximumAreaVisitors = 5000;
-        private int touristWeekend = 150, touristMaximum = 150, touristReaction = 14, higherIncome = 100, commuterCity = 33, touristBudget = 150;
+        private int touristWeekend = 125, touristMaximum = 150, touristReaction = 14, higherIncome = 100, commuterCity = 33, touristBudget = 150;
         private Dictionary<string, VisitorAreaSetting> visitorAreas = VisitorAreasDefault();
 
         public bool VisitorAreasEnabled { get; set; } = true;
         [JsonConverter(typeof(VisitorAreasConverter))]
         public Dictionary<string, VisitorAreaSetting> VisitorAreas { get => visitorAreas; set => visitorAreas = value ?? VisitorAreasDefault(); }
         [JsonConverter(typeof(FoodMemoryIntegerConverter), 50, 300)]
-        public int TouristWeekendPercent { get => touristWeekend; set => touristWeekend = Within(value, 50, 300, 150); }
+        public int TouristWeekendPercent { get => touristWeekend; set => touristWeekend = Within(value, 50, 300, 125); }
         [JsonConverter(typeof(FoodMemoryIntegerConverter), 100, 200)]
         public int TouristMaximumPercent { get => touristMaximum; set => touristMaximum = Within(value, 100, 200, 150); }
         [JsonConverter(typeof(FoodMemoryIntegerConverter), 1, 90)]
