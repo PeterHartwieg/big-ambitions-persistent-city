@@ -33,6 +33,8 @@ public sealed class MenuFocusTests
         Assert.True(Total(Cuisine.None, 12, Restaurant) > Total(Cuisine.American, 12, Restaurant));
         Assert.True(Total(Cuisine.American, 12, Supermarket) > Total(Cuisine.None, 12, Restaurant));
         Assert.Equal(4, Total(Cuisine.American, 4, Restaurant));
+        Assert.Equal(1, Total(Cuisine.American, 1, Restaurant));
+        Assert.Equal(1, Total(Cuisine.None, 1, Restaurant));
     }
 
     [Fact]

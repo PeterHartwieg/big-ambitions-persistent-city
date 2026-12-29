@@ -89,7 +89,7 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - The code accepts up to 64 products per shop, a bound for save size only. `FoodMenuMaximumOffersPerShop` sets how many are used.
   - About 70% of people have a favourite kind of food: burgers and hot dogs, pizza, kebab, salad or bakery. They prefer shops where most main dishes are of that kind and accept a somewhat higher price there. The more other dishes a shop sells, the weaker this gets.
   - Drinks, sides, desserts and dishes from other mods do not weaken a focused menu.
-  - A longer menu attracts more people, but less with every dish. People without a favourite value a long menu most.
+  - A longer menu attracts more people, but beyond about four dishes every further one adds less. People without a favourite value a long menu most.
   - Supermarkets, fruit and vegetable stores and liquor stores keep the full benefit of a wide range.
 - **Food trips, 29 December 2026:** Peter: "we dont actually need people "on shift" for the full working time, lets balance around meal time on arrival instead of a break dictating how far they can go".
   - A trip counts if the person arrives at the shop during that meal's time. The way back may run up to 150 minutes past it.

@@ -7,7 +7,7 @@ namespace PersistentCity.Core
 
     public static class MenuFocus
     {
-        private const double FanPull=2, FanPriceRoom=.3, Unfocused=.25, TypicalMenu=4, MenuDamping=.5, CasualDamping=.35;
+        private const double FanPull=4, FanPriceRoom=.3, Unfocused=.25, TypicalMenu=4, MenuDamping=.5, CasualDamping=.35;
         private static readonly Dictionary<string,Cuisine> Cuisines=new Dictionary<string,Cuisine>(StringComparer.Ordinal)
         {
             [FoodProducts.Burger]=Cuisine.American,[FoodProducts.HotDog]=Cuisine.American,["foodtrucks:itemname_choppedcheese"]=Cuisine.American,
@@ -39,7 +39,7 @@ namespace PersistentCity.Core
             if(FoodChoicePolicy.IsGrocery(businessType)) return 1;
             double dishes=0;
             for(int i=0;i<menu.Count;i++) dishes+=servesMeals ? FoodChoicePolicy.Filling(menu[i].ProductId,meal) : 1;
-            return Math.Pow(TypicalMenu/Math.Max(1,dishes),favourite==Cuisine.None ? CasualDamping : MenuDamping);
+            return Math.Pow(TypicalMenu/Math.Max(TypicalMenu,dishes),favourite==Cuisine.None ? CasualDamping : MenuDamping);
         }
     }
 }
