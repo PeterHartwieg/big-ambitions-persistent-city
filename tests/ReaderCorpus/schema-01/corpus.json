@@ -6,7 +6,7 @@
   "fixtures": [
     {
       "file": "full.json",
-      "sha256": "ebb898e75b4e53978258618d89d0aa2795588262c2c7be2cab73a6abbf989047",
+      "sha256": "426b527c97e31d6d92120cf340deec00ad5d257d03ec61e9bd0ca2a5ff115b8c",
       "characters": 235559,
       "builder": "ChangeJournalTests.Fixture(5150) (3-shop fresh city after 2,000 minutes, journal and meal-period causes)",
       "recipe": "SaveCodec.Write(city) (fresh city in the single-pass writer, no migration)",

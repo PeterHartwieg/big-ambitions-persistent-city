@@ -392,7 +392,11 @@ namespace PersistentCity.Core
             }
             if (StepExcursion(meal, person)) { return; }
             if (person.IsVisitor && VisitorSchedules.Dormant(person) && !Active(meal) && meal.Status != MealStatus.Uncertain)
-            { SkipDormantMeals(meal, person, now); return; }
+            {
+                SkipDormantMeals(meal, person, now);
+                EatOnTheWay(meal, person);
+                return;
+            }
             if (Active(meal) && meal.TargetKind == FoodAlternativeKind.Player && market is IFoodStartupValidation startup
                 && startup.AwaitingValidation(meal.BusinessId))
             { meal.DueAt = Math.Max(meal.DueAt, now + 1); return; }
@@ -438,6 +442,7 @@ namespace PersistentCity.Core
                 if (now >= meal.ExpiresAt) Finish(meal, MealStatus.Missed, "No suitable stop in the meal window");
                 else if (meal.HostSlot > 0) DecideRepresented(meal, person);
                 else if (AtFoodStop(person)) DecideAtStop(meal, person);
+                else if (EatOnTheWay(meal, person)) { }
                 else if (person.Phase != CitizenPhase.AtPlace || person.MealOuting != null || person.Activity == Activity.Shop
                     || Math.Min(person.NextEventMinute, person.ActivityUntilMinute) - now < 25)
                     meal.DueAt = Math.Min(meal.ExpiresAt, Math.Max(now + 1, city.RoutineRetryMinute(person)));

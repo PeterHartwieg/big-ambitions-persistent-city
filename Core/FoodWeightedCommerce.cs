@@ -115,12 +115,16 @@ namespace PersistentCity.Core
             => (int)Math.Round(MealRhythm.QueueMinutes(meal.Kind,activity)*(.5+.25*Traits(meal,person).Band(ResidentTrait.QueuePatience)));
         private double WalkLimit(ResidentMeal meal,CitizenState person)
             => MealRhythm.ShortestWalkLimitMinutes+10*Traits(meal,person).Band(ResidentTrait.TravelWillingness);
-        private bool TryAfterThisStop(ResidentMeal meal,FoodDecisionState d,FoodRoutineStop stop)
+        private bool TryAgainLater(ResidentMeal meal,CitizenState person,FoodDecisionState d,FoodRoutineStop stop)
         {
-            if(meal.HostSlot>0 || d.Result!=FoodDecisionResult.NoFeasible || d.Reason!=MealReasonCode.NoLongerFits
-                || meal.ContextAttempts>=FoodChoicePolicy.MaximumContextsPerMeal || stop.DepartureAt+1>=meal.ExpiresAt) return false;
-            meal.DueAt=Math.Max(city.State.Minute,stop.DepartureAt)+1;
-            return true;
+            if(meal.HostSlot>0 || d.Result!=FoodDecisionResult.NoFeasible || meal.ContextAttempts>=FoodChoicePolicy.MaximumContextsPerMeal) return false;
+            if(!Onward(d))
+            {
+                if(d.Reason!=MealReasonCode.NoLongerFits || !(OnwardAt(meal,person,true) is double at)) return false;
+                meal.DueAt=at;return true;
+            }
+            if(stop.DepartureAt+1>=meal.ExpiresAt) return false;
+            meal.DueAt=Math.Max(city.State.Minute,stop.DepartureAt)+1;return true;
         }
         private bool QueueTooLongOnArrival(ResidentMeal meal,CitizenState person,double minutes)
             => minutes>0 && (meal.HostSlot>0 ? minutes>meal.Excursion!.MaximumQueueMinutes
@@ -141,11 +145,11 @@ namespace PersistentCity.Core
         private readonly FoodRoutineStop continuationStop=new FoodRoutineStop();
         private readonly FoodConsumer quoteConsumer=new FoodConsumer();
         private TravelPreferences? quotePreferences;
-        private static string Context(FoodRoutineStop stop,bool atStop)
+        private static string Context(FoodRoutineStop stop,bool atStop,bool onward=false)
         {
             var hash=TextDigest.Begin().Append(stop.PlaceId.Length).Append(':').Append(stop.PlaceId).Append('|')
                 .Append((int)stop.Activity).Append('|').AppendRoundTrip(stop.CapturedAt).Append('|').AppendRoundTrip(stop.DepartureAt).Hash();
-            return (atStop ? "stop:" : "trip:")+Convert.ToBase64String(hash);
+            return (atStop ? "stop:" : onward ? OnwardPrefix : "trip:")+Convert.ToBase64String(hash);
         }
         private FoodDrawContext Draw(ResidentMeal meal,FoodDecisionState d) => new FoodDrawContext(city.State.Seed,meal.ResidentId,meal.Day,meal.Kind,d.ContextKey,d.Attempt);
         private static FoodRoutineStop CopyStop(FoodRoutineStop s) => new FoodRoutineStop {PlaceId=s.PlaceId,Activity=s.Activity,CapturedAt=s.CapturedAt,DepartureAt=s.DepartureAt};
@@ -160,7 +164,7 @@ namespace PersistentCity.Core
         {
             if(capturedStop==null)
             {
-                if(Context(stop,atStop)!=d.ContextKey) return false;
+                if(Context(stop,atStop,Onward(d))!=d.ContextKey) return false;
                 capturedStop=CopyStop(stop);
             }
             return capturedStop.PlaceId==stop.PlaceId && capturedStop.Activity==stop.Activity
@@ -188,15 +192,15 @@ namespace PersistentCity.Core
                 : new TravelPreferences {AllowTransit=false,OwnsCar=false,WalkingToleranceMetres=person.Preferences.WalkingToleranceMetres};
         }
 
-        private void BeginFoodDecision(ResidentMeal meal,CitizenState person,bool atStop)
+        private void BeginFoodDecision(ResidentMeal meal,CitizenState person,bool atStop,bool onward=false)
         {
             CaptureRoutineStop(person);
-            var stop=ChoiceStop(meal,person); string context=Context(stop,atStop);
+            var stop=ChoiceStop(meal,person); string context=Context(stop,atStop,onward);
             if(meal.LastContextKey==context || meal.ContextAttempts==FoodChoicePolicy.MaximumContextsPerMeal)
             { Finish(meal,MealStatus.Missed,meal.LastContextKey==context ? "This meal situation was already considered" : "Meal decision limit reached");return; }
             double now=city.State.Minute;
             double deadline=atStop ? Math.Min(meal.ExpiresAt,stop.DepartureAt)
-                : Math.Min(stop.DepartureAt,meal.ExpiresAt+MealRhythm.ReturnAllowanceMinutes);
+                : onward ? OnwardDeadline(meal,person,stop) : Math.Min(stop.DepartureAt,meal.ExpiresAt+MealRhythm.ReturnAllowanceMinutes);
             var d=new FoodDecisionState {Tuning=CaptureTuning(),IntentId=meal.IntentId,ContextKey=context,Attempt=meal.ContextAttempts+1,OriginAt=now,Deadline=deadline};
             using(var captureBatch=(market as IFoodCandidateMarket)?.BeginCapture(now))
             {
@@ -425,7 +429,7 @@ namespace PersistentCity.Core
                     quoteConsumer.DailyAllowance=AvailableForMeal(meal);
                     string? rejection=FoodDemand.KnownUnavailable(CapturedBusiness(s),quoteConsumer,d.OriginAt,d.Deadline);
                     bool impossible=routes is IWalkingTimeBound bound && (s.MealsPerHour>0 || s.AlternativeKind==FoodAlternativeKind.Rival)
-                        && d.OriginAt+bound.MinimumWalkingMinutes(origin,shop)+bound.MinimumWalkingMinutes(shop,origin)
+                        && d.OriginAt+bound.MinimumWalkingMinutes(origin,shop)+(Onward(d) ? 0 : bound.MinimumWalkingMinutes(shop,origin))
                             +s.ServiceMinutes+MealRhythm.EatingMinutes(meal.Kind)>d.Deadline;
                     impossible|=!atStop && routes is IWalkingTimeBound walk && walk.MinimumWalkingMinutes(origin,shop)>Math.Min(meal.ExpiresAt-d.OriginAt,walkLimit);
                     if(rejection!=null || impossible) progress=FoodQuoteState.NotNeeded;
@@ -441,7 +445,7 @@ namespace PersistentCity.Core
                 else
                 {
                     if(s.OutwardQuote!=FoodQuoteState.Answered) progress=FoodQuoteState.NotNeeded;
-                    else if(atStop) {result=PresentRoute(origin.Position);progress=FoodQuoteState.Answered;}
+                    else if(atStop || Onward(d)) {result=PresentRoute(atStop ? origin.Position : shop.Position);progress=FoodQuoteState.Answered;}
                     else
                     {
                         if(requested) return;
@@ -467,8 +471,10 @@ namespace PersistentCity.Core
                 double queue=Math.Max(0,b.NextServiceMinute-c.AdmissionMinute!.Value);
                 var dynamic=HeldDynamic(heldShop,c.ProductId);
                 bool craving=Craves(meal,c.ProductId,HeldTaste(meal,person,heldShop,c.ProductId));
-                evaluated.Add(new EvaluatedFoodOffer(c.BusinessId,c.ProductId,c.Price,c.TravelMinutes!.Value,queue,
-                    c.ServiceEndsAt!.Value-d.OriginAt+c.ReturnMinutes!.Value+intent.EatingMinutes,atStop ? d.Deadline-d.OriginAt : usualBreak,
+                double travel=Onward(d) ? OnwardDetourMinutes(person,stop,heldShop.PlaceId,c.TravelMinutes!.Value) : c.TravelMinutes!.Value;
+                double back=Onward(d) ? 2*travel-c.TravelMinutes.Value : c.ReturnMinutes!.Value;
+                evaluated.Add(new EvaluatedFoodOffer(c.BusinessId,c.ProductId,c.Price,travel,queue,
+                    c.ServiceEndsAt!.Value-d.OriginAt+back+intent.EatingMinutes,atStop ? d.Deadline-d.OriginAt : usualBreak,
                     c.CustomerServicePercent,c.DistrictDemandPercent,meal.Kind,heldShop.MemoryContribution,
                     heldShop.AlternativeWeight*(craving ? FoodChoicePolicy.CravingWeight : 1),
                     dynamic.HasValue ? dynamic.Value.TasteBand : FoodMenuPolicy.Code(c.ProductId)>3 ? FoodMenuPolicy.Taste(city.State.Seed,meal.ResidentId,FoodMenuPolicy.Code(c.ProductId)) : -1,
@@ -599,7 +605,7 @@ namespace PersistentCity.Core
                 {
                     var held=ShopById(d.Shops,d.BusinessId);
                     bool outward=d.RoutesValidated==0;
-                    if(!ValidateCapturedRoute(city.FindPlace(outward ? stop.PlaceId : held.PlaceId),city.FindPlace(outward ? held.PlaceId : stop.PlaceId),
+                    if((outward || !Onward(d)) && !ValidateCapturedRoute(city.FindPlace(outward ? stop.PlaceId : held.PlaceId),city.FindPlace(outward ? held.PlaceId : stop.PlaceId),
                         outward ? held.Outward! : held.Return!,preferences,false))
                     {EndDecision(meal);Finish(meal,MealStatus.Missed,"Schedule or shop changed before departure");return;}
                     d.RoutesValidated++;d.RoutesValidatedBy=routes;d.RoutesValidatedRevision=((IWalkingQuoteRevision)routes).WalkingQuoteRevision;
@@ -613,11 +619,12 @@ namespace PersistentCity.Core
                 var choice=ChoiceFor(intent.Choices,d.BusinessId,d.ProductId);
                 if(!choice.ScoreCents.HasValue || (shop.AlternativeKind==FoodAlternativeKind.Rival ? !RivalCommitAllowed(meal,shop,choice.Price,d.OriginAt) : market is IFoodBusinessAuthority authority && !authority.CanServe(shop.BusinessId))
                     || !sliced && (!ValidateCapturedRoute(city.FindPlace(stop.PlaceId),city.FindPlace(shop.PlaceId),shop.Outward!,preferences,atStop)
-                    || !ValidateCapturedRoute(city.FindPlace(shop.PlaceId),city.FindPlace(stop.PlaceId),shop.Return!,preferences,atStop)))
+                    || !ValidateCapturedRoute(city.FindPlace(shop.PlaceId),city.FindPlace(Onward(d) ? shop.PlaceId : stop.PlaceId),shop.Return!,preferences,atStop || Onward(d))))
                 {EndDecision(meal);Finish(meal,MealStatus.Missed,"Schedule or shop changed before departure");return;}
                 double stay=choice.ServiceEndsAt!.Value-(d.OriginAt+shop.Outward!.Minutes)+intent.EatingMinutes;
-                if(!atStop && meal.HostSlot==0 && !city.TryBeginMealVisit(person.Identity.Id,shop.PlaceId,shop.Outward,shop.Return!.Minutes,stay,d.Deadline,
-                    deferObservation:true,capturedHours:shop.AlternativeKind==FoodAlternativeKind.Rival ? CapturedBusiness(shop).OpeningPlace : null))
+                var openingPlace=shop.AlternativeKind==FoodAlternativeKind.Rival ? CapturedBusiness(shop).OpeningPlace : null;
+                if(!atStop && meal.HostSlot==0 && !(Onward(d) ? city.TryBeginMealOnTheWay(person,shop.PlaceId,shop.Outward,stay,openingPlace)
+                    : city.TryBeginMealVisit(person.Identity.Id,shop.PlaceId,shop.Outward,shop.Return!.Minutes,stay,d.Deadline,deferObservation:true,capturedHours:openingPlace)))
                 {EndDecision(meal);Finish(meal,MealStatus.Missed,"Schedule or shop changed before departure");return;}
                 if(atStop && shop.AlternativeKind==FoodAlternativeKind.Rival && SoldOut(shop.PlaceId,RivalType(shop),choice.ServiceEndsAt!.Value))
                 {RivalSellOutRefusals++;RivalStopStockout(meal,person,shop,d);EndDecision(meal);Finish(meal,MealStatus.Missed,"Service unavailable on arrival");return;}
@@ -655,7 +662,7 @@ namespace PersistentCity.Core
             {
                 intent.Status=d.Result==FoodDecisionResult.Outside ? FoodIntentStatus.DeclinedPurchase : FoodIntentStatus.Unmet;
                 if (atStop && d.Result==FoodDecisionResult.NoFeasible) FailedExistingStop(meal,person,d);
-                if(atStop || !TryAfterThisStop(meal,d,stop))
+                if(atStop || !TryAgainLater(meal,person,d,stop))
                 {
                     Finish(meal,d.Result==FoodDecisionResult.Outside ? MealStatus.Declined : MealStatus.Missed,
                         d.Result==FoodDecisionResult.Outside ? "Chose household food" : ResidentInsight.ReasonWords(d.Reason),d.Outside);

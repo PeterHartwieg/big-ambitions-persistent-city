@@ -61,8 +61,9 @@ public sealed class Gr5RebuildFoodParkedTests
         return Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(text.ToString())));
     }
 
-    private static readonly Func<FoodRoutineStop, bool, string> Context = (Func<FoodRoutineStop, bool, string>)typeof(FoodCommerce)
-        .GetMethod("Context", BindingFlags.NonPublic | BindingFlags.Static)!.CreateDelegate(typeof(Func<FoodRoutineStop, bool, string>));
+    private static readonly Func<FoodRoutineStop, bool, bool, string> ContextKey = (Func<FoodRoutineStop, bool, bool, string>)typeof(FoodCommerce)
+        .GetMethod("Context", BindingFlags.NonPublic | BindingFlags.Static)!.CreateDelegate(typeof(Func<FoodRoutineStop, bool, bool, string>));
+    private static string Context(FoodRoutineStop stop, bool atStop) => ContextKey(stop, atStop, false);
     private static readonly Func<Route, string> Geometry = (Func<Route, string>)typeof(FoodCommerce)
         .GetMethod("GeometrySignature", BindingFlags.NonPublic | BindingFlags.Static)!.CreateDelegate(typeof(Func<Route, string>));
 

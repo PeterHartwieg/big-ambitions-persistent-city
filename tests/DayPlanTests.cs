@@ -585,7 +585,7 @@ public sealed class DayPlanTests
             Assert.Equal(pin, EconomicLedgerTests.Sha(WithoutPlans(SaveCodec.Write(wages.State))));
         }
         string visitors = WithoutPlans(SaveCodec.Write(VisitorRoutineTests.Running(2, 30).State));
-        Assert.True("d3e75515ef42755040acebd977d64a09e099190941dafb437bd77e8f27fdd73d 14144" == EconomicLedgerTests.Sha(visitors) + " " + visitors.Length, EconomicLedgerTests.Sha(visitors) + " " + visitors.Length);
+        Assert.True("22e046444788c321e96fa36a81c098de36595b05d93177d2467d36c64e201747 13967" == EconomicLedgerTests.Sha(visitors) + " " + visitors.Length, EconomicLedgerTests.Sha(visitors) + " " + visitors.Length);
         string full = SaveCodec.Write(ChangeJournalTests.Fixture(5150));
         Assert.Equal(Corpus(Path.Combine("schema-01", "full.json")), full);
         Assert.Equal(Corpus("retired-pre-plan-full.json"), WithoutPlans(full));

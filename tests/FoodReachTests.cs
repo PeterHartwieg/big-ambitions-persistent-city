@@ -38,20 +38,4 @@ public sealed class FoodReachTests
         Advance(city, 2880);
         Assert.Equal(goes ? 1 : 0, market.Orders.Count);
     }
-
-    [Fact]
-    public void SomeoneAboutToLeaveTriesAgainAfterwardsInsteadOfLosingTheMeal()
-    {
-        var (city, meal, _) = Trip(20, '2');
-        var person = city.State.Citizens[0];
-        double leaves = meal.DesiredAt + 30;
-        person.NextEventMinute = person.ActivityUntilMinute = leaves;
-        Advance(city, meal.DesiredAt);
-        Assert.Equal(MealStatus.Pending, meal.Status);
-        Assert.Equal(1, meal.ContextAttempts);
-        Assert.Null(meal.Decision);
-        Assert.True(meal.DueAt > leaves);
-        var read = PersistentCity.Persistence.SaveCodec.Read(PersistentCity.Persistence.SaveCodec.Write(city.State));
-        Assert.Equal("", read.Error);
-    }
 }

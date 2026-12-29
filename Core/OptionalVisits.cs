@@ -26,16 +26,21 @@ namespace PersistentCity.Core
                 || !DailyRoutine.Open(hours, arrival) || DailyRoutine.NextClose(hours, arrival) < leave) return false;
             var outing = new MealOuting { OriginId = person.PlaceId, OriginActivity = person.Activity,
                 ResumeUntil = person.ActivityUntilMinute, ResumeEvent = person.NextEventMinute };
+            DepartForMeal(item, outing, shopId, outward, leave);
+            if(!deferObservation) ObserveFoodDeparture(person);
+            SynchronizeSnapshot(); return true;
+        }
+        private void DepartForMeal(Due item, MealOuting outing, string shopId, Route outward, double leave)
+        {
+            var person = item.Citizen; double now = State.Minute;
             if (!due.Remove(item)) throw new InvalidOperationException("Resident has no queued event.");
-            CancelOptionalStop(citizenId);
+            CancelOptionalStop(person.Identity.Id);
             food?.AccrueWorkDeparture(person);
             person.MealOuting = outing; person.DestinationId = shopId; person.DestinationActivity = Activity.Shop;
             person.ActivityUntilMinute = leave; person.Phase = CitizenPhase.Travelling;
             person.Journey = CommittedCopy(outward).Commit();
-            person.DepartureMinute = now; person.NextEventMinute = arrival;
+            person.DepartureMinute = now; person.NextEventMinute = now + outward.Minutes;
             item.Minute = ScheduledMinute(person); due.Add(item); FileOptionalStop(person);
-            if(!deferObservation) ObserveFoodDeparture(person);
-            SynchronizeSnapshot(); return true;
         }
         private static bool AllWalking(Route route)
         {
@@ -66,7 +71,7 @@ namespace PersistentCity.Core
             item.Minute = ScheduledMinute(person); due.Add(item);
         }
 
-        private enum MealOutingStep { Ordinary, Handled, NeedsReturnRoute }
+        private enum MealOutingStep { Ordinary, Handled, NeedsReturnRoute, LeftForNextStop }
 
         private MealOutingStep BeginMealOuting(CitizenState person, double now)
         {
@@ -104,6 +109,8 @@ namespace PersistentCity.Core
             { person.NextEventMinute = person.ActivityUntilMinute; return MealOutingStep.Handled; }
             if (!outing.Returning && person.Phase == CitizenPhase.AtPlace && now < person.ActivityUntilMinute
                 && DailyRoutine.Open(places[person.PlaceId], now)) return MealOutingStep.Ordinary;
+            if (!outing.Returning && person.Phase == CitizenPhase.AtPlace && now >= outing.ResumeEvent)
+            { person.MealOuting = null; return MealOutingStep.LeftForNextStop; }
             return MealOutingStep.NeedsReturnRoute;
         }
 
