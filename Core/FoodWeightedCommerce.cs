@@ -496,7 +496,7 @@ namespace PersistentCity.Core
                 evaluated.Add(new EvaluatedFoodOffer(c.BusinessId,c.ProductId,c.Price,coffee ? CoffeeRuns.TravelCare*travel : travel,queue,
                     c.ServiceEndsAt!.Value-d.OriginAt+back+intent.EatingMinutes,atStop ? d.Deadline-d.OriginAt : usualBreak,
                     c.CustomerServicePercent,c.DistrictDemandPercent,meal.Kind,heldShop.MemoryContribution,
-                    heldShop.AlternativeWeight*(craving ? FoodChoicePolicy.CravingWeight : 1)*MenuFocus.Pull(devotion)
+                    heldShop.AlternativeWeight*(craving ? FoodChoicePolicy.CravingWeight : 1)*MenuFocus.Pull(devotion)*MenuFocus.Trust(c.ProductId,heldShop.Offers,Traits(meal,person).Band(ResidentTrait.QualityOrientation),shopType)
                         *(coffee ? CoffeeRuns.Fit(c.ProductId,sweet)*CoffeeRuns.Focus(heldShop.Offers) : MenuFocus.Breadth(favourite,heldShop.Offers,meal.Kind,servesMeals,shopType)*(treat ? FoodChoicePolicy.TreatFit(c.ProductId,shopType,servesMeals)
                         : servesMeals ? FoodChoicePolicy.Filling(c.ProductId,meal.Kind) : 1)),
                     dynamic.HasValue ? dynamic.Value.TasteBand : FoodMenuPolicy.Code(c.ProductId)>3 ? FoodMenuPolicy.Taste(city.State.Seed,meal.ResidentId,FoodMenuPolicy.Code(c.ProductId)) : -1,

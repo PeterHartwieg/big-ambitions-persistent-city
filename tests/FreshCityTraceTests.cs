@@ -95,7 +95,7 @@ public sealed class FreshCityTraceTests
     }
 
     [Theory]
-    [InlineData(1, true, "9f09d104f5355e9d386c7c1bd8fdf7670471b7bd01be8cfdefe06436d1fde37f")]
+    [InlineData(1, true, "1af35cc3f1e420d81ce493fe1503690e5d73ad53ad901140046b672461f0977e")]
     [InlineData(1, false, "2d68d0fedff79824d2658e225e16d5de1f738ceb1a4d5e23b38db4690078ea2a")]
     public void FreshCityBehaviourTraceIsPinned(int factor, bool food, string expected)
     {
