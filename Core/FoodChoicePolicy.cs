@@ -71,7 +71,7 @@ namespace PersistentCity.Core
         private static readonly double[] SensitivityShift={.35,.15,0,-.15,-.3}, TasteShift={-.3,-.1,0,.1,.2};
         private const double TypicalLimit=1.8, IncomeShift=.4, TypicalIncomeCents=20000, MoodShift=.15, CravingShift=.3, NoCompetitionShift=.3;
         public const double CravingWeight=3, CommuterPackedMeal=.17, TouristPackedMeal=.05;
-        private const double ChoiceGrowth=.25, HomePull=.12, PriceLevelEffect=.5, HomeIncomeSlope=.5, AlreadyAteOut=6;
+        private const double ChoiceGrowth=.25, HomePull=.12, PriceLevelEffect=.5, HomeIncomeSlope=.5, AlreadyAteOut=6, DiscountCap=16;
         public static double HomeCooking(int? dailyIncomeCents,int boughtToday=0) => HomePull*Math.Pow(2,-HomeIncomeSlope*IncomeLevel(dailyIncomeCents))*Math.Pow(AlreadyAteOut,boughtToday);
         private static uint DayHash(int seed,string domain,string consumer,int day,string product)
         {
@@ -157,7 +157,7 @@ namespace PersistentCity.Core
         public static double Filling(string product,MealKind meal)
             => meal==MealKind.Breakfast && BreakfastItems.Contains(product) || !LightItems.TryGetValue(product,out double value) ? 1 : value;
         private static double PriceFactor(double cents,ResidentTraits traits,FoodChoiceSettings settings,double referenceCents=MealReferenceCents,double effect=1)
-            => Math.Min(4,Math.Pow(referenceCents/cents,
+            => Math.Min(DiscountCap,Math.Pow(referenceCents/cents,
                 effect*2*settings.FoodChoicePriceWeight*(.5+.25*traits.Band(ResidentTrait.PriceSensitivity))));
         private static double TicketFactor(double mainCents,double ticketCents,ResidentTraits traits,FoodChoiceSettings settings)
             => ticketCents<=mainCents ? 1 : Math.Pow(mainCents/ticketCents,
@@ -194,7 +194,7 @@ namespace PersistentCity.Core
                 FoodProducts.KnownLegacy(o.ProductId) ? s.FoodChoiceTasteWeight : s.FoodMenuNewTasteWeight,weatherTravelMultiplier);
 
         private static double PriceLevel(EvaluatedFoodOffer o)
-            => Math.Max(-.5,Math.Min(1,Math.Log(o.Price.ApproximateCents()/(o.Normal is Money normal && normal>Money.Zero ? normal.ApproximateCents() : MealReferenceCents))));
+            => Math.Max(-2,Math.Min(1,Math.Log(o.Price.ApproximateCents()/(o.Normal is Money normal && normal>Money.Zero ? normal.ApproximateCents() : MealReferenceCents))));
         private static double WeightCore(EvaluatedFoodOffer o, ResidentTraits t, FoodChoiceSettings s,
             int band, int fitPenalty, double tasteWeight, double weatherTravelMultiplier)
         {
