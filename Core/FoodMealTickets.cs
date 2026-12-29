@@ -19,11 +19,11 @@ namespace PersistentCity.Core
         private bool Craves(ResidentMeal meal, string product, int taste)
             => FoodChoicePolicy.Craves(city.State.Seed, meal.ResidentId, meal.Day, product, taste);
 
-        private bool AcceptsPrice(ResidentMeal meal, CitizenState person, string product, Money price, int taste, string placeId, bool withMeal, bool competition = true)
+        private bool AcceptsPrice(ResidentMeal meal, CitizenState person, string product, Money price, int taste, string placeId, bool withMeal, bool competition = true, double priceRoom = 1)
             => !(NormalPrice(product) is Money normal) || normal <= Money.Zero || price <= normal
-                || (double)price.Units <= normal.Units * FoodChoicePolicy.PriceLimit(city.State.Seed, meal.ResidentId, meal.Day, Traits(meal, person),
+                || (double)price.Units <= normal.Units * (1 + priceRoom * (FoodChoicePolicy.PriceLimit(city.State.Seed, meal.ResidentId, meal.Day, Traits(meal, person),
                     meal.Budget?.DailyIncomeCents, taste, Craves(meal, product, taste), competition,
-                    FoodChoicePolicy.ElasticityAt(product, city.FindPlace(placeId).BusinessType, withMeal));
+                    FoodChoicePolicy.ElasticityAt(product, city.FindPlace(placeId).BusinessType, withMeal)) - 1));
 
         private static bool RealMeal(ResidentMeal meal, string product) => FoodChoicePolicy.Filling(product, meal.Kind) == 1;
 

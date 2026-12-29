@@ -1,0 +1,69 @@
+using System.Linq;
+using PersistentCity.Core;
+using Xunit;
+
+namespace PersistentCity.Tests;
+
+public sealed class MenuFocusTests
+{
+    private const string Pizza = "ba:itemname_pizza", Salad = "ba:itemname_salad", Soda = "ba:itemname_sodacan", Fries = "ba:itemname_frenchfries";
+    private const string Restaurant = "ba:businesstype_fastfoodrestaurant", Supermarket = "ba:businesstype_supermarket";
+    private static FoodDecisionOffer[] Menu(params string[] products) => products.Select(p => new FoodDecisionOffer { ProductId = p }).ToArray();
+    private static double Fan(string type, params string[] menu) => MenuFocus.Devotion(Cuisine.Italian, Pizza, 2, Menu(menu), type);
+
+    [Fact]
+    public void FansLikeAFocusedMenuMostAndSidesDrinksAndUnknownDishesDoNotDiluteIt()
+    {
+        Assert.Equal(1, Fan(Restaurant, Pizza));
+        Assert.Equal(1, Fan(Restaurant, Pizza, Fries, Soda, "mod:pasta"));
+        Assert.InRange(Fan(Restaurant, Pizza, Salad), .1, .9);
+        Assert.Equal(0, Fan(Restaurant, Pizza, Salad, FoodProducts.Burger, FoodProducts.HotDog, FoodProducts.Croissant));
+        Assert.Equal(0, Fan(Supermarket, Pizza));
+        Assert.Equal(0, MenuFocus.Devotion(Cuisine.Italian, Pizza, 1, Menu(Pizza), Restaurant));
+        Assert.Equal(0, MenuFocus.Devotion(Cuisine.None, Pizza, 4, Menu(Pizza), Restaurant));
+        Assert.Equal(0, MenuFocus.Devotion(Cuisine.Italian, Salad, 4, Menu(Pizza, Salad), Restaurant));
+    }
+
+    [Fact]
+    public void ALongerMenuHelpsLessWithEveryDishAndMostForPeopleWithoutAFavourite()
+    {
+        double Total(Cuisine favourite, int dishes, string type) => dishes * MenuFocus.Breadth(favourite, Menu(Enumerable.Range(0, dishes).Select(i => "mod:dish" + i).ToArray()), MealKind.Dinner, true, type);
+        Assert.True(Total(Cuisine.American, 8, Restaurant) > Total(Cuisine.American, 4, Restaurant));
+        Assert.True(Total(Cuisine.American, 60, Restaurant) < 5 * Total(Cuisine.American, 4, Restaurant));
+        Assert.True(Total(Cuisine.None, 12, Restaurant) > Total(Cuisine.American, 12, Restaurant));
+        Assert.True(Total(Cuisine.American, 12, Supermarket) > Total(Cuisine.None, 12, Restaurant));
+        Assert.Equal(4, Total(Cuisine.American, 4, Restaurant));
+    }
+
+    [Fact]
+    public void FavouritesAreStableAndVaried()
+    {
+        var all = Enumerable.Range(0, 4000).Select(i => MenuFocus.Favourite(9, "r" + i)).ToArray();
+        Assert.Equal(all, Enumerable.Range(0, 4000).Select(i => MenuFocus.Favourite(9, "r" + i)));
+        Assert.Equal(6, all.Distinct().Count());
+        Assert.InRange(all.Count(c => c == Cuisine.None), 1050, 1350);
+    }
+
+    [Fact]
+    public void BurgerFansPreferTheBurgerPlaceAndPeopleWithoutAFavouriteDoNot()
+    {
+        (int Focused, int Mixed) Count(bool fans)
+        {
+            int focused = 0, mixed = 0;
+            for (int seed = 0; seed < 900; seed++)
+            {
+                var favourite = MenuFocus.Favourite(seed, "r");
+                if (favourite != (fans ? Cuisine.American : Cuisine.None)) continue;
+                var (city, _, _) = HeldPolicyExecutionTests.Ready(seed, HeldPolicyExecutionTests.Policy(null, Pizza, Salad, FoodProducts.Burger, FoodProducts.HotDog),
+                    new[] { FoodProducts.Burger, FoodProducts.HotDog }, new[] { FoodProducts.Burger, Pizza, Salad });
+                var meal = city.State.Food!.Residents.Single();
+                for (int i = 0; i < 64 && string.IsNullOrEmpty(meal.ProductId); i++) city.AdvanceTo(meal.DesiredAt, 1);
+                if (meal.PlaceId == "s0") focused++; else if (meal.PlaceId == "s1") mixed++;
+            }
+            return (focused, mixed);
+        }
+        var fan = Count(true); var casual = Count(false);
+        Assert.True(fan.Focused > 1.4 * fan.Mixed, fan + " " + casual);
+        Assert.True(casual.Mixed > casual.Focused, fan + " " + casual);
+    }
+}

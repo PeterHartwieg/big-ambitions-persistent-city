@@ -53,7 +53,7 @@ namespace PersistentCity.Core
         public void ObserveSupply(string business, string place, int minute, ShopObservedOffer[] offers, int count, int staffedCounters,
             bool hasSupplyImage = true)
         {
-            if (count < 1 || count > 8 || count > offers.Length || staffedCounters < 0) throw new ArgumentException("Invalid observation.");
+            if (count < 1 || count > FoodMenuPolicy.MaximumOffers || count > offers.Length || staffedCounters < 0) throw new ArgumentException("Invalid observation.");
             var row = Get(business, place); if (row == null) return;
             bool changed = row.Supply.Length != count;
             if (hasSupplyImage && row.StaffedCounters != staffedCounters)
