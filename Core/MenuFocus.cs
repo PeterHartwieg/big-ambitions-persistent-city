@@ -48,8 +48,9 @@ namespace PersistentCity.Core
             if(bar>=CoffeeBar) {dishes+=CoffeeBar;if(cuisine==Cuisine.Bakery) own+=CoffeeBar;}
             return Math.Pow(own/(double)dishes,MixedKitchen*(.5+.25*qualityBand));
         }
-        public static double Pace(IEnumerable<string> menu)
+        public static double Pace(IEnumerable<string> menu,string? businessType)
         {
+            if(FoodChoicePolicy.IsGrocery(businessType)) return 1;
             int kitchens=0,seen=0;
             foreach(string product in menu)
             {

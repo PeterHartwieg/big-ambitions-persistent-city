@@ -170,7 +170,7 @@ internal static class BalanceRun
                 for (int h = 0; h < 24; h++) hours[h] += tally.Hours[h];
             }
             row.MealsPerDay = (double)shopMeals / days; row.ItemsPerDay = (double)shopItems / days; row.RevenuePerDay = Dollars(shopRevenue) / days;
-            row.PeakHourUsePercent = shop.MealsPerHour == 0 ? 0 : 100.0 * hours.Max() / days / ShopQuality.PacedCapacity(shop.MealsPerHour, shop.ServicePercent, shop.PricesCents.Keys);
+            row.PeakHourUsePercent = shop.MealsPerHour == 0 ? 0 : 100.0 * hours.Max() / days / ShopQuality.PacedCapacity(shop.MealsPerHour, shop.ServicePercent, shop.PricesCents.Keys, null);
             peak = Math.Max(peak, row.PeakHourUsePercent); meals += shopMeals; items += shopItems; revenue += shopRevenue;
             result.Shops[shop.BusinessId] = row;
         }

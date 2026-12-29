@@ -28,10 +28,11 @@ public sealed class MenuFocusTests
     [Fact]
     public void EveryFurtherKindOfFoodSlowsTheKitchen()
     {
-        Assert.Equal(1, MenuFocus.Pace(new[] { FoodProducts.Burger, FoodProducts.HotDog, "ba:itemname_frenchfries" }));
-        Assert.Equal(1 / 1.15, MenuFocus.Pace(new[] { FoodProducts.Burger, Pizza }), 6);
-        Assert.Equal(1 / 1.3, MenuFocus.Pace(new[] { FoodProducts.Burger, Pizza, Salad }), 6);
-        Assert.Equal(31, ShopQuality.PacedCapacity(40, 70, new[] { FoodProducts.Burger, Pizza, Salad }));
+        Assert.Equal(1, MenuFocus.Pace(new[] { FoodProducts.Burger, FoodProducts.HotDog, "ba:itemname_frenchfries" }, null));
+        Assert.Equal(1 / 1.15, MenuFocus.Pace(new[] { FoodProducts.Burger, Pizza }, null), 6);
+        Assert.Equal(1 / 1.3, MenuFocus.Pace(new[] { FoodProducts.Burger, Pizza, Salad }, Restaurant), 6);
+        Assert.Equal(31, ShopQuality.PacedCapacity(40, 70, new[] { FoodProducts.Burger, Pizza, Salad }, Restaurant));
+        Assert.Equal(40, ShopQuality.PacedCapacity(40, 70, new[] { FoodProducts.Burger, Pizza, Salad }, Supermarket));
     }
 
     [Fact]
