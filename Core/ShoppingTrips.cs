@@ -60,7 +60,7 @@ namespace PersistentCity.Core
             double homeAgain = work.HasValue && job != null ? work.Value.EndsAt + market.TravelMinutes(person, job.Position, home.Position) : 0;
             var fromHome = new Dictionary<string, double>(StringComparer.Ordinal);
             var fromWork = new Dictionary<string, double>(StringComparer.Ordinal);
-            foreach (double start in Starts(person, day, seed, kind, routineFrom, work, tourist, wants[0].Profile.Show))
+            foreach (double start in Starts(person, day, seed, kind, routineFrom, work, tourist, wants[0].Profile))
             {
                 bool afterWork = work.HasValue && job != null && start == work.Value.EndsAt;
                 if (work.HasValue && !afterWork && start >= work.Value.StartsAt && start < homeAgain) continue;
@@ -120,10 +120,10 @@ namespace PersistentCity.Core
             ? new PlanItem(PlanItemKind.Leisure, Activity.Leisure, view.Place.Id, start, ends, ends, PlanPriority.Optional)
             : new PlanItem(PlanItemKind.Need, Activity.Shop, view.Place.Id, start, ends, ends, PlanPriority.Optional);
 
-        private static IEnumerable<double> Starts(CitizenState person, int day, int seed, PlaceKind kind, double routineFrom, WorkWindow? work, bool tourist, bool show)
+        private static IEnumerable<double> Starts(CitizenState person, int day, int seed, PlaceKind kind, double routineFrom, WorkWindow? work, bool tourist, ShoppingProfile first)
         {
             double midnight = day * 1440.0;
-            if (show) yield return midnight + ShoppingRules.ShowStart(person.Identity.Id, day, seed);
+            if (first.Show) yield return midnight + ShoppingRules.ShowStart(first, person.Identity.Id, day, seed);
             if (work.HasValue) yield return work.Value.EndsAt;
             if (tourist && kind == PlaceKind.Shop) yield return midnight + 660 + Math.Floor(ShoppingRules.Uniform(seed, person.Identity.Id, "start", "tourist", day) * 300);
             else if (routineFrom > 0) yield return routineFrom;

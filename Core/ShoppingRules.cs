@@ -77,7 +77,7 @@ namespace PersistentCity.Core
         public const double NearbyMetres = 250, NearbyWalkMinutes = 25, LuxuryStreetMetres = 150, LuxuryDemandGain = .5;
         public const int CommuterWorkdaysPerWeek = 4;
         public const double CommuterShare = 1.0 / 3, TouristPriceCare = .6, PassingVisitorGain = 3, ExtraItemChance = .2;
-        public const double ShowDemandGain = 1.5, ShowPull = 1, UsualScreens = 3;
+        public const double ShowDemandGain = 1.5, ShowPull = 1, UsualScreens = 3, LateArrivalMinutes = 150;
 
         private static readonly ShoppingProfile[] Rows =
         {
@@ -154,8 +154,9 @@ namespace PersistentCity.Core
             return all;
         }
 
-        public static double ShowStart(string personId, int day, int seed)
+        public static double ShowStart(ShoppingProfile profile, string personId, int day, int seed)
         {
+            if (profile.EarliestMinute >= 1200) return profile.EarliestMinute + Math.Floor(Uniform(seed, personId, "show", "start", day) * LateArrivalMinutes);
             double at = Uniform(seed, personId, "show", "start", day) * ShowHours;
             for (int hour = 12; hour < 22; hour++) if ((at -= ShowHour(hour)) < 0) return hour * 60;
             return 1200;

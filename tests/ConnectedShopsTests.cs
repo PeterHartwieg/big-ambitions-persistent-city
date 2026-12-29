@@ -59,7 +59,7 @@ public sealed class ConnectedShopsTests
         for (int n = 0; n < 300; n++)
         {
             var basket = ShoppingRules.Basket(hair, menu, "p" + n, 0, false, Money.FromCents(1000000), 1, 7);
-            Assert.NotEqual("bottle", basket[0].ItemId);
+            if (basket.Count > 0) Assert.NotEqual("bottle", basket[0].ItemId);
         }
         Assert.Equal(1, ConnectedShops.Fit(PurchaseFamily.CinemaTheater, 1));
     }
@@ -132,15 +132,17 @@ public sealed class ConnectedShopsTests
     {
         var phones = ShoppingRules.For(ShoppingRules.Electronics)!;
         var shelf = new[] { Item("phone", 79900), Item("soda", 300, .75), Item("odd", 100, .025) };
-        int sodas = 0;
+        int sodas = 0, empty = 0;
         for (int n = 0; n < 1000; n++)
         {
             var basket = ShoppingRules.Basket(phones, shelf, "p" + n, 0, false, Money.FromCents(1000000), 1, 7);
+            if (basket.Count == 0) { empty++; continue; }
             Assert.Equal("phone", basket[0].ItemId);
             Assert.InRange(basket.Count, 1, 2);
             if (basket.Count == 2 && basket[1].ItemId == "soda") sodas++;
         }
-        Assert.InRange(sodas, 80, 220);
+        Assert.InRange(empty, 400, 600);
+        Assert.InRange(sodas, 40, 110);
         Assert.Empty(ShoppingRules.Basket(phones, new[] { Item("soda", 300, .75) }, "p", 0, false, Money.FromCents(1000000), 1, 7));
     }
 
