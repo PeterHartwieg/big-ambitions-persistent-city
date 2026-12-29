@@ -109,7 +109,7 @@ namespace PersistentCity.Core
     public static class ClockRetimeStages
     {
         public const double Tolerance = .000001;
-        public const double SliceMilliseconds = 4;
+        public const double SliceMilliseconds = 4, HeldSliceMilliseconds = 10;
 
         public static ClockRetimeStage Next(double nativeRate, double stateRate, bool bodiesLive)
         {

@@ -72,7 +72,11 @@ public sealed class WalkPathCacheTests
         var budget = new UpdateCityBudget();
         Assert.Equal(3, budget.HeldAdvance(3, 1, 0));
         Assert.Equal(3, budget.HeldAdvance(3, 1, UpdateCityBudget.HeldAfterSeconds));
-        Assert.Equal(7, budget.HeldAdvance(3, 1, 2.1));
+        Assert.Equal(7, budget.HeldAdvance(3, 1, .3));
+        Assert.Equal(16, budget.HeldAdvance(3, 1, .3, .085));
+        Assert.Equal(20, budget.HeldAdvance(3, 0, .3, .5));
+        Assert.Equal(8.5, budget.Retime(1.5));
+        Assert.Equal(4, budget.Retime(9));
         Assert.Equal(2, budget.HeldAdvance(2, 9, 60));
         Assert.True(budget.AdmitsWarmPath(1.5, 1.5));
         Assert.False(budget.AdmitsWarmPath(1.6, 1.5));

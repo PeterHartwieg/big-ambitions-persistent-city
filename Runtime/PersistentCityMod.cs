@@ -355,7 +355,7 @@ namespace PersistentCity.Runtime
                     retimeFrames.Observe(RetimeFrameStage.Routes, (Stopwatch.GetTimestamp() - retimeStarted) * MillisecondsPerTimestamp, "", Time.frameCount);
                     WaitForRetime(); return;
                 }
-                double retimeBudget = frameBudget.Exclusive(UpdateCityClock.Elapsed(), ClockRetimeStages.SliceMilliseconds);
+                double retimeBudget = frameBudget.Retime(UpdateCityClock.Elapsed());
                 GcAllocationCounter.Probe();
                 var retimeMark = GcAllocationCounter.Mark();
                 var retime = retimeDriver.Update(simulation.State, clockRate, physical != null, NativeTravelPace.WalkingMetresPerSecond, retimeBudget);
@@ -666,7 +666,7 @@ namespace PersistentCity.Runtime
                 var budget = new PopulationFrameBudget(Time.unscaledDeltaTime, hiddenSkip);
                 int citizenLimit = budget.CitizenEvents;
                 double timeBudget = hiddenSkip ? budget.Milliseconds : frameBudget.HeldAdvance(frameBudget.Advance(budget.Milliseconds, UpdateCityClock.Elapsed()),
-                    UpdateCityClock.Elapsed(), NativeCityClock.WaitingSeconds);
+                    UpdateCityClock.Elapsed(), NativeCityClock.WaitingSeconds, Time.unscaledDeltaTime);
                 try
                 {
                     for (int step = 0; step < budget.Units; step++)
@@ -875,7 +875,7 @@ namespace PersistentCity.Runtime
         private void ContinueRouteRebuild(RetimeAllocationMark mark, long started)
         {
             var rebuild = routeRebuild!;
-            long deadline = rebuildOvershoot.Deadline(Stopwatch.GetTimestamp(), frameBudget.Exclusive(UpdateCityClock.Elapsed(), ClockRetimeStages.SliceMilliseconds));
+            long deadline = rebuildOvershoot.Deadline(Stopwatch.GetTimestamp(), frameBudget.Retime(UpdateCityClock.Elapsed()));
             bool done = rebuild.Step(deadline);
             rebuildOvershoot.Observe(deadline, Stopwatch.GetTimestamp());
             if (done) { FinishRouteRebuild(rebuild, mark, started, "with the last rebuild step", reportNow: false); return; }
