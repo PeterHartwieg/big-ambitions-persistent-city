@@ -20,7 +20,7 @@ namespace PersistentCity.Runtime
         private int touristWeekend = 150, touristMaximum = 150, touristReaction = 14, higherIncome = 100, commuterCity = 33, touristBudget = 150;
         private Dictionary<string, VisitorAreaSetting> visitorAreas = VisitorAreasDefault();
 
-        public bool VisitorAreasEnabled { get; set; }
+        public bool VisitorAreasEnabled { get; set; } = true;
         [JsonConverter(typeof(VisitorAreasConverter))]
         public Dictionary<string, VisitorAreaSetting> VisitorAreas { get => visitorAreas; set => visitorAreas = value ?? VisitorAreasDefault(); }
         [JsonConverter(typeof(FoodMemoryIntegerConverter), 50, 300)]
@@ -30,7 +30,7 @@ namespace PersistentCity.Runtime
         [JsonConverter(typeof(FoodMemoryIntegerConverter), 1, 90)]
         public int TouristReactionDays { get => touristReaction; set => touristReaction = Within(value, 1, 90, 14); }
 
-        public bool SpendingRulesEnabled { get; set; }
+        public bool SpendingRulesEnabled { get; set; } = true;
         [JsonConverter(typeof(FoodMemoryIntegerConverter), 0, 400)]
         public int HigherIncomeSpendingPercent { get => higherIncome; set => higherIncome = Within(value, 0, 400, 100); }
         [JsonConverter(typeof(FoodMemoryIntegerConverter), 0, 100)]
@@ -38,7 +38,7 @@ namespace PersistentCity.Runtime
         [JsonConverter(typeof(FoodMemoryIntegerConverter), 1, 1000)]
         public int TouristDailyBudgetDollars { get => touristBudget; set => touristBudget = Within(value, 1, 1000, 150); }
 
-        public bool ShoppingRulesEnabled { get; set; }
+        public bool ShoppingRulesEnabled { get; set; } = true;
 
         internal VisitorAreas? Areas() => !VisitorAreasEnabled ? null
             : new VisitorAreas(visitorAreas.Select(a => new VisitorArea(a.Key, a.Value.Commuters, a.Value.Tourists)), touristWeekend, touristMaximum, touristReaction);

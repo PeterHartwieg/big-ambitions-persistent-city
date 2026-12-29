@@ -2,6 +2,8 @@
 
 This is the one register of owner decisions that still bind Persistent City. Each entry carries its date. Binding agent rules are in [AGENTS.md](../../AGENTS.md); the food price weight is in [its own record](2026-11-08-price-weight.md); optional stops are in [stationary citizens](../stationary-citizens.md); the RLO contract is in [rlo-contract](../rlo-contract.md). The source records were removed on 13 November 2026 and are readable at [a3a6c8d](https://github.com/PeterHartwieg/big-ambitions-persistent-city/tree/a3a6c8db8686f4382ac3cf941010e0b614e48805/docs/decisions). Deleting a record does not revive an approach it rejected.
 
+No entry here is locked. During development anyone may propose a better option, and existing code can be changed or deleted by anyone for a good reason (Peter, 29 December 2026).
+
 ## City direction
 
 Peter answered these on 10 November 2026 after the [9 November review](https://github.com/PeterHartwieg/big-ambitions-persistent-city/blob/a3a6c8db8686f4382ac3cf941010e0b614e48805/docs/reviews/2026-11-09-city-review.md). They replace "food-first products" and "later: households" from 30 October to 2 November.
@@ -16,7 +18,7 @@ Peter answered these on 10 November 2026 after the [9 November review](https://g
 8. **The hands-on session stays last**, before the single release. Feature work does not pause for it.
 9. **Visitors are the first balance lever:** more visitors, or visitor groups that lean toward a shop type. A group changes who comes, never what a shop is paid.
 
-The technical plan that followed (one purchase contract with a spending ceiling checked first, saved day plans, one checkout) was the coordinator's proposal, not an owner decision. It can change without Peter. No revenue multiplier, bigger baskets or population target is approved.
+The technical plan that followed (one purchase contract with a spending ceiling checked first, saved day plans, one checkout) was the coordinator's proposal, not an owner decision. It can change without Peter.
 
 ### Open: revenue scale
 
@@ -115,6 +117,7 @@ Peter: "We should hold it at 1 until release. Nobody has a save since its not re
 
 ## Delivery and docs, 6 to 13 November 2026
 
+- Finished features ship switched on during development (29 December). Peter: "Why are we shipping features switched off?!"
 - In-game checks are batched for the rig and do not gate merge (6 November). Evidence goes in the PR description.
 - Tests run focused while working and in full once before merge (9 November). Peter removed the machine-wide dotnet lock on 10 November.
 - Docs stay as lean as possible (10 November): slices write no docs unless the task names the file. The later bans on code comments and new Markdown files are enforced by `CommentBanTests` and `tools/md-ban.py`.

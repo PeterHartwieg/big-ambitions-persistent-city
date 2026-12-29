@@ -38,7 +38,8 @@ public sealed class ShoppingRulesTests
         var plan = new Plan
         {
             Days = 5, WarmupDays = 5, Seeds = new() { 0 },
-            Variants = { new Variant { Name = "on", Config = On() }, new Variant { Name = "again", Config = On() }, new Variant { Name = "3x", NonFoodPricePercent = 300, Config = On() } },
+            Variants = { new Variant { Name = "on", Config = On() }, new Variant { Name = "again", Config = On() }, new Variant { Name = "3x", NonFoodPricePercent = 300, Config = On() },
+                new Variant { Name = "off", Config = { ["ShoppingRulesEnabled"] = false } } },
         };
         return BalanceSweep.Run(BalanceCity.Create(AllTypes), Config, plan, 3).ToDictionary(r => r.Name, r => r.Runs[0]);
     }
@@ -53,13 +54,15 @@ public sealed class ShoppingRulesTests
         => Enumerable.Range(0, 400).Average(n => (double)ShoppingRules.Basket(Profile(type), new[] { Offer("a", cents, ratio), Offer("b", cents, ratio) }, "p" + n, level, false, Money.FromCents(100000000), 3, Seed).Count);
 
     [Fact]
-    public void ShippedSettingsLeaveEverythingOffAndListManhattan()
+    public void ShippedSettingsTurnEverythingOnAndListManhattan()
     {
         var shipped = JsonConvert.DeserializeObject<PrototypeSettings>(File.ReadAllText(ConfigPath))!;
-        Assert.False(shipped.ShoppingRulesEnabled);
-        Assert.Null(shipped.Areas());
-        Assert.Null(shipped.Spending());
-        shipped.VisitorAreasEnabled = true;
+        foreach (var settings in new[] { shipped, new PrototypeSettings() })
+        {
+            Assert.True(settings.ShoppingRulesEnabled);
+            Assert.NotNull(settings.Areas());
+            Assert.NotNull(settings.Spending());
+        }
         var areas = shipped.Areas()!;
         Assert.Equal(VisitorAreas.Manhattan().Areas.Select(a => (a.District, a.Commuters, a.Tourists)), areas.Areas.Select(a => (a.District, a.Commuters, a.Tourists)));
         Assert.Equal((4000, 2000), (areas.Commuters, areas.Tourists));
@@ -170,7 +173,7 @@ public sealed class ShoppingRulesTests
         Assert.Equal(runs["on"].FinalStateSha256, runs["again"].FinalStateSha256);
         Assert.True(runs["on"].Metrics["NonFoodOwnRevenuePerDay"] > 0);
         Assert.True(runs["3x"].Metrics["NonFoodOwnRevenuePerDay"] < .15 * runs["on"].Metrics["NonFoodOwnRevenuePerDay"]);
-        Assert.Equal(0, runs[BalanceSweep.BaseName].Metrics["NonFoodOwnRevenuePerDay"]);
+        Assert.Equal(0, runs["off"].Metrics["NonFoodOwnRevenuePerDay"]);
     }
 
     [Fact]
