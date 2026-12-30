@@ -692,6 +692,7 @@ namespace PersistentCity.Runtime
                 bool fastForward = NativeTravelPace.FastForward;
                 bool behind = NativeCityClock.BehindSeconds > (fastForward ? 0 : UpdateCityBudget.HeldAfterSeconds);
                 var budget = new PopulationFrameBudget(Time.unscaledDeltaTime, hiddenSkip, behind);
+                if (routes != null) routes.EstimatesUntil = hiddenSkip ? NativeCityClock.SkipEndsAt : null;
                 if (routes != null) routes.JobPathsPerFrame = hiddenSkip || behind ? MultimodalRoutes.BehindJobPathsPerFrame : MultimodalRoutes.MaximumJobPathsPerFrame;
                 int citizenLimit = budget.CitizenEvents;
                 double timeBudget = hiddenSkip ? Math.Max(1, SkipMillisecondsLeft) : frameBudget.HeldAdvance(frameBudget.Advance(budget.Milliseconds, UpdateCityClock.Elapsed()),

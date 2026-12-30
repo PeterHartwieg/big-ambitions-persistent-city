@@ -58,6 +58,8 @@ namespace PersistentCity.Core
         public void Distrust() => epoch += RefreshEpochs;
         public void Clear() { entries.Clear(); order.Clear(); }
 
+        public bool Contains(WalkPathKey key) => entries.TryGetValue(key, out var entry) && Usable(entry);
+
         public bool TryGet(WalkPathKey key, out TPath? path)
         {
             path = null;

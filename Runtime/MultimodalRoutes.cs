@@ -330,6 +330,14 @@ namespace PersistentCity.Runtime
         public long JobUnits { get; private set; }
         internal const int MaximumJobUnitsPerSlice = 8;
         internal const int MaximumJobPathsPerFrame = 16, BehindJobPathsPerFrame = 1024;
+        internal double? EstimatesUntil { get; set; }
+        internal Route? RealWalk(Position from, Position to)
+        {
+            realFrom.Position = from; realTo.Position = to;
+            return ReadyForPopulation ? walking.PlanShared(realFrom, realTo, 0, AnyWalk) : null;
+        }
+        private readonly Place realFrom = new Place(), realTo = new Place();
+        private static readonly TravelPreferences AnyWalk = new TravelPreferences { AllowTransit = false, OwnsCar = false, WalkingToleranceMetres = 100000 };
         internal int JobPathsPerFrame { get; set; } = MaximumJobPathsPerFrame;
         private int jobPathFrame = -1, jobFramePaths, jobFrameUnits, jobAdmissionHeldFrame = -1, jobRecheckHeldFrame = -1, advanceWorkFrame = -1;
         private readonly PathReserve jobPathReserve = new PathReserve();
@@ -381,7 +389,7 @@ namespace PersistentCity.Runtime
                 destinationWalkMap = new Dictionary<string, Route?>(StringComparer.Ordinal);
             private readonly Place point = new Place();
             private readonly RoadRoutes.NearQuery curbQuery = new RoadRoutes.NearQuery();
-            private bool curbsBegun, sliced;
+            private bool curbsBegun, sliced, estimated;
             private readonly RouteCandidates candidates = new RouteCandidates();
             private Place? home;
             private List<RoadRoutes.Curb>? homeCurbs;
@@ -406,7 +414,7 @@ namespace PersistentCity.Runtime
                 pooled = false;
                 this.from = from; this.to = to; this.departureMinute = departureMinute;
                 this.person = person; this.preferences = preferences; this.preferenceOnly = preferenceOnly;
-                stage = Stage.Validate; Result = null;
+                stage = Stage.Validate; Result = null; estimated = !preferenceOnly && owner.EstimatesUntil.HasValue;
                 roads = null; access = null; stationList = null; roadsCurrentAtBegin = false;
                 candidates.Reset(); home = null;
                 homeCurbs = null; homeCurbIndex = 0; origins = destinations = null; originWalks = destinationWalks = null; connectorIndex = 0;
@@ -421,6 +429,11 @@ namespace PersistentCity.Runtime
                     roadsCurrentAtBegin = roads != null && roads.IsCurrent;
                 }
             }
+
+            private Route? Walk(Place from, Place to, double minute, TravelPreferences preferences)
+                => estimated ? owner.walking.Estimated(from, to, minute, preferences)
+                    : stage == Stage.SubwayConnector ? owner.SubwayConnector(from, to, minute, preferences)
+                    : owner.walking.PlanShared(from, to, minute, preferences);
 
             private Place At(Position position) { point.Position = position; return point; }
 
@@ -533,13 +546,13 @@ namespace PersistentCity.Runtime
                     case Stage.HomeCurbWalk:
                     {
                         var curb = homeCurbs![homeCurbIndex++];
-                        var homeAccess = owner.walking.PlanShared(home!, At(curb.Position), departureMinute, Preferences);
+                        var homeAccess = Walk(home!, At(curb.Position), departureMinute, Preferences);
                         if ((homeAccess != null && TransportComposition.TryAllocateHomeCar(person!, from!, home!, curb.Position, homeAccess))
                             || homeCurbIndex >= homeCurbs.Count) stage = Stage.DirectWalk;
                         return;
                     }
                     case Stage.DirectWalk:
-                        Consider(owner.walking.PlanShared(from!, to!, departureMinute, Preferences));
+                        Consider(Walk(from!, to!, departureMinute, Preferences));
                         if (Preferences.AllowTransit && candidates.BestScore > TransportComposition.ModeLowerBound(TravelMode.Subway,
                             from!.Position, to!.Position, Preferences, person!.Identity.Id, owner.walkingSpeed, gameMinutesPerScaledSecond: owner.clockRate))
                             stage = Stage.SubwayStations;
@@ -561,9 +574,9 @@ namespace PersistentCity.Runtime
                     {
                         int index = connectorIndex++;
                         if (index < origins!.Count)
-                        { var a = origins[index]; originWalks![a.Id] = owner.SubwayConnector(from!, a.Entrance, departureMinute, Preferences); }
+                        { var a = origins[index]; originWalks![a.Id] = Walk(from!, a.Entrance, departureMinute, Preferences); }
                         else
-                        { var b = destinations![index - origins.Count]; destinationWalks![b.Id] = owner.SubwayConnector(b.Entrance, to!, departureMinute, Preferences); }
+                        { var b = destinations![index - origins.Count]; destinationWalks![b.Id] = Walk(b.Entrance, to!, departureMinute, Preferences); }
                         if (connectorIndex >= origins.Count + destinations!.Count) stage = Stage.SubwayCandidates;
                         return;
                     }
@@ -580,10 +593,10 @@ namespace PersistentCity.Runtime
                         AfterModes();
                         return;
                     case Stage.CarAccessWalk:
-                        accessWalk = owner.walking.PlanShared(from!, At(person!.Car!.ParkedPosition), departureMinute, Preferences);
+                        accessWalk = Walk(from!, At(person!.Car!.ParkedPosition), departureMinute, Preferences);
                         if (accessWalk == null) { stage = Stage.Finish; return; }
                         accessMetres = WalkMetres(accessWalk);
-                        stage = Stage.CarStarts;
+                        stage = estimated ? Stage.CarEnds : Stage.CarStarts;
                         return;
                     case Stage.CarStarts:
                         starts = roads!.AtParked(person!.Car!.ParkedPosition, startList);
@@ -600,8 +613,15 @@ namespace PersistentCity.Runtime
                     case Stage.CarEgressWalk:
                     {
                         var end = ends![endIndex];
-                        egress = owner.walking.PlanShared(At(end.Position), to!, departureMinute, Preferences);
+                        egress = Walk(At(end.Position), to!, departureMinute, Preferences);
                         if (egress == null || accessMetres + WalkMetres(egress) > Preferences.WalkingToleranceMetres) { endIndex++; NextEnd(); return; }
+                        if (estimated)
+                        {
+                            ConsiderDrive(EstimatedRoutes.Drive(person!.Car!.ParkedPosition, end.Position, owner.clockRate));
+                            endIndex++;
+                            NextEnd();
+                            return;
+                        }
                         startIndex = 0;
                         NextStart();
                         return;
@@ -615,10 +635,7 @@ namespace PersistentCity.Runtime
                     {
                         if (!drive!.Continue(deadline)) { if (drive.RecheckDeferred) owner.jobRecheckHeldFrame = Time.frameCount; return; }
                         var road = drive.Result; drive.Dispose(); drive = null;
-                        if (road != null) candidates.ConsiderJoined(accessWalk!,
-                            Pause(person!.Car!.ParkedPosition, TransportComposition.CarPreparationMinutes), road,
-                            Pause(ends![endIndex].Position, TransportComposition.CarParkingMinutes), egress!,
-                            from!.Position, to!.Position, Preferences, person.Car?.ParkedPosition);
+                        ConsiderDrive(road);
                         startIndex++;
                         NextStart();
                         return;
@@ -630,6 +647,12 @@ namespace PersistentCity.Runtime
                             Result = null; stage = Stage.Done; return;
                         }
                         var best = candidates.Publish();
+                        if (estimated && best != null && Uses(best, TravelMode.Car) && !(departureMinute + best.Minutes <= owner.EstimatesUntil))
+                        {
+                            estimated = false; candidates.Reset(); originWalkMap.Clear(); destinationWalkMap.Clear();
+                            stage = Stage.DirectWalk;
+                            return;
+                        }
                         if (best == null) owner.Metrics.NoFeasibleRoute++;
                         else if (Uses(best, TravelMode.Car)) owner.Metrics.SelectedCar++;
                         else if (Uses(best, TravelMode.Subway)) owner.Metrics.SelectedSubway++;
@@ -678,6 +701,14 @@ namespace PersistentCity.Runtime
                 }
                 endIndex++;
                 NextEnd();
+            }
+
+            private void ConsiderDrive(Route? road)
+            {
+                if (road != null) candidates.ConsiderJoined(accessWalk!,
+                    Pause(person!.Car!.ParkedPosition, TransportComposition.CarPreparationMinutes), road,
+                    Pause(ends![endIndex].Position, TransportComposition.CarParkingMinutes), egress!,
+                    from!.Position, to!.Position, Preferences, person.Car?.ParkedPosition);
             }
 
             private void Consider(Route? route)

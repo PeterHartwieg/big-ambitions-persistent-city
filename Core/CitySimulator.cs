@@ -946,6 +946,18 @@ namespace PersistentCity.Core
         private bool StepCommuteAnswered(EventSteps s)
         {
             s.CommuteRoute = ValidatedCommute(s.Request!, s.Person);
+            if (s.CommuteRoute == null)
+            {
+                s.Request = FurtherRequest(s.Person, places[s.Person.HomeId], places[s.Commute.Window.PlaceId], s.Now, FurtherWalkingMetres);
+                s.Stage = EventSteps.FurtherCommuteAnswer;
+                return true;
+            }
+            return StepApplyCommute(s, FinishCommute(s.Person, s.Commute, s.CommuteRoute, s.Now));
+        }
+
+        private bool StepFurtherCommute(EventSteps s)
+        {
+            s.CommuteRoute = ValidatedCommute(s.Request!, s.Person);
             return StepApplyCommute(s, FinishCommute(s.Person, s.Commute, s.CommuteRoute, s.Now));
         }
 
@@ -1060,26 +1072,30 @@ namespace PersistentCity.Core
             return true;
         }
 
-        public const double HomewardWalkingMetres = 6000;
+        public const double HomewardWalkingMetres = 6000, FurtherWalkingMetres = 2500;
 
         private bool StepRouteAnswered(EventSteps s)
         {
-            var person = s.Person;
-            if (s.Request!.Result != null || s.Slot.Activity != Activity.Home || s.Slot.PlaceId != person.HomeId)
-            { StepDepart(s, s.Request.Result); return false; }
-            var preferences = new TravelPreferences { OwnsCar = false, AllowTransit = true,
-                WalkingToleranceMetres = Math.Max(HomewardWalkingMetres, person.Preferences.WalkingToleranceMetres), FareWeightMinutes = person.Preferences.FareWeightMinutes };
-            var traveller = CloneForEvent(person);
-            traveller.Preferences = preferences; traveller.Car = null;
-            s.Request = new RouteRequest(places[person.PlaceId], s.Destination!, s.Now, traveller, preferences);
-            s.Stage = EventSteps.HomewardAnswer;
+            if (s.Request!.Result != null) { StepDepart(s, s.Request.Result); return false; }
+            bool home = s.Slot.Activity == Activity.Home && s.Slot.PlaceId == s.Person.HomeId;
+            s.Request = FurtherRequest(s.Person, places[s.Person.PlaceId], s.Destination!, s.Now, home ? HomewardWalkingMetres : FurtherWalkingMetres);
+            s.Stage = EventSteps.FurtherAnswer;
             return true;
         }
 
-        private void StepHomeward(EventSteps s)
+        private static RouteRequest FurtherRequest(CitizenState person, Place from, Place to, double now, double walkingMetres)
+        {
+            var preferences = new TravelPreferences { OwnsCar = false, AllowTransit = true,
+                WalkingToleranceMetres = Math.Max(walkingMetres, person.Preferences.WalkingToleranceMetres), FareWeightMinutes = person.Preferences.FareWeightMinutes };
+            var traveller = CloneForEvent(person);
+            traveller.Preferences = preferences; traveller.Car = null;
+            return new RouteRequest(from, to, now, traveller, preferences);
+        }
+
+        private void StepFurther(EventSteps s)
         {
             var route = s.Request!.Result;
-            if (route != null) s.Person.Car = null;
+            if (route != null && s.Slot.Activity == Activity.Home) s.Person.Car = null;
             StepDepart(s, route);
         }
 

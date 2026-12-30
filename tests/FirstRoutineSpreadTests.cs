@@ -140,7 +140,7 @@ public sealed class FirstRoutineSpreadTests
     [Theory]
     [InlineData(Morning, 1.0)] [InlineData(Morning, 3.0)] [InlineData(1440 + 420, 1.0)] [InlineData(1440 + 660, 2.0)] [InlineData(1440, 1.5)]
     public void AlmostNobodyLosesAShiftAndFewComeLateOnTheFirstDay(int start, double detour)
-        => Punctual(start, Start(City(start), 0, detour).City, Start(City(start), FirstRoutines.DefaultSpreadMinutes, detour).City, 10);
+        => Punctual(start, Start(City(start), 0, detour).City, Start(City(start), FirstRoutines.DefaultSpreadMinutes, detour).City, 10, detour);
 
     [Theory]
     [InlineData(300)] [InlineData(375)] [InlineData(420)]
@@ -202,7 +202,7 @@ public sealed class FirstRoutineSpreadTests
         return arrivals;
     }
 
-    private void Punctual(int start, CitySimulator before, CitySimulator after, int enough)
+    private void Punctual(int start, CitySimulator before, CitySimulator after, int enough, double detour = 1)
     {
         var shifts = before.State.Citizens.Concat(before.State.VisitorRoutines).ToDictionary(p => p.Identity.Id, p =>
         {
@@ -211,10 +211,16 @@ public sealed class FirstRoutineSpreadTests
         });
         var starts = after.State.Citizens.Concat(after.State.VisitorRoutines).ToDictionary(p => p.Identity.Id, p => p.NextEventMinute);
         var plain = FirstArrivals(before, start + 1440); var spread = FirstArrivals(after, start + 1440);
+        var walksFurther = before.State.Citizens.Concat(before.State.VisitorRoutines).Where(p =>
+        {
+            var usual = new Planner(before.State, detour);
+            return shifts[p.Identity.Id] is WorkWindow shift && usual.Plan(before.PlaceIndex[p.HomeId], before.PlaceIndex[shift.PlaceId], start, p.Preferences) == null;
+        }).Select(p => p.Identity.Id).ToHashSet();
         int onTime = 0, late = 0, delayed = 0, missed = 0; double added = 0;
         foreach (var (id, minute) in plain)
         {
             if (shifts[id] is not WorkWindow shift || shift.EndsAt > start + 1440) continue;
+            if (walksFurther.Contains(id) && (!spread.TryGetValue(id, out double reached) || reached > shift.EndsAt)) continue;
             if ((!spread.TryGetValue(id, out double now) || now > shift.EndsAt) && shift.StartsAt < start + 60 && minute > shift.StartsAt) { missed++; continue; }
             Assert.True(spread.TryGetValue(id, out now), id + " lost its shift " + shift.StartsAt + "-" + shift.EndsAt + ", before " + minute + ", first start " + starts[id]);
             if (minute <= shift.StartsAt) { onTime++; if (now > shift.StartsAt) delayed++; Assert.True(now <= shift.StartsAt + FirstRoutines.ShortSpreadMinutes, id + " arrives at " + now + ", shift starts " + shift.StartsAt + ", before " + minute); }

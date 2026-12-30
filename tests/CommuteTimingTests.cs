@@ -168,14 +168,14 @@ public sealed class CommuteTimingTests
         var engine = new CitySimulator(state, planner); Prepare(engine);
         double departure = c.NextEventMinute, deadline = c.CommutePreparation.WorkEndsAt;
         planner.Reachable = false; engine.AdvanceTo(departure);
-        Assert.Equal(2, planner.Calls); Assert.Equal(CitizenPhase.WaitingForRoute, c.Phase);
+        Assert.Equal(3, planner.Calls); Assert.Equal(CitizenPhase.WaitingForRoute, c.Phase);
         Assert.Equal("work", c.DestinationId); Assert.Equal(deadline, c.ActivityUntilMinute);
         Assert.Equal(departure + 30, c.NextEventMinute);
         var read = SaveWire.Read(SaveCodec.Write(state)); Assert.Equal(SaveReadStatus.Loaded, read.Status);
         planner.Reachable = true; planner.Minutes = 160;
         var resumed = new CitySimulator(read.State!, planner); resumed.AdvanceTo(departure + 30);
         c = resumed.State.Citizens[0];
-        Assert.Equal(3, planner.Calls); Assert.Equal(CitizenPhase.Travelling, c.Phase);
+        Assert.Equal(4, planner.Calls); Assert.Equal(CitizenPhase.Travelling, c.Phase);
         Assert.Equal("work", c.DestinationId); Assert.Equal(deadline, c.ActivityUntilMinute);
         Assert.Equal(departure + 30, c.DepartureMinute); Assert.Equal(departure + 190, c.NextEventMinute);
         Assert.Equal(0, c.MissedActivities);
@@ -186,13 +186,13 @@ public sealed class CommuteTimingTests
     {
         var state = City(); var c = state.Citizens[0]; var planner = new NativePacePlanner { Reachable = false };
         var engine = new CitySimulator(state, planner); Prepare(engine);
-        Assert.Equal(0, c.CommutePreparation.TravelMinutes); Assert.Equal(1, planner.Calls);
+        Assert.Equal(0, c.CommutePreparation.TravelMinutes); Assert.Equal(2, planner.Calls);
         double shift = c.CommutePreparation.WorkStartsAt;
         c.LastEmploymentCheckDay--; c.NextEventMinute = engine.State.Minute + 1;
         engine = new CitySimulator(state, planner); engine.AdvanceTo(c.NextEventMinute);
-        Assert.Equal(1, planner.Calls); Assert.Equal(shift, c.NextEventMinute);
+        Assert.Equal(2, planner.Calls); Assert.Equal(shift, c.NextEventMinute);
         engine.AdvanceTo(shift);
-        Assert.Equal(2, planner.Calls); Assert.Equal(CitizenPhase.WaitingForRoute, c.Phase);
+        Assert.Equal(4, planner.Calls); Assert.Equal(CitizenPhase.WaitingForRoute, c.Phase);
     }
 
     [Fact]
@@ -299,13 +299,13 @@ public sealed class CommuteTimingTests
         Assert.Equal(0, planner.Calls); Assert.Equal(120, person.CommutePreparation.TravelMinutes);
         Assert.Equal(shift.StartsAt - 120, person.NextEventMinute);
         engine.AdvanceTo(person.NextEventMinute);
-        Assert.Equal(1, planner.Calls); Assert.Equal(CitizenPhase.WaitingForRoute, person.Phase);
+        Assert.Equal(2, planner.Calls); Assert.Equal(CitizenPhase.WaitingForRoute, person.Phase);
         Assert.Equal(shift.StartsAt - 90, person.NextEventMinute); Assert.Equal(shift.EndsAt, person.ActivityUntilMinute);
         Assert.Equal(120, person.CommutePreparation.TravelMinutes);
         var read = SaveWire.Read(SaveCodec.Write(state)); Assert.Equal(SaveReadStatus.Loaded, read.Status);
         planner.Reachable = true; engine = new CitySimulator(read.State!, planner); engine.AdvanceTo(shift.StartsAt - 90);
         person = engine.State.Citizens[0];
-        Assert.Equal(2, planner.Calls); Assert.Equal(CitizenPhase.Travelling, person.Phase);
+        Assert.Equal(3, planner.Calls); Assert.Equal(CitizenPhase.Travelling, person.Phase);
         Assert.Equal(shift.StartsAt - 90, person.DepartureMinute); Assert.Equal(shift.StartsAt + 30, person.NextEventMinute);
         Assert.Equal(0, person.MissedActivities);
     }
