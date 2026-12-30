@@ -694,7 +694,7 @@ namespace PersistentCity.Core
                 if(atStop)
                 {
                     meal.ServiceAt=choice.ServiceEndsAt.Value;meal.Status=MealStatus.Serving;meal.DueAt=meal.ServiceAt;
-                    if(shop.AlternativeKind==FoodAlternativeKind.Player) ScopeAtPlace(shop.PlaceId)!.NextServiceAt=meal.ServiceAt;
+                    if(shop.AlternativeKind==FoodAlternativeKind.Player) {ScopeAtPlace(shop.PlaceId)!.NextServiceAt=meal.ServiceAt;TakeSeat(meal,person);}
                     else rivalLoad.Admit(meal);
                 }
                 else

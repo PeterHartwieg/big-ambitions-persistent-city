@@ -17,7 +17,7 @@ using UnityEngine;
 
 namespace PersistentCity.Runtime
 {
-    public sealed partial class NativeFoodMarket : IFoodMarket, IFoodTicketMarket, IFoodTicketEvidence, IFoodSaleEvidence, IFoodBusinessAuthority, ILocalFoodMarket, IFoodCandidateMarket, IFoodFailureMarket, IFoodStartupValidation, IDisposable
+    public sealed partial class NativeFoodMarket : IFoodMarket, IFoodTicketMarket, IFoodTicketEvidence, IFoodSaleEvidence, IFoodBusinessAuthority, ILocalFoodMarket, IFoodCandidateMarket, IFoodFailureMarket, IFoodStartupValidation, IFoodFloor, IDisposable
     {
         public const string Product = "ba:itemname_croissant";
         private const string PatchId = "persistentcity.food-routines";
@@ -514,6 +514,31 @@ namespace PersistentCity.Runtime
             decisionSupply[placeId] = new DecisionSupply(reg, businessId, products, supply);
             return supply;
         }
+        public void Seat(ResidentMeal meal, Func<(ShopGuest Guest, FoodMealTicket? Ticket)> guest)
+        {
+            if (!checkoutSettled || !registrations.TryGetValue(meal.PlaceId, out var reg) || !CanServe(meal.BusinessId) || !NativeShopFloor.IsOpen(reg)) return;
+            var (who, ticket) = guest();
+            NativeShopFloor.Seat(reg, meal, who, ticket);
+        }
+        public FoodFloorStage Stage(ResidentMeal meal) => NativeShopFloor.StageOf(meal);
+        public FoodMealTicket? Ticket(ResidentMeal meal) => NativeShopFloor.TicketOf(meal);
+        public void Release(ResidentMeal meal) => NativeShopFloor.Release(meal);
+        private FoodSale OnFloor(ResidentMeal meal, FoodMealTicket? ticket, IReadOnlyList<PurchaseLine> took)
+        {
+            var left = took.Select(line => line.ItemId).ToList();
+            if (!left.Remove(meal.ProductId)) return new FoodSale(false, "The counter could not serve the order");
+            var data = SaveGameManager.Current.modData;
+            FoodSaleReceipts.Begin(data, meal, ticket?.Extras);
+            var sold = new List<FoodTicketLine>();
+            if (ticket == null) FoodSaleReceipts.Confirm(data, meal);
+            else
+            {
+                foreach (var extra in ticket.Extras) if (left.Remove(extra.ProductId)) sold.Add(extra);
+                FoodSaleReceipts.Confirm(data, meal, ticket.Main.Price, ticket.Extras, sold);
+            }
+            NativePurchases += 1 + sold.Count;
+            return new FoodSale(true, "Served at the counter while the player was in the shop", null, sold);
+        }
         public FoodSale Buy(ResidentMeal meal, double minute) => BuyChecked(meal, minute, null);
         public bool SellsExtras(string businessId) => scopesByBusiness.ContainsKey(businessId);
         public FoodSale BuyTicket(ResidentMeal meal, FoodMealTicket ticket, double minute) => BuyChecked(meal, minute, ticket);
@@ -540,6 +565,7 @@ namespace PersistentCity.Runtime
                 FoodSaleReceipts.Prune(data, receiptDay, state.Residents
                     .Where(m => m.Status == MealStatus.Uncertain).Select(m => m.IntentId));
             }
+            if (NativeShopFloor.Take(meal) is IReadOnlyList<PurchaseLine> took) return OnFloor(meal, ticket, took);
             if (AwaitingValidation(meal.BusinessId)) return new FoodSale(false, StartupValidationRefusal);
             if (!CanServe(meal.BusinessId)) return new FoodSale(false, "Business is no longer owned by Persistent City");
             var observed = new Dictionary<string, SupplyObservation>(1, StringComparer.Ordinal);

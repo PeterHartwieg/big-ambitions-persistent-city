@@ -402,6 +402,8 @@ namespace PersistentCity.Core
             if (Active(meal) && meal.TargetKind == FoodAlternativeKind.Player && market is IFoodStartupValidation startup
                 && startup.AwaitingValidation(meal.BusinessId))
             { meal.DueAt = Math.Max(meal.DueAt, now + 1); return; }
+            bool servedOnFloor = false;
+            if (meal.Status == MealStatus.Serving && AtFloor(meal, person, now, out servedOnFloor)) return;
             FoodBusiness? closedStand = null;
             if (Active(meal) && meal.TargetKind == FoodAlternativeKind.Player && market is IFoodBusinessAuthority authority && !authority.CanServe(meal.BusinessId))
             {
@@ -511,6 +513,7 @@ namespace PersistentCity.Core
                         if (meal.HostSlot == 0) city.ExtendMealStay(person, meal.ServiceAt + MealRhythm.EatingMinutes(meal.Kind));
                         scope.NextServiceAt = meal.ServiceAt;
                         meal.Status = MealStatus.Serving; meal.DueAt = meal.ServiceAt;
+                        TakeSeat(meal, person);
                     }
                 }
                 else if (meal.HostSlot > 0 || person.MealOuting == null || person.MealOuting.Returning || now >= meal.Deadline)
@@ -534,7 +537,7 @@ namespace PersistentCity.Core
                     { Finish(meal, MealStatus.Missed, "Household funds no longer available at checkout"); return; }
                     var mainPrice = meal.Price;
                     var limit = CurrentAllowance(meal);
-                    var ticket = CheckoutTicket(meal, now);
+                    var ticket = servedOnFloor ? ((IFoodFloor)market).Ticket(meal) : CheckoutTicket(meal, now);
                     if (ticket != null) { meal.Price = ticket.Total; if (!CanSettle(meal)) { meal.Price = mainPrice; ticket = null; } }
                     if (meal.Budget != null && !HouseholdFinance.HoldPurchase(meal.Budget, meal.Price))
                     { meal.Price = mainPrice; Finish(meal, MealStatus.Missed, "Household funds no longer available at checkout"); return; }

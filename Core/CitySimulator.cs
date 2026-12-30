@@ -376,6 +376,7 @@ namespace PersistentCity.Core
                 while (pending != null) completed = ContinuePlanning(double.PositiveInfinity);
                 if (completed) count++;
             }
+            if (floorVisits.Count > 0) SettleShopFloor();
             var weather = outdoorPlaces.Count == 0 ? settledWeather : CaptureWeather(State.Minute);
             while (count < eventBudget)
             {

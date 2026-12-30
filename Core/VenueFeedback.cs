@@ -165,7 +165,6 @@ namespace PersistentCity.Core
                 case PurchaseRefusal.Wallet: return "not enough money";
                 case PurchaseRefusal.Unsupported: return "the business serves its own customers";
                 case PurchaseRefusal.Closed: return "the business was closed";
-                case PurchaseRefusal.PlayerInside: return "you were inside";
                 case PurchaseRefusal.VenueFull: return "the queue was too long or no seat was free";
                 case PurchaseRefusal.VenueNotReady: return "the business was not ready to serve";
                 case PurchaseRefusal.AlreadyRecorded: return "this purchase was already recorded";

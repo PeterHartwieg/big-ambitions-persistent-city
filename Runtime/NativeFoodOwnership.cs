@@ -268,6 +268,7 @@ namespace PersistentCity.Runtime
                || RloOverrule.AdmitsNative(NativeShopPath.Generation, Suppress(registration, Hour));
         private static bool CustomerDraw(Address address, ref List<CustomerEntry> __result)
         {
+            if (NativeShopFloor.Draw(address) is List<CustomerEntry> arrivals) { __result = arrivals; return false; }
             if (FoodHookTeardown.LeaveToNative(address, SaveGameManager.Current, SaveGameManager.Current?.modData)) return true;
             EnsureSave();
             if (!addresses.TryGetValue(address, out var reg) || RloOverrule.AdmitsNative(NativeShopPath.Draw, Suppress(reg, Hour))) return true;
@@ -276,7 +277,6 @@ namespace PersistentCity.Runtime
         private static void AfterNativeTick()
         {
             EnsureSave();
-            NativePurchaseMarket.WatchPlayer();
             if (StandDown != null) { if (!boundary && StandDown.HandBack(Hour)) HandBackToNative(StandDown); return; }
             if (boundary || Error.Length > 0 || Hour <= lastBoundaryHour
                 || market == null && !releaseWithoutMarket) return;
@@ -343,7 +343,7 @@ namespace PersistentCity.Runtime
             for (int i = 0; i < customers.Count; i++)
             {
                 var customer = customers[i];
-                if (customer == null) continue;
+                if (customer == null || NativeShopFloor.Owns(customer)) continue;
                 census.Add(Indoor(customer));
                 if (!complete && census.Blocked) break;
             }

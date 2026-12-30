@@ -6,7 +6,7 @@ using PersistentCity.Core;
 namespace PersistentCity.Runtime
 {
     public sealed class FoodMarkets : IFoodMarket, IFoodTicketMarket, IFoodTicketEvidence, ILocalFoodMarket, IFoodCandidateMarket, IFoodBusinessAuthority,
-        IFoodSaleEvidence, IFoodFailureMarket, IFoodClosedStandMarket, IRivalFoodMarket, IFoodAwarenessRevision, IFoodProductPolicyMarket, IFoodNormalPrices, IFoodStartupValidation, IDisposable
+        IFoodSaleEvidence, IFoodFailureMarket, IFoodClosedStandMarket, IRivalFoodMarket, IFoodAwarenessRevision, IFoodProductPolicyMarket, IFoodNormalPrices, IFoodStartupValidation, IFoodFloor, IDisposable
     {
         private readonly FoodCommerceState state;
         private readonly IFoodMarket shops, vehicles;
@@ -44,6 +44,10 @@ namespace PersistentCity.Runtime
         public FoodBusiness? ReadClosedStand(string id, string place, double minute) => (Market(id) as IFoodClosedStandMarket)?.ReadClosedStand(id, place, minute);
         public bool CanServe(string id) => ((IFoodBusinessAuthority)Market(id)).CanServe(id);
         public bool AwaitingValidation(string id) => Market(id) is IFoodStartupValidation startup && startup.AwaitingValidation(id);
+        public void Seat(ResidentMeal meal, Func<(ShopGuest Guest, FoodMealTicket? Ticket)> guest) => (Market(meal.BusinessId) as IFoodFloor)?.Seat(meal, guest);
+        public FoodFloorStage Stage(ResidentMeal meal) => (Market(meal.BusinessId) as IFoodFloor)?.Stage(meal) ?? FoodFloorStage.None;
+        public FoodMealTicket? Ticket(ResidentMeal meal) => (Market(meal.BusinessId) as IFoodFloor)?.Ticket(meal);
+        public void Release(ResidentMeal meal) => (Market(meal.BusinessId) as IFoodFloor)?.Release(meal);
         public bool IsConfirmedPaid(ResidentMeal meal) => ((IFoodSaleEvidence)Market(meal.BusinessId)).IsConfirmedPaid(meal);
         public bool TryConfirmedTicket(ResidentMeal meal, out Money total, out IReadOnlyList<FoodTicketLine> extras)
         {
