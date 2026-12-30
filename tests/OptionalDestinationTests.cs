@@ -136,7 +136,7 @@ public sealed class OptionalDestinationTests
         var sim = new CitySimulator(city, routes); sim = Reload(sim, routes); sim.AdvanceTo(Start + 10);
         Assert.Equal("s0", sim.State.Citizens[0].DestinationId);
         Assert.Equal(CitizenPhase.WaitingForRoute, sim.State.Citizens[0].Phase);
-        Assert.Equal(new[] { "s0" }, routes.Calls);
+        Assert.Equal(new[] { "s0", "s0" }, routes.Calls);
     }
 
     [Fact]

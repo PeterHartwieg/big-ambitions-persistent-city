@@ -269,6 +269,11 @@ namespace PersistentCity.Runtime
                     || !admission.LinkId.HasValue || admission.IsCompleted)) continue;
                 if (car && !routes.TryPhysicalRoadSample(citizen, sample, out road))
                     continue;
+                if (moving && person && EstimatedRoutes.IsWalk(sample))
+                {
+                    if (routes.EstimatesUntil == null && simulation.GiveRealWalks(citizen, routes.RealWalk)) attempted.Remove(citizen.Identity.Id);
+                    continue;
+                }
                 var binding = new Binding { Citizen = citizen };
                 Position at = candidate.Position;
                 if (queuer) { binding.Queue = queue!.Dwell; binding.VendorOpening = queue.VendorOpening; binding.Line = queue.Line; binding.Slot = queue.Slot; at = queue.Line.Entrance; }

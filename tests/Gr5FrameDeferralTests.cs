@@ -142,6 +142,42 @@ public sealed class Gr5FrameDeferralTests
     }
 
     [Fact]
+    public void AWalkerWithAnEstimatedWayAppearsOnlyOnARealPathAfterTheSkip()
+    {
+        StreetFoodHooks.Reset(); NavMesh.Reset(); AmbientPedestrians.Reserved.Clear(); PhysicalPedestrians.VisiblePoint = null;
+        const double now = 1440 + 600;
+        var ids = new List<CitizenIdentity> { new CitizenIdentity { Id = "walker", Name = "Walker", Age = 30, AppearanceSeed = 1 } };
+        var places = new List<Place> { new Place { Id = "work", Name = "Work", Kind = PlaceKind.Work, Capacity = 1, Position = new Position(100, 0, 0) },
+            new Place { Id = "home", Name = "Home", Kind = PlaceKind.Home, Capacity = 1, Position = new Position(60, 0, 0) } };
+        var state = Population.Create(ids, places, "estimated-walk", "0.40.4", 3, now);
+        var c = state.Citizens[0];
+        c.HomeId = c.PlaceId = "home"; c.DayPlaceId = "work"; c.MealOuting = null;
+        c.Phase = CitizenPhase.Travelling; c.DestinationId = "work"; c.DestinationActivity = Activity.Work;
+        c.Journey = EstimatedRoutes.Walk(places[1].Position, places[0].Position, 2, 1000);
+        c.DepartureMinute = now; c.NextEventMinute = now + c.Journey!.Minutes; c.ActivityUntilMinute = now + 600;
+        var city = new CitySimulator(state, new Walk());
+        NativeTravelPace.Focus = new Position(80, 0, 0); Time.Next(3);
+        var routes = new MultimodalRoutes { EstimatesUntil = now + 60 };
+        routes.RealWalk = (a, b) => new Walk().Plan(new Place { Position = a }, new Place { Position = b }, 0, c.Preferences);
+        double minute = now;
+        try
+        {
+            using var bodies = new PhysicalPopulation(new Transform { Component = new PopulationRuntime() }, city, routes,
+                typeof(Gr5FrameDeferralTests).Assembly, new VendorBodyTests.Log(), 96, 8, 120, new DwellSpots());
+            var pool = PhysicalPedestrians.Last!;
+            void Updates() { for (int i = 0; i < 12; i++) { minute += 0.3 / 60; city.AdvanceTo(minute); Time.Next(0.3f); Frame(0); bodies.Update(); } }
+            int calls = pool.AcquireCalls;
+            Updates();
+            Assert.Equal(calls, pool.AcquireCalls); Assert.True(EstimatedRoutes.IsWalk(c.Journey!.Legs[0]));
+            routes.EstimatesUntil = null;
+            Updates();
+            Assert.True(pool.AcquireCalls > calls); Assert.False(EstimatedRoutes.IsWalk(c.Journey!.Legs[0]));
+            Assert.Equal(c.NextEventMinute, c.DepartureMinute + c.Journey.Minutes, 6);
+        }
+        finally { UpdateCityClock.Reset(); }
+    }
+
+    [Fact]
     public void OptionalPhysicalWorkWaitsForALightFrameHoweverLongTheHeavyStreakLasts()
     {
         var gate = new FrameDeferral();

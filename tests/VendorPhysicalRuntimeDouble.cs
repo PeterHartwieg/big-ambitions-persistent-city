@@ -143,6 +143,8 @@ namespace PersistentCity.Runtime
     {
         internal static bool CarSamples;
         internal bool ReadyForPopulation => true;
+        internal double? EstimatesUntil;
+        internal Func<Position, Position, Route?> RealWalk = (_, _) => null;
         internal object ResolveWaypoint(int _) => new();
         internal bool TryPhysicalRoadSample(CitizenState c, PhysicalJourneySample s, out PhysicalRoadSample sample)
         { sample = new PhysicalRoadSample { Position = s.Position }; return CarSamples; }

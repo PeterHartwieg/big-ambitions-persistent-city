@@ -129,6 +129,10 @@ namespace PersistentCity.Runtime
             return path.Route;
         }
 
+        internal Route? Estimated(Place from, Place to, double departureMinute, TravelPreferences preferences)
+            => cache.Contains(new WalkPathKey(from.Position, to.Position)) ? PlanShared(from, to, departureMinute, preferences)
+                : EstimatedRoutes.Walk(from.Position, to.Position, metresPerGameMinute, preferences.WalkingToleranceMetres);
+
         private CachedPath Observe(Position from, Position to)
         {
             var filter = DryFilter;

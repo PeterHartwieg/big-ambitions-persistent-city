@@ -51,6 +51,16 @@ namespace PersistentCity.Runtime
         public static bool ProcessingEconomySkip => Active && !LoadScene.isLoading
             && InstanceBehavior<UIs>.Instance?.timeMachine?.isRunning == true && economyActive?.Invoke() == true;
         private static Action<Timemachine.TimeMachine>? stepTimeMachine;
+        private static readonly AccessTools.FieldRef<Timemachine.TimeMachine, BigAmbitions.DayNightCycle.Timestamp> skipGoal
+            = AccessTools.FieldRefAccess<Timemachine.TimeMachine, BigAmbitions.DayNightCycle.Timestamp>("_goal");
+        public static double SkipEndsAt
+        {
+            get
+            {
+                var goal = skipGoal(InstanceBehavior<UIs>.Instance.timeMachine);
+                return goal.Day * 1440.0 + goal.Hour * 60.0 + goal.Minute;
+            }
+        }
         public static void StepSkip()
         {
             stepTimeMachine ??= (Action<Timemachine.TimeMachine>)Delegate.CreateDelegate(typeof(Action<Timemachine.TimeMachine>),
