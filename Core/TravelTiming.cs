@@ -7,6 +7,7 @@ namespace PersistentCity.Core
     {
         private const double MaxMinute = 1000000000;
         private const double MaxLegMinutes = 1000000;
+        internal const double MaxMealReturnMinutes = 1440;
         private const int MaxLegs = 512;
         private sealed class Change
         {
@@ -417,7 +418,7 @@ namespace PersistentCity.Core
                     {
                         if (meal.HostSlot > 0) continue;
                         if (meal.Status != MealStatus.Travelling && meal.Status != MealStatus.Serving) continue;
-                        double back = meal.ReturnMinutes * ratio;
+                        double back = Math.Min(meal.ReturnMinutes * ratio, MaxMealReturnMinutes);
                         double due = meal.Status == MealStatus.Travelling && arrivals.TryGetValue(meal.ResidentId, out var arrival)
                             ? arrival : meal.DueAt;
                         if (!Position.Finite(back) || back < 0 || back > MaxLegMinutes || !Position.Finite(due)

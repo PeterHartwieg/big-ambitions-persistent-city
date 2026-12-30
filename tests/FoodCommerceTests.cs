@@ -175,6 +175,23 @@ public sealed partial class FoodCommerceTests
         Assert.Single(market.Orders);Assert.Equal(99,market.Units);Assert.Null(city.State.Citizens.Single().MealOuting);
         Assert.Equal("work",city.State.Citizens.Single().PlaceId);Assert.Equal(2870,city.State.Citizens.Single().NextEventMinute);
     }
+    [Theory]
+    [InlineData(2)] [InlineData(6)]
+    public void AVeryFastClockKeepsAMealTripSaveable(double afterDecision)
+    {
+        var (city, market, routes) = Ready(atWork:true);
+        city.State.TravelTimingVersion=1;city.State.TravelClockRate=1;
+        double desired=city.State.Food!.Residents.Single().DesiredAt;
+        Advance(city,desired+afterDecision);
+        var meal=city.State.Food.Residents.Single();
+        Assert.True(meal.Status==MealStatus.Travelling || meal.Status==MealStatus.Serving);
+        double fast=2000/meal.ReturnMinutes;
+        city.State.PrepareForSave();Assert.True(TravelTiming.Apply(city.State,2,fast));routes.Minutes*=fast;
+        Assert.Equal(1440,meal.ReturnMinutes);
+        city=Reload(city,market,routes);Advance(city,desired+1000);
+        city.State.PrepareForSave();Assert.True(TravelTiming.Apply(city.State,3,1));routes.Minutes/=fast;
+        Reload(city,market,routes);
+    }
     [Fact]
     public void SoldOutOrPriceChangeDuringTravelDoesNotInventSale()
     {
