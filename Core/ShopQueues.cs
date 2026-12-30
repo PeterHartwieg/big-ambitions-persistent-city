@@ -6,11 +6,11 @@ namespace PersistentCity.Core
     public sealed class ShopQueues
     {
         public const int UsualMinutes = 10;
-        public const double Stranger = .6, Known = 1, Regular = 1.5;
+        public const double Stranger = .6, Known = 1, Regular = 1.5, LongVisit = 3;
         private readonly Dictionary<string, double> freeAt = new Dictionary<string, double>(StringComparer.Ordinal);
 
-        public static double Patience(CitizenState person, bool regular)
-            => UsualMinutes * (regular ? Regular : Stranger) * (.5 + .25 * (person.Traits?.Band(ResidentTrait.QueuePatience) ?? 2));
+        public static double Patience(CitizenState person, bool regular, int visitMinutes = 15)
+            => UsualMinutes * Math.Min(LongVisit, Math.Max(1, visitMinutes / 15.0)) * (regular ? Regular : Stranger) * (.5 + .25 * (person.Traits?.Band(ResidentTrait.QueuePatience) ?? 2));
 
         public double Wait(string shop, double minute) => freeAt.TryGetValue(shop, out double free) ? Math.Max(0, free - minute) : 0;
 

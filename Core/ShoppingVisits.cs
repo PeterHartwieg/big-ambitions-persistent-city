@@ -102,7 +102,7 @@ namespace PersistentCity.Core
             var added = others + Money.Max(Money.Zero, total - others - limit);
             HouseholdFinance.ChipIn(wallet, added);
             var request = new PurchaseRequest(live.Identity.Id, view.Place.Id, PurchaseIntention.Need(view.Profile.Type), limit + added, (long)Math.Floor(State.Minute), basket,
-                ShopQueues.Patience(live, live.Needs?.Find(view.Profile.Type)?.LastVenue == view.Place.Id));
+                ShopQueues.Patience(live, live.Needs?.Find(view.Profile.Type)?.LastVenue == view.Place.Id, view.Profile.VisitMinutes));
             PurchaseResult? result = null;
             market.Guarded(() =>
             {
