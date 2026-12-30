@@ -145,6 +145,7 @@ namespace PersistentCity.Core
         public int ChoiceStartsDay { get; set; }
         public int AwarenessStartsDay { get; set; }
         public int RivalStartsDay { get; set; }
+        public void StartChoices(int day) => ChoiceStartsDay = AwarenessStartsDay = RivalStartsDay = day;
         public List<FoodCampaignImage> Campaigns { get; set; } = new List<FoodCampaignImage>();
     }
     public readonly struct FoodSale
@@ -248,7 +249,7 @@ namespace PersistentCity.Core
             state.Outflow ??= RivalOutflowHistory.Begin(state, city.State.Minute);
             MemorySettings = memorySettings ?? new FoodMemorySettings(); MemorySettings.Clamp();
             memoryStore = (campaign as FoodCampaignSource)?.ReferencesFor(state) ?? new FoodMemoryStore(state);
-            if(state.Residents.Count==0) { state.ChoiceStartsDay=(int)Math.Floor(city.State.Minute/1440)+1; state.AwarenessStartsDay=state.ChoiceStartsDay; state.RivalStartsDay=state.ChoiceStartsDay; }
+            if(state.Residents.Count==0 && state.RivalStartsDay==0) state.StartChoices((int)Math.Floor(city.State.Minute/1440)+1);
             records = new Dictionary<string, ResidentMeal>(state.Residents.Count, StringComparer.Ordinal);
             storedMemoryProvider = new StoredMemoryAwareness(this);
             attachSteps = AttachSteps();
