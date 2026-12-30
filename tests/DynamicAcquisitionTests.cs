@@ -644,6 +644,17 @@ public sealed class DynamicAcquisitionTests
     }
 
     [Fact]
+    public void ANewCityComparesShopsFromItsFirstDay()
+    {
+        var (prepared, market, planner) = WeightedFoodChoiceTests.Ready(79, 4);
+        var food = prepared.State.Food = new FoodCommerceState { RepresentationFactor = 1, Shops = prepared.State.Food!.Shops };
+        food.StartChoices(1);
+        var city = new CitySimulator(prepared.State, planner);
+        city.AttachFoodMarket(market);
+        Assert.Equal((1, 1, 1), (food.ChoiceStartsDay, food.AwarenessStartsDay, food.RivalStartsDay));
+    }
+
+    [Fact]
     public void A1024ShopRecoveryWaveStaysWithinItsUnitsPerFrame()
     {
         var wave = World();
