@@ -304,6 +304,7 @@ namespace PersistentCity.Runtime
                     }
                     return;
                 }
+                NativeShopFloor.Update();
                 if (!BeginAccountingObservations()) return;
                 foodMarket?.RefreshDiscovery();
                 routeObjects?.Step(preparingPausedCity: Time.timeScale == 0);
@@ -1270,6 +1271,8 @@ namespace PersistentCity.Runtime
             {
                 if (NativeBuildingLimit.Attach(ResearchAttached, out string missing)) NativeBuildingLimit.Refresh();
                 else log?.Warn("The game's customer limit per building stays in force: " + missing + " not found.");
+                if (!NativeShopFloor.Attach(id => simulation?.FindCitizen(id)?.Identity, message => log?.Warn(message), out string floor))
+                    log?.Warn("While you stand in your shop its customers stay out of sight: " + floor + " not found. The city still buys there.");
                 if (NativeOfficeClients.Attach(ResearchAttached, area => OfficeClients.Workers(simulation!.State, area))) NativeOfficeClients.Refresh();
                 else log?.Warn("Office clients keep following the building's size and ignoring the fee: CustomerEntriesCalculatorOffice.GetCustomersByHour() not found.");
             }
@@ -1450,6 +1453,7 @@ namespace PersistentCity.Runtime
             vendorMarket?.Dispose(); vendorMarket = null;
             foodMarket?.Dispose(); foodMarket = null; ordinaryOwnershipIndex = null;
             NativePurchaseMarket.Release();
+            try { NativeShopFloor.Detach(); } catch (Exception error) { log?.Warn("Shop floor unpatch failed: " + error.Message); }
             try { NativeBuildingLimit.Detach(); } catch (Exception error) { log?.Warn("Building limit unpatch failed: " + error.Message); }
             try { NativeOfficeClients.Detach(); } catch (Exception error) { log?.Warn("Office clients unpatch failed: " + error.Message); }
             try { NativeSalePath.Unpatch(); } catch (Exception error) { log?.Warn("Sale path unpatch failed: " + error.Message); }

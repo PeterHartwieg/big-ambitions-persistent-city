@@ -40,21 +40,9 @@ namespace PersistentCity.Core
 
     public sealed class ShopHours
     {
-        private readonly Dictionary<string, List<long>> visits = new Dictionary<string, List<long>>(StringComparer.Ordinal);
         private readonly Dictionary<string, int> capacities = new Dictionary<string, int>(StringComparer.Ordinal);
         private Dictionary<string, int> before = new Dictionary<string, int>(StringComparer.Ordinal);
         private long loadHour = long.MinValue;
-
-        public bool PlayerSeen(string shop, long hour)
-        {
-            if (!visits.TryGetValue(shop, out var seen)) visits.Add(shop, seen = new List<long>());
-            if (seen.Contains(hour)) return false;
-            seen.RemoveAll(at => at < hour - 1);
-            seen.Add(hour);
-            return true;
-        }
-
-        public bool CityHas(string shop, long hour) => !(visits.TryGetValue(shop, out var seen) && seen.Contains(hour));
 
         public void SawCapacity(string shop, int customers) { if (customers > 0) capacities[shop] = customers; }
 

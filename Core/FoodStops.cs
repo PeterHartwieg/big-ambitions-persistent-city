@@ -89,6 +89,7 @@ namespace PersistentCity.Core
             state.Shops.Single(s => s.PlaceId == selected.PlaceId).NextServiceAt = meal.ServiceAt;
             meal.Status = MealStatus.Serving; meal.DueAt = meal.ServiceAt;
             Reserve(meal, 1);
+            TakeSeat(meal, person);
         }
     }
 }

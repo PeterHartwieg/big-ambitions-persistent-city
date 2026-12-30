@@ -191,7 +191,7 @@ namespace PersistentCity.Runtime
                 try { simulator.SetUp(reg, hour); }
                 finally { settingUp = false; }
                 if (!ReferenceEquals(save, SaveGameManager.Current) || SaveGameManager.Current.Hour != hour || !reg.RentedByPlayer
-                    || !reg.HasEstablishedBusiness || !BusinessHelper.IsBusinessOpen(reg) || (decided ? PlayerInside(reg) : BuildingManager.IsInsideBuilding)
+                    || !reg.HasEstablishedBusiness || !BusinessHelper.IsBusinessOpen(reg) || !decided && BuildingManager.IsInsideBuilding
                     || lines.Any(l => Price(l.ItemId, reg) != l.Price))
                     return PurchaseNativeOutcome.Interrupted("Save, hour, opening, player position or a price changed during native setup");
                 if (Family == PurchaseFamily.CinemaTheater && BusinessHelper.ShouldWarnTheaterHasNoActors(reg))
@@ -297,7 +297,7 @@ namespace PersistentCity.Runtime
         }
     }
 
-    internal sealed class NativePurchaseMarket : IPurchaseMarket, IShopOffers
+    internal sealed class NativePurchaseMarket : IPurchaseMarket, IShopOffers, IShopFloor
     {
         private readonly IDictionary<string, string> receipts;
         private readonly Action<Action> guarded;
@@ -306,10 +306,7 @@ namespace PersistentCity.Runtime
         private readonly Dictionary<string, int> soldThisHour = new Dictionary<string, int>(StringComparer.Ordinal);
         private long refreshedHour = long.MinValue, soldHour = long.MinValue;
         private int prunedDay = int.MinValue;
-        private const float EntryLookbackMinutes = 15;
         private static NativePurchaseMarket? taking;
-        private static BuildingRegistration? watched;
-        private static long watchedHour;
         private readonly object? save = SaveGameManager.Current;
         private readonly HashSet<string> owned = new HashSet<string>(StringComparer.Ordinal);
         private readonly ShopQueues queues = new ShopQueues();
@@ -325,31 +322,15 @@ namespace PersistentCity.Runtime
             this.guarded = guarded ?? throw new ArgumentNullException(nameof(guarded));
         }
 
-        internal static void Release() { taking = null; watched = null; }
+        internal static void Release() => taking = null;
 
         internal static bool TakesBatch(BuildingRegistration reg, long hour)
         {
             var market = taking;
             if (market == null || !ReferenceEquals(market.save, SaveGameManager.Current) || !market.shopping() || !Connected(reg)) return false;
-            if (NativeSalePath.PlayerInside(reg) || !market.hours.CityHas(NativeFoodMarket.PlaceId(reg), hour)) return false;
             foreach (var entry in CustomerEntriesHelper.GetEntriesByAddress(reg.Address) ?? new List<CustomerEntry>())
                 if (entry?.spawnTime != null && entry.spawnTime.Hour == hour % 24) entry.completed = true;
             return true;
-        }
-
-        internal static void WatchPlayer()
-        {
-            var market = taking;
-            if (market == null || !BuildingManager.IsInsideBuilding || BuildingManager.Instance == null || !ReferenceEquals(market.save, SaveGameManager.Current)) { watched = null; return; }
-            var reg = BuildingManager.Instance.buildingRegistration;
-            long hour = Hour();
-            if (reg == null || ReferenceEquals(watched, reg) && watchedHour == hour) return;
-            bool entered = !ReferenceEquals(watched, reg);
-            watched = reg; watchedHour = hour;
-            if (!Connected(reg) || !market.hours.PlayerSeen(NativeFoodMarket.PlaceId(reg), hour) || !entered) return;
-            float served = TimeHelper.NowInMinutes() - EntryLookbackMinutes;
-            foreach (var entry in CustomerEntriesHelper.GetEntriesByAddress(reg.Address) ?? new List<CustomerEntry>())
-                if (entry?.spawnTime != null && entry.spawnTime.Hour == hour % 24 && entry.spawnTime.GetTotalMinutes() < served) entry.completed = true;
         }
 
         private static bool Connected(BuildingRegistration reg)
@@ -425,20 +406,11 @@ namespace PersistentCity.Runtime
             if (!Serves(request.VenueId) || !served.TryGetValue(request.VenueId, out var reg))
             { refusal = PurchaseRefusal.Unsupported; reason = "Not a supported player business"; return null; }
             if (!BusinessHelper.IsBusinessOpen(reg)) { refusal = PurchaseRefusal.Closed; reason = "Closed"; return null; }
-            if (NativeSalePath.PlayerInside(reg)) { refusal = PurchaseRefusal.PlayerInside; reason = "Player is inside this building"; return null; }
             string place = NativeFoodMarket.PlaceId(reg);
-            if (!hours.CityHas(place, Hour()))
-            { refusal = PurchaseRefusal.VenueNotReady; reason = "The player was in this shop during this hour"; return null; }
             var native = NativeSalePath.PrepareBasket(reg, request.Basket ?? Array.Empty<PurchaseLine>(), out string why);
             if (native == null) { refusal = PurchaseRefusal.VenueNotReady; reason = why; return null; }
-            long hour = request.Minute / 60;
-            if (hour != soldHour)
-            {
-                soldThisHour.Clear(); soldHour = hour;
-                foreach (var pair in PurchaseContract.ServedInHour(receipts, hour)) soldThisHour[pair.Key] = pair.Value;
-            }
             string building = PurchaseContract.Building(NativeFoodMarket.PlaceId(reg));
-            soldThisHour.TryGetValue(building, out int sold);
+            int sold = Sold(building, request.Minute / 60);
             native.ServedThisHour = sold;
             native.CapacityThisHour = Math.Max(0, reg.customerCapacity);
             native.NativeHourlyCount = NativeSalePath.NativeEntriesThisHour(reg);
@@ -451,6 +423,40 @@ namespace PersistentCity.Runtime
                 if (!line) return;
                 if (delta > 0) queues.Join(building, request.Minute, delta, perHour); else queues.Leave(building, -delta, perHour);
             }) { WaitMinutes = line ? queues.Wait(building, request.Minute) : (double?)null };
+        }
+
+        private int Sold(string building, long hour)
+        {
+            if (hour != soldHour)
+            {
+                soldThisHour.Clear(); soldHour = hour;
+                foreach (var pair in PurchaseContract.ServedInHour(receipts, hour)) soldThisHour[pair.Key] = pair.Value;
+            }
+            return soldThisHour.TryGetValue(building, out int sold) ? sold : 0;
+        }
+
+        internal static bool Welcomes(BuildingRegistration reg)
+            => taking != null && ReferenceEquals(taking.save, SaveGameManager.Current) && taking.shopping() && Connected(reg);
+
+        internal static List<(string Resident, long Minute, int Guests)> Present(BuildingRegistration reg, long from)
+            => taking == null ? new List<(string, long, int)>() : PurchaseContract.Since(taking.receipts, PurchaseContract.Building(NativeFoodMarket.PlaceId(reg)), from);
+
+        public IFloorVisit? Receive(PurchaseRequest request, Func<ShopGuest> guest)
+        {
+            if (request.Basket == null || !Serves(request.VenueId) || !served.TryGetValue(request.VenueId, out var reg) || !NativeShopFloor.IsOpen(reg)) return null;
+            var type = BusinessTypeHelper.GetData(reg.businessTypeName);
+            var family = NativeSalePath.FamilyOf(type?.simulator);
+            string place = NativeFoodMarket.PlaceId(reg), building = PurchaseContract.Building(place);
+            if (family == PurchaseFamily.CinemaTheater && Sold(building, request.Minute / 60) + PurchaseContract.Guests(request.Basket) > hours.Capacity(place, reg.customerCapacity)) return null;
+            string? entry = NativeShelves.Entry(reg, type!, family);
+            return NativeShopFloor.Welcome(reg, family, request.Basket, entry, guest,
+                count =>
+                {
+                    long hour = (long)SaveGameManager.Current.Day * 24 + SaveGameManager.Current.Hour;
+                    bool counted = hour != soldHour;
+                    int before = Sold(building, hour);
+                    if (!counted) soldThisHour[building] = before + count;
+                });
         }
 
         private sealed class Counted : IPurchaseNative, IPurchaseQueue

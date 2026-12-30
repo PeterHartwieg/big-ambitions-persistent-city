@@ -63,6 +63,12 @@ namespace PersistentCity.Core
             return ticket.Extras.Count == 0 ? null : ticket;
         }
 
+        private static Money MainPaid(Money asked, FoodSale result)
+        {
+            if (!(result.MainPaid is Money paid)) return asked;
+            return paid > Money.Zero && paid <= asked ? paid : throw new InvalidOperationException("Seller charged more than the agreed price.");
+        }
+
         private static IReadOnlyList<FoodTicketLine> SoldExtras(FoodMealTicket? ticket, FoodSale result)
         {
             var sold = result.SoldExtras;
@@ -71,7 +77,7 @@ namespace PersistentCity.Core
             int next = 0;
             foreach (var line in sold)
             {
-                while (next < ticket.Extras.Count && !(ticket.Extras[next].ProductId == line.ProductId && ticket.Extras[next].Price == line.Price)) next++;
+                while (next < ticket.Extras.Count && !(ticket.Extras[next].ProductId == line.ProductId && ticket.Extras[next].Price >= line.Price)) next++;
                 if (next == ticket.Extras.Count) throw new InvalidOperationException("Seller reported extras outside the ticket.");
                 next++;
             }

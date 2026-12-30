@@ -152,8 +152,9 @@ namespace PersistentCity.Core
     public readonly struct FoodSale
     {
         public FoodSale(bool paid, string reason, ShopExperience? failure = null, IReadOnlyList<FoodTicketLine>? soldExtras = null,
-            bool priceChanged = false)
-        { Paid = paid; Reason = reason; Failure = failure; this.soldExtras = soldExtras; PriceChanged = priceChanged && !paid; }
+            bool priceChanged = false, Money? mainPaid = null)
+        { Paid = paid; Reason = reason; Failure = failure; this.soldExtras = soldExtras; PriceChanged = priceChanged && !paid; MainPaid = mainPaid; }
+        public Money? MainPaid { get; }
         public bool PriceChanged { get; }
         private readonly IReadOnlyList<FoodTicketLine>? soldExtras;
         public IReadOnlyList<FoodTicketLine> SoldExtras => soldExtras ?? Array.Empty<FoodTicketLine>();
@@ -402,6 +403,8 @@ namespace PersistentCity.Core
             if (Active(meal) && meal.TargetKind == FoodAlternativeKind.Player && market is IFoodStartupValidation startup
                 && startup.AwaitingValidation(meal.BusinessId))
             { meal.DueAt = Math.Max(meal.DueAt, now + 1); return; }
+            bool servedOnFloor = false;
+            if (meal.Status == MealStatus.Serving && AtFloor(meal, person, now, out servedOnFloor)) return;
             FoodBusiness? closedStand = null;
             if (Active(meal) && meal.TargetKind == FoodAlternativeKind.Player && market is IFoodBusinessAuthority authority && !authority.CanServe(meal.BusinessId))
             {
@@ -511,6 +514,7 @@ namespace PersistentCity.Core
                         if (meal.HostSlot == 0) city.ExtendMealStay(person, meal.ServiceAt + MealRhythm.EatingMinutes(meal.Kind));
                         scope.NextServiceAt = meal.ServiceAt;
                         meal.Status = MealStatus.Serving; meal.DueAt = meal.ServiceAt;
+                        TakeSeat(meal, person);
                     }
                 }
                 else if (meal.HostSlot > 0 || person.MealOuting == null || person.MealOuting.Returning || now >= meal.Deadline)
@@ -534,7 +538,7 @@ namespace PersistentCity.Core
                     { Finish(meal, MealStatus.Missed, "Household funds no longer available at checkout"); return; }
                     var mainPrice = meal.Price;
                     var limit = CurrentAllowance(meal);
-                    var ticket = CheckoutTicket(meal, now);
+                    var ticket = servedOnFloor ? ((IFoodFloor)market).Ticket(meal) : CheckoutTicket(meal, now);
                     if (ticket != null) { meal.Price = ticket.Total; if (!CanSettle(meal)) { meal.Price = mainPrice; ticket = null; } }
                     if (meal.Budget != null && !HouseholdFinance.HoldPurchase(meal.Budget, meal.Price))
                     { meal.Price = mainPrice; Finish(meal, MealStatus.Missed, "Household funds no longer available at checkout"); return; }
@@ -548,7 +552,7 @@ namespace PersistentCity.Core
                         if (!result.Paid && result.PriceChanged && result.SoldExtras.Count == 0 && CounterRedecision(meal, now, ref mainPrice))
                         { ticket = null; result = market.Buy(meal, now); }
                         var sold = SoldExtras(ticket, result);
-                        Money held = meal.Price, paid = mainPrice;
+                        Money held = meal.Price, paid = MainPaid(mainPrice, result);
                         foreach (var line in sold) paid += line.Price;
                         if (result.Paid) meal.Price = paid;
                         if (meal.Budget != null) {

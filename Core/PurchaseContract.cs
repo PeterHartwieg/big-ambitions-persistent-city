@@ -7,7 +7,7 @@ namespace PersistentCity.Core
 {
     public enum PurchaseRefusal
     {
-        None, Empty, Ceiling, Wallet, Unsupported, Closed, PlayerInside, VenueFull, VenueNotReady, AlreadyRecorded,
+        None, Empty, Ceiling, Wallet, Unsupported, Closed, VenueFull, VenueNotReady, AlreadyRecorded,
         Dropped, NativeDeclined, Interrupted, Reversed, Uncertain
     }
 
@@ -294,6 +294,21 @@ namespace PersistentCity.Core
                 sales.Add((Building(Uri.UnescapeDataString(parts[1])), minute, Guests(pair.Value.Split('|'), part => part)));
             }
             return sales;
+        }
+
+        public static List<(string Resident, long Minute, int Guests)> Since(IDictionary<string, string> receipts, string building, long from)
+        {
+            var recent = new List<(string, long, int)>();
+            foreach (var pair in receipts)
+            {
+                if (!IsReceiptKey(pair.Key) || !pair.Value.StartsWith("paid|", StringComparison.Ordinal)) continue;
+                var parts = pair.Key.Substring(Prefix.Length).Split(':');
+                if (parts.Length != 3 || !long.TryParse(parts[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long minute)
+                    || minute < from || Building(Uri.UnescapeDataString(parts[1])) != building) continue;
+                recent.Add((Uri.UnescapeDataString(parts[0]), minute, Guests(pair.Value.Split('|'), part => part)));
+            }
+            recent.Sort((a, b) => a.Item2.CompareTo(b.Item2));
+            return recent;
         }
 
         public static int Guests(IReadOnlyList<PurchaseLine> lines) => Guests(lines, line => line.ItemId);

@@ -65,20 +65,6 @@ public sealed class ConnectedShopsTests
     }
 
     [Fact]
-    public void AnHourBelongsToTheGameOrToTheCityButNeverToBoth()
-    {
-        var hours = new ShopHours();
-        Assert.True(hours.CityHas("s", 10));
-        Assert.True(hours.PlayerSeen("s", 11));
-        Assert.False(hours.PlayerSeen("s", 11));
-        Assert.False(hours.CityHas("s", 11));
-        Assert.True(hours.CityHas("s", 10) && hours.CityHas("s", 12) && hours.CityHas("other", 11));
-        Assert.True(hours.PlayerSeen("s", 12));
-        Assert.False(hours.CityHas("s", 11) || hours.CityHas("s", 12));
-        Assert.True(hours.CityHas("s", 13));
-    }
-
-    [Fact]
     public void AGymInAFormerShopTakesVisitorsUnlessTheBuildingHasItsOwnLeisurePlace()
     {
         var gym = Shop("address:a:1:shop", ShoppingRules.Gym);

@@ -393,9 +393,8 @@ namespace PersistentCity.Runtime
             return count;
         }
 
-        private void Dress(AppearanceSetter appearance, CitizenIdentity identity, int daysPerYear)
+        internal static void Pick(AppearanceSetter appearance, CitizenIdentity identity, int daysPerYear)
         {
-            PhysicalAllocation.Charge(PersistentCity.Core.GcAllocationSegment.PhysicalSpawnPedestrian);
             appearance.data = new CharacterData { name = identity.Name, ageInDays = checked(Mathf.Clamp(identity.Age, 18, 85) * daysPerYear) };
             var look = PersonAppearance.For(identity);
             var gender = identity.Female ? Gender.Female : Gender.Male;
@@ -413,6 +412,12 @@ namespace PersistentCity.Runtime
                 appearance.RandomizeElements(gender, skin, Tags[(int)Wardrobe.Casual], look.Seed);
             }
             appearance.data.fatness = Mathf.Min(appearance.data.fatness, 0.55f);
+        }
+
+        private void Dress(AppearanceSetter appearance, CitizenIdentity identity, int daysPerYear)
+        {
+            PhysicalAllocation.Charge(PersistentCity.Core.GcAllocationSegment.PhysicalSpawnPedestrian);
+            Pick(appearance, identity, daysPerYear);
             if (appearance.data.elements == null || appearance.data.elements.Count == 0) throw new InvalidOperationException("Empty appearance");
             PhysicalAllocation.Detail(PersistentCity.Core.GcAllocationSegment.PhysicalSpawnRandomize);
             PhysicalAllocation.Charge(PersistentCity.Core.GcAllocationSegment.PhysicalSpawnAppearance);

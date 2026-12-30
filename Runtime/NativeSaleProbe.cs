@@ -81,7 +81,7 @@ namespace PersistentCity.Runtime
                         total = simulation.LastPurchase.Total.ToCentsText(), simulation.LastPurchase.Reason },
                     calibration = simulation.Calibration.Select(r => new { r.VenueId, r.Hour, r.NativeCount, r.ResidentOrders }),
                     receipts = save.modData.Where(p => PurchaseContract.IsReceiptKey(p.Key)).Select(p => new { p.Key, p.Value }) };
-                Debug.Log("[Persistent City] sale probe status\n" + JsonConvert.SerializeObject(new { recovered, purchases,
+                Debug.Log("[Persistent City] sale probe status\n" + JsonConvert.SerializeObject(new { floor = NativeShopFloor.Report(), recovered, purchases,
                     receipts = save.modData.Where(p => PurchaseProbe.IsReceiptKey(p.Key)).Select(p => new { p.Key, status = PurchaseProbe.Status(p.Value).ToString(), p.Value }) }));
                 return;
             }
