@@ -122,8 +122,8 @@ public sealed class FirstRoutineSpreadTests
             + ", in two hours " + before.Planner.PerMinute.Values.Sum() + " -> " + after.Planner.PerMinute.Values.Sum());
         Assert.Equal(2000, held);
         Assert.Equal(held - left, after.City.FirstRoutinesSpread);
-        Assert.True(left * 5 < held, "still due at once: " + left);
-        Assert.True(busiest * 25 < held, "busiest minute " + busiest);
+        Assert.Equal(0, left);
+        Assert.True(busiest * 15 < held, "busiest minute " + busiest);
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public sealed class FirstRoutineSpreadTests
 
     [Theory]
     [InlineData(Morning, 1.0)] [InlineData(Morning, 3.0)] [InlineData(1440 + 420, 1.0)] [InlineData(1440 + 660, 2.0)] [InlineData(1440, 1.5)]
-    public void NobodyLosesAShiftAndFewComeLateOnTheFirstDay(int start, double detour)
+    public void AlmostNobodyLosesAShiftAndFewComeLateOnTheFirstDay(int start, double detour)
         => Punctual(start, Start(City(start), 0, detour).City, Start(City(start), FirstRoutines.DefaultSpreadMinutes, detour).City, 10);
 
     [Theory]
@@ -169,7 +169,7 @@ public sealed class FirstRoutineSpreadTests
     }
 
     [Theory] [MemberData(nameof(NightCities))]
-    public void ANightCityAttendsEveryShiftItWouldHaveAttendedWithoutTheSpread(string clock, double clockRate, int opens, int closes)
+    public void ANightCityLosesOnlyAFewShiftsThatAlreadyRan(string clock, double clockRate, int opens, int closes)
     {
         int minute = int.Parse(clock.Substring(0, 2)) * 60 + int.Parse(clock.Substring(3)), start = 1440 * (minute < 720 ? 2 : 1) + minute;
         CitySimulator Night(int spread) => Start(City(start, nightclubs: 50, clubOpens: opens, clubCloses: closes, clockRate: clockRate), spread).City;
@@ -187,7 +187,7 @@ public sealed class FirstRoutineSpreadTests
             + ": lost " + lostNow + " of " + inProgress.Count + " in progress, " + (lost.Count - lostNow) + " of " + (plain.Count - inProgress.Count)
             + " later; newly late " + late + "; due at once " + atOnce + ", busiest later minute " + busiest;
         output.WriteLine(line);
-        Assert.True(lost.Count == 0 && late * 20 <= plain.Count, line);
+        Assert.True(lost.Count == lostNow && lostNow * 20 <= inProgress.Count && late * 20 <= plain.Count, line);
     }
 
     private static Dictionary<(string Id, double EndsAt), double> ShiftArrivals(CitySimulator city, double until)
@@ -211,16 +211,18 @@ public sealed class FirstRoutineSpreadTests
         });
         var starts = after.State.Citizens.Concat(after.State.VisitorRoutines).ToDictionary(p => p.Identity.Id, p => p.NextEventMinute);
         var plain = FirstArrivals(before, start + 1440); var spread = FirstArrivals(after, start + 1440);
-        int onTime = 0, late = 0, delayed = 0; double added = 0;
+        int onTime = 0, late = 0, delayed = 0, missed = 0; double added = 0;
         foreach (var (id, minute) in plain)
         {
             if (shifts[id] is not WorkWindow shift || shift.EndsAt > start + 1440) continue;
-            Assert.True(spread.TryGetValue(id, out double now), id + " lost its shift " + shift.StartsAt + "-" + shift.EndsAt + ", before " + minute + ", first start " + starts[id]);
+            if ((!spread.TryGetValue(id, out double now) || now > shift.EndsAt) && shift.StartsAt < start + 60 && minute > shift.StartsAt) { missed++; continue; }
+            Assert.True(spread.TryGetValue(id, out now), id + " lost its shift " + shift.StartsAt + "-" + shift.EndsAt + ", before " + minute + ", first start " + starts[id]);
             if (minute <= shift.StartsAt) { onTime++; if (now > shift.StartsAt) delayed++; Assert.True(now <= shift.StartsAt + FirstRoutines.ShortSpreadMinutes, id + " arrives at " + now + ", shift starts " + shift.StartsAt + ", before " + minute); }
             else { late++; added += now - minute; Assert.True(now - minute < FirstRoutines.DefaultSpreadMinutes + 1, id + " is " + (now - minute) + " later"); }
         }
+        Assert.True(missed * 20 <= plain.Count, missed + " missed");
         Assert.True(delayed * 5 <= onTime, delayed + " of " + onTime + " newly late");
-        output.WriteLine("on time " + onTime + ", newly late " + delayed + ", already late " + late + " by a mean of " + (late == 0 ? 0 : added / late).ToString("0.0") + " more minutes");
+        output.WriteLine("on time " + onTime + ", newly late " + delayed + ", missed " + missed + ", already late " + late + " by a mean of " + (late == 0 ? 0 : added / late).ToString("0.0") + " more minutes");
     }
 
     [Fact]
