@@ -9,7 +9,6 @@ namespace PersistentCity.Runtime
         private string accountingText = "";
         private bool accountingStopped = false;
         internal const string PreparingAccountingText = "Preparing Persistent City. Calendar held until population and routes are ready.";
-        internal const string BoundaryAccountingText = "Calendar boundary caps apply. Ctrl+F8: pacing details.";
         internal const string AccountingRecoveryText = "Load a synchronized pre-failure checkpoint or another city to restart Persistent City. This stopped save stays refused; native time continues.";
         public object AccountingDiagnostics
         {
@@ -40,8 +39,7 @@ namespace PersistentCity.Runtime
             || !ReferenceEquals(saveIdentity, SaveGameManager.Current) || routes == null || !routes.ReadyForPopulation);
         private bool HudCityOurs() => simulation != null && ReferenceEquals(saveIdentity, SaveGameManager.Current);
         private HudStatus HudStatusNow(bool preparing, double waiting)
-            => CalendarHold.Hud(failed, preparing, CalendarHold.HoldOwner(HudCityOurs(), NativeCityClock.Active), NativeCityClock.Refused, waiting,
-                NativeCityClock.BoundaryClips > 0, showEconomy);
+            => CalendarHold.Hud(failed, preparing, CalendarHold.HoldOwner(HudCityOurs(), NativeCityClock.Active), NativeCityClock.Refused, waiting, showEconomy);
         private string AccountingDetailLine(bool fresh)
             => NativeCityClock.Refused ? RefusedAccountingText
                 : NativeCityClock.PacingAffected ? (fresh ? ComposeAccountingDetail() : AccountingDetailText()) : "";

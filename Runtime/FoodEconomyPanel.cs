@@ -78,7 +78,6 @@ namespace PersistentCity.Runtime
             GUI.depth = -10000;
             if (hud == HudStatus.Refused) DrawStatusBox(RefusedAccountingText);
             else if (hud == HudStatus.Held) DrawStatusLine(HeldLine(waiting));
-            else if (hud == HudStatus.Boundary) DrawStatusLine(BoundaryAccountingText);
             var input = Event.current;
             if (input.type == EventType.MouseUp && input.button == 0) inspector.GuiReleased();
             if (input.type == EventType.KeyDown && input.control && input.keyCode == KeyCode.F8)

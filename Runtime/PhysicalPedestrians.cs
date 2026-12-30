@@ -603,6 +603,7 @@ namespace PersistentCity.Runtime
             Character.animator.SetFloat(WalkerClips.MotionTime, (float)gait.MotionTime);
         }
         public bool HasPath => Valid && Agent.hasPath && !Agent.isPathStale;
+        public bool HeldAtCrossing { get; private set; }
         public void Pace(double metresPerScaledSecond)
         {
             if (!Valid) return;
@@ -730,6 +731,7 @@ namespace PersistentCity.Runtime
             foreach (var collider in departedCrossings) crossings.Remove(collider);
             bool pause = LoadScene.isLoading || (BuildingManager.IsInsideBuilding && !NativeInteriorCityView.Active)
                 || (InstanceBehavior<UIs>.Instance != null && InstanceBehavior<UIs>.Instance.gameSpeed.Paused);
+            HeldAtCrossing = redForPedestrian;
             Agent.isStopped = stopped || redForPedestrian || pause;
         }
         internal void Enter(Collider other)
