@@ -112,7 +112,7 @@ namespace PersistentCity.Runtime
         internal static bool HiddenTravel { get; set; }
         internal static Position Focus = new(100, 0, 0);
         internal static double WalkingMetresPerSecond => 1.4;
-        internal static double TrailingMetres { get; set; }
+        internal static double TrailingMinutes { get; set; }
     }
     internal static class NativeInteriorCityView
     {

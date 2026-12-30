@@ -112,13 +112,14 @@ namespace PersistentCity.Runtime
             }
             PhysicalJourneySample logical = following ? simulation.SampleJourney(citizen) : WalkerFollow.Sample(route, route.Minutes);
             if (!float.IsNaN(binding.FadeOutSince)) return FadeOut(binding, logical.Position);
-            binding.BodyMinutes = WalkerFollow.Advance(route, binding.BodyMinutes, logical.ElapsedMinutes, body.Position);
+            var goal = following ? WalkerFollow.Sample(route, WalkerFollow.WalkOn(route, logical, trailingMinutes)) : logical;
+            binding.BodyMinutes = WalkerFollow.Advance(route, binding.BodyMinutes, goal.ElapsedMinutes, body.Position);
             double lag = WalkerFollow.RouteMetres(route, binding.BodyMinutes, logical.ElapsedMinutes);
             var own = WalkerFollow.Sample(route, binding.BodyMinutes);
             if (binding.LagFrame != Time.frameCount)
             {
                 binding.LagFrame = Time.frameCount; Telemetry.RecordLag(lag);
-                if (following) Telemetry.RecordAhead(WalkerFollow.AheadMetres(own, logical, body.Position));
+                if (following) Telemetry.RecordAhead(WalkerFollow.AheadMetres(own, goal, body.Position));
             }
             if (binding.Tail) return ObserveArrivalTail(binding, own, lag);
             if (own.Mode != TravelMode.Walk) { binding.Handoff = true; Telemetry.Handoffs++; return false; }
@@ -130,7 +131,7 @@ namespace PersistentCity.Runtime
                 own = WalkerFollow.Sample(route, binding.BodyMinutes);
                 lag = 0;
             }
-            return WalkLeg(binding, own, lag, logical);
+            return WalkLeg(binding, own, WalkerFollow.RouteMetres(route, binding.BodyMinutes, goal.ElapsedMinutes), goal);
         }
 
         private bool CorrectWalker(Binding binding, PhysicalJourneySample logical, PhysicalJourneySample own, double lag)
@@ -183,7 +184,7 @@ namespace PersistentCity.Runtime
         private bool WalkLeg(Binding binding, PhysicalJourneySample own, double lag, PhysicalJourneySample logical)
         {
             var body = binding.Person!;
-            double pace = float.IsNaN(binding.HurrySince) ? WalkerFollow.PaceFactor(lag + trailingMetres)
+            double pace = float.IsNaN(binding.HurrySince) ? WalkerFollow.PaceFactor(lag)
                 : lag > WalkerFollow.StopMetres ? WalkerFollow.MaximumPaceFactor : 0;
             if (own.Stationary || own.AtEnd) { body.Pace(0); return true; }
             bool retarget = WalkerFollow.NeedsPath(own, logical, lag, binding.TargetLeg, binding.TargetIsPose, binding.TargetPoint,
