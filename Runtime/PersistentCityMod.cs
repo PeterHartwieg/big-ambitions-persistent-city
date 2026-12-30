@@ -296,6 +296,7 @@ namespace PersistentCity.Runtime
                     return;
                 }
                 NativeShopFloor.Update();
+                FastForwardLights.Step();
                 if (!BeginAccountingObservations()) return;
                 foodMarket?.RefreshDiscovery();
                 routeObjects?.Step(preparingPausedCity: Time.timeScale == 0);
