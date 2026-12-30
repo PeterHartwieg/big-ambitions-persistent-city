@@ -163,8 +163,8 @@ public sealed class RigObservabilityTests
     }
 
     static HudStatus Hud(bool failed = false, bool preparing = false, bool ours = true, bool refused = false, double waiting = 0,
-        bool clipped = false, bool panel = false)
-        => CalendarHold.Hud(failed, preparing, ours, refused, waiting, clipped, panel);
+        bool panel = false)
+        => CalendarHold.Hud(failed, preparing, ours, refused, waiting, panel);
 
     [Fact]
     public void RoadPreparationHoldOnOurCityShowsTheRoadNetworkLine()
@@ -197,8 +197,10 @@ public sealed class RigObservabilityTests
     [Fact]
     public void ResidentPlanHoldShowsTheResidentsAndRoutesLine()
     {
-        Assert.Equal(HudStatus.Held, Hud(waiting: 95, clipped: true));
-        Assert.Equal(HudStatus.Held, Hud(waiting: .1));
+        Assert.Equal(HudStatus.Held, Hud(waiting: 95));
+        Assert.Equal(HudStatus.Held, Hud(waiting: CalendarHold.NoticeSeconds));
+        Assert.Equal(HudStatus.None, Hud(waiting: .1));
+        Assert.Equal(HudStatus.None, Hud(waiting: 1.9));
         Assert.Equal("Persistent City: calendar held 0 s while 1452 residents start the 08:00 plans; routes are being planned. Ctrl+F8: details.",
             CalendarHold.ActiveLine(Facts(due: 1452, planning: true, waiting: .1)));
         Assert.Equal("Persistent City: calendar held 95 s while 1452 residents start the 08:00 plans; routes are being planned. Ctrl+F8: details.",
@@ -209,7 +211,6 @@ public sealed class RigObservabilityTests
     public void ReleasedHoldDrawsNoStaleHeldLine()
     {
         Assert.Equal(HudStatus.None, Hud(waiting: 0));
-        Assert.Equal(HudStatus.Boundary, Hud(waiting: 0, clipped: true));
         Assert.Equal(HudStatus.None, Hud(waiting: double.NaN));
         Assert.Equal("", CalendarHold.ActiveLine(Facts(waiting: 0)));
     }
@@ -218,7 +219,7 @@ public sealed class RigObservabilityTests
     public void RefusedCityKeepsTheRefusedBox()
     {
         Assert.Equal(HudStatus.Refused, Hud(refused: true));
-        Assert.Equal(HudStatus.Refused, Hud(refused: true, waiting: 148, clipped: true));
+        Assert.Equal(HudStatus.Refused, Hud(refused: true, waiting: 148));
         Assert.False(CalendarHold.Shown(true, 148));
         Assert.Equal(HudStatus.None, Hud(refused: true, panel: true));
     }
@@ -230,7 +231,7 @@ public sealed class RigObservabilityTests
         Assert.Equal(HudStatus.None, Hud(waiting: .1, panel: true));
         Assert.Equal(HudStatus.Preparing, Hud(preparing: true, waiting: 24, panel: true));
         Assert.Equal(HudStatus.Preparing, Hud(preparing: true, waiting: .1, panel: true));
-        Assert.Equal(HudStatus.None, Hud(waiting: 0, clipped: true, panel: true));
+        Assert.Equal(HudStatus.None, Hud(waiting: 0, panel: true));
         Assert.Equal(HudStatus.None, Hud(ours: false, waiting: 95));
     }
 

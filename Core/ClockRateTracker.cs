@@ -25,14 +25,16 @@ namespace PersistentCity.Core
             constrained |= accountingLimited;
             Held = minutes == 0;
         }
+        public const double RelativeTolerance = .0001;
+        public static bool Same(double a, double b) => Math.Abs(a - b) <= RelativeTolerance * Math.Max(Math.Abs(a), Math.Abs(b));
         private void CompleteFrame()
         {
             if (constrained) { candidate = null; return; }
             double rate = minutes / seconds;
             if (rate == 0) { candidate = null; return; }
-            if (Rate.HasValue && Math.Abs(rate - Rate.Value) <= .000001)
+            if (Rate.HasValue && Same(rate, Rate.Value))
             { candidate = null; Error = ""; return; }
-            if (!candidate.HasValue || Math.Abs(rate - candidate.Value) > .000001)
+            if (!candidate.HasValue || !Same(rate, candidate.Value))
             { candidate = rate; return; }
             if (!Position.Finite(rate) || rate < .01 || rate > 1000)
             { Error = "Unsupported sustained native clock rate (supported .01–1000 game minutes per scaled second)."; return; }

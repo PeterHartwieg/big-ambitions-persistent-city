@@ -132,6 +132,7 @@ namespace PersistentCity.Runtime
             followDelta = simulation.View.Minute > followMinute ? Time.unscaledDeltaTime : 0;
             followClock += followDelta;
             followMinute = simulation.View.Minute;
+            trailingMetres = NativeTravelPace.TrailingMetres;
             pedestrians.Minute = followMinute;
             PhysicalAllocation.Detail(GcAllocationSegment.PhysicalUnattributedEntry);
             PhysicalAllocation.Charge(GcAllocationSegment.PhysicalUnattributed);
@@ -155,6 +156,9 @@ namespace PersistentCity.Runtime
             var playerPose = default(PlayerPose);
             bool player = !interior && PlayerContact.TryReadPlayer(out playerPose);
             PhysicalAllocation.Charge(GcAllocationSegment.PhysicalFocus);
+            Trace.Begin(Time.frameCount, Time.unscaledTime);
+            Trace.Clock(followDelta > 0, Time.unscaledTime);
+            traceSeconds = lastScaledSeconds; lastScaledSeconds = Time.deltaTime;
             var snapshot = bindingSnapshot ?? new List<Binding>(bindings.Count);
             bindingSnapshot = null;
             try
@@ -173,6 +177,7 @@ namespace PersistentCity.Runtime
                     { distanceReleases++; ReleaseCharged(binding); continue; }
                     if (interior && (binding.Person != null ? ++keptPeople > pedestrianLimit : ++keptCars > vehicleLimit)) { ReleaseCharged(binding); continue; }
                     if (player) ObservePlayerContact(binding, playerPose);
+                    if (player && Position.Distance(position, playerPose.Position) <= WalkerTrace.NearMetres) TraceWalker(binding, position, playerPose);
                     FadeIn(binding);
                 }
             }

@@ -246,6 +246,12 @@ namespace PersistentCity.Runtime
                 Debug.Log("[Persistent City] movement status (read-only)\n" + telemetry.Status(physical?.Followers ?? 0, physical?.CarFollowers ?? 0));
                 return;
             }
+            if (action == "trace" && (detail == "on" || detail == "off" || detail.Length == 0))
+            {
+                if (detail.Length != 0) PhysicalPopulation.Trace.Detail(detail == "on");
+                Debug.Log("[Persistent City] walker trace " + (PhysicalPopulation.Trace.Detailed ? "on" : "off") + ". " + PhysicalPopulation.Trace.Report(Time.unscaledTime));
+                return;
+            }
             if (action == "corrections" && detail == "since"
                 && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long sequence) && sequence >= 0)
             {
@@ -286,7 +292,7 @@ namespace PersistentCity.Runtime
             }
             if (action == "replay-holds" && detail.Length > 0 && value.Length == 0) { StartHoldReplay(detail); return; }
             if (action == "replay-holds") { Debug.LogWarning("[Persistent City] hold replay refused: give one file path without spaces, e.g. /tmp/pc-holds.txt"); return; }
-            Debug.LogWarning("[Persistent City] Unknown command. Use: pc movement status | pc movement corrections since <seq> | pc movement holds since <seq> | pc movement replay-holds <file>");
+            Debug.LogWarning("[Persistent City] Unknown command. Use: pc movement status | pc movement trace [on|off] | pc movement corrections since <seq> | pc movement holds since <seq> | pc movement replay-holds <file>");
         }
 
         private void StartHoldReplay(string path)

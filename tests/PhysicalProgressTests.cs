@@ -178,8 +178,8 @@ public sealed class PhysicalProgressTests
     } };
 
     [Theory]
-    [InlineData(-1, 0)] [InlineData(0, 0)] [InlineData(WalkerFollow.StopMetres, 0)] [InlineData(0.2, 1)] [InlineData(1.5, 1)]
-    [InlineData(2.25, 1.25)] [InlineData(3, 1.5)] [InlineData(40, 1.5)] [InlineData(double.NaN, 0)]
+    [InlineData(-1, 0)] [InlineData(0, 0)] [InlineData(WalkerFollow.StopMetres, 0)] [InlineData(0.5, 0.5)] [InlineData(WalkerFollow.CushionMetres, 1)] [InlineData(WalkerFollow.CatchUpMetres, 1)]
+    [InlineData(3.75, 1.25)] [InlineData(4.5, 1.5)] [InlineData(40, 1.5)] [InlineData(double.NaN, 0)]
     public void FollowPaceIsNativeUpToCatchUpAndNeverAboveOneAndAHalf(double lag, double factor)
         => Assert.Equal(factor, WalkerFollow.PaceFactor(lag), 12);
 

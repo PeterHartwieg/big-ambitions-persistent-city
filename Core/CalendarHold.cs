@@ -5,7 +5,7 @@ namespace PersistentCity.Core
 {
     public enum CalendarHoldReason { None, Retime, RouteRebuild, Routes, CatchingUp, MinuteWork }
 
-    public enum HudStatus { None, Paused, Preparing, Refused, Held, Boundary }
+    public enum HudStatus { None, Paused, Preparing, Refused, Held }
 
     public readonly struct CalendarHoldFacts
     {
@@ -31,6 +31,7 @@ namespace PersistentCity.Core
         public const int MaximumCountedResidents = 9999;
         public const double LagShownMinutes = .005;
         public const double TextRefreshSeconds = .5;
+        public const double NoticeSeconds = 2;
 
         public static bool Shown(bool refused, double waitingSeconds)
             => !refused && Position.Finite(waitingSeconds) && waitingSeconds > 0;
@@ -46,14 +47,13 @@ namespace PersistentCity.Core
 
         public static bool HoldOwner(bool cityAttached, bool clockBoundToSave) => cityAttached || clockBoundToSave;
 
-        public static HudStatus Hud(bool failed, bool preparing, bool ours, bool refused, double waitingSeconds, bool boundaryClipped, bool economyOpen)
+        public static HudStatus Hud(bool failed, bool preparing, bool ours, bool refused, double waitingSeconds, bool economyOpen)
         {
             if (failed) return HudStatus.Paused;
             if (preparing) return ours && !economyOpen && Shown(refused, waitingSeconds) ? HudStatus.Held : HudStatus.Preparing;
             if (!ours || economyOpen) return HudStatus.None;
             if (refused) return HudStatus.Refused;
-            if (Shown(refused, waitingSeconds)) return HudStatus.Held;
-            return boundaryClipped ? HudStatus.Boundary : HudStatus.None;
+            return Shown(refused, waitingSeconds) && waitingSeconds >= NoticeSeconds ? HudStatus.Held : HudStatus.None;
         }
 
         public static CalendarHoldReason Classify(in CalendarHoldFacts facts)

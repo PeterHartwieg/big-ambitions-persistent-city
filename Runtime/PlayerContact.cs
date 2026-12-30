@@ -31,7 +31,7 @@ namespace PersistentCity.Runtime
             public double Logical, Body, Minute, Blocked;
             public double LastReport = double.NegativeInfinity;
             public long Frame;
-            public bool Ended, Spent;
+            public bool Ended, Spent, Pushing;
         }
         private readonly Dictionary<string, Track> tracks = new Dictionary<string, Track>(StringComparer.Ordinal);
 
@@ -57,21 +57,21 @@ namespace PersistentCity.Runtime
         private static Position Point(Vector3 p) => new Position(p.x, p.y, p.z);
 
         internal double Observe(string id, Route journey, bool car, double logical, double body, Position at, Position from, Position to,
-            in PlayerPose player, double minute, long frame)
+            in PlayerPose player, double minute, long frame, bool pushing = true)
         {
             bool contact = player.Valid && player.Driving == car && Ahead(at, from, to, player.Position, car);
             if (!tracks.TryGetValue(id, out var track) || !ReferenceEquals(track.Journey, journey) || track.Car != car || track.Frame != frame - 1)
             {
                 if (!contact) { tracks.Remove(id); return 0; }
                 if (tracks.Count >= 64) Prune(frame);
-                tracks[id] = new Track { Journey = journey, Car = car, Logical = logical, Body = body, Minute = minute, Frame = frame };
+                tracks[id] = new Track { Journey = journey, Car = car, Logical = logical, Body = body, Minute = minute, Frame = frame, Pushing = pushing };
                 return 0;
             }
             track.Frame = frame;
-            bool blocked = logical - track.Logical > StillMinutes
+            bool blocked = track.Pushing && logical - track.Logical > StillMinutes
                 && (body - track.Body <= StillMinutes || logical - body > track.Logical - track.Body + StillMinutes);
             if (contact && blocked && minute > track.Minute) { track.Blocked += minute - track.Minute; Contacts++; }
-            track.Logical = logical; track.Body = body; track.Minute = minute;
+            track.Logical = logical; track.Body = body; track.Minute = minute; track.Pushing = pushing;
             track.Ended = !contact;
             if (track.Blocked <= 0 || track.Spent) { if (track.Ended) tracks.Remove(id); return 0; }
             if (!track.Ended && track.Blocked < ReportMinutes) return 0;
