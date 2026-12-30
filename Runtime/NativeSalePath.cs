@@ -450,7 +450,13 @@ namespace PersistentCity.Runtime
             if (family == PurchaseFamily.CinemaTheater && Sold(building, request.Minute / 60) + PurchaseContract.Guests(request.Basket) > hours.Capacity(place, reg.customerCapacity)) return null;
             string? entry = NativeShelves.Entry(reg, type!, family);
             return NativeShopFloor.Welcome(reg, family, request.Basket, entry, guest,
-                count => soldThisHour[building] = Sold(building, (long)SaveGameManager.Current.Day * 24 + SaveGameManager.Current.Hour) + count);
+                count =>
+                {
+                    long hour = (long)SaveGameManager.Current.Day * 24 + SaveGameManager.Current.Hour;
+                    bool counted = hour != soldHour;
+                    int before = Sold(building, hour);
+                    if (!counted) soldThisHour[building] = before + count;
+                });
         }
 
         private sealed class Counted : IPurchaseNative, IPurchaseQueue

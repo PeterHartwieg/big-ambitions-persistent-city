@@ -525,19 +525,23 @@ namespace PersistentCity.Runtime
         public void Release(ResidentMeal meal) => NativeShopFloor.Release(meal);
         private FoodSale OnFloor(ResidentMeal meal, FoodMealTicket? ticket, IReadOnlyList<PurchaseLine> took)
         {
-            var left = took.Select(line => line.ItemId).ToList();
-            if (!left.Remove(meal.ProductId)) return new FoodSale(false, "The counter could not serve the order");
+            var left = took.ToList();
+            if (!Remove(left, meal.ProductId, out var main)) return new FoodSale(false, "The counter could not serve the order");
             var data = SaveGameManager.Current.modData;
+            var planned = ticket?.Extras ?? Array.Empty<FoodTicketLine>();
             FoodSaleReceipts.Begin(data, meal, ticket?.Extras);
             var sold = new List<FoodTicketLine>();
-            if (ticket == null) FoodSaleReceipts.Confirm(data, meal);
-            else
-            {
-                foreach (var extra in ticket.Extras) if (left.Remove(extra.ProductId)) sold.Add(extra);
-                FoodSaleReceipts.Confirm(data, meal, ticket.Main.Price, ticket.Extras, sold);
-            }
+            foreach (var extra in planned) if (Remove(left, extra.ProductId, out var price)) sold.Add(new FoodTicketLine(extra.ProductId, price));
+            FoodSaleReceipts.Confirm(data, meal, main, planned, sold);
             NativePurchases += 1 + sold.Count;
-            return new FoodSale(true, "Served at the counter while the player was in the shop", null, sold);
+            return new FoodSale(true, "Served at the counter while the player was in the shop", null, sold, mainPaid: main);
+        }
+        private static bool Remove(List<PurchaseLine> lines, string product, out Money price)
+        {
+            int at = lines.FindIndex(line => line.ItemId == product);
+            price = at < 0 ? Money.Zero : lines[at].Price;
+            if (at >= 0) lines.RemoveAt(at);
+            return at >= 0;
         }
         public FoodSale Buy(ResidentMeal meal, double minute) => BuyChecked(meal, minute, null);
         public bool SellsExtras(string businessId) => scopesByBusiness.ContainsKey(businessId);

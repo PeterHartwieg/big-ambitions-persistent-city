@@ -152,8 +152,9 @@ namespace PersistentCity.Core
     public readonly struct FoodSale
     {
         public FoodSale(bool paid, string reason, ShopExperience? failure = null, IReadOnlyList<FoodTicketLine>? soldExtras = null,
-            bool priceChanged = false)
-        { Paid = paid; Reason = reason; Failure = failure; this.soldExtras = soldExtras; PriceChanged = priceChanged && !paid; }
+            bool priceChanged = false, Money? mainPaid = null)
+        { Paid = paid; Reason = reason; Failure = failure; this.soldExtras = soldExtras; PriceChanged = priceChanged && !paid; MainPaid = mainPaid; }
+        public Money? MainPaid { get; }
         public bool PriceChanged { get; }
         private readonly IReadOnlyList<FoodTicketLine>? soldExtras;
         public IReadOnlyList<FoodTicketLine> SoldExtras => soldExtras ?? Array.Empty<FoodTicketLine>();
@@ -551,7 +552,7 @@ namespace PersistentCity.Core
                         if (!result.Paid && result.PriceChanged && result.SoldExtras.Count == 0 && CounterRedecision(meal, now, ref mainPrice))
                         { ticket = null; result = market.Buy(meal, now); }
                         var sold = SoldExtras(ticket, result);
-                        Money held = meal.Price, paid = mainPrice;
+                        Money held = meal.Price, paid = MainPaid(mainPrice, result);
                         foreach (var line in sold) paid += line.Price;
                         if (result.Paid) meal.Price = paid;
                         if (meal.Budget != null) {

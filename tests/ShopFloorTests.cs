@@ -139,7 +139,12 @@ public sealed class ShopFloorTests
         public FoodFloorStage Stage(ResidentMeal meal) => meal.IntentId == Seated ? Now : FoodFloorStage.None;
         public FoodMealTicket? Ticket(ResidentMeal meal) => null;
         public void Release(ResidentMeal meal) { Released++; Now = FoodFloorStage.None; }
-        public FoodSale Buy(ResidentMeal m, double at) => Inner.Buy(m, at);
+        public FoodSale Buy(ResidentMeal m, double at)
+        {
+            var sale = Inner.Buy(m, at);
+            return Now == FoodFloorStage.Served && sale.Paid ? new FoodSale(true, sale.Reason, null, null, mainPaid: Charged = m.Price - Money.FromCents(1)) : sale;
+        }
+        internal Money Charged;
     }
 
     [Theory]
@@ -154,13 +159,14 @@ public sealed class ShopFloorTests
         var meal = city.State.Food!.Residents[0]; double at = meal.DesiredAt;
         while (market.Seated.Length == 0 && at < meal.DesiredAt + 60) city.AdvanceTo(at += .5, 1);
         Assert.Equal(meal.ProductId, market.Guest!.Product);
-        string intent = meal.IntentId;
+        string intent = meal.IntentId; Money asked = meal.Price;
         while (!city.AdvanceTo(at + 8, 1).CaughtUp) { }
         Assert.Equal(MealStatus.Serving, meal.Status); Assert.DoesNotContain(intent, inner.Orders);
         market.Now = ends;
         while (!city.AdvanceTo(at + 12, 1).CaughtUp) { }
         Assert.Equal(ends != FoodFloorStage.LeftQueue, inner.Orders.Contains(intent));
         Assert.Equal(ends == FoodFloorStage.LeftQueue ? 1 : 0, market.Released);
+        if (ends == FoodFloorStage.Served) { Assert.Equal(market.Charged, meal.Price); Assert.True(meal.Price < asked); }
         if (ends == FoodFloorStage.LeftQueue) Assert.NotEqual(MealStatus.Paid, meal.Status); else Assert.Equal(MealStatus.Paid, meal.Status);
     }
 
