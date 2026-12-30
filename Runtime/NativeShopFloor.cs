@@ -9,6 +9,7 @@ using BigAmbitions.DayNightCycle;
 using BigAmbitions.Items;
 using BigAmbitions.Tags;
 using Buildings;
+using Buildings.BuildingTypes.Shared.Dirtiness;
 using Entities;
 using HarmonyLib;
 using Helpers;
@@ -20,7 +21,7 @@ namespace PersistentCity.Runtime
 {
     internal static class NativeShopFloor
     {
-        internal const int MostVisible = 40, DifferentRemarks = 5;
+        internal const int MostVisible = 40;
         private const double SpawnMinutes = 10, LongestVisitMinutes = 90, SeatedAfterMinutes = 30, BookedAfterMinutes = 2;
         private const float SpeakGapSeconds = 2.5f, SpeechSeconds = 4.5f;
         private const string PatchId = "persistentcity.shop-floor";
@@ -28,7 +29,7 @@ namespace PersistentCity.Runtime
         private static readonly List<Visit> visits = new List<Visit>();
         private static readonly List<Body> crowd = new List<Body>();
         private static readonly Dictionary<string, Visit> meals = new Dictionary<string, Visit>(StringComparer.Ordinal);
-        private static readonly Queue<string> lately = new Queue<string>();
+        private static readonly RecentRemarks lately = new RecentRemarks();
         private static readonly List<Speech> speeches = new List<Speech>();
         private static MethodInfo? leave;
         private static Func<string, CitizenIdentity?>? people;
@@ -141,7 +142,7 @@ namespace PersistentCity.Runtime
 
         private static void Clear()
         {
-            visits.Clear(); crowd.Clear(); meals.Clear(); speeches.Clear(); shop = null; spawning = null; drawing = false;
+            visits.Clear(); crowd.Clear(); meals.Clear(); speeches.Clear(); lately.Clear(); shop = null; spawning = null; drawing = false;
         }
 
         private static bool TimeMachine => InstanceBehavior<UIs>.Instance?.timeMachine is { } machine && machine != null && machine.isRunning;
@@ -257,7 +258,7 @@ namespace PersistentCity.Runtime
             if (inside != null && (TimeMachine || !Governs(inside))) inside = null;
             if (!ReferenceEquals(shop, inside))
             {
-                if (shop != null) { foreach (var body in Bodies()) if (!body.Done) Close(body, shop); crowd.Clear(); speeches.Clear(); }
+                if (shop != null) { foreach (var body in Bodies()) if (!body.Done) Close(body, shop); crowd.Clear(); speeches.Clear(); lately.Clear(); }
                 shop = inside;
                 if (shop != null) Fill(shop);
             }
@@ -325,7 +326,7 @@ namespace PersistentCity.Runtime
                 return;
             }
             if (gone) { Close(body, reg); return; }
-            if (customer!.state == CustomerState.GoingToWaitingLine || customer.state == CustomerState.InWaitingLine || customer.state == CustomerState.MovingInWaitingLine) body.Waited += passed;
+            if (customer!.state == CustomerState.InWaitingLine || customer.state == CustomerState.MovingInWaitingLine) body.Waited += passed;
             bool counter = body.Family == PurchaseFamily.FullService || body.Family == PurchaseFamily.SelfService || body.Family == PurchaseFamily.Hairdresser;
             if (!counter || customer.state == CustomerState.BeingServed) return;
             double patience = body.Guest?.PatienceMinutes ?? ShopQueues.UsualMinutes;
@@ -360,7 +361,7 @@ namespace PersistentCity.Runtime
             body.Done = true;
             if (body.Took.Count == 0) { EmptyHanded++; RemoveEmpty(body, reg); return; }
             Paid++; WaitedMinutes += body.Waited; VisitMinutes += now - body.From;
-            if (body.Guest != null && !body.Spoken && CustomerRemarks.Leaving(body.Guest, Impression(reg), body.Waited, true) is CustomerRemark remark)
+            if (body.Guest != null && !body.Spoken && CustomerRemarks.Leaving(body.Guest, Impression(reg), body.Waited, true, lately) is CustomerRemark remark)
                 Say(body, remark, body.Family == PurchaseFamily.Gym ? 20 : .7f);
         }
 
@@ -397,14 +398,13 @@ namespace PersistentCity.Runtime
         }
 
         private static ShopImpression Impression(BuildingRegistration reg)
-            => reg.satisfaction == null ? new ShopImpression(50, 50, 50) : new ShopImpression(reg.satisfaction.customerService, reg.satisfaction.cleanliness, reg.satisfaction.facility);
+            => reg.satisfaction == null ? new ShopImpression(50, 50, 50) : new ShopImpression(reg.satisfaction.customerService, reg.satisfaction.cleanliness, reg.satisfaction.facility,
+                reg.dirtSpots?.Exists(spot => spot.dirtiness >= BuildingCleanliness.DirtinessNeededToShowVisualDirt) == true);
 
         private static void Say(Body body, CustomerRemark remark, float delay)
         {
-            if (body.Customer == null || !body.LeftQueue && lately.Contains(remark.Key)) return;
+            if (body.Customer == null) return;
             body.Spoken = true;
-            lately.Enqueue(remark.Key);
-            if (lately.Count > DifferentRemarks) lately.Dequeue();
             speeches.Add(new Speech { Customer = body.Customer, Entry = body.Entry, Remark = remark, Product = body.Guest?.Product ?? "", At = Time.time + delay });
         }
 
@@ -470,7 +470,7 @@ namespace PersistentCity.Runtime
                 if (ReferenceEquals(IndoorCustomerSpawner.Customers[i]?.customerEntry, customerEntry)) body.Customer = IndoorCustomerSpawner.Customers[i];
             body.Spawned = body.Customer != null;
             if (body.Spawned && body.Guest != null && body.Family != PurchaseFamily.Gym && shop != null
-                && CustomerRemarks.Arrival(body.Guest, Impression(shop)) is CustomerRemark remark) Say(body, remark, 1.5f);
+                && CustomerRemarks.Arrival(body.Guest, Impression(shop), lately) is CustomerRemark remark) Say(body, remark, 1.5f);
         }
 
         private static void EndSpawn() => spawning = null;

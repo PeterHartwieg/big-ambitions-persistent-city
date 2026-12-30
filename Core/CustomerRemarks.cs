@@ -35,11 +35,21 @@ namespace PersistentCity.Core
 
     public readonly struct ShopImpression
     {
-        public ShopImpression(int service, int cleanliness, int interior) { Service = service; Cleanliness = cleanliness; Interior = interior; }
+        public ShopImpression(int service, int cleanliness, int interior, bool visibleDirt = false) { Service = service; Cleanliness = cleanliness; Interior = interior; VisibleDirt = visibleDirt; }
         public int Service { get; }
         public int Cleanliness { get; }
         public int Interior { get; }
+        public bool VisibleDirt { get; }
         public double Quality => ShopQuality.Rating(Service, Cleanliness, Interior);
+    }
+
+    public sealed class RecentRemarks
+    {
+        public const int People = 3;
+        private readonly Queue<string> last = new Queue<string>();
+        internal bool Contains(string key) => last.Contains(key);
+        internal void Next(string key) { last.Enqueue(key); if (last.Count > People) last.Dequeue(); }
+        public void Clear() => last.Clear();
     }
 
     public static class CustomerRemarks
@@ -88,10 +98,10 @@ namespace PersistentCity.Core
         public static IReadOnlyDictionary<string, string> All => Table;
         public static string English(string key) => Table.TryGetValue(key, out var english) ? english : key;
 
-        public static CustomerRemark? Arrival(ShopGuest guest, ShopImpression shop)
+        public static CustomerRemark? Arrival(ShopGuest guest, ShopImpression shop, RecentRemarks? recent = null)
         {
             if (!Speaks(guest, "arrival", ArrivalShare)) return null;
-            var said = new Pick(guest);
+            var said = new Pick(guest, recent);
             if (guest.Regular && guest.Loves && guest.Product.Length > 0) said.Add("favorite_product", RemarkMood.Happy, 3);
             else if (guest.Regular) said.Add("favorite", RemarkMood.Happy, 1);
             if (guest.HomeMetres >= FarMetres && !guest.Tourist) said.Add("far", RemarkMood.Happy, 1);
@@ -101,10 +111,10 @@ namespace PersistentCity.Core
             return said.Choose("arrival");
         }
 
-        public static CustomerRemark? Leaving(ShopGuest guest, ShopImpression shop, double waitedMinutes, bool bought)
+        public static CustomerRemark? Leaving(ShopGuest guest, ShopImpression shop, double waitedMinutes, bool bought, RecentRemarks? recent = null)
         {
             if (!bought || !Speaks(guest, "leaving", LeavingShare)) return null;
-            var said = new Pick(guest);
+            var said = new Pick(guest, recent);
             double quality = shop.Quality, ratio = guest.PriceRatio;
             bool hurry = guest.Band(ResidentTrait.TimePressure) > ResidentTraits.Neutral, good = quality >= GoodQuality;
             bool careful = guest.Band(ResidentTrait.PriceSensitivity) > ResidentTraits.Neutral;
@@ -138,7 +148,7 @@ namespace PersistentCity.Core
 
         private static void Looks(ref Pick said, ShopImpression shop)
         {
-            if (shop.Cleanliness >= 85) said.Add("clean", RemarkMood.Happy, 1);
+            if (shop.Cleanliness >= 85 && !shop.VisibleDirt) said.Add("clean", RemarkMood.Happy, 1);
             else if (shop.Cleanliness < 40) said.Add("dirty", RemarkMood.Unhappy, 2);
             if (shop.Interior >= 80) said.Add("interior", RemarkMood.Happy, 1);
             else if (shop.Interior < 35 && shop.Service >= 60) said.Add("interior_plain", RemarkMood.Mixed, 1);
@@ -150,10 +160,19 @@ namespace PersistentCity.Core
         private struct Pick
         {
             private readonly ShopGuest guest;
+            private readonly RecentRemarks? recent;
             private readonly List<(CustomerRemark Remark, double Weight)> options;
-            internal Pick(ShopGuest guest) { this.guest = guest; options = new List<(CustomerRemark, double)>(); }
+            internal Pick(ShopGuest guest, RecentRemarks? recent) { this.guest = guest; this.recent = recent; options = new List<(CustomerRemark, double)>(); }
             internal void Add(string key, RemarkMood mood, double weight) => options.Add((new CustomerRemark(Prefix + key, mood), weight));
             internal CustomerRemark? Choose(string when)
+            {
+                if (options.Count == 0) return null;
+                if (recent is { } lately) options.RemoveAll(o => lately.Contains(o.Remark.Key));
+                var chosen = Draw(when);
+                recent?.Next(chosen?.Key ?? "");
+                return chosen;
+            }
+            private CustomerRemark? Draw(string when)
             {
                 double total = 0;
                 foreach (var option in options) total += option.Weight;
