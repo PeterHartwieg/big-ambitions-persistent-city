@@ -96,6 +96,20 @@ public sealed class ShopQueuesTests
     }
 
     [Fact]
+    public void AfterAFartherShopTheNextStopLeavesEnoughTimeToGetThere()
+    {
+        var a = ShopAt("a", 0); var b = ShopAt("b", 2000); var c = ShopAt("c", -100, ShoppingRules.Books); var d = ShopAt("d", -200, ShoppingRules.Books);
+        var person = InLine(new PlanItem(PlanItemKind.Need, Activity.Shop, "c", 660, 677, 677, PlanPriority.Optional), new PlanItem(PlanItemKind.Need, Activity.Shop, "d", 677, 694, 694, PlanPriority.Optional));
+        Assert.True(Leave(person, a, b, c, d));
+        var items = person.Plan!.Items;
+        double back = new ShoppingMarket(new[] { a, b, c, d }, null, 80, 1).TravelMinutes(person, b.Position, c.Position);
+        Assert.True(back > 17);
+        Assert.Equal(items[1].EndsAt, items[2].EarliestStart);
+        Assert.True(items[2].EndsAt - items[2].EarliestStart >= back + 15);
+        Assert.Equal((items[2].EndsAt, items[2].EndsAt + 17), (items[3].EarliestStart, items[3].EndsAt));
+    }
+
+    [Fact]
     public void WithoutAnotherShopInReachOrTimeBeforeWorkTheTripEnds()
     {
         Assert.False(Leave(InLine(), ShopAt("a", 0)));
