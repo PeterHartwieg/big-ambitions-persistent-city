@@ -112,6 +112,7 @@ namespace PersistentCity.Runtime
         internal static bool HiddenTravel { get; set; }
         internal static Position Focus = new(100, 0, 0);
         internal static double WalkingMetresPerSecond => 1.4;
+        internal static double TrailingMetres { get; set; }
     }
     internal static class NativeInteriorCityView
     {
@@ -313,6 +314,7 @@ namespace PersistentCity.Runtime
             projected = Point(hit.position); return true;
         }
         internal void Stop(bool value) { Agent.isStopped = value; }
+        internal bool HeldAtCrossing { get; set; }
         internal bool HasPath => Valid && Agent.hasPath && !Agent.isPathStale;
         internal double Speed;
         internal int Warps;

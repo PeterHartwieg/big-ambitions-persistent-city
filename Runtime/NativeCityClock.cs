@@ -19,6 +19,8 @@ namespace PersistentCity.Runtime
         public static long HeldEconomySkipTicks { get; private set; }
         public static long HeldOrdinaryTicks { get; private set; }
         public static long BoundaryClips { get; private set; }
+        public static double TrailingMinutes => Active && nativeClock != null && logicalClock != null
+            ? Math.Max(0, Math.Min(AccountingClock.TrailMinutes, nativeClock() - logicalClock())) : 0;
         public static double WithheldMinutes { get; private set; }
         public static double LagMinutes { get; private set; }
         public static double MaximumLagMinutes { get; private set; }

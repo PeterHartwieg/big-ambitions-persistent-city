@@ -119,11 +119,12 @@ namespace PersistentCity.Core
 
     public static class WalkerFollow
     {
-        public const double CatchUpMetres = 1.5;
+        public const double CatchUpMetres = 3;
         public const double CorrectionMetres = 8;
         public const double MaximumPaceFactor = 1.5;
-        public const double FullPaceMetres = 3;
-        public const double StopMetres = 0.05;
+        public const double FullPaceMetres = 4.5;
+        public const double StopMetres = 0.025;
+        public const double CushionMetres = 2;
         public const double HurrySeconds = 10;
         public const double RetargetMetres = 0.5;
         public const double AheadToleranceMetres = 0.01;
@@ -134,6 +135,7 @@ namespace PersistentCity.Core
         public static double PaceFactor(double lagMetres)
         {
             if (!Position.Finite(lagMetres) || lagMetres <= StopMetres) return 0;
+            if (lagMetres < CushionMetres) return Math.Sqrt(lagMetres / CushionMetres);
             if (lagMetres <= CatchUpMetres) return 1;
             double rise = (lagMetres - CatchUpMetres) / (FullPaceMetres - CatchUpMetres);
             return Math.Min(MaximumPaceFactor, 1 + (MaximumPaceFactor - 1) * rise);

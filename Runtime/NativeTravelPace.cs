@@ -97,6 +97,7 @@ namespace PersistentCity.Runtime
                 return NativeClockRate(NativeCityClock.Active ? NativeCityClock.Factor : 1);
             }
         }
+        public static double TrailingMetres => NativeCityClock.TrailingMinutes / ClockRate * WalkingMetresPerSecond;
         public static TravelVisibility Visibility
         {
             get

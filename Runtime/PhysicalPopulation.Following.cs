@@ -80,6 +80,25 @@ namespace PersistentCity.Runtime
             binding.Person!.Stop(true); return true;
         }
 
+        private double Commanded(Binding binding) => binding.BoundPace > 0
+            ? WalkerFollow.CommandSpeed(binding.BoundPace, WalkerFollow.RouteMetres(binding.Journey!, binding.BodyMinutes, binding.BoundMinutes), Time.deltaTime) : 0;
+        private void TraceWalker(Binding binding, Position position, in PlayerPose player)
+        {
+            var body = binding.Person; var route = binding.Journey;
+            if (body == null || route == null || binding.Queue.HasValue || binding.VendorOpening > 0 || binding.Optional != null || !float.IsNaN(binding.FadeOutSince)) return;
+            var own = WalkerFollow.Sample(route, binding.BodyMinutes);
+            double lag = WalkerFollow.RouteMetres(route, binding.BodyMinutes, binding.BoundMinutes);
+            touching ??= Touching;
+            Trace.Observe(binding.Citizen.Identity.Id, new WalkerStep(position, followDelta > 0, Commanded(binding),
+                own.Stationary || own.AtEnd, body.HeldAtCrossing, body.HasPath, Position.Distance(position, player.Position), lag), traceSeconds, Time.unscaledTime, touching);
+        }
+        private bool Touching(string id, Position at)
+        {
+            foreach (var other in bindings.Values)
+                if (other.Person != null && other.Citizen.Identity.Id != id && Position.Distance(other.Person.Position, at) <= WalkerTrace.TouchMetres) return true;
+            return false;
+        }
+
         private bool ObserveWalker(Binding binding)
         {
             var body = binding.Person!; var citizen = binding.Citizen; var route = binding.Journey!;
@@ -123,6 +142,7 @@ namespace PersistentCity.Runtime
                 if (logical.Mode == TravelMode.Walk && body.Warp(logical.Position))
                 {
                     Telemetry.Record(Time.frameCount, id, WalkerCorrectionKind.Move, before, body.Position, false);
+                    Trace.Jump(id, before, body.Position, "moved off screen");
                     binding.BodyMinutes = logical.ElapsedMinutes; binding.TargetLeg = -1;
                     binding.HurrySince = float.NaN; binding.Fading = false;
                     return true;
@@ -155,6 +175,7 @@ namespace PersistentCity.Runtime
             if (alpha > 0) { body.SetFade(alpha); return true; }
             body.SetFade(0);
             Telemetry.Record(Time.frameCount, binding.Citizen.Identity.Id, WalkerCorrectionKind.Fade, binding.FadeFrom, after, binding.FadeOnScreen);
+            Trace.Jump(binding.Citizen.Identity.Id, binding.FadeFrom, after, "faded out");
             fadedUntilHidden[binding.Citizen.Identity.Id] = (binding.Citizen, binding.Journey, binding.Tail ? binding.Citizen.PlaceId : null);
             return false;
         }
@@ -162,7 +183,7 @@ namespace PersistentCity.Runtime
         private bool WalkLeg(Binding binding, PhysicalJourneySample own, double lag, PhysicalJourneySample logical)
         {
             var body = binding.Person!;
-            double pace = float.IsNaN(binding.HurrySince) ? WalkerFollow.PaceFactor(lag)
+            double pace = float.IsNaN(binding.HurrySince) ? WalkerFollow.PaceFactor(lag + trailingMetres)
                 : lag > WalkerFollow.StopMetres ? WalkerFollow.MaximumPaceFactor : 0;
             if (own.Stationary || own.AtEnd) { body.Pace(0); return true; }
             bool retarget = WalkerFollow.NeedsPath(own, logical, lag, binding.TargetLeg, binding.TargetIsPose, binding.TargetPoint,
@@ -174,6 +195,8 @@ namespace PersistentCity.Runtime
                 else
                 {
                     bool aimed = false, poseAim = atPose;
+                    var cause = binding.TargetLeg < 0 ? WalkerPathCause.NewJourney : binding.TargetLeg != own.LegIndex ? WalkerPathCause.NextCorner
+                        : atPose ? WalkerPathCause.MovedTarget : WalkerPathCause.LostPath;
                     Position goal = atPose ? logical.Position : own.To;
                     if (!atPose) { Telemetry.PathRequests++; aimed = body.SetTarget(goal, NativeTravelPace.WalkingMetresPerSecond); }
                     if (!aimed && WalkerFollow.PoseOnLeg(own, logical) && lag > WalkerFollow.StopMetres
@@ -184,6 +207,7 @@ namespace PersistentCity.Runtime
                         { Telemetry.PathRequests++; aimed = body.SetTarget(projected, NativeTravelPace.WalkingMetresPerSecond); }
                         if (!aimed) { Telemetry.PathRequests++; aimed = body.SetTarget(goal, NativeTravelPace.WalkingMetresPerSecond); }
                     }
+                    Trace.Path(binding.Citizen.Identity.Id, body.Position, cause, aimed, Time.unscaledTime);
                     if (aimed) { binding.TargetLeg = own.LegIndex; binding.TargetIsPose = poseAim; binding.TargetPoint = goal; binding.NextTargetAttempt = 0; }
                     else
                     {
@@ -239,7 +263,7 @@ namespace PersistentCity.Runtime
                     || own.LegIndex < route.Legs.Count - 1 && (own.Stationary || Position.Distance(body.Position, own.To) <= 0.3);
                 if (corner) { BeginFade(binding, true); return FadeOut(binding, door); }
             }
-            return WalkLeg(binding, own, Math.Max(lag, WalkerFollow.StopMetres * 2), WalkerFollow.Sample(route, route.Minutes));
+            return WalkLeg(binding, own, Math.Max(lag, WalkerFollow.CushionMetres), WalkerFollow.Sample(route, route.Minutes));
         }
 
         internal const int CarSyncFrames = 4;
@@ -387,7 +411,8 @@ namespace PersistentCity.Runtime
             double minute = simulation.View.Minute;
             var own = WalkerFollow.Sample(route, Math.Min(route.Minutes, binding.BodyMinutes));
             double report = contact.Observe(citizen.Identity.Id, route, car, minute - citizen.DepartureMinute, binding.BodyMinutes,
-                at, own.From, own.To, player, minute, Time.frameCount);
+                at, own.From, own.To, player, minute, Time.frameCount, car || Commanded(binding) > 0
+                    && WalkerFollow.RouteMetres(route, binding.BodyMinutes, binding.BoundMinutes) >= WalkerFollow.CushionMetres);
             if (report > 0)
                 contact.Settle(citizen.Identity.Id, simulation.HoldForPlayer(citizen.Identity.Id, report, car ? PlayerHoldCause.PlayerVehicle : PlayerHoldCause.PlayerFoot), simulation.State);
         }

@@ -25,6 +25,20 @@ public sealed class ClockRateTrackerTests
         t.Observe(5,.06,.06);Assert.Equal(1.0/3,t.Rate.Value,10);
         t.Observe(6,.06,.06);Assert.Equal(1,t.Rate);
     }
+    [Fact]
+    public void RoundingNoiseAtAFastClockIsTheSameRate()
+    {
+        var t = new ClockRateTracker(); var dice = new System.Random(7);
+        for (int f = 0; f < 5; f++) t.Observe(f, 10 * .0125, .0125);
+        double steady = t.Rate!.Value;
+        for (int f = 5; f < 400; f++)
+        {
+            double seconds = .01 + dice.NextDouble() * .02, rate = 10 * (1 + (f % 4 < 2 ? 5e-6 : -5e-6));
+            t.Observe(f, rate * seconds, seconds);
+            Assert.Equal(steady, t.Rate!.Value);
+            Assert.Equal(ClockRetimeStage.None, ClockRetimeStages.Next(rate, steady, true));
+        }
+    }
     [Theory]
     [InlineData(.001)] [InlineData(1001)]
     public void SustainedUnsupportedPaceStillRefuses(double rate)
