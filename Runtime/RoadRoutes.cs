@@ -254,7 +254,7 @@ namespace PersistentCity.Runtime
                 }
                 if ((copiedNodes & 31) == 0 && ((Stopwatch.GetTimestamp() - watchStarted) * 1000.0 / Stopwatch.Frequency) >= 2) break;
             }
-            if (copiedNodes != waypoints.Length) return false;
+            if (copiedNodes != waypoints.Length || waypoints.Length > 0 && !ParkingSpots.Prepare(scene)) return false;
             if (TopologyId.Length == 0)
             {
                 topologyHash.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
@@ -318,9 +318,10 @@ namespace PersistentCity.Runtime
 
         public List<Curb> Near(Position position, double radius, int limit = 2) => Near(position, radius, limit, new List<Curb>());
 
-        public List<Curb> Near(Position position, double radius, int limit, List<Curb> result)
+        public List<Curb> Near(Position position, double radius, int limit, List<Curb> result, bool anyKerb = false)
         {
             var query = syncQuery ??= new NearQuery();
+            query.AnyKerb = anyKerb;
             BeginNear(query, position, radius, limit, result);
             ContinueNear(query, long.MaxValue);
             return result;
@@ -334,6 +335,7 @@ namespace PersistentCity.Runtime
             internal double Radius;
             internal int Limit;
             internal List<Curb>? Result;
+            internal bool AnyKerb;
             public long Now() => Stopwatch.GetTimestamp();
             public void CollectCell(int x, int z, List<int> into) => Owner!.CollectCell(this, x, z, into);
             public void Order(List<int> nearby) => Owner!.OrderNearby(Origin, nearby);
@@ -373,7 +375,16 @@ namespace PersistentCity.Runtime
         private void CollectCell(NearQuery query, int x, int z, List<int> into)
         {
             if (!cells.TryGetValue((x, z), out var indices)) return;
-            foreach (int index in indices) if (!Disabled(index) && Position.Distance(query.Origin, nodes[index].Position) <= query.Radius) into.Add(index);
+            foreach (int index in indices)
+                if (!Disabled(index) && Position.Distance(query.Origin, nodes[index].Position) <= query.Radius && (query.AnyKerb || ParkingSpot(index) >= 0)) into.Add(index);
+        }
+
+        private int[]? nodeSpots;
+        private int ParkingSpot(int index)
+        {
+            nodeSpots ??= new int[nodes.Count];
+            if (nodeSpots[index] == 0) nodeSpots[index] = ParkingSpots.Map!.Nearest(nodes[index].Position, ConnectorMetres) + 2;
+            return nodeSpots[index] - 2;
         }
 
         private void OrderNearby(Position origin, List<int> nearby)
@@ -387,7 +398,8 @@ namespace PersistentCity.Runtime
         {
             var result = query.Result!;
             var road = nodes[index].Position;
-            if (!NavMesh.SamplePosition(Vector(road), out NavMeshHit hit, (float)ConnectorMetres, WalkingRoutes.DryFilter)) return;
+            var beside = query.AnyKerb ? road : ParkingSpots.Map![ParkingSpot(index)].At;
+            if (!NavMesh.SamplePosition(Vector(beside), out NavMeshHit hit, (float)ConnectorMetres, WalkingRoutes.DryFilter)) return;
             Position curb = Point(hit.position);
             foreach (var old in result) if (old.Node == index || Position.Distance(old.Position, curb) < 5) return;
             if (!ConnectorClear(curb, road)) return;
@@ -412,7 +424,7 @@ namespace PersistentCity.Runtime
 
         public List<Curb> AtParked(Position parked, List<Curb> candidates)
         {
-            Near(parked, ConnectorMetres, 2, candidates);
+            Near(parked, ConnectorMetres, 2, candidates, anyKerb: true);
             int kept = 0;
             for (int i = 0; i < candidates.Count; i++)
                 if (ConnectorClear(parked, nodes[candidates[i].Node].Position)) candidates[kept++] = candidates[i];
