@@ -17,7 +17,7 @@ namespace PersistentCity.Runtime
         private readonly Func<Position, Position, bool>? publicSegment;
         private WalkPathCache<CachedPath> cache = new WalkPathCache<CachedPath>();
         private readonly NavMeshPath navigation = new NavMeshPath();
-        private Vector3[] corners = new Vector3[64];
+        private Vector3[] corners = new Vector3[64], partCorners = new Vector3[64];
         private bool quoteOperation;
         private CachedPath? observed;
         private WalkPathKey observedKey;
@@ -143,6 +143,39 @@ namespace PersistentCity.Runtime
             return path;
         }
 
+        private const int MaximumPathParts = 12;
+        private const double MinimumPartMetres = 5;
+
+        private bool Query(Vector3 from, Vector3 to, NavMeshQueryFilter filter)
+        {
+            Metrics.NavMeshPathQueries++;
+            long pathCpu = ThreadCpuClock.Available ? ThreadCpuClock.Nanoseconds() : -1;
+            long pathStarted = Stopwatch.GetTimestamp();
+            try { return NavMesh.CalculatePath(from, to, filter, navigation); }
+            finally
+            {
+                double elapsed = (Stopwatch.GetTimestamp() - pathStarted) * MillisecondsPerTick;
+                long pathCpuEnd = pathCpu >= 0 ? ThreadCpuClock.Nanoseconds() : -1;
+                Metrics.NavMeshPathCpuMilliseconds += pathCpu >= 0 && pathCpuEnd >= pathCpu ? Math.Min(elapsed, (pathCpuEnd - pathCpu) / 1e6) : elapsed;
+                Metrics.NavMeshPathMilliseconds += elapsed;
+                Metrics.MaximumNavMeshPathMilliseconds = Math.Max(Metrics.MaximumNavMeshPathMilliseconds, elapsed);
+            }
+        }
+
+        private int Append(int count)
+        {
+            int added = navigation.GetCornersNonAlloc(partCorners);
+            while (added == partCorners.Length && partCorners.Length <= MaxLegs + 1)
+            {
+                partCorners = new Vector3[partCorners.Length * 2];
+                added = navigation.GetCornersNonAlloc(partCorners);
+            }
+            int skip = count > 0 && added > 0 ? 1 : 0, total = count + added - skip;
+            if (total > corners.Length) Array.Resize(ref corners, Math.Max(total, corners.Length * 2));
+            if (added > skip) Array.Copy(partCorners, skip, corners, count, added - skip);
+            return total;
+        }
+
         private CachedPath Calculate(Position from, Position to, NavMeshQueryFilter filter)
         {
             if (!Sample(from, out NavMeshHit start, filter)
@@ -156,25 +189,18 @@ namespace PersistentCity.Runtime
                 stationary.Legs.Add(new RouteLeg { From = from, To = to, Minutes = 0.01, Mode = TravelMode.Walk });
                 return new CachedPath(TransportComposition.Shared(stationary), 0, metresPerGameMinute);
             }
-            Metrics.NavMeshPathQueries++;
-            bool calculated;
-            long pathCpu = ThreadCpuClock.Available ? ThreadCpuClock.Nanoseconds() : -1;
-            long pathStarted = Stopwatch.GetTimestamp();
-            try { calculated = NavMesh.CalculatePath(start.position, end.position, filter, navigation); }
-            finally
+            int count = 0;
+            var at = start.position; double left = double.PositiveInfinity;
+            for (int part = 0; ; part++)
             {
-                double elapsed = (Stopwatch.GetTimestamp() - pathStarted) * MillisecondsPerTick;
-                long pathCpuEnd = pathCpu >= 0 ? ThreadCpuClock.Nanoseconds() : -1;
-                Metrics.NavMeshPathCpuMilliseconds += pathCpu >= 0 && pathCpuEnd >= pathCpu ? Math.Min(elapsed, (pathCpuEnd - pathCpu) / 1e6) : elapsed;
-                Metrics.NavMeshPathMilliseconds += elapsed;
-                Metrics.MaximumNavMeshPathMilliseconds = Math.Max(Metrics.MaximumNavMeshPathMilliseconds, elapsed);
-            }
-            if (!calculated || navigation.status != NavMeshPathStatus.PathComplete) return new CachedPath(null, 0);
-            int count = navigation.GetCornersNonAlloc(corners);
-            while (count == corners.Length && corners.Length <= MaxLegs + 1)
-            {
-                corners = new Vector3[corners.Length * 2];
-                count = navigation.GetCornersNonAlloc(corners);
+                if (part >= MaximumPathParts || !Query(at, end.position, filter)) return new CachedPath(null, 0);
+                count = Append(count);
+                if (navigation.status == NavMeshPathStatus.PathComplete) break;
+                if (navigation.status != NavMeshPathStatus.PathPartial || count < 2 || count > MaxLegs + 1) return new CachedPath(null, 0);
+                at = corners[count - 1];
+                double remaining = Position.Distance(Point(at), Point(end.position));
+                if (!(remaining <= left - MinimumPartMetres)) return new CachedPath(null, 0);
+                left = remaining;
             }
             if (count < 2 || count > MaxLegs + 1
                 || !Point(corners[0]).IsFinite || !Point(corners[count - 1]).IsFinite

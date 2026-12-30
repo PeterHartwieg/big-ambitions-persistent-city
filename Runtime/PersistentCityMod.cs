@@ -252,9 +252,29 @@ namespace PersistentCity.Runtime
             catch (Exception error) { Fail(error.Message); }
         }
 
+        private const int MaximumSkipStepsPerFrame = 16;
+        private long skipFrameStarted;
+        private double SkipMillisecondsLeft => PopulationFrameBudget.SkipMilliseconds
+            - (skipFrameStarted == 0 ? 0 : (Stopwatch.GetTimestamp() - skipFrameStarted) * MillisecondsPerTimestamp);
+
+        private void ContinueSkip()
+        {
+            try
+            {
+                for (int step = 1; step < MaximumSkipStepsPerFrame && !failed && simulation != null && NativeCityClock.ProcessingEconomySkip
+                    && !NativeCityClock.Refused && SkipMillisecondsLeft > 0 && simulation.IsCaughtUpTo(AccountingClock.Target(Now())); step++)
+                {
+                    NativeCityClock.StepSkip();
+                    UpdateCity();
+                }
+            }
+            finally { skipFrameStarted = 0; }
+        }
+
         private void UpdateCity()
         {
             UpdateCityClock.Begin();
+            if (skipFrameStarted == 0) skipFrameStarted = Stopwatch.GetTimestamp();
             try
             {
                 ObserveCollectionHeadroom();
@@ -669,10 +689,13 @@ namespace PersistentCity.Runtime
             try
             {
                 bool hiddenSkip = NativeCityClock.ProcessingEconomySkip;
-                var budget = new PopulationFrameBudget(Time.unscaledDeltaTime, hiddenSkip, NativeCityClock.BehindSeconds > UpdateCityBudget.HeldAfterSeconds);
+                bool fastForward = NativeTravelPace.FastForward;
+                bool behind = NativeCityClock.BehindSeconds > (fastForward ? 0 : UpdateCityBudget.HeldAfterSeconds);
+                var budget = new PopulationFrameBudget(Time.unscaledDeltaTime, hiddenSkip, behind);
+                if (routes != null) routes.JobPathsPerFrame = hiddenSkip || behind ? MultimodalRoutes.BehindJobPathsPerFrame : MultimodalRoutes.MaximumJobPathsPerFrame;
                 int citizenLimit = budget.CitizenEvents;
-                double timeBudget = hiddenSkip ? budget.Milliseconds : frameBudget.HeldAdvance(frameBudget.Advance(budget.Milliseconds, UpdateCityClock.Elapsed()),
-                    UpdateCityClock.Elapsed(), NativeCityClock.BehindSeconds, Time.unscaledDeltaTime);
+                double timeBudget = hiddenSkip ? Math.Max(1, SkipMillisecondsLeft) : frameBudget.HeldAdvance(frameBudget.Advance(budget.Milliseconds, UpdateCityClock.Elapsed()),
+                    UpdateCityClock.Elapsed(), NativeCityClock.BehindSeconds, Time.unscaledDeltaTime, fastForward);
                 try
                 {
                     for (int step = 0; step < budget.Units; step++)

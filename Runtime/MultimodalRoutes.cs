@@ -329,14 +329,15 @@ namespace PersistentCity.Runtime
         public int RoadSearchRestarts => roads?.SearchRestarts ?? 0;
         public long JobUnits { get; private set; }
         internal const int MaximumJobUnitsPerSlice = 8;
-        internal const int MaximumJobPathsPerFrame = 16;
+        internal const int MaximumJobPathsPerFrame = 16, BehindJobPathsPerFrame = 1024;
+        internal int JobPathsPerFrame { get; set; } = MaximumJobPathsPerFrame;
         private int jobPathFrame = -1, jobFramePaths, jobFrameUnits, jobAdmissionHeldFrame = -1, jobRecheckHeldFrame = -1, advanceWorkFrame = -1;
         private readonly PathReserve jobPathReserve = new PathReserve();
         public long JobAdmissionDeferrals { get; private set; }
         public double JobPathReserveMilliseconds => jobPathReserve.Milliseconds(Time.frameCount);
         public void ObserveAdvanceWork() => advanceWorkFrame = Time.frameCount;
         public bool JobAdmissionExhaustedForFrame => jobAdmissionHeldFrame == Time.frameCount || jobRecheckHeldFrame == Time.frameCount
-            || jobPathFrame == Time.frameCount && jobFramePaths >= MaximumJobPathsPerFrame;
+            || jobPathFrame == Time.frameCount && jobFramePaths >= JobPathsPerFrame;
         public int FramePaths => jobPathFrame == Time.frameCount ? jobFramePaths : 0;
         public string LastJobUnit { get; private set; } = "";
         public double LastContinueMilliseconds { get; private set; }
@@ -453,7 +454,7 @@ namespace PersistentCity.Runtime
                     bool pathStage = stage == Stage.HomeCurbWalk || stage == Stage.DirectWalk || stage == Stage.SubwayConnector
                         || stage == Stage.CarAccessWalk || stage == Stage.CarEgressWalk || preferenceOnly && stage == Stage.Validate;
                     if (finite && pathStage && !PathAdmission.Admits(owner.jobFrameUnits > 0 || owner.advanceWorkFrame == Time.frameCount,
-                        owner.jobFramePaths, MaximumJobPathsPerFrame,
+                        owner.jobFramePaths, owner.JobPathsPerFrame,
                         (deadline - Stopwatch.GetTimestamp()) * 1000.0 / Stopwatch.Frequency, owner.jobPathReserve.Milliseconds(Time.frameCount)))
                     {
                         owner.jobAdmissionHeldFrame = Time.frameCount; owner.JobAdmissionDeferrals++; return false;
