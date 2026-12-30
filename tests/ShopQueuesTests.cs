@@ -34,6 +34,8 @@ public sealed class ShopQueuesTests
         Assert.Equal(6, ShopQueues.Patience(Person('2'), false));
         Assert.Equal(15, ShopQueues.Patience(Person('2'), true));
         Assert.True(ShopQueues.Patience(Person('0'), false) < ShopQueues.Patience(Person('4'), false));
+        Assert.Equal(16, ShopQueues.Patience(Person('2'), false, ShoppingRules.For(ShoppingRules.Hairdresser)!.VisitMinutes), 6);
+        Assert.Equal(18, ShopQueues.Patience(Person('2'), false, 120));
     }
 
     [Fact]
