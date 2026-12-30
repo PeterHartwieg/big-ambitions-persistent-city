@@ -78,8 +78,8 @@ public sealed class WalkPathCacheTests
         Assert.Equal(8.5, budget.Retime(1.5));
         Assert.Equal(4, budget.Retime(9));
         Assert.Equal(41, budget.HeldAdvance(2, 9, 60));
-        Assert.Equal(20, budget.HeldAdvance(3, 0, .9, .5));
-        Assert.Equal(50, budget.HeldAdvance(3, 0, 1.1, .5));
+        Assert.Equal(20, budget.HeldAdvance(3, 0, 3.9, .5));
+        Assert.Equal(50, budget.HeldAdvance(3, 0, 4.1, .5));
         Assert.Equal(2, budget.HeldAdvance(2, 60, 60));
         var usual = new PopulationFrameBudget(.022, false);
         var behind = new PopulationFrameBudget(.022, false, behind: true);
@@ -90,7 +90,9 @@ public sealed class WalkPathCacheTests
         Assert.Equal((PopulationFrameBudget.BehindUnits, PopulationFrameBudget.BehindCitizenEvents, PopulationFrameBudget.SkipMilliseconds),
             (skip.Units, skip.CitizenEvents, skip.Milliseconds));
         Assert.Equal(3, budget.HeldAdvance(3, 1, 0, .02, fastForward: true));
-        Assert.Equal(49, budget.HeldAdvance(3, 1, .01, .02, fastForward: true));
+        Assert.Equal(15, budget.HeldAdvance(3, 1, .01, .02, fastForward: true));
+        Assert.Equal(16, budget.HeldAdvance(3, 0, 3.9, .02, fastForward: true));
+        Assert.Equal(50, budget.HeldAdvance(3, 0, 4.1, .02, fastForward: true));
         Assert.True(budget.AdmitsWarmPath(1.5, 1.5));
         Assert.False(budget.AdmitsWarmPath(1.6, 1.5));
     }
