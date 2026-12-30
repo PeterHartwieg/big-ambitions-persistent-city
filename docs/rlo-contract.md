@@ -39,6 +39,7 @@ The donor list seeds the city; it does not size it. Housing capacity sets the po
 
 - A new city uses RLO's citizens when RLO is `Ready`. It waits up to 120 seconds while RLO is `NotYet` or `Refreshing` and 5 seconds while it is `Off`, because RLO can report `Off` before it has started. In every other case it starts with its own people at once.
 - A saved city starts, runs and saves on its saved catalogue, whatever RLO answers.
+- RLO adds districts and roads. When it is added to or removed from a saved city, travellers whose roads no longer match arrive at once, and the city goes on with the places it saved: added homes and shops stay unused, and residents of removed districts keep their old addresses.
 - `Shared` (a Going Public session) stops the city, at the start and in the check every 30 seconds.
 - A slowed-lane read that is refused leaves the routes on the game's own road speeds for the rest of the session. A reservation read that is refused, or an RLO without a usable contract, switches the visible bodies off; the background city runs.
 - Call on the main thread after RLO's own startup and retry `NotReady` on a later update.
