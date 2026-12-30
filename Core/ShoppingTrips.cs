@@ -109,6 +109,71 @@ namespace PersistentCity.Core
             }
         }
 
+        internal const double ElsewhereTravelMinutes = 90;
+
+        internal static bool GoElsewhere(CitizenState person, ShoppingProfile profile, ShoppingMarket market, Place here, string lastVenue, double leaves, int seed)
+        {
+            var plan = person.Plan;
+            if (plan == null || plan.Items.Count >= DayPlan.MaximumItems) return false;
+            int left = -1;
+            for (int i = 0; i < plan.Items.Count; i++)
+                if (plan.StateOf(i) == PlanItemState.Active && plan.Items[i].VenueId == here.Id && plan.Items[i].EndsAt == person.ActivityUntilMinute
+                    && (plan.Items[i].Kind == PlanItemKind.Need || plan.Items[i].Kind == PlanItemKind.Leisure)) left = i;
+            if (left < 0 || leaves >= plan.Items[left].EndsAt) return false;
+            double planned = plan.Items[left].EndsAt;
+            var tried = new HashSet<string>(StringComparer.Ordinal) { here.Id };
+            var later = new HashSet<int>();
+            var others = new List<PlanItem>();
+            double chain = planned;
+            for (int i = 0; i < plan.Items.Count; i++)
+            {
+                var item = plan.Items[i];
+                if (plan.CauseOf(i) == PlanMissCause.Refused) tried.Add(item.VenueId);
+                if (i == left || DayPlan.Terminal(plan.StateOf(i))) continue;
+                if (i > left && item.Kind == PlanItemKind.Need && item.EarliestStart == chain) { later.Add(i); chain = item.EndsAt; }
+                else others.Add(item);
+            }
+            double Ends(ShopView view)
+            {
+                double minutes = market.TravelMinutes(person, here.Position, view.Place.Position);
+                return minutes > ElsewhereTravelMinutes ? double.PositiveInfinity : Math.Max(leaves + minutes + profile.VisitMinutes, later.Count > 0 ? planned : 0);
+            }
+            bool Fits(ShopView view)
+            {
+                double ends = Ends(view), delay = ends - planned;
+                if (tried.Contains(view.Place.Id) || !OpenFor(view.Place, leaves, ends) || !Clear(others, leaves, later.Count > 0 ? chain + delay : ends)) return false;
+                foreach (int i in later)
+                {
+                    var next = market.Find(plan.Items[i].VenueId);
+                    if (next == null || !OpenFor(next.Place, plan.Items[i].EarliestStart + delay, plan.Items[i].EndsAt + delay)) return false;
+                }
+                return true;
+            }
+            var choice = market.Choose(profile, here.Position, double.PositiveInfinity, ShoppingRules.PriceCare(profile, Level(person), CitySpending.Tourist(person)), lastVenue,
+                person.Identity.Id, plan.Day, seed, Fits);
+            if (choice == null) return false;
+            double until = Ends(choice), shift = until - planned;
+            var items = new List<PlanItem>(plan.Items.Count + 1);
+            var marks = new List<byte>(plan.Items.Count + 1);
+            for (int i = 0; i < plan.Items.Count; i++)
+            {
+                var item = plan.Items[i];
+                byte mark = (byte)((int)plan.StateOf(i) | (int)plan.CauseOf(i) << 4);
+                if (i == left)
+                {
+                    items.Add(new PlanItem(item.Kind, item.Activity, item.VenueId, item.EarliestStart, Math.Min(item.LatestStart, leaves), leaves, item.Priority));
+                    marks.Add((byte)((int)PlanItemState.Missed | (int)PlanMissCause.Refused << 4));
+                    items.Add(Stop(choice, leaves, until)); marks.Add((byte)PlanItemState.Pending);
+                    continue;
+                }
+                items.Add(later.Contains(i) ? new PlanItem(item.Kind, item.Activity, item.VenueId, item.EarliestStart + shift, item.LatestStart + shift, item.EndsAt + shift, item.Priority) : item);
+                marks.Add(mark);
+            }
+            person.Plan = plan.WithItems(plan.WorkplaceId, items.ToArray(), marks.ToArray(), plan.NextWork);
+            person.ActivityUntilMinute = person.NextEventMinute = leaves;
+            return true;
+        }
+
         private static int Companions(ShoppingMarket market, List<Want> wants, ShopView view)
         {
             int count = 0;

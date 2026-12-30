@@ -66,12 +66,17 @@ namespace PersistentCity.Core
                 need = live.Needs?.Find(profile.Type);
                 if (need == null || !ShoppingTrips.SoonDue(need, day)) return;
             }
-            Money paid; int items; bool bought;
+            Money paid; int items; bool bought, full = false;
             var market = purchases;
             bool served = view.Served && market != null && market.Serves(visit.PlaceId);
-            if (served) bought = BuyBasket(live, wallet, view, level, day, out paid, out items);
+            if (served) bought = BuyBasket(live, wallet, view, level, day, out paid, out items, out full);
             else bought = BuyElsewhere(live, wallet, view, level, day, out paid, out items);
             ShoppingObserver?.Invoke(new ShoppingVisit(live.Identity.Id, visit.PlaceId, profile.Type, (long)State.Minute, served, bought, items, paid));
+            if (full && ShoppingTrips.GoElsewhere(live, profile, NeedPlanningNow()!.Shops!, places[visit.PlaceId], need?.LastVenue ?? "", State.Minute + 1, State.Seed))
+            {
+                if (need != null) need.LastVenue = "";
+                return;
+            }
             if (need == null) return;
             if (bought)
             {
@@ -85,9 +90,9 @@ namespace PersistentCity.Core
             DayPlanExecutor.Mark(live, visit.Activity, live.ActivityUntilMinute, PlanItemState.Missed, PlanMissCause.Refused);
         }
 
-        private bool BuyBasket(CitizenState live, ResidentBudget wallet, ShopView view, double level, int day, out Money paid, out int items)
+        private bool BuyBasket(CitizenState live, ResidentBudget wallet, ShopView view, double level, int day, out Money paid, out int items, out bool full)
         {
-            paid = Money.Zero; items = 0;
+            paid = Money.Zero; items = 0; full = false;
             var market = purchases!;
             var limit = HouseholdFinance.SpendingLimit(wallet);
             var savings = limit == Money.Zero ? Money.Zero : Money.FromCents((long)wallet.BaseIncomeCents * view.Profile.SavingDays);
@@ -112,6 +117,7 @@ namespace PersistentCity.Core
             RecordPurchase(live, result, view.Place.Id);
             if (result.IsBought) { PurchasesBought++; paid = result.Total; items = result.Lines.Count; return true; }
             PurchasesRefused++;
+            full = result.Refusal == PurchaseRefusal.VenueFull;
             if (result.Refusal == PurchaseRefusal.Uncertain) { PurchaseFault = result.Key + ": " + result.Reason; purchases = null; }
             return false;
         }

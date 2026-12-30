@@ -56,4 +56,85 @@ public sealed class ShopQueuesTests
         Assert.Equal(OfficeClients.Local(2000, 1), 2 * OfficeClients.Local(2000, 2));
         Assert.Equal(0, OfficeClients.Local(0, 1));
     }
+
+    private static Place ShopAt(string id, double x, string type = ShoppingRules.Gifts) => new()
+    { Id = id, Name = id, Kind = PlaceKind.Shop, BusinessType = type, District = "d", Position = new(x, 0, 0), Capacity = 10, OpenMinute = 0, CloseMinute = 1440 };
+
+    private static CitizenState InLine(params PlanItem[] later)
+    {
+        var items = new List<PlanItem> { new(PlanItemKind.Need, Activity.Shop, "a", 600, 660, 660, PlanPriority.Optional) };
+        items.AddRange(later);
+        var person = Person('2');
+        person.Identity = new CitizenIdentity { Id = "p", Name = "P", District = "d", Age = 35 };
+        person.Preferences = new TravelPreferences(); person.PlaceId = "a"; person.Activity = Activity.Shop; person.ActivityUntilMinute = 660;
+        person.Plan = new DayPlan(0, 1, ShiftType.Day, 0, "", items);
+        person.Plan.Restore(0, PlanItemState.Active, PlanMissCause.None);
+        return person;
+    }
+
+    private static bool Leave(CitizenState person, params Place[] shops)
+        => ShoppingTrips.GoElsewhere(person, ShoppingRules.For(ShoppingRules.Gifts)!, new ShoppingMarket(shops, null, 80, 1), shops[0], "", 621, 1);
+
+    [Fact]
+    public void WhoeverLeavesALongQueueGoesToAnotherShopOnTheSameTripAndNeverBackToOneAlreadyLeft()
+    {
+        var a = ShopAt("a", 0); var b = ShopAt("b", 100); var c = ShopAt("c", 200, ShoppingRules.Books);
+        var person = InLine(new PlanItem(PlanItemKind.Need, Activity.Shop, "c", 660, 690, 690, PlanPriority.Optional));
+        Assert.True(Leave(person, a, b, c));
+        var plan = person.Plan!;
+        Assert.Equal(new[] { "a", "b", "c" }, plan.Items.Select(i => i.VenueId));
+        Assert.Equal((PlanItemState.Missed, PlanMissCause.Refused), (plan.StateOf(0), plan.CauseOf(0)));
+        Assert.Equal((621, 621), (plan.Items[0].EndsAt, plan.Items[1].EarliestStart));
+        Assert.Equal(plan.Items[1].EndsAt, plan.Items[2].EarliestStart);
+        Assert.Equal((621, 621), (person.ActivityUntilMinute, person.NextEventMinute));
+
+        person.PlaceId = "b"; person.ActivityUntilMinute = plan.Items[1].EndsAt;
+        plan.Restore(1, PlanItemState.Active, PlanMissCause.None);
+        Assert.False(ShoppingTrips.GoElsewhere(person, ShoppingRules.For(ShoppingRules.Gifts)!, new ShoppingMarket(new[] { a, b, c }, null, 80, 1), b, "", 630, 1));
+    }
+
+    [Fact]
+    public void WithoutAnotherShopInReachOrTimeBeforeWorkTheTripEnds()
+    {
+        Assert.False(Leave(InLine(), ShopAt("a", 0)));
+        Assert.False(Leave(InLine(), ShopAt("a", 0), ShopAt("b", 100000)));
+        Assert.False(Leave(InLine(new PlanItem(PlanItemKind.Work, Activity.Work, "w", 700, 700, 1100, PlanPriority.Fixed)), ShopAt("a", 0), ShopAt("b", 100)));
+    }
+
+    private sealed class FullShop : IPurchaseMarket, IShopOffers
+    {
+        internal string Full = "";
+        internal readonly List<string> All = new();
+        public bool Serves(string venueId) => All.Contains(venueId);
+        public IReadOnlyList<string> Venues => All;
+        public IDictionary<string, string> Receipts { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
+        public void Guarded(Action unit) => unit();
+        public IPurchaseNative? Open(PurchaseRequest request, out PurchaseRefusal refusal, out string reason)
+        {
+            refusal = PurchaseRefusal.None; reason = "";
+            return new PersistentCity.Tests.NeedPurchaseTests.Native { Family = PurchaseFamily.SelfService, Basket = request.Basket!, WaitMinutes = request.VenueId == Full ? 60 : 0 };
+        }
+        public IReadOnlyList<ShopOffer> Offers(string venueId) => new[] { new ShopOffer("a", Money.FromCents(600), Money.FromCents(600), 1000) };
+        public int ServicePercent(string venueId) => 80;
+        public double Load(string venueId) => 0;
+        public int Seats(string venueId) => 100;
+        public double AdStrength(string venueId) => 0;
+        public bool LeftToGame(string venueId) => false;
+    }
+
+    [Fact]
+    public void InARunningCityThePurchaseIsMadeAtTheOtherShopTheSameDay()
+    {
+        var (state, food) = PersistentCity.Tests.WorkplaceCapacityTests.Fresh(3, 5150);
+        var market = new FullShop();
+        foreach (var place in state.Places.Where(p => p.Kind == PlaceKind.Shop)) { place.BusinessType = ShoppingRules.Gifts; market.All.Add(place.Id); }
+        market.Full = market.All[0];
+        var city = new CitySimulator(state, new PersistentCity.Tests.FreshCityTraceTests.Walk());
+        city.AttachFoodMarket(food); city.AttachPurchases(market); city.AttachShoppingRules();
+        var visits = new List<ShoppingVisit>(); city.ShoppingObserver = visits.Add;
+        while (!city.AdvanceTo(8 * 1440, 128).CaughtUp) { }
+        var left = visits.Where(v => v.VenueId == market.Full).ToList();
+        Assert.NotEmpty(left); Assert.All(left, v => Assert.False(v.Bought));
+        Assert.Contains(left, l => visits.Any(v => v.PersonId == l.PersonId && v.Bought && v.VenueId != l.VenueId && v.Minute > l.Minute && v.Minute < l.Minute + 240));
+    }
 }
