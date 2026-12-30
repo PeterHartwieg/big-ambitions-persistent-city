@@ -243,6 +243,20 @@ public sealed class ShopFloorTests
     }
 
     [Fact]
+    public void ABubbleOnlyTakesRoomNobodyElseCovers()
+    {
+        var reach = new BubbleBox(-100, -20, 100, 80);
+        var first = reach.At(500, 300, 1.5f);
+        Assert.True(first.Overlaps(reach.At(700, 330, 1.5f)));
+        Assert.False(first.Overlaps(reach.At(810, 300, 1.5f)));
+        Assert.False(first.Overlaps(reach.At(500, 460, 1.5f)));
+        var back = first.From(500, 300, 1.5f);
+        Assert.Equal((-100f, -20f, 100f, 80f), (back.Left, back.Bottom, back.Right, back.Top));
+        var both = reach.Around(new BubbleBox(-150, 0, 50, 90));
+        Assert.Equal((-150f, -20f, 100f, 90f), (both.Left, both.Bottom, both.Right, both.Top));
+    }
+
+    [Fact]
     public void EveryRemarkFitsInABubble()
     {
         Assert.All(CustomerRemarks.All.Values, text => Assert.InRange(text.Length, 10, 75));

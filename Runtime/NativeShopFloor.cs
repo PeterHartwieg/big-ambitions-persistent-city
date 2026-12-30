@@ -10,12 +10,15 @@ using BigAmbitions.Items;
 using BigAmbitions.Tags;
 using Buildings;
 using Buildings.BuildingTypes.Shared.Dirtiness;
+using Characters.EmojiSystem;
 using Entities;
 using HarmonyLib;
 using Helpers;
 using PersistentCity.Core;
+using Player.HUD.ItemWarningIcons;
 using UI;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace PersistentCity.Runtime
 {
@@ -23,7 +26,7 @@ namespace PersistentCity.Runtime
     {
         internal const int MostVisible = 40;
         private const double SpawnMinutes = 10, LongestVisitMinutes = 90, SeatedAfterMinutes = 30, BookedAfterMinutes = 2;
-        private const float SpeakGapSeconds = 2.5f, SpeechSeconds = 4.5f;
+        private const float SpeakGapSeconds = 2.5f, SpeechSeconds = 4.5f, SpeakWithinSeconds = 8f;
         private const string PatchId = "persistentcity.shop-floor";
         private static readonly Harmony patches = new Harmony(PatchId);
         private static readonly List<Visit> visits = new List<Visit>();
@@ -40,6 +43,10 @@ namespace PersistentCity.Runtime
         private static bool patched, drawing;
         private static double clock;
         private static float quietUntil;
+        private static readonly List<CharacterEmojiExpression> shown = new List<CharacterEmojiExpression>();
+        private static readonly List<Graphic> drawn = new List<Graphic>();
+        private static readonly Vector3[] corners = new Vector3[4];
+        private static BubbleBox reach = new BubbleBox(-170, -30, 170, 90);
 
         internal static long Arrived { get; private set; }
         internal static long Paid { get; private set; }
@@ -47,6 +54,7 @@ namespace PersistentCity.Runtime
         internal static long SoldAtOnce { get; private set; }
         internal static long EmptyHanded { get; private set; }
         internal static long Remarks { get; private set; }
+        internal static long Unsaid { get; private set; }
         internal static double WaitedMinutes { get; private set; }
         internal static double VisitMinutes { get; private set; }
 
@@ -97,7 +105,7 @@ namespace PersistentCity.Runtime
 
         internal static object Report() => new
         {
-            inside = shop?.BusinessName, crowd = crowd.Count, visits = visits.Count, meals = meals.Count, Arrived, Paid, LeftQueue, SoldAtOnce, EmptyHanded, Remarks,
+            inside = shop?.BusinessName, crowd = crowd.Count, visits = visits.Count, meals = meals.Count, Arrived, Paid, LeftQueue, SoldAtOnce, EmptyHanded, Remarks, Unsaid,
             averageVisitMinutes = Paid == 0 ? 0 : VisitMinutes / Paid, averageWaitMinutes = Paid == 0 ? 0 : WaitedMinutes / Paid,
             people = visits.SelectMany(v => v.Bodies).Take(12).Select(b => (b.Identity?.Name ?? "company") + "|" + b.Customer?.citizenData?.Name + "|" + b.Customer?.tpc.appearanceSetter.data.name + "|"
                 + b.Customer?.state + "|" + b.Waited.ToString("F1") + "/" + b.Guest?.PatienceMinutes.ToString("F1") + "|" + string.Join("+", b.Entry.order.entries.Select(e => e.itemName))).ToArray(),
@@ -410,14 +418,15 @@ namespace PersistentCity.Runtime
 
         private static void Speak()
         {
-            for (int i = speeches.Count - 1; i >= 0; i--)
+            for (int i = 0; i < speeches.Count; i++)
             {
                 var speech = speeches[i];
                 if (Time.time < speech.At) continue;
                 bool gone = speech.Customer == null || !speech.Customer.gameObject.activeSelf || !ReferenceEquals(speech.Customer.customerEntry, speech.Entry);
-                if (!gone && Time.time < quietUntil && Time.time < speech.At + SpeakGapSeconds) continue;
-                speeches.RemoveAt(i);
-                if (gone || Time.time < quietUntil) continue;
+                bool canSpeak = !gone && Time.time >= quietUntil && HasRoom(speech.Customer!.tpc);
+                if (!gone && !canSpeak && Time.time < speech.At + SpeakWithinSeconds) continue;
+                speeches.RemoveAt(i--);
+                if (!canSpeak) { Unsaid++; continue; }
                 quietUntil = Time.time + SpeakGapSeconds;
                 var icon = speech.Remark.Mood == RemarkMood.Happy ? CharacterEmojiName.CommonGreenHappy
                     : speech.Remark.Mood == RemarkMood.Mixed ? CharacterEmojiName.CommonYellowNeutral : CharacterEmojiName.CommonRedAngry;
@@ -433,6 +442,37 @@ namespace PersistentCity.Runtime
                 }
                 catch (Exception error) { warn?.Invoke("A customer's remark could not be shown: " + error.Message); }
             }
+        }
+
+        private static bool HasRoom(ThirdPersonCharacter person)
+        {
+            var parent = InstanceBehavior<ItemWarningIconManager>.Instance?.emojiParent;
+            var camera = GameManager.GetMainCamera();
+            if (parent == null || camera == null) return true;
+            parent.GetComponentsInChildren(false, shown);
+            if (shown.Count == 0) return true;
+            var taken = new List<BubbleBox>(shown.Count);
+            foreach (var bubble in shown)
+            {
+                float scale = bubble.transform.lossyScale.x;
+                if (bubble.inWorldTarget == null || scale <= 0) continue;
+                bubble.GetComponentsInChildren(false, drawn);
+                BubbleBox? covered = null;
+                foreach (var graphic in drawn)
+                {
+                    graphic.rectTransform.GetWorldCorners(corners);
+                    var part = new BubbleBox(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
+                    covered = covered?.Around(part) ?? part;
+                }
+                if (covered == null) continue;
+                var at = bubble.transform.position;
+                var full = covered.Value.From(at.x, at.y, scale);
+                reach = reach.Around(full);
+                taken.Add(full.At(at.x, at.y, parent.lossyScale.x));
+            }
+            var head = camera.WorldToScreenPoint(person.head.position);
+            var wanted = reach.At(head.x, head.y, parent.lossyScale.x);
+            return !taken.Exists(box => box.Overlaps(wanted));
         }
 
         private static string Words(CustomerRemark remark, string product)
