@@ -70,30 +70,39 @@ namespace PersistentCity.Core
     {
         private readonly List<CitizenState> trips = new List<CitizenState>();
         private CitySimulator? city;
-        private bool due = true, further;
+        private bool due = true, last, further;
+        private readonly HashSet<CitizenState> unreachable = new HashSet<CitizenState>();
         private CitizenState? person;
         private Route? estimate;
         private IRoutePlanningJob? job;
         public int Replaced { get; private set; }
         public int Unreachable { get; private set; }
 
-        public void Request() { Drop(); trips.Clear(); due = true; }
+        public void Request() { Drop(); trips.Clear(); unreachable.Clear(); due = true; last = false; }
 
         public bool Continue(CitySimulator current, IResumableRoutePlanner planner, Func<Position, Position, Route?> walk, Position focus, double milliseconds)
         {
             if (!ReferenceEquals(city, current)) { Request(); city = current; }
-            if (due) { due = false; current.EstimatedTrips(focus, trips); }
+            if (due && (!last || !current.PlanningPending))
+            {
+                due = false; current.EstimatedTrips(focus, trips);
+                if (last) trips.RemoveAll(unreachable.Contains);
+            }
             long started = Stopwatch.GetTimestamp();
             double Left() => milliseconds - (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
             do
             {
-                if (job == null && !Next(current, planner, walk)) { if (trips.Count == 0) return true; continue; }
+                if (job == null && !Next(current, planner, walk)) { if (trips.Count > 0) continue; if (last) return !due; last = due = true; return false; }
                 try { if (!job!.Continue(Math.Max(0, Left()))) return false; }
                 catch (RoutePlanningRestartRequired) { trips.Add(person!); Drop(); return false; }
                 var route = job.Result; job.Dispose(); job = null;
-                if (!ReferenceEquals(person!.Journey, estimate)) continue;
+                if (!ReferenceEquals(person!.Journey, estimate))
+                {
+                    if (person.Phase == CitizenPhase.Travelling && person.Journey != null && EstimatedRoutes.Has(person.Journey)) trips.Add(person);
+                    continue;
+                }
                 if (route != null) { if (current.ReplaceEstimatedTrip(person, route, further)) Replaced++; }
-                else if (further) Unreachable++;
+                else if (further) { Unreachable++; unreachable.Add(person); }
                 else { further = true; job = planner.Begin(current.EstimatedTripRequest(person, true)); }
             }
             while (Left() > 0);

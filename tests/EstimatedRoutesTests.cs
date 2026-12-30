@@ -170,4 +170,26 @@ public sealed class EstimatedRoutesTests
         engine.AdvanceTo(now + 60);
         Assert.All(travelling, c => Assert.True(c.CompletedJourneys > 0));
     }
+
+    [Fact]
+    public void ATripThatChangesOrStartsWhileTheOthersAreReplacedIsNotForgotten()
+    {
+        var state = City(30);
+        var engine = new CitySimulator(state, new EstimatePlanner());
+        double now = 1440;
+        while (state.Citizens.Count(c => c.Phase == CitizenPhase.Travelling) < 2) engine.AdvanceTo(++now);
+        var changed = state.Citizens.First(c => c.Phase == CitizenPhase.Travelling);
+        var refit = new EstimatedTripRefit(); var planner = new RealPlanner();
+        Assert.False(refit.Continue(engine, planner, (_, _) => null, changed.Journey!.Legs[0].From, 0));
+        foreach (var person in state.Citizens.Where(c => c.Phase == CitizenPhase.Travelling))
+        {
+            var leg = person.Journey!.Legs[0];
+            person.Journey = new Route { Legs = new() { new RouteLeg { From = leg.From, To = leg.To, Mode = leg.Mode, Minutes = leg.Minutes, ServiceId = leg.ServiceId } } };
+        }
+        int before = state.Citizens.Count(c => c.Phase == CitizenPhase.Travelling);
+        while (state.Citizens.Count(c => c.Phase == CitizenPhase.Travelling) <= before) engine.AdvanceTo(++now);
+        int frames = 0;
+        while (!refit.Continue(engine, planner, (_, _) => null, A, 0)) Assert.True(++frames < 2000);
+        Assert.DoesNotContain(state.Citizens, c => c.Journey != null && EstimatedRoutes.Has(c.Journey));
+    }
 }
