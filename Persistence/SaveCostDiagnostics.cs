@@ -6,7 +6,7 @@ namespace PersistentCity.Persistence
 
     public enum SaveCostSection { Header, Places, Residents, Visitors, Traffic, Food, Economy }
 
-    public enum SaveCostStep { Accounting, Rlo, Physical, FoodMarket, EpochCheck, Vendors, HandOffCheck, Prepare, Outflow, Names, Wallets, LinkWallets }
+    public enum SaveCostStep { Accounting, Physical, FoodMarket, EpochCheck, Vendors, HandOffCheck, Prepare, Outflow, Names, Wallets, LinkWallets }
 
     public sealed class SaveCostRecorder
     {

@@ -255,10 +255,15 @@ namespace PersistentCity.Tests
             Assert.False(reused.HasOverrides); Assert.False(copied.HasOverrides);
             Assert.Equal(12, snapshot.Count);
             CityApiHooks.Lanes = new List<(object, int, int)> { (lanes[0], 50, 35), (lanes[0], 50, 35) };
-            Assert.Throws<InvalidOperationException>(() => reused.Refresh());
+            reused.Refresh();
+            Assert.False(reused.Verified); Assert.NotNull(reused.LastRefusal); Assert.False(reused.HasOverrides);
             lanes[1].maxSpeed = 25; CityApiHooks.Lanes = new List<(object, int, int)> { (lanes[1], 51, 25) };
             reused.Refresh();
-            Assert.True(reused.Verified && reused.HasOverrides);
+            Assert.False(reused.HasOverrides);
+            Assert.Equal((25, 25), (reused.Canonical(lanes[1]), reused.Effective(lanes[1])));
+            lanes[1].maxSpeed = 20;
+            Assert.Equal((25, 20), (reused.Canonical(lanes[1]), reused.Effective(lanes[1])));
+            Assert.Equal((46, 46), (NativeRoadSpeeds.WithoutRlo("no contract").Canonical(lanes[11]), reused.Effective(lanes[11])));
         }
     }
 

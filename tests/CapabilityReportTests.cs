@@ -51,7 +51,6 @@ public sealed class CapabilityReportTests
         yield return C(CapabilityId.VendorStreetFood, CapabilityState.NotChecked, null, i => i.VendorMarketAttached = false);
         yield return C(CapabilityId.VendorStreetFood, CapabilityState.Off, "snapshot Off: Street Food is off", i => { i.VendorSnapshot = VendorApiStatus.Off; i.VendorReason = "Street Food is off"; });
         yield return C(CapabilityId.VendorStreetFood, CapabilityState.NotChecked, null, i => { i.VendorSnapshot = VendorApiStatus.NotYet; i.VendorReason = "Street Food has not been read yet."; });
-        yield return C(CapabilityId.RloDonor, CapabilityState.Off, "differs from the saved one", i => i.RloDiffers = true);
         yield return C(CapabilityId.RloRoadSpeeds, CapabilityState.Off, "Route preparation waits", i => i.RoadSpeedWaiting = "RLO road speed overrides: ReadSlowedLanes: RLO is refreshing the city's citizens.");
         yield return C(CapabilityId.RloRoadSpeeds, CapabilityState.NotChecked, null, i => i.RoadSpeedsFromRlo = false);
         yield return C(CapabilityId.RloRoadSpeeds, CapabilityState.NotChecked, null, i => i.RoadSpeedsVerified = false);
@@ -69,7 +68,7 @@ public sealed class CapabilityReportTests
         yield return C(CapabilityId.ClockDrivenRides, CapabilityState.Absent, "Driven Rides is not loaded", i => i.DrivenRidesLoaded = false);
         yield return C(CapabilityId.ClockDrivenRides, CapabilityState.Active, null, i => { i.DrivenRidesCoordinated = false; i.ClockFactor = 1; });
         yield return C(CapabilityId.ClockDrivenRides, CapabilityState.NotChecked, null, i => i.DrivenRidesCoordinated = false);
-        yield return C(CapabilityId.RloDonor, CapabilityState.Absent, "RealLifeOverhaul is required", i => { i.RloReason = DonorReadReason.Missing; i.RloMessage = "RealLifeOverhaul is required and is not loaded."; });
+        yield return C(CapabilityId.RloDonor, CapabilityState.Absent, "uses its own people", i => { i.RloReason = DonorReadReason.Missing; i.RloMessage = "RLO is not loaded; Persistent City uses its own people."; });
         yield return C(CapabilityId.RloDonor, CapabilityState.Off, "Multiplayer sessions", i => { i.RloReason = DonorReadReason.Shared; i.RloMessage = "Multiplayer sessions are unsupported."; });
         yield return C(CapabilityId.RloDonor, CapabilityState.NotChecked, null, i => i.RloReason = DonorReadReason.NotRead);
         yield return C(CapabilityId.ResearchDialog, CapabilityState.Off, "CampaignSettings changed", i => { i.ResearchDialogInstalled = false; i.ResearchDialogStatus = "MarketingAgencyDialog.CampaignSettings changed."; });
@@ -173,7 +172,7 @@ public sealed class CapabilityReportTests
         output.WriteLine(line);
         string? path = PerfGate.Variable("PC_F8_MEASURE");
         if (!string.IsNullOrEmpty(path)) File.AppendAllLines(path, new[] { line });
-        Assert.Contains("rlo.donor required off: transient (Off): Flare is off", status);
+        Assert.Contains("rlo.donor optional off: Flare is off", status);
         PerfGate.Under(times[Samples * 95 / 100], 5, "F8b command p95");
     }
 }

@@ -6,13 +6,13 @@ namespace PersistentCity.Core
     {
         public const double MaximumWaitSeconds = 15;
         public const double DependencyWaitSeconds = 120;
+        public const double DependencyOffSeconds = 5;
         private double waited;
         private bool afterLoading;
         private DonorReadReason dependency = DonorReadReason.NotRead;
         public DonorReadReason Dependency => dependency;
         public bool Holding { get; private set; }
         public bool Released { get; private set; }
-        public bool DependencyGaveUp { get; private set; }
         public double WaitedSeconds => waited;
         public double LimitSeconds => DependencyStarting(dependency) ? DependencyWaitSeconds : MaximumWaitSeconds;
 
@@ -33,7 +33,10 @@ namespace PersistentCity.Core
 
         public void ObserveDependency(DonorReadReason reason) => dependency = reason;
 
-        public static bool DependencyStarting(DonorReadReason reason) => DonorReads.Transient(reason);
+        public static bool DependencyStarting(DonorReadReason reason) => DonorReads.Starting(reason);
+
+        public bool WaitsForPeople(DonorReadReason reason)
+            => Holding && (DependencyStarting(reason) ? waited < DependencyWaitSeconds : reason == DonorReadReason.Off && waited < DependencyOffSeconds);
 
         public bool Due => Holding && waited >= LimitSeconds;
 
@@ -49,7 +52,6 @@ namespace PersistentCity.Core
         public bool Release()
         {
             if (!Due) return false;
-            DependencyGaveUp = DependencyStarting(dependency);
             Holding = false; Released = true;
             return true;
         }
@@ -70,18 +72,11 @@ namespace PersistentCity.Core
 
         public void Initializing() => Holding = false;
 
-        public void Reset() { Holding = Released = DependencyGaveUp = afterLoading = false; waited = 0; dependency = DonorReadReason.NotRead; }
+        public void Reset() { Holding = Released = afterLoading = false; waited = 0; dependency = DonorReadReason.NotRead; }
     }
 
     public static class StartupDependencyStatus
     {
-        public const string Waiting = "Waiting for RLO to finish starting its city population. The calendar is held so the saved city can resume. If RLO has not started after 120 seconds, a settings check follows.";
-
-        public static string Text(DonorReadReason reason, string dependencyMessage, bool gaveUp)
-            => StartupClockHold.DependencyStarting(reason) && !gaveUp ? Waiting
-                : gaveUp ? "RLO did not start its city population within "
-                    + StartupClockHold.DependencyWaitSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    + " seconds; native time is released. " + dependencyMessage
-                : dependencyMessage;
+        public const string Waiting = "Waiting for RLO to finish starting, so that the new city can use its people. If RLO takes longer than 120 seconds, the city starts with its own people.";
     }
 }

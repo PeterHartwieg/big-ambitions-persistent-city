@@ -32,9 +32,6 @@ namespace PersistentCity.Compatibility
         public int CitySeed { get; }
         public IReadOnlyList<CitizenIdentity> Identities { get; }
 
-        public DonorContinuity Continuity(CityState state)
-            => Status == RloReadStatus.Ready ? (MatchesPopulation(state) ? DonorContinuity.Match : DonorContinuity.Different) : DonorReads.Continuity(Reason);
-
         public bool MatchesPopulation(CityState state)
         {
             if (Status != RloReadStatus.Ready || state.PopulationKey != PopulationKey || state.Seed != CitySeed || state.SourceIdentities.Count != Identities.Count)
@@ -98,7 +95,7 @@ namespace PersistentCity.Compatibility
 
         private RloReadResult ReadCore(Assembly? assembly, object? director, bool supplied)
         {
-            if (assembly == null) return new RloReadResult(RloReadStatus.MissingDependency, "RealLifeOverhaul is required and is not loaded.");
+            if (assembly == null) return new RloReadResult(RloReadStatus.MissingDependency, "RLO is not loaded; Persistent City uses its own people.");
             string version = "";
             try
             {

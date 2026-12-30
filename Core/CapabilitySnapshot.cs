@@ -5,20 +5,11 @@ namespace PersistentCity.Core
 
     public enum DonorReadReason : byte { NotRead, Ready, Missing, Off, NotYet, Refreshing, Shared, Failed, Incompatible, NotReady }
 
-    public enum DonorContinuity : byte { Match, Different, Transient, Unsupported }
-
     public static class DonorReads
     {
-        public static bool Transient(DonorReadReason reason)
-            => reason == DonorReadReason.Off || reason == DonorReadReason.NotYet || reason == DonorReadReason.Refreshing;
+        public static bool Starting(DonorReadReason reason) => reason == DonorReadReason.NotYet || reason == DonorReadReason.Refreshing;
 
-        public static DonorContinuity Continuity(DonorReadReason reason)
-            => reason == DonorReadReason.Ready ? throw new ArgumentException("A Ready read is classed by matching the population.", nameof(reason))
-                : Transient(reason) ? DonorContinuity.Transient : DonorContinuity.Unsupported;
-
-        public static bool AttachesWhile(DonorReadReason reason) => reason == DonorReadReason.Refreshing;
-
-        public static bool Continues(DonorContinuity continuity) => continuity == DonorContinuity.Match || continuity == DonorContinuity.Transient;
+        public static bool Continues(DonorReadReason reason) => reason != DonorReadReason.Shared;
     }
 
     public sealed class CapabilityInputs
@@ -60,8 +51,6 @@ namespace PersistentCity.Core
 
         public DonorReadReason RloReason { get; set; }
         public string RloMessage { get; set; } = "";
-        public bool RloTransient { get; set; }
-        public bool RloDiffers { get; set; }
         public bool RoadSpeedsFromRlo { get; set; }
         public string? RoadSpeedWaiting { get; set; }
         public bool RoadSpeedsVerified { get; set; }
@@ -175,16 +164,12 @@ namespace PersistentCity.Core
             switch (input.RloReason)
             {
                 case DonorReadReason.NotRead: return;
-                case DonorReadReason.Ready:
-                    if (input.RloDiffers) Off(r, CapabilityId.RloDonor, "Ready, but RLO's catalogue differs from the saved one; the city stopped and the payload is kept");
-                    else r.Detect(CapabilityId.RloDonor, CapabilityState.Active);
-                    return;
+                case DonorReadReason.Ready: r.Detect(CapabilityId.RloDonor, CapabilityState.Active); return;
                 case DonorReadReason.Missing: r.Detect(CapabilityId.RloDonor, CapabilityState.Absent, message); return;
+                case DonorReadReason.Shared: Off(r, CapabilityId.RloDonor, message); return;
                 default:
-                    if (!DonorReads.Transient(input.RloReason)) { Off(r, CapabilityId.RloDonor, message); return; }
-                    Off(r, CapabilityId.RloDonor, "transient (" + input.RloReason + "): " + message + (input.CityActive
-                        ? " The city continues and saves on its saved donor catalogue."
-                        : " Persistent City waits for RLO before it starts."));
+                    Off(r, CapabilityId.RloDonor, message + (!DonorReads.Starting(input.RloReason) || input.CityActive
+                        ? " The city keeps the people it has." : " A new city waits for RLO's people."));
                     return;
             }
         }
@@ -197,7 +182,7 @@ namespace PersistentCity.Core
                 r.Detect(CapabilityId.RloRoadSpeeds, CapabilityState.Absent, "RLO is not loaded; road speeds are native");
                 return;
             }
-            if (input.RoadSpeedRefusal != null) Off(r, CapabilityId.RloRoadSpeeds, input.RoadSpeedRefusal + " (refused; the runtime stopped, payload kept)");
+            if (input.RoadSpeedRefusal != null) Off(r, CapabilityId.RloRoadSpeeds, input.RoadSpeedRefusal + " (native road speeds are used)");
             else if (input.RoadSpeedWaiting != null) Off(r, CapabilityId.RloRoadSpeeds, input.RoadSpeedWaiting + " " + RoadSpeedWaitingEffect);
             else if (input.RoadSpeedsFromRlo && input.RoadSpeedsVerified) r.Detect(CapabilityId.RloRoadSpeeds, CapabilityState.Active);
             if (!input.ReservationsChecked) return;
@@ -210,7 +195,7 @@ namespace PersistentCity.Core
 
         public static string? Context(CapabilityInputs input)
             => input.CityActive ? "city running"
-                : DonorReads.Transient(input.RloReason) && !input.CityFailed ? "start waiting (rlo.donor transient)" : null;
+                : DonorReads.Starting(input.RloReason) && !input.CityFailed ? "start waiting for RLO" : null;
 
         private static void Research(CapabilityRegistry r, CapabilityId id, bool installed, string status)
         {

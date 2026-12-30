@@ -24,6 +24,9 @@ namespace PersistentCity.Runtime
         public NativeRoadSpeeds(Func<IReadOnlyDictionary<object, (int Original, int Effective)>>? capture = null, Func<Exception, string?>? transient = null)
         { this.capture = capture; this.transient = transient; }
 
+        public static NativeRoadSpeeds WithoutRlo(string refusal) => new NativeRoadSpeeds { LastRefusal = refusal, gaveUp = true };
+        private bool gaveUp;
+
         public bool HasOverrides => overrides.Count != 0;
         public bool FromRlo => capture != null;
         public string? Waiting { get; private set; }
@@ -64,32 +67,39 @@ namespace PersistentCity.Runtime
         }
         public void Refresh()
         {
-            if (capture == null) return;
+            if (capture == null || gaveUp) return;
             Captures++;
             IReadOnlyDictionary<object, (int Original, int Effective)> next;
             try { next = capture() ?? throw new InvalidOperationException("RLO road speed snapshot is absent."); }
             catch (Exception error) when (transient?.Invoke(error) is string waiting) { Waiting = waiting; Verified = false; return; }
-            catch (Exception error) { Waiting = null; Verified = false; LastRefusal = error.Message; throw; }
+            catch (Exception error) { GiveUp(error.Message); return; }
             Waiting = null;
             var detached = spare;
             detached.Clear();
             if (next is Dictionary<object, (int Original, int Effective)> concrete)
-                foreach (var pair in concrete) Accept(detached, pair.Key, pair.Value);
+                foreach (var pair in concrete) { if (!Accept(detached, pair.Key, pair.Value)) return; }
             else
-                foreach (var pair in next) Accept(detached, pair.Key, pair.Value);
+                foreach (var pair in next) { if (!Accept(detached, pair.Key, pair.Value)) return; }
             spare = overrides; overrides = detached; Verified = true; LastRefusal = null;
         }
 
-        private void Accept(Dictionary<object, (int Original, int Effective)> detached, object key, (int Original, int Effective) value)
+        private void GiveUp(string refusal)
+        {
+            gaveUp = true; Waiting = null; Verified = false; LastRefusal = refusal;
+            overrides.Clear(); spare.Clear();
+        }
+
+        private bool Accept(Dictionary<object, (int Original, int Effective)> detached, object key, (int Original, int Effective) value)
         {
             if (key is not Waypoint lane || value.Original <= 0 || value.Effective <= 0
                 || value.Effective > value.Original || lane.maxSpeed != value.Effective
                 || canonical.TryGetValue(lane, out int old) && old != value.Original)
             {
-                Verified = false; LastRefusal = "RLO road speed override disagrees with its canonical native lane.";
-                throw new InvalidOperationException(LastRefusal);
+                GiveUp("RLO road speed override disagrees with its canonical native lane.");
+                return false;
             }
             detached.Add(lane, value);
+            return true;
         }
 
         public int Canonical(Waypoint lane) => Resolve(lane).Original;
@@ -98,7 +108,7 @@ namespace PersistentCity.Runtime
         private (int Original, int Effective) Resolve(Waypoint lane)
         {
             if (Waiting != null) throw new RoadSpeedsWaitingException(Waiting);
-            for (int attempt = 0; attempt < 2; attempt++)
+            for (int attempt = 0; attempt < 2 && !gaveUp; attempt++)
             {
                 bool active = overrides.TryGetValue(lane, out var temporary);
                 var value = active ? temporary : (Original: lane.maxSpeed, Effective: lane.maxSpeed);
@@ -111,8 +121,14 @@ namespace PersistentCity.Runtime
                 }
                 if (attempt == 0 && capture != null) { Refresh(); if (Waiting != null) throw new RoadSpeedsWaitingException(Waiting); }
             }
-            Verified = false; LastRefusal = "Native road speed changed without a verified RLO slowdown/restoration.";
-            throw new InvalidOperationException(LastRefusal);
+            if (!gaveUp)
+            {
+                const string changed = "Native road speed changed without a verified RLO slowdown/restoration.";
+                if (capture == null) { LastRefusal = changed; throw new InvalidOperationException(changed); }
+                GiveUp(changed);
+            }
+            if (!canonical.TryGetValue(lane, out int limit)) canonical.Add(lane, limit = lane.maxSpeed);
+            return (limit, lane.maxSpeed);
         }
 
         private sealed class References : IEqualityComparer<object>

@@ -21,7 +21,7 @@ namespace PersistentCity.Tests
         public void EveryCoreArmPasses()
         {
             var arms = CapabilityMatrix.Run(1, output.WriteLine);
-            Assert.Equal(new[] { "control", "presentation off vs never present", "food.checkout.shop off", "required refused", "rlo.donor transient window",
+            Assert.Equal(new[] { "control", "presentation off vs never present", "food.checkout.shop off", "required refused", "rlo.donor changes under a running city",
                 "research contracts off one at a time", "food.dynamic off vs on" }, arms.Select(a => a.Name));
             Assert.All(arms, a => Assert.True(a.Passed, a.Name + ": " + a.Detail));
         }

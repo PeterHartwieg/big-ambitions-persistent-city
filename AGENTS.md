@@ -1,6 +1,6 @@
 # Persistent City
 
-A Big Ambitions mod (C#) that keeps a persistent city of residents, journeys and traffic. It requires Real Life Overhaul (RLO) and is not released.
+A Big Ambitions mod (C#) that keeps a persistent city of residents, journeys and traffic. It works together with Real Life Overhaul (RLO) when that is installed, runs without it, and is not released.
 
 Before finishing run `python3 tools/test-focused.py`, `python3 tools/md-ban.py`, `python3 tools/docs-links/check.py`, and `python3 tools/pr-check.py <file with your PR description>`.
 

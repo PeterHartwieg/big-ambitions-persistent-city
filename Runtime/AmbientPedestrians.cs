@@ -67,7 +67,7 @@ namespace PersistentCity.Runtime
         private bool SameCity => city != null && spawner != null && ReferenceEquals(InstanceBehavior<CityManager>.Instance, city)
             && ReferenceEquals(city.pedestrianSpawner, spawner) && ReferenceEquals(SaveGameManager.Current, save);
 
-        public AmbientPedestrians(Assembly rlo, IReadOnlyList<CitizenIdentity> sources)
+        public AmbientPedestrians(Assembly? rlo, IReadOnlyList<CitizenIdentity> sources)
         {
             reservations = new RloPhysicalReservations(rlo, sources);
             try

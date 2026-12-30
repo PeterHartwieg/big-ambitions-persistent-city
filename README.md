@@ -1,6 +1,6 @@
 # Persistent City
 
-An independent Big Ambitions mod that keeps a persistent city of residents, journeys and traffic, and connects them to the player's food businesses. It requires Real Life Overhaul (RLO), installed separately. Working name; not released. There will be one release, after the remaining work in the [roadmap](docs/roadmap.md).
+An independent Big Ambitions mod that keeps a persistent city of residents, journeys and traffic, and connects them to the player's food businesses. It runs on its own; with Real Life Overhaul (RLO) installed it uses RLO's people and works together with it. Working name; not released. There will be one release, after the remaining work in the [roadmap](docs/roadmap.md).
 
 ## What it does
 
@@ -12,7 +12,9 @@ An independent Big Ambitions mod that keeps a persistent city of residents, jour
 
 ## RLO
 
-Persistent City reads RLO through RLO's `CityApi` contract 1 when the loaded release has it, on any release. Without it, a reflection fallback accepts only the reviewed releases 0.40.4, 0.41.1 and 0.45.0. Anything else is refused, and no replacement identities are made. Details: [RLO contract](docs/rlo-contract.md).
+RLO is optional. Without it a new city starts with 400 people of Persistent City's own (`Core/FoundingCitizens.cs`). A saved city always keeps its people, whether RLO is added, removed or changed later.
+
+Persistent City reads RLO through RLO's `CityApi` contract 1 when the loaded release has it, on any release. Without it, a reflection fallback accepts only the reviewed releases 0.40.4, 0.41.1 and 0.45.0. Anything else counts as no usable RLO, and the city runs without its data. Details: [RLO contract](docs/rlo-contract.md).
 
 ## Build and test
 
@@ -24,7 +26,7 @@ python tools/test-focused.py
 python tools/docs-links/check.py
 ```
 
-The full suite is `dotnet test tests/PersistentCity.Tests.csproj`. The build references game assemblies in place; none enters the package. Output is `build/PersistentCity/`, including `Dependencies/0Harmony.dll`. Install it in `ModsLocal/PersistentCity` beside a supported RLO. Use disposable test cities only; it is not cleared for ordinary saves.
+The full suite is `dotnet test tests/PersistentCity.Tests.csproj`. The build references game assemblies in place; none enters the package. Output is `build/PersistentCity/`, including `Dependencies/0Harmony.dll`. Install it in `ModsLocal/PersistentCity`; RLO is optional. Use disposable test cities only; it is not cleared for ordinary saves.
 
 Own state is saved as direct JSON in `persistentcity:state_v1` at schema 1 (`Persistence/SaveCodec.cs`). Unreadable data and any other schema are refused without being overwritten.
 

@@ -70,7 +70,7 @@ public static class CapabilityMatrix
             return "own orders=0 over " + off.Days.Count + " days; conservation checks=" + off.ConservationChecks;
         });
 
-        Add("required refused", "food.authority, clock.observe, clock.city, rlo.donor, clock.drivenrides (present and changed)",
+        Add("required refused", "food.authority, clock.observe, clock.city, clock.drivenrides (present and changed)",
             "a refused required arm leaves the payload byte-identical; the status is a capability refusal, not damage or an older city", () =>
         {
             var (state, market) = EconomyFixture.Build(Seed, Residents);
@@ -94,11 +94,12 @@ public static class CapabilityMatrix
             return refused + " required capabilities refused; payload unchanged";
         });
 
-        Add("rlo.donor transient window", "rlo.donor (Off, NotYet, Refreshing)", "the city runs and saves the Ready bytes; identity hash and resident count unchanged; Shared stops with the last payload kept", () =>
+        Add("rlo.donor changes under a running city", "rlo.donor (Off, NotYet, Refreshing, Missing)", "the city runs and saves the Ready bytes; identity hash and resident count unchanged; Shared stops with the last payload kept", () =>
         {
             var ready = TransientRun(days, _ => DonorReadReason.Ready);
-            var window = TransientRun(days, check => check % 8 is >= 2 and < 6 ? (check % 3 == 0 ? DonorReadReason.Off : check % 3 == 1 ? DonorReadReason.NotYet : DonorReadReason.Refreshing) : DonorReadReason.Ready);
-            Require(window.Stopped == null && ready.Stopped == null, "no stop in a transient window");
+            var others = new[] { DonorReadReason.Off, DonorReadReason.NotYet, DonorReadReason.Refreshing, DonorReadReason.Missing };
+            var window = TransientRun(days, check => check % 8 is >= 2 and < 6 ? others[check % 4] : DonorReadReason.Ready);
+            Require(window.Stopped == null && ready.Stopped == null, "no stop while RLO is not ready");
             Require(window.Transient > 0, "the window was exercised");
             Require(window.Saves.SequenceEqual(ready.Saves), "every save byte-identical to the Ready run");
             Require(window.Identity == ready.Identity && window.Residents == ready.Residents, "identity hash and resident count unchanged");
@@ -146,6 +147,7 @@ public static class CapabilityMatrix
         [CapabilityId.FoodDynamic] = "food.dynamic off vs on",
         [CapabilityId.VendorStreetFood] = "CapabilityMatrixTests.StreetFoodAbsentThenReturned (vendor rig)",
         [CapabilityId.ClockDrivenRides] = "required refused (changed refuses; absent starts)",
+        [CapabilityId.RloDonor] = "rlo.donor changes under a running city",
         [CapabilityId.RloReservations] = "presentation off vs never present (bodies are the reservation guard's only consumer)",
         [CapabilityId.RloRoadSpeeds] = "RloRoadSpeedOverridesTests.UnexpectedObservedSpeedOrInvalidOriginalFailsClosed",
         [CapabilityId.ResearchDialog] = "research contracts off one at a time",
@@ -261,9 +263,8 @@ public static class CapabilityMatrix
             Require(city.BeginAccountingObservations(epoch), "observation epoch");
             if (epoch % 30 != 0) continue;
             var reason = read(result.Checks++);
-            var continuity = reason == DonorReadReason.Ready ? DonorContinuity.Match : DonorReads.Continuity(reason);
-            if (continuity == DonorContinuity.Transient) result.Transient++;
-            if (!DonorReads.Continues(continuity)) { result.Stopped = result.Checks - 1; break; }
+            if (reason != DonorReadReason.Ready && DonorReads.Continues(reason)) result.Transient++;
+            if (!DonorReads.Continues(reason)) { result.Stopped = result.Checks - 1; break; }
             if (epoch % 360 == 0) result.Saves.Add(Sha(SaveCodec.Write(city.State)));
         }
         result.Identity = Sha(string.Join("|", city.State.Citizens.Select(c => c.Identity.Id + ":" + c.Identity.Name + ":" + c.Identity.AppearanceSeed))

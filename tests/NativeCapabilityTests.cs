@@ -131,9 +131,7 @@ public sealed class NativeCapabilityTests
         Assert.DoesNotContain("invalid", refused.Message, StringComparison.OrdinalIgnoreCase);
 
         var rlo = AllActiveExcept(CapabilityId.RloDonor, CapabilityState.Absent, "RealLifeOverhaul not loaded");
-        var missing = rlo.Start();
-        Assert.Equal(CapabilityStartStatus.Refused, missing.Status);
-        Assert.Contains("rlo.donor is missing (Real Life Overhaul (RealLifeOverhaul) is required)", missing.Message);
+        Assert.Equal(CapabilityStartStatus.Ready, rlo.Start().Status);
         rlo.Fail(CapabilityId.ClockObserve, "observer owner taken");
         Assert.Equal(CapabilityId.ClockObserve, rlo.Start().Capability);
 
