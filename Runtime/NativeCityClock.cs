@@ -50,6 +50,13 @@ namespace PersistentCity.Runtime
         public static bool Active => patches != null && save != null && ReferenceEquals(save, SaveGameManager.Current);
         public static bool ProcessingEconomySkip => Active && !LoadScene.isLoading
             && InstanceBehavior<UIs>.Instance?.timeMachine?.isRunning == true && economyActive?.Invoke() == true;
+        private static Action<Timemachine.TimeMachine>? stepTimeMachine;
+        public static void StepSkip()
+        {
+            stepTimeMachine ??= (Action<Timemachine.TimeMachine>)Delegate.CreateDelegate(typeof(Action<Timemachine.TimeMachine>),
+                AccessTools.Method(typeof(Timemachine.TimeMachine), "Update") ?? throw new MissingMethodException("TimeMachine.Update()"));
+            stepTimeMachine(InstanceBehavior<UIs>.Instance.timeMachine);
+        }
         private static bool OrdinaryTick => Active && !LoadScene.isLoading
             && InstanceBehavior<UIs>.Instance?.timeMachine != null && !InstanceBehavior<UIs>.Instance.timeMachine.isRunning;
 

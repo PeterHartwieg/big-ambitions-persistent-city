@@ -30,11 +30,11 @@ namespace PersistentCity.Core
         public const double HeldAdvanceMilliseconds = 8, MaximumHeldAdvanceMilliseconds = 20, HeldFrameShare = .2, HeldAfterSeconds = .25,
             LongHoldAfterSeconds = 1, LongHoldMilliseconds = 50;
 
-        public double HeldAdvance(double advanceMilliseconds, double elapsedMilliseconds, double heldSeconds, double frameSeconds = 0)
+        public double HeldAdvance(double advanceMilliseconds, double elapsedMilliseconds, double heldSeconds, double frameSeconds = 0, bool fastForward = false)
         {
-            if (!(heldSeconds > HeldAfterSeconds)) return advanceMilliseconds;
+            if (!(heldSeconds > (fastForward ? 0 : HeldAfterSeconds))) return advanceMilliseconds;
             double share = Position.Finite(frameSeconds) && frameSeconds > 0 ? frameSeconds * 1000 * HeldFrameShare : 0;
-            double held = heldSeconds > LongHoldAfterSeconds ? LongHoldMilliseconds
+            double held = fastForward || heldSeconds > LongHoldAfterSeconds ? LongHoldMilliseconds
                 : Math.Min(MaximumHeldAdvanceMilliseconds, Math.Max(HeldAdvanceMilliseconds, share));
             return Math.Max(advanceMilliseconds, held - Math.Max(0, elapsedMilliseconds));
         }

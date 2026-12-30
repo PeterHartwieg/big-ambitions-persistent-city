@@ -1060,6 +1060,29 @@ namespace PersistentCity.Core
             return true;
         }
 
+        public const double HomewardWalkingMetres = 6000;
+
+        private bool StepRouteAnswered(EventSteps s)
+        {
+            var person = s.Person;
+            if (s.Request!.Result != null || s.Slot.Activity != Activity.Home || s.Slot.PlaceId != person.HomeId)
+            { StepDepart(s, s.Request.Result); return false; }
+            var preferences = new TravelPreferences { OwnsCar = false, AllowTransit = true,
+                WalkingToleranceMetres = Math.Max(HomewardWalkingMetres, person.Preferences.WalkingToleranceMetres), FareWeightMinutes = person.Preferences.FareWeightMinutes };
+            var traveller = CloneForEvent(person);
+            traveller.Preferences = preferences; traveller.Car = null;
+            s.Request = new RouteRequest(places[person.PlaceId], s.Destination!, s.Now, traveller, preferences);
+            s.Stage = EventSteps.HomewardAnswer;
+            return true;
+        }
+
+        private void StepHomeward(EventSteps s)
+        {
+            var route = s.Request!.Result;
+            if (route != null) s.Person.Car = null;
+            StepDepart(s, route);
+        }
+
         private void StepDepart(EventSteps s, Route? route)
         {
             var person = s.Person; double now = s.Now; var slot = s.Slot;

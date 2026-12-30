@@ -31,6 +31,34 @@ public sealed class SimulationTests
         }, "rlo-test-city", "0.40.4", 7, minute);
     }
 
+    private sealed class FarHomePlanner : IRoutePlanner
+    {
+        public int Homeward;
+        public Route? Plan(Place from, Place to, double departureMinute, TravelPreferences preferences)
+        {
+            if (to.Id == "home" && !(preferences.AllowTransit && !preferences.OwnsCar && preferences.WalkingToleranceMetres >= CitySimulator.HomewardWalkingMetres)) return null;
+            if (to.Id == "home") Homeward++;
+            return new WalkPlanner().Plan(from, to, departureMinute, preferences);
+        }
+    }
+
+    [Fact]
+    public void WhoeverFindsNoUsualWayHomeTakesTheSubwayOrWalksFurther()
+    {
+        var planner = new FarHomePlanner();
+        var state = City(40);
+        foreach (var person in state.Citizens)
+            person.Preferences = new TravelPreferences { AllowTransit = false, WalkingToleranceMetres = 500 };
+        var engine = new CitySimulator(state, planner);
+        for (double minute = 1440; minute <= 1440 * 4; minute += 10)
+        {
+            engine.AdvanceTo(minute);
+            Assert.DoesNotContain(engine.State.Citizens, c => c.Phase == CitizenPhase.WaitingForRoute && c.DestinationId == "home");
+        }
+        Assert.True(planner.Homeward > 40);
+        Assert.All(engine.State.Citizens, c => Assert.Equal((false, 500.0), (c.Preferences.AllowTransit, c.Preferences.WalkingToleranceMetres)));
+    }
+
     [Fact]
     public void FineAndCoarseTimeProduceIdenticalLives()
     {

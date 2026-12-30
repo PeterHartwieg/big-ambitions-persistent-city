@@ -8,7 +8,7 @@ namespace PersistentCity.Core
     {
         private sealed class EventSteps : IEnumerator<RouteRequest>
         {
-            internal const int Begin = 0, MealReturn = 1, Probe = 2, CommuteAnswer = 3, OptionalAnswer = 4, RouteAnswer = 5, Done = -1;
+            internal const int Begin = 0, MealReturn = 1, Probe = 2, CommuteAnswer = 3, OptionalAnswer = 4, RouteAnswer = 5, HomewardAnswer = 6, Done = -1;
             private readonly CitySimulator city;
             internal EventSteps(CitySimulator city) { this.city = city; }
             internal int Stage = Done;
@@ -47,7 +47,8 @@ namespace PersistentCity.Core
                     case Probe: return city.StepAfterProbe(this);
                     case CommuteAnswer: return city.StepCommuteAnswered(this);
                     case OptionalAnswer: return city.StepNextOptional(this);
-                    case RouteAnswer: city.StepDepart(this, Request!.Result); return false;
+                    case RouteAnswer: return city.StepRouteAnswered(this);
+                    case HomewardAnswer: city.StepHomeward(this); return false;
                     default: return false;
                 }
             }
