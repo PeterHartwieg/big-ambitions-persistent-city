@@ -83,11 +83,13 @@ internal static class GoodsCatalogue
 
 internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers
 {
-    private sealed class Native : IPurchaseNative
+    private sealed class Native : IPurchaseNative, IPurchaseQueue
     {
         private readonly GoodsMarket market; private readonly string venue;
-        internal Native(GoodsMarket market, string venue, PurchaseFamily family, IReadOnlyList<PurchaseLine> basket, int served, int capacity)
-        { this.market = market; this.venue = venue; Family = family; Basket = basket; ServedThisHour = served; CapacityThisHour = capacity; }
+        internal Native(GoodsMarket market, string venue, PurchaseFamily family, IReadOnlyList<PurchaseLine> basket, int served, int capacity, long minute)
+        { this.market = market; this.venue = venue; Family = family; Basket = basket; ServedThisHour = served; CapacityThisHour = capacity; this.minute = minute; }
+        private readonly long minute;
+        public double? WaitMinutes => Family == PurchaseFamily.CinemaTheater ? (double?)null : market.queues.Wait(venue, minute);
         public PurchaseFamily Family { get; }
         public IReadOnlyList<PurchaseLine> Basket { get; }
         public int ServedThisHour { get; }
@@ -95,12 +97,17 @@ internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers
         public int? NativeHourlyCount => null;
         public PurchaseNativeOutcome Sell(IReadOnlyList<PurchaseLine> lines) => PurchaseNativeOutcome.Processed(lines);
         public void Undo() { }
-        public void Commit() => market.served[venue] = market.served.TryGetValue(venue, out int count) ? count + PurchaseContract.Guests(Basket) : PurchaseContract.Guests(Basket);
+        public void Commit()
+        {
+            if (WaitMinutes.HasValue) market.queues.Join(venue, minute, PurchaseContract.Guests(Basket), CapacityThisHour);
+            market.served[venue] = market.served.TryGetValue(venue, out int count) ? count + PurchaseContract.Guests(Basket) : PurchaseContract.Guests(Basket);
+        }
     }
 
     private readonly Dictionary<string, (GoodsSpec Spec, ShopOffer[] Offers)> shops = new(StringComparer.Ordinal);
     private Dictionary<string, int> served = new(StringComparer.Ordinal), before = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> receipts = new(StringComparer.Ordinal);
+    private readonly ShopQueues queues = new();
     private long hour = -1;
 
     internal GoodsMarket(IEnumerable<GoodsSpec> goods)
@@ -132,7 +139,7 @@ internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers
     {
         refusal = PurchaseRefusal.None; reason = "";
         var spec = shops[request.VenueId].Spec;
-        return new Native(this, request.VenueId, Family(spec.BusinessType), request.Basket ?? Array.Empty<PurchaseLine>(), served.TryGetValue(request.VenueId, out int count) ? count : 0, spec.CustomersPerHour);
+        return new Native(this, request.VenueId, Family(spec.BusinessType), request.Basket ?? Array.Empty<PurchaseLine>(), served.TryGetValue(request.VenueId, out int count) ? count : 0, spec.CustomersPerHour, request.Minute);
     }
 
     private static PurchaseFamily Family(string type) => type switch

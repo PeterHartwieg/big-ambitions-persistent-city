@@ -102,7 +102,7 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
 - **Shopping rates, 29 December 2026:** Peter: "I am fine with poor locations/bad setup not making a profit." A well-run shop in a good location should be able to profit.
   - Groceries every 7 days and clothes every 70 days bring spending per resident near the [average US household](https://www.bls.gov/news.release/cesan.nr0.hTm). Produce baskets match what a [Northeast household](https://fred.stlouisfed.org/data/CXUFRUITVEGLB1102M) spends in all stores.
   - Since the city grew to 15,000 people, flowers for tourists follow an estimated real rate of one in 200 a day. Residents buy flowers about every 30 days.
-  - Three in four people buy alcohol and produce at specialty shops, about every ten and six days. Cinema visits come every 24 days, still far more often than in reality, because a well-run cinema should pay.
+  - Three in four people buy alcohol and produce at specialty shops, about every ten and six days. Cinema visits come every two weeks (Peter, 30 December 2026), far more often than in reality, because a well-run cinema should pay.
   - Produce for tourists and jewelry are estimates set above real rates, because the city has far more of these shops per person than Manhattan.
   - People buy jewelry from savings of up to a week of income, not from the day's money, so expensive pieces sell too.
 - **What makes a shop good, 29 December 2026:** Peter wants every choice of the player to have real impact.
@@ -114,6 +114,13 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - One visitor stands for a group of 1 to 4. Everyone in it buys their own ticket and snacks, pays for themselves and takes a seat.
   - Service, cleanliness, price and, for cinemas, the number of screens decide who wins the visitors. A well-run venue also makes people go more often and draws more tourists.
   - A visitor spends about $25, close to the [$24 at AMC](https://investor.amctheatres.com/sec-filings/all-sec-filings/content/0001411579-25-000060/amc-20250811xex99d1.htm). The [AMC Empire 25](https://timeout.com/newyork/news/this-nyc-movie-theater-is-officially-the-second-highest-grossing-cinema-in-all-of-north-america-120726) takes about $2,200 in tickets per screen and day, the upper end to aim for. People go far more often than in reality.
+  - Peter, 30 December 2026: "cinema/theatre visits can be every 2 weeks." One person in ten goes to the theater, and those people go every two weeks. One tourist in fifty goes on a given day. With one in three people, as before, a single Midtown theater earned $38,000 a day.
+- **Queues instead of building limits, 30 December 2026:** Peter: "if you cant service demand fast enough, people will not wait in queue and choose an alternative. Regulars are okay to wait a bit longer because they know its good, but especially random customers will not wait in queue. I want the different building sizes to be about space, not capacity."
+  - The game's fixed number of customers per building size no longer counts for the player's businesses. Registers, staff, seats and shelves do, and the building decides how many of them fit.
+  - Every shop has one line. How fast it moves follows from the staffed registers. Someone who does not know the shop waits about six minutes at a shop, a regular about 15, both by the person's own patience. For meals the time also depends on the break. These minutes are judgement.
+  - People who see a line that is too long pick another place. Someone who finds it only at the door of a restaurant leaves, remembers it and chooses again. At other shops they try again the next day, not necessarily at the same shop.
+  - Cinemas and theaters sell seats, not places in a line.
+  - Office clients come from the people who work in the area, one an hour for every hundred, which is an estimate. Marketing, satisfaction, local demand and the fee change it. Own offices of the same kind in one area share the clients. Extra desks serve clients but do not create any.
 - **Other shops and leisure, 29 December 2026:** Peter: "make sure every aspect has real impact and a player needs to consider all the different things to be super successful." Well-run bookstores, florists, gyms and nightclubs must be able to profit in a good spot.
   - Nightclub visitors also come in groups of 1 to 4 who each pay the cover charge and buy drinks.
   - A shop with fewer products than people expect sends some of them away empty-handed.

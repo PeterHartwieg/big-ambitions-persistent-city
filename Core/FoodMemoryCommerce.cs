@@ -37,6 +37,34 @@ namespace PersistentCity.Core
             => city.State.Capabilities.Active && MemorySettings.FoodMemoryWeight != 0 ? FoodMemoryPolicy.Contribution(meal.Memory, memoryStore.Find(business),
                 (int)(city.State.Minute / 1440), Traits(meal, person), MemorySettings) : 0;
 
+        private double WaitShare(ResidentMeal meal, CitizenState person, string business)
+        {
+            if (!city.State.Capabilities.Active) return ShopQueues.Known;
+            int shop = memoryStore.Find(business), day = (int)(city.State.Minute / 1440);
+            if (shop >= 0)
+                foreach (var entry in meal.Memory.Entries)
+                {
+                    if (entry.BusinessRef != shop) continue;
+                    int affinity = FoodMemoryPolicy.EffectiveAffinity(entry, day, Traits(meal, person), MemorySettings);
+                    return RegularsProjection.IsRegular(entry, day, affinity, MemorySettings) ? ShopQueues.Regular
+                        : entry.Served > 0 && affinity > 0 ? ShopQueues.Known : ShopQueues.Stranger;
+                }
+            return ShopQueues.Stranger;
+        }
+
+        private bool LookElsewhere(ResidentMeal meal)
+        {
+            double now = city.State.Minute;
+            if (meal.HostSlot > 0 || !NewChoice(meal) || meal.ContextAttempts >= FoodChoicePolicy.MaximumContextsPerMeal || now + 1 >= meal.ExpiresAt) return false;
+            Reserve(meal, -1);
+            meal.Status = MealStatus.Pending; meal.Reason = ""; meal.PlaceId = meal.BusinessId = meal.ProductId = ""; meal.External = "";
+            meal.ExistingStop = false; meal.Decision = null; meal.LastContextKey = ResidentMeal.LeftQueue;
+            meal.Price = Money.Zero; meal.ServiceAt = meal.ServiceMinutes = 0;
+            meal.DueAt = now + .001;
+            if (Owner(meal) is CitizenState person && person.MealOuting != null) city.ExtendMealStay(person, now + .001);
+            return true;
+        }
+
         private void Experience(ResidentMeal meal, ShopExperience cause, double at, int? servicePercent = null)
         {
             if (meal.TargetKind == FoodAlternativeKind.Player && cause == ShopExperience.Stockout)

@@ -1233,8 +1233,10 @@ namespace PersistentCity.Runtime
             saveIdentity = save;
             if (settings.ShoppingRulesEnabled)
             {
-                if (NativeOfficeClients.Attach(ResearchAttached)) NativeOfficeClients.Refresh();
-                else log?.Warn("Office clients keep ignoring the fee: CustomerEntriesCalculator.GetInitialCustomers() not found.");
+                if (NativeBuildingLimit.Attach(ResearchAttached, out string missing)) NativeBuildingLimit.Refresh();
+                else log?.Warn("The game's customer limit per building stays in force: " + missing + " not found.");
+                if (NativeOfficeClients.Attach(ResearchAttached, area => OfficeClients.Workers(simulation!.State, area))) NativeOfficeClients.Refresh();
+                else log?.Warn("Office clients keep following the building's size and ignoring the fee: CustomerEntriesCalculatorOffice.GetCustomersByHour() not found.");
             }
             AttachResearch(state);
             NativeInteriorCityView.Start(settings, log!, RestoreInterior);
@@ -1413,6 +1415,7 @@ namespace PersistentCity.Runtime
             vendorMarket?.Dispose(); vendorMarket = null;
             foodMarket?.Dispose(); foodMarket = null; ordinaryOwnershipIndex = null;
             NativePurchaseMarket.Release();
+            try { NativeBuildingLimit.Detach(); } catch (Exception error) { log?.Warn("Building limit unpatch failed: " + error.Message); }
             try { NativeOfficeClients.Detach(); } catch (Exception error) { log?.Warn("Office clients unpatch failed: " + error.Message); }
             try { NativeSalePath.Unpatch(); } catch (Exception error) { log?.Warn("Sale path unpatch failed: " + error.Message); }
             inspector.Detach();

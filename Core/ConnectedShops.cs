@@ -58,6 +58,8 @@ namespace PersistentCity.Core
 
         public void SawCapacity(string shop, int customers) { if (customers > 0) capacities[shop] = customers; }
 
+        public int Capacity(string shop, int fallback) => capacities.TryGetValue(shop, out int seen) ? seen : fallback;
+
         public double Load(string shop, long hour, IDictionary<string, string> receipts, int fallbackCapacity)
         {
             if (hour != loadHour)
@@ -67,7 +69,7 @@ namespace PersistentCity.Core
                 PurchaseContract.PruneBefore(receipts, (hour - 2) * 60);
             }
             if (!before.TryGetValue(shop, out int count)) return 0;
-            return (double)count / Math.Max(1, capacities.TryGetValue(shop, out int seen) ? seen : fallbackCapacity);
+            return (double)count / Math.Max(1, Capacity(shop, fallbackCapacity));
         }
     }
 }

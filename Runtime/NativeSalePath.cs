@@ -201,7 +201,7 @@ namespace PersistentCity.Runtime
                     return PurchaseNativeOutcome.Interrupted("RetailBusinessSimulator.GetMaxCustomerCapacityThisHour() not found");
                 int staffed = Convert.ToInt32(capacity.Invoke(simulator, null));
                 Evidence["staffedCapacityThisHour"] = StaffedCapacity = staffed;
-                if (ServedThisHour >= staffed)
+                if (Family == PurchaseFamily.CinemaTheater ? ServedThisHour >= staffed : staffed <= 0)
                     return PurchaseNativeOutcome.Refused(PurchaseRefusal.VenueFull, "Venue served its staffed capacity this hour (" + staffed + ")");
                 if (!EnsurePatched()) return PurchaseNativeOutcome.Interrupted("ReStockingHelper.RefillSingleItemWithLimit(ItemInstance) not found");
                 Capture();
@@ -312,6 +312,8 @@ namespace PersistentCity.Runtime
         private static long watchedHour;
         private readonly object? save = SaveGameManager.Current;
         private readonly HashSet<string> owned = new HashSet<string>(StringComparer.Ordinal);
+        private readonly ShopQueues queues = new ShopQueues();
+        private bool queuesRestored;
         private readonly ShopHours hours = new ShopHours();
         private readonly Func<bool> shopping;
 
@@ -440,13 +442,22 @@ namespace PersistentCity.Runtime
             native.ServedThisHour = sold;
             native.CapacityThisHour = Math.Max(0, reg.customerCapacity);
             native.NativeHourlyCount = NativeSalePath.NativeEntriesThisHour(reg);
-            return new Counted(native, staffed => hours.SawCapacity(place, staffed), delta => { soldThisHour.TryGetValue(building, out int now); soldThisHour[building] = Math.Max(0, now + delta); });
+            if (!queuesRestored) { queuesRestored = true; queues.Restore(receipts, shop => served.TryGetValue(shop, out var known) ? hours.Capacity(shop, known.customerCapacity) : 0); }
+            bool line = native.Family != PurchaseFamily.CinemaTheater;
+            int perHour = 0;
+            return new Counted(native, staffed => { hours.SawCapacity(place, staffed); perHour = staffed; }, delta =>
+            {
+                soldThisHour.TryGetValue(building, out int now); soldThisHour[building] = Math.Max(0, now + delta);
+                if (!line) return;
+                if (delta > 0) queues.Join(building, request.Minute, delta, perHour); else queues.Leave(building, -delta, perHour);
+            }) { WaitMinutes = line ? queues.Wait(building, request.Minute) : (double?)null };
         }
 
-        private sealed class Counted : IPurchaseNative
+        private sealed class Counted : IPurchaseNative, IPurchaseQueue
         {
             private readonly NativeSalePath inner; private readonly Action<int> count, staffed;
             private int counted;
+            public double? WaitMinutes { get; internal set; }
             public Counted(NativeSalePath inner, Action<int> staffed, Action<int> count) { this.inner = inner; this.staffed = staffed; this.count = count; }
             public PurchaseFamily Family => inner.Family;
             public IReadOnlyList<PurchaseLine> Basket => inner.Basket;

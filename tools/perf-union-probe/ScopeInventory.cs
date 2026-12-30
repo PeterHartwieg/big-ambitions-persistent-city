@@ -33,7 +33,7 @@ namespace PerfUnionProbe
             Billing = "persistentcity.research-billing",
             Dialog = "persistentcity.research-dialog", Contract = "persistentcity.food-contract",
             BodyMerge = "hart.persistentcity.bodymerge.v1", SalePath = "persistentcity.sale-path", SaveHandOff = "persistentcity.save-handoff",
-            OfficeClients = "persistentcity.office-clients";
+            OfficeClients = "persistentcity.office-clients", BuildingLimit = "persistentcity.building-limit";
         private const string Hooks = R + "LoadedCatalogueLifecycleMembers+Postfixes", ContractFile = "Runtime/LoadedCatalogueLifecycleMembers.cs";
 
         private static ExpectedScope P(string owner, ScopeKind kind, string type, string method, string target, string file)
@@ -77,7 +77,21 @@ namespace PerfUnionProbe
             P(Dialog, ScopeKind.Postfix, R + "ResearchAgencyDialog", "CampaignSettingsPostfix", "MarketingAgencyDialog.CampaignSettings", "Runtime/ResearchAgencyDialog.cs"),
             P(BodyMerge, ScopeKind.Prefix, R + "BodyMerge", "MergePrefix", "SkinnedMeshCombiner.DoCombineMeshs_OneMeshPerMaterial", "Runtime/BodyMerge.cs"),
             P(SalePath, ScopeKind.Prefix, R + "NativeSalePath", "DeferRefillWhileSelling", "ReStockingHelper.RefillSingleItemWithLimit", "Runtime/NativeSalePath.cs"),
-            P(OfficeClients, ScopeKind.Postfix, R + "NativeOfficeClients", "WillingClients", "CustomerEntriesCalculator.GetInitialCustomers", "Runtime/NativeOfficeClients.cs"),
+            P(OfficeClients, ScopeKind.Prefix, R + "NativeOfficeClients", "WillingClients", "CustomerEntriesCalculatorOffice.GetCustomersByHour", "Runtime/NativeOfficeClients.cs"),
+            P(BuildingLimit, ScopeKind.Prefix, R + "NativeBuildingLimit", "Lift", "RetailBusinessSimulator.GetMaxCustomerCapacityThisHour", "Runtime/NativeBuildingLimit.cs"),
+            P(BuildingLimit, ScopeKind.Finalizer, R + "NativeBuildingLimit", "EndLift", "RetailBusinessSimulator.GetMaxCustomerCapacityThisHour", "Runtime/NativeBuildingLimit.cs"),
+            P(BuildingLimit, ScopeKind.Prefix, R + "NativeBuildingLimit", "Lift", "BusinessHelper.UpdateCustomerCapacity", "Runtime/NativeBuildingLimit.cs"),
+            P(BuildingLimit, ScopeKind.Finalizer, R + "NativeBuildingLimit", "EndLift", "BusinessHelper.UpdateCustomerCapacity", "Runtime/NativeBuildingLimit.cs"),
+            P(BuildingLimit, ScopeKind.Prefix, R + "NativeBuildingLimit", "Lift", "CustomerCapacityInfoPanelUI.OnEnterInteriorDesignerMode", "Runtime/NativeBuildingLimit.cs"),
+            P(BuildingLimit, ScopeKind.Finalizer, R + "NativeBuildingLimit", "EndLift", "CustomerCapacityInfoPanelUI.OnEnterInteriorDesignerMode", "Runtime/NativeBuildingLimit.cs"),
+            P(BuildingLimit, ScopeKind.Prefix, R + "NativeBuildingLimit", "Lift", "BizManInsight.RefreshCustomerCapacity", "Runtime/NativeBuildingLimit.cs"),
+            P(BuildingLimit, ScopeKind.Finalizer, R + "NativeBuildingLimit", "EndLift", "BizManInsight.RefreshCustomerCapacity", "Runtime/NativeBuildingLimit.cs"),
+            P(BuildingLimit, ScopeKind.Prefix, R + "NativeBuildingLimit", "Hide", "BizManPresentation.LoadLeftSide", "Runtime/NativeBuildingLimit.cs"),
+            P(BuildingLimit, ScopeKind.Finalizer, R + "NativeBuildingLimit", "EndHide", "BizManPresentation.LoadLeftSide", "Runtime/NativeBuildingLimit.cs"),
+            P(BuildingLimit, ScopeKind.Prefix, R + "NativeBuildingLimit", "Hide", "BuildingResume.UpdateDetails", "Runtime/NativeBuildingLimit.cs"),
+            P(BuildingLimit, ScopeKind.Finalizer, R + "NativeBuildingLimit", "EndHide", "BuildingResume.UpdateDetails", "Runtime/NativeBuildingLimit.cs"),
+            P(BuildingLimit, ScopeKind.Postfix, R + "NativeBuildingLimit", "Limit", "BuildingSizeData.GetCustomerCapacity", "Runtime/NativeBuildingLimit.cs"),
+            P(BuildingLimit, ScopeKind.Postfix, R + "NativeBuildingLimit", "FixturesDraw", "CustomerEntriesCalculator.GetInitialCustomers", "Runtime/NativeBuildingLimit.cs"),
             P(SalePath, ScopeKind.Prefix, R + "NativeSalePath", "BoothAlreadyDirty", "NightclubBusinessSimulator.AddDirtToDJBoothsInUse", "Runtime/NativeSalePath.cs"),
             P(SalePath, ScopeKind.Prefix, R + "NativeSalePath", "DecidedPrice", "CitizenData.IsPriceAcceptable", "Runtime/NativeSalePath.cs"),
             P(SaveHandOff, ScopeKind.Prefix, R + "NativeSaveHandOff", "CompressPrefix", "SaveGameSerializationHelper.CompressBinaryData", "Runtime/NativeSaveHandOff.cs"),

@@ -26,6 +26,8 @@ SECTION_2 = {
     ('ResearchBilling', 'RunDailyPostfix'), ('ResearchAgencyDialog', 'CampaignSettingsPostfix'),
 }
 LATER_PATCHES = {('BodyMerge', 'MergePrefix'), ('NativeSalePath', 'DeferRefillWhileSelling'), ('NativeSalePath', 'DecidedPrice'), ('NativeSalePath', 'BoothAlreadyDirty'), ('NativeOfficeClients', 'WillingClients'),
+                 ('NativeBuildingLimit', 'Lift'), ('NativeBuildingLimit', 'EndLift'), ('NativeBuildingLimit', 'Hide'), ('NativeBuildingLimit', 'EndHide'),
+                 ('NativeBuildingLimit', 'Limit'), ('NativeBuildingLimit', 'FixturesDraw'),
                  ('NativeSaveHandOff', 'CompressPrefix'), ('NativeSaveHandOff', 'SavePrefix'), ('NativeSaveHandOff', 'SavePostfix')}
 LATER_MESSAGES = {('PopulationRuntime', 'OnDestroy'), ('PopulationRuntime', 'LateUpdate'), ('PopulationRuntime', 'OnApplicationQuit')}
 SECTION_2_MESSAGES = {('PopulationRuntime', 'Update'), ('PopulationRuntime', 'OnGUI'),

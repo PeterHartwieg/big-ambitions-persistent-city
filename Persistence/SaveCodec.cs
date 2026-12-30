@@ -1208,7 +1208,7 @@ namespace PersistentCity.Persistence
                     Text(outing.OriginId, "Meal origin", 256); Known(outing.OriginActivity, "Meal origin activity");
                     Require(foodPlaces.Contains(outing.OriginId, (int)outing.OriginActivity), "Invalid meal origin.");
                     Minute(outing.ResumeUntil, "Meal resume end"); Minute(outing.ResumeEvent, "Meal resume event");
-                    Require(outing.ResumeEvent <= outing.ResumeUntil && meal.PlaceId.Length > 0, "Invalid meal return ownership.");
+                    Require(outing.ResumeEvent <= outing.ResumeUntil && (meal.PlaceId.Length > 0 || meal.LastContextKey == ResidentMeal.LeftQueue), "Invalid meal return ownership.");
                 }
             }
             Require(food.Outflow != null, "Missing outflow history.");
