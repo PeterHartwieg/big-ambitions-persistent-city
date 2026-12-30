@@ -20,7 +20,7 @@ namespace PersistentCity.Runtime
 {
     internal static class NativeShopFloor
     {
-        internal const int MostVisible = 40;
+        internal const int MostVisible = 40, DifferentRemarks = 5;
         private const double SpawnMinutes = 10, LongestVisitMinutes = 90, SeatedAfterMinutes = 30, BookedAfterMinutes = 2;
         private const float SpeakGapSeconds = 2.5f, SpeechSeconds = 4.5f;
         private const string PatchId = "persistentcity.shop-floor";
@@ -28,6 +28,7 @@ namespace PersistentCity.Runtime
         private static readonly List<Visit> visits = new List<Visit>();
         private static readonly List<Body> crowd = new List<Body>();
         private static readonly Dictionary<string, Visit> meals = new Dictionary<string, Visit>(StringComparer.Ordinal);
+        private static readonly Queue<string> lately = new Queue<string>();
         private static readonly List<Speech> speeches = new List<Speech>();
         private static MethodInfo? leave;
         private static Func<string, CitizenIdentity?>? people;
@@ -400,8 +401,10 @@ namespace PersistentCity.Runtime
 
         private static void Say(Body body, CustomerRemark remark, float delay)
         {
-            if (body.Customer == null) return;
+            if (body.Customer == null || !body.LeftQueue && lately.Contains(remark.Key)) return;
             body.Spoken = true;
+            lately.Enqueue(remark.Key);
+            if (lately.Count > DifferentRemarks) lately.Dequeue();
             speeches.Add(new Speech { Customer = body.Customer, Entry = body.Entry, Remark = remark, Product = body.Guest?.Product ?? "", At = Time.time + delay });
         }
 

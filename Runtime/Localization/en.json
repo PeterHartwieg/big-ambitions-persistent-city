@@ -33,7 +33,6 @@
   "persistentcity_venue_refusal_wallet" : "not enough money",
   "persistentcity_venue_refusal_unsupported" : "the business serves its own customers",
   "persistentcity_venue_refusal_closed" : "the business was closed",
-  "persistentcity_venue_refusal_playerinside" : "you were inside",
   "persistentcity_venue_refusal_venuefull" : "the queue was too long or no seat was free",
   "persistentcity_venue_refusal_venuenotready" : "the business was not ready to serve",
   "persistentcity_venue_refusal_alreadyrecorded" : "this purchase was already recorded",
