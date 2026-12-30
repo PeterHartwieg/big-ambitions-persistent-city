@@ -213,6 +213,34 @@ public sealed class ShopFloorTests
     }
 
     [Fact]
+    public void AShopWithLittleToRemarkOnNeverFallsSilentAndSeldomRepeatsItselfAtOnce()
+    {
+        var clean = new ShopImpression(50, 90, 50); var recent = new RecentRemarks(); var heard = new List<string>();
+        for (int n = 0; n < 600; n++)
+        {
+            var guest = Guest(n); guest.PriceRatio = .9;
+            if (CustomerRemarks.Arrival(guest, clean, recent) is CustomerRemark arriving) heard.Add(arriving.Key);
+            if (CustomerRemarks.Leaving(guest, clean, 2, true, recent) is CustomerRemark leaving) heard.Add(leaving.Key);
+        }
+        Assert.Equal(2, heard.Distinct().Count());
+        Assert.InRange(heard.Count, 120, 180);
+        Assert.InRange(heard.Zip(heard.Skip(1)).Count(pair => pair.First == pair.Second), 0, heard.Count / 10);
+    }
+
+    [Fact]
+    public void SomebodyWhoseRemarkWasJustMadeSaysAnotherTrueOne()
+    {
+        var good = new ShopImpression(80, 90, 85); var recent = new RecentRemarks(); int wanted = 0, said = 0;
+        for (int n = 0; n < 600; n++)
+        {
+            if (CustomerRemarks.Leaving(Guest(n), good, 1, true) == null) continue;
+            wanted++;
+            if (CustomerRemarks.Leaving(Guest(n), good, 1, true, recent) != null) said++;
+        }
+        Assert.InRange(said, wanted / 2, wanted);
+    }
+
+    [Fact]
     public void EveryRemarkFitsInABubble()
     {
         Assert.All(CustomerRemarks.All.Values, text => Assert.InRange(text.Length, 10, 75));
