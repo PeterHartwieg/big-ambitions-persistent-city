@@ -91,6 +91,7 @@ namespace PersistentCity.Runtime
         private Assembly? dependency;
         private float nextStart, nextDependencyCheck, nextStationScan, nextSummary;
         private readonly StartupClockHold startupHold = new StartupClockHold();
+        private int loggedRoadChangeArrivals;
         private int gateChanges, roadSnapshots, seenRoadSnapshots, waitingFrames;
         private readonly Dictionary<string, int> roadRebuildReasons = new Dictionary<string, int>(StringComparer.Ordinal);
         private string lastRoadRebuild = "";
@@ -472,6 +473,10 @@ namespace PersistentCity.Runtime
                 if (!NativeCityClock.CheckInputEpoch(target, simulation.State.Minute)) { StopAccounting(); return; }
                 ModFrames.Charge(GcAllocationSegment.ModClosures);
                 bool publishedNetwork = simulation.NetworkPublished;
+                int roadChangeArrivals = simulation.JourneysEndedByRoadChanges;
+                if (roadChangeArrivals > loggedRoadChangeArrivals)
+                    log?.Info("The city's roads differ from the saved ones: " + (roadChangeArrivals - loggedRoadChangeArrivals) + " travellers whose roads are gone arrived at once.");
+                loggedRoadChangeArrivals = roadChangeArrivals;
                 if (publishedNetwork) UpdateCityClock.Reserve();
                 bool setupWanted = !publishedNetwork && settings.PhysicalEnabled && !physicalFailed && physical == null && !BuildingManager.IsInsideBuilding && !NativeTravelPace.HiddenTravel;
                 if (!publishedNetwork && !physicalSetupGate.Reserve(setupWanted))

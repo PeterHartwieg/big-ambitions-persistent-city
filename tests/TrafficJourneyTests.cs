@@ -104,16 +104,38 @@ public sealed class TrafficJourneyTests
         Assert.Equal(36,restored.State.Citizens[0].Car!.ParkedPosition.X);
     }
 
-    [Fact]
-    public void PendingAccessCannotBypassAnIncompatibleReplacementRoadNetwork()
+    [Theory]
+    [InlineData(2, false)] [InlineData(2, true)]
+    [InlineData(0, false)] [InlineData(0, true)]
+    public void TravellersArriveAtOnceWhenTheirRoadsAreReplaced(double access, bool stepped)
     {
-        var planner = new Planner(); var engine = Engine(1,2,0,planner);
+        var planner = new Planner(); var engine = Engine(3, access, 0, planner);
         engine.AdvanceTo(1441);
-        string original = SaveCodec.Write(engine.State);
-        planner.TrafficNetwork = new Planner(native:new string('b',64)).TrafficNetwork;
-        Assert.Throws<InvalidOperationException>(()=>engine.RefreshTrafficClosures());
-        Assert.Equal(original,SaveCodec.Write(engine.State));
-        Assert.Equal(0,engine.State.Citizens[0].CompletedJourneys);
+        Assert.Equal(access == 0 ? 3 : 0, engine.Traffic!.VehicleCount);
+        planner.TrafficNetwork = new Planner(native: new string('b', 64)).TrafficNetwork;
+        if (stepped) for (int i = 0; i < 100 && !engine.TryRefreshTrafficClosures(0); i++) { }
+        else engine.RefreshTrafficClosures();
+        Assert.Equal(3, engine.JourneysEndedByRoadChanges);
+        Assert.Equal(0, engine.Traffic!.VehicleCount);
+        Assert.Equal(planner.TrafficNetwork!.TopologyId, engine.State.TrafficTopologyId);
+        engine.AdvanceTo(1441.001);
+        Assert.All(engine.State.Citizens, citizen =>
+        {
+            Assert.Equal(1, citizen.CompletedJourneys); Assert.Equal("work", citizen.PlaceId);
+        });
+        var saved = SaveCodec.Read(SaveCodec.Write(engine.State));
+        Assert.True(saved.Status == SaveReadStatus.Loaded, saved.Error);
+    }
+
+    [Fact]
+    public void ASavedCityWithCarsOnTheRoadLoadsOntoOtherRoads()
+    {
+        var engine = Engine(3); engine.AdvanceTo(1441);
+        var saved = SaveCodec.Read(SaveCodec.Write(engine.State)); Assert.True(saved.Status == SaveReadStatus.Loaded, saved.Error);
+        var restored = new CitySimulator(saved.State!, new Planner(native: new string('b', 64)));
+        restored.AdvanceTo(1500);
+        Assert.Equal(3, restored.JourneysEndedByRoadChanges);
+        Assert.All(restored.State.Citizens, citizen => Assert.Equal(1, citizen.CompletedJourneys));
     }
 
     [Fact]
