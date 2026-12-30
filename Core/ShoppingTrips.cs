@@ -100,7 +100,7 @@ namespace PersistentCity.Core
                 if (want.Profile.Type == primary.Profile.Type) continue;
                 double start = stops[stops.Count - 1].EndsAt;
                 var from = at.Place.Position;
-                double Ends(ShopView view) => start + want.Profile.VisitMinutes + Math.Ceiling(Position.Distance(from, view.Place.Position) / market.WalkMetresPerMinute * 1.4);
+                double Ends(ShopView view) => start + want.Profile.VisitMinutes + NearbyWalk(market, from, view.Place.Position);
                 var next = market.Choose(want.Profile, from, reach, ShoppingRules.PriceCare(want.Profile, level, tourist), want.LastVenue, personId, day, seed,
                     view => Clear(planned, start, Ends(view)) && OpenFor(view.Place, start, Ends(view)));
                 if (next == null) continue;
@@ -108,6 +108,9 @@ namespace PersistentCity.Core
                 at = next;
             }
         }
+
+        private static double NearbyWalk(ShoppingMarket market, Position from, Position to)
+            => Math.Ceiling(Position.Distance(from, to) / market.WalkMetresPerMinute * 1.4);
 
         internal const double ElsewhereTravelMinutes = 90;
 
@@ -125,12 +128,13 @@ namespace PersistentCity.Core
             var later = new HashSet<int>();
             var others = new List<PlanItem>();
             double chain = planned;
+            int following = -1;
             for (int i = 0; i < plan.Items.Count; i++)
             {
                 var item = plan.Items[i];
                 if (plan.CauseOf(i) == PlanMissCause.Refused) tried.Add(item.VenueId);
                 if (i == left || DayPlan.Terminal(plan.StateOf(i))) continue;
-                if (i > left && item.Kind == PlanItemKind.Need && item.EarliestStart == chain) { later.Add(i); chain = item.EndsAt; }
+                if (i > left && item.Kind == PlanItemKind.Need && item.EarliestStart == chain) { if (following < 0) following = i; later.Add(i); chain = item.EndsAt; }
                 else others.Add(item);
             }
             double Ends(ShopView view)
@@ -138,21 +142,26 @@ namespace PersistentCity.Core
                 double minutes = market.TravelMinutes(person, here.Position, view.Place.Position);
                 return minutes > ElsewhereTravelMinutes ? double.PositiveInfinity : Math.Max(leaves + minutes + profile.VisitMinutes, later.Count > 0 ? planned : 0);
             }
+            double Detour(ShopView view)
+            {
+                var next = following < 0 ? null : market.Find(plan.Items[following].VenueId);
+                return next == null ? 0 : Math.Max(0, market.TravelMinutes(person, view.Place.Position, next.Place.Position) - NearbyWalk(market, here.Position, next.Place.Position));
+            }
             bool Fits(ShopView view)
             {
-                double ends = Ends(view), delay = ends - planned;
-                if (tried.Contains(view.Place.Id) || !OpenFor(view.Place, leaves, ends) || !Clear(others, leaves, later.Count > 0 ? chain + delay : ends)) return false;
+                double ends = Ends(view), delay = ends - planned, late = delay + Detour(view);
+                if (tried.Contains(view.Place.Id) || !OpenFor(view.Place, leaves, ends) || !Clear(others, leaves, later.Count > 0 ? chain + late : ends)) return false;
                 foreach (int i in later)
                 {
                     var next = market.Find(plan.Items[i].VenueId);
-                    if (next == null || !OpenFor(next.Place, plan.Items[i].EarliestStart + delay, plan.Items[i].EndsAt + delay)) return false;
+                    if (next == null || !OpenFor(next.Place, plan.Items[i].EarliestStart + (i == following ? delay : late), plan.Items[i].EndsAt + late)) return false;
                 }
                 return true;
             }
             var choice = market.Choose(profile, here.Position, double.PositiveInfinity, ShoppingRules.PriceCare(profile, Level(person), CitySpending.Tourist(person)), lastVenue,
                 person.Identity.Id, plan.Day, seed, Fits);
             if (choice == null) return false;
-            double until = Ends(choice), shift = until - planned;
+            double until = Ends(choice), shift = until - planned, late = shift + Detour(choice);
             var items = new List<PlanItem>(plan.Items.Count + 1);
             var marks = new List<byte>(plan.Items.Count + 1);
             for (int i = 0; i < plan.Items.Count; i++)
@@ -166,7 +175,7 @@ namespace PersistentCity.Core
                     items.Add(Stop(choice, leaves, until)); marks.Add((byte)PlanItemState.Pending);
                     continue;
                 }
-                items.Add(later.Contains(i) ? new PlanItem(item.Kind, item.Activity, item.VenueId, item.EarliestStart + shift, item.LatestStart + shift, item.EndsAt + shift, item.Priority) : item);
+                items.Add(later.Contains(i) ? new PlanItem(item.Kind, item.Activity, item.VenueId, item.EarliestStart + (i == following ? shift : late), item.LatestStart + late, item.EndsAt + late, item.Priority) : item);
                 marks.Add(mark);
             }
             person.Plan = plan.WithItems(plan.WorkplaceId, items.ToArray(), marks.ToArray(), plan.NextWork);
