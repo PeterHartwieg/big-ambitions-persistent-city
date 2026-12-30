@@ -18,6 +18,6 @@ namespace PersistentCity.Core
         public const double UnrentableHomeUsableShare = 0.6;
         public const double UnrentableHomeSquareMetresPerPerson = 30;
         public const double StoreyHeightMetres = 3.5;
-        public const int CityResidentTotal = 5000;
+        public const int CityResidentTotal = 8000;
     }
 }

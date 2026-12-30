@@ -154,16 +154,22 @@ public sealed class Gr5DiagnosticsProjectionTests
         return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
-    [Fact]
-    public void InspectorTimingProjectionReportsUpdateAndBuildMaximaWithoutAllocatingPerCall()
+    private static long FillInspectorTiming(InspectorTiming timing)
     {
-        var timing = new InspectorTiming(1000);
         timing.Update(0, 2); timing.Update(1, 5);
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 10000; i++) { timing.Update(i % 3, 3); timing.Draw(i % 3, 1); }
         timing.Update(2, 104); timing.Build(7); timing.Build(40);
         timing.Update(5, 1000); timing.Build(-1);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    [Fact]
+    public void InspectorTimingProjectionReportsUpdateAndBuildMaximaWithoutAllocatingPerCall()
+    {
+        FillInspectorTiming(new InspectorTiming(1000));
+        var timing = new InspectorTiming(1000);
+        Assert.Equal(0, FillInspectorTiming(timing));
         using var document = JsonDocument.Parse(JsonSerializer.Serialize(timing.Projection(12, "c1", null)));
         var root = document.RootElement;
         Assert.Equal(104, root.GetProperty("update").GetProperty("open").GetProperty("maxMilliseconds").GetDouble(), 6);
