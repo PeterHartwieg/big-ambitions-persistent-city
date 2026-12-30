@@ -19,6 +19,7 @@ namespace PersistentCity.Compatibility
         private readonly HashSet<string> sourceIds = new HashSet<string>(StringComparer.Ordinal);
         private readonly List<int> readIndexes = new List<int>();
         private readonly List<object> readPedestrians = new List<object>(), readCharacters = new List<object>();
+        private readonly bool absent;
         private RloBridge? bridge;
         private bool citizensKnown = true, bodiesKnown = true;
         private PropertyInfo socialInstance = null!, socialCast = null!, cityCharacter = null!, incidentsInstance = null!, ragdollsInstance = null!, ragdollActive = null!, ragdollCharacter = null!;
@@ -45,11 +46,12 @@ namespace PersistentCity.Compatibility
         public bool IsReservedNativePedestrian(object pedestrian, object? character)
             => !Ready || !bodiesKnown || pedestrians.Contains(pedestrian) || (character != null && characters.Contains(character));
 
-        public RloPhysicalReservations(Assembly rlo, IReadOnlyList<CitizenIdentity> sourceIdentities)
+        public RloPhysicalReservations(Assembly? rlo, IReadOnlyList<CitizenIdentity> sourceIdentities)
         {
+            if (rlo == null) { absent = Ready = true; Last = null; return; }
             try
             {
-                if (rlo == null || rlo.GetName().Name != "RealLifeOverhaul") throw new InvalidOperationException("Physical reservations require RealLifeOverhaul.");
+                if (rlo.GetName().Name != "RealLifeOverhaul") throw new InvalidOperationException("Physical reservations require RealLifeOverhaul.");
                 bridge = RloBridge.Find(rlo);
                 if (bridge == null && !RloIdentityAdapter.IsReviewedAssembly(rlo))
                     throw new InvalidOperationException("Physical reservations require reviewed RLO " + RloIdentityAdapter.ReviewedVersions + " or CityApi contract " + RloBridge.SupportedContract + ".");
@@ -61,7 +63,6 @@ namespace PersistentCity.Compatibility
                         && index >= 0 && identity.Id == "c" + index.ToString(CultureInfo.InvariantCulture))
                         sources.Add(Population.CloneIdentity(identity));
                 }
-                if (sources.Count == 0) throw new InvalidOperationException("Missing original Flare c-index identities.");
                 if (bridge != null)
                 {
                     foreach (var source in sources) sourceIds.Add(source.Id);
@@ -92,7 +93,7 @@ namespace PersistentCity.Compatibility
 
         public void Update()
         {
-            if (!Ready) return;
+            if (!Ready || absent) return;
             try { UpdateCore(); }
             finally { Record(); }
         }

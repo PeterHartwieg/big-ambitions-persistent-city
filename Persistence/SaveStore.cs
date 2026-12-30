@@ -15,10 +15,10 @@ namespace PersistentCity.Persistence
     {
         public const string StateKey = SaveCodec.StateKey;
 
-        public static SaveReadResult ReadFrom(IDictionary<string, string> modData, string expectedPopulationKey)
+        public static SaveReadResult ReadFrom(IDictionary<string, string> modData, string? expectedPopulationKey)
         {
             if (modData == null) throw new ArgumentNullException(nameof(modData));
-            if (string.IsNullOrWhiteSpace(expectedPopulationKey)) throw new ArgumentException("A population key is required.", nameof(expectedPopulationKey));
+            if (expectedPopulationKey != null && string.IsNullOrWhiteSpace(expectedPopulationKey)) throw new ArgumentException("A population key is required.", nameof(expectedPopulationKey));
             if (!modData.TryGetValue(StateKey, out var source)) return SaveCodec.Read(null);
             if (source == null) return new SaveReadResult(SaveReadStatus.Invalid, null, "Stored state is null.");
             var result = SaveCodec.Read(source);
@@ -27,7 +27,7 @@ namespace PersistentCity.Persistence
                 try { SaveCodec.RequireExecutableCapabilities(source); }
                 catch (SaveValidationException e) { return new SaveReadResult(SaveReadStatus.Invalid, null, e.Message); }
             }
-            if (result.Status == SaveReadStatus.Loaded && !string.Equals(result.State!.PopulationKey, expectedPopulationKey, StringComparison.Ordinal))
+            if (expectedPopulationKey != null && result.Status == SaveReadStatus.Loaded && !string.Equals(result.State!.PopulationKey, expectedPopulationKey, StringComparison.Ordinal))
                 return new SaveReadResult(SaveReadStatus.Invalid, null, "Stored state belongs to another population.", otherPopulation: result.State);
             return result;
         }

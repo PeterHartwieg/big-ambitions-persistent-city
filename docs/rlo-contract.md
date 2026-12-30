@@ -1,6 +1,6 @@
 # RLO contract
 
-Persistent City requires the independently installed Real Life Overhaul (RLO) mod. All RLO access is in `Compatibility/`. Persistent City never writes RLO data, never initializes RLO and never makes replacement identities when RLO is missing or refused.
+Real Life Overhaul (RLO) is an optional, independently installed mod. With it, a new city starts with RLO's citizens, and Persistent City avoids the people and bodies RLO is using and follows its slowed lanes. Without it, a new city starts with 400 people of Persistent City's own (`Core/FoundingCitizens.cs`), nobody is reserved and road speeds are the game's own. All RLO access is in `Compatibility/`. Persistent City never writes RLO data and never initializes RLO.
 
 ## Two read paths
 
@@ -29,7 +29,7 @@ The identity read checks exactly 400 citizens with unique indices 0 to 399, full
 | `Age`, `Female`, `Persona` | Copied citizen values |
 | `AppearanceSeed` | `FlareAvatarRules.Citizen(CitySeed(File), Index).Seed` |
 
-Identities are detached copies. `PopulationKey` is `rlo:0.40.4:` plus a SHA-256 digest over the city seed and every identity field, sorted by citizen ID. The prefix names the original donor contract, not the installed release; both read paths give the same key. A changed key is refused.
+Identities are detached copies. `PopulationKey` is `rlo:0.40.4:` plus a SHA-256 digest over the city seed and every identity field, sorted by citizen ID. The prefix names the original donor contract, not the installed release; both read paths give the same key. A city of its own people has IDs `p0` to `p399`, a key that starts with `own:v1:` and `own` as its saved RLO version; the save's character and name choose the people. The key names where a city's people came from. A saved city is never compared with the RLO loaded now.
 
 The donor list seeds the city; it does not size it. Housing capacity sets the population. The saved `SourceIdentities` catalogue is authoritative after activation: new residents get `pc:<sequence>` IDs remixed from it, and bodies are dressed by the game's own appearance setter from the saved seed.
 
@@ -37,8 +37,11 @@ The donor list seeds the city; it does not size it. Housing capacity sets the po
 
 `RloReadStatus` is `Ready`, `MissingDependency`, `Incompatible` or `NotReady`, with a `DonorReadReason` for the cause.
 
-- At city creation and activation RLO must be `Ready` and, on load, match the saved key. Missing RLO waits with a status line; incompatible RLO stops the city.
-- During play the periodic check keeps a city running and saving on its saved catalogue while RLO is `Off`, `NotYet` or `Refreshing`. A different catalogue, `Shared`, `Failed` or `Incompatible` stops it. Persistent City refuses Going Public sessions.
+- A new city uses RLO's citizens when RLO is `Ready`. It waits up to 120 seconds while RLO is `NotYet` or `Refreshing` and 5 seconds while it is `Off`, because RLO can report `Off` before it has started. In every other case it starts with its own people at once.
+- A saved city starts, runs and saves on its saved catalogue, whatever RLO answers.
+- RLO adds districts and roads. When it is added to or removed from a saved city, travellers whose roads no longer match arrive at once, and the city goes on with the places it saved: added homes and shops stay unused, and residents of removed districts keep their old addresses.
+- `Shared` (a Going Public session) stops the city, at the start and in the check every 30 seconds.
+- A slowed-lane read that is refused leaves the routes on the game's own road speeds for the rest of the session. A reservation read that is refused, or an RLO without a usable contract, switches the visible bodies off; the background city runs.
 - Call on the main thread after RLO's own startup and retry `NotReady` on a later update.
 
 ## Overlap with RLO 1.0: Persistent City overrules

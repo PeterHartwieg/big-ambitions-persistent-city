@@ -11,8 +11,6 @@ namespace PersistentCity.Runtime
     {
         private readonly CapabilityReport capabilityReport = new CapabilityReport();
         private RloReadResult? lastRloRead;
-        private bool rloTransient;
-        private bool rloDiffers;
 
         private void CapabilityCommand(string action, string detail)
         {
@@ -88,8 +86,8 @@ namespace PersistentCity.Runtime
                 ClockCityActive = NativeCityClock.Active, ClockFactor = NativeCityClock.Factor,
 
                 DrivenRidesCoordinated = NativeCityClock.CoordinatesDrivenRides,
-                RloReason = rloRead == null ? DonorReadReason.NotRead : DonorReason(rloRead), RloMessage = rloRead?.Message ?? "", RloTransient = rloTransient,
-                RloDiffers = rloDiffers, RoadSpeedsFromRlo = planner?.RoadSpeedsFromRlo == true, RoadSpeedWaiting = planner?.RoadSpeedWaiting,
+                RloReason = rloRead == null ? DonorReadReason.NotRead : DonorReason(rloRead), RloMessage = rloRead?.Message ?? "",
+                RoadSpeedsFromRlo = planner?.RoadSpeedsFromRlo == true, RoadSpeedWaiting = planner?.RoadSpeedWaiting,
                 RoadSpeedsVerified = planner?.RoadSpeedsVerified == true, RoadSpeedRefusal = planner?.RoadSpeedRefusal,
                 ResearchDialogInstalled = ResearchAgencyDialog.Installed, ResearchDialogStatus = ResearchAgencyDialog.Status,
                 ResearchBillingInstalled = ResearchBilling.Installed, ResearchBillingStatus = ResearchBilling.Status,

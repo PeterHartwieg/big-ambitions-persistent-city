@@ -8,7 +8,6 @@ namespace PersistentCity.Runtime
         {
             failed = true;
             status = message;
-            keyRetry.Reset();
             log?.Warn("Persistent City stopped: " + message);
             Detach();
         }
@@ -21,7 +20,8 @@ namespace PersistentCity.Runtime
             if (initialization != null)
                 _ = initialization.ContinueWith(task => { _ = task.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
             initialization = null; initializingSave = null; initializingPayload = null; initializingHadPayload = false;
-            startupHold.Reset(); keyRetry.Reset();
+            startupHold.Reset();
+            loggedRoadChangeArrivals = 0;
             simulation = null; saveSession = null; stopEnvironment = null; retimeDriver.Cancel(); retimeAllocation.Reset(); retimeFrames.Reset(); retimedRoutes = null; routeRebuild = null; retimeReport = null;
             routes = null; clockRetimingRoutes = false; saveIdentity = null; RoadRoutes.ForgetSnapshot(); RloOverrules.ForgetCity();
             accountingText = ""; nextAccountingText = 0;

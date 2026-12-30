@@ -78,7 +78,7 @@ namespace PersistentCity.Runtime
                         },
                         observeStepsMs = new
                         {
-                            accounting = cost.StepMilliseconds(SaveCostStep.Accounting), rlo = cost.StepMilliseconds(SaveCostStep.Rlo),
+                            accounting = cost.StepMilliseconds(SaveCostStep.Accounting),
                             physical = cost.StepMilliseconds(SaveCostStep.Physical), foodMarket = cost.StepMilliseconds(SaveCostStep.FoodMarket),
                             epochCheck = cost.StepMilliseconds(SaveCostStep.EpochCheck), vendors = cost.StepMilliseconds(SaveCostStep.Vendors),
                             handOffCheck = cost.StepMilliseconds(SaveCostStep.HandOffCheck)

@@ -127,7 +127,7 @@ namespace PersistentCity.Runtime
     {
         internal static readonly HashSet<string> Reserved = new();
         internal static AmbientPedestrians? Last;
-        internal AmbientPedestrians(Assembly _, object __) { Last = this; }
+        internal AmbientPedestrians(Assembly? _, object __) { Last = this; }
         internal bool Active { get; private set; }
         internal bool Ready => true;
         internal string LastError => "";

@@ -65,7 +65,7 @@ namespace PersistentCity.Core
             {
                 ForgetPreparedNetwork();
                 preparedNetwork = network; preparedMinute = State.Minute; preparedHolds = State.PlayerHoldSequence;
-                networkMinutes.Clear();
+                networkMinutes.Clear(); stranded.Clear();
             }
             if (preparedStage == 3) return true;
             NetworkPreparationUpdates++;
@@ -114,7 +114,7 @@ namespace PersistentCity.Core
             }
             if (!needsRoad) return;
             if (!network.TryMapRemainingSpans(citizen.Journey, MappingProgress(citizen, progress), mappingSpans))
-                throw new InvalidOperationException("Committed road geometry no longer matches the native network; preserve the saved journey.");
+            { stranded.Add(citizen); return; }
             networkMinutes[citizen] = SpanMinute(citizen, progress);
         }
 
@@ -195,14 +195,18 @@ namespace PersistentCity.Core
             if (!prepared)
             {
                 ForgetPreparedNetwork();
-                networkMinutes.Clear();
+                networkMinutes.Clear(); stranded.Clear();
                 foreach (var citizen in State.Citizens) MapForNetwork(network, citizen);
             }
             var preparedKernel = adoption.Kernel;
             preparedNetwork = null; preparedStage = preparedIndex = 0; preparedMinute = double.NaN; liveVehicles.Clear();
             if (throughTraffic != null && traffic != null) DropThroughCars(throughTraffic);
             if (traffic != null && State.TrafficTopologyId != network.TopologyId && traffic.VehicleCount != 0)
-                throw new InvalidOperationException("The road topology changed during committed traffic; preserve the saved state.");
+            {
+                stranded.AddRange(trafficCitizens.Values);
+                trafficCitizens.Clear();
+                traffic = null;
+            }
             if (!prepared && traffic != null && traffic.VehicleCount != 0)
             {
                 traffic.CopyVehiclesInOrder(liveVehicles);
@@ -227,7 +231,20 @@ namespace PersistentCity.Core
             planner.SetTrafficForecast(linkForecast ??= hook.Link);
             if (routes is ITrafficEntryRoutePlanner entryPlanner)
                 entryPlanner.SetTrafficEntryForecast(entryForecast ??= hook.Entry);
+            foreach (var citizen in stranded) ArriveNow(citizen);
+            stranded.Clear();
             RequeueForNetwork();
+        }
+
+        private readonly List<CitizenState> stranded = new List<CitizenState>();
+        public int JourneysEndedByRoadChanges { get; private set; }
+
+        private void ArriveNow(CitizenState citizen)
+        {
+            citizen.DepartureMinute = State.Minute - citizen.Journey!.Minutes;
+            citizen.NextEventMinute = State.Minute;
+            networkMinutes[citizen] = State.Minute;
+            JourneysEndedByRoadChanges++;
         }
 
         private void RequeueForNetwork()

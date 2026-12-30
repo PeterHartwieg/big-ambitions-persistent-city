@@ -106,7 +106,7 @@ namespace PersistentCity.Runtime
         private bool journeyIndexFallback;
         private long journeyIndexChecks, journeyIndexMismatches;
 
-        public PhysicalPopulation(Transform parent, CitySimulator simulation, MultimodalRoutes routes, Assembly dependency,
+        public PhysicalPopulation(Transform parent, CitySimulator simulation, MultimodalRoutes routes, Assembly? dependency,
             IModLogger log, int pedestrianLimit, int vehicleLimit, double radius, DwellSpots spots, int faultAcquirePercent = 0)
         {
             this.spots = spots;

@@ -1,24 +1,19 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
 using System.Linq;
 using PersistentCity.Compatibility;
 using PersistentCity.Core;
 using PersistentCity.Persistence;
 using Xunit;
-using Xunit.Abstractions;
 using Fake = RealLifeOverhaul.Flare;
-using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace PersistentCity.Tests
 {
     [Collection(RloCompatibilityTests.SharedFlareState)]
     public sealed class RloContinuityTests
     {
-        private readonly ITestOutputHelper output;
         private readonly RloIdentityAdapter adapter = new RloIdentityAdapter();
-        public RloContinuityTests(ITestOutputHelper output) { this.output = output; CityApiHooks.Reset(); RealLifeOverhaul.GoingPublic.InSession = false; }
+        public RloContinuityTests() { CityApiHooks.Reset(); RealLifeOverhaul.GoingPublic.InSession = false; }
 
         private static Fake.FlareDirector Flare(int seed = 1000) => new Fake.FlareDirector
         {
@@ -44,16 +39,16 @@ namespace PersistentCity.Tests
             return Population.CreateFromHousing(ready.Identities, homes, ready.PopulationKey, ready.SourceVersion, ready.CitySeed, 600);
         }
 
-        private static string? SaveAfter(RloReadResult read, CityState state) => DonorReads.Continues(read.Continuity(state)) ? SaveCodec.Write(state) : null;
+        private static string? SaveAfter(RloReadResult read, CityState state) => DonorReads.Continues(read.Reason) ? SaveCodec.Write(state) : null;
 
         [Theory]
-        [InlineData(0, DonorReadReason.Ready, DonorContinuity.Match)]
-        [InlineData(1, DonorReadReason.Off, DonorContinuity.Transient)]
-        [InlineData(2, DonorReadReason.NotYet, DonorContinuity.Transient)]
-        [InlineData(3, DonorReadReason.Refreshing, DonorContinuity.Transient)]
-        [InlineData(4, DonorReadReason.Shared, DonorContinuity.Unsupported)]
-        [InlineData(5, DonorReadReason.Failed, DonorContinuity.Unsupported)]
-        public void EveryBridgeStatusMapsToItsReasonClass(int status, DonorReadReason reason, DonorContinuity continuity)
+        [InlineData(0, DonorReadReason.Ready)]
+        [InlineData(1, DonorReadReason.Off)]
+        [InlineData(2, DonorReadReason.NotYet)]
+        [InlineData(3, DonorReadReason.Refreshing)]
+        [InlineData(4, DonorReadReason.Shared)]
+        [InlineData(5, DonorReadReason.Failed)]
+        public void EveryBridgeStatusMapsToItsReasonClass(int status, DonorReadReason reason)
         {
             Serve(Flare());
             var rlo = StandIn.Build("0.99.0");
@@ -61,11 +56,11 @@ namespace PersistentCity.Tests
             CityApiHooks.CitizensStatus = status;
             var read = adapter.Read(rlo);
             Assert.Equal(reason, read.Reason);
-            Assert.Equal(continuity, read.Continuity(state));
             Assert.Equal(status == 0 ? RloReadStatus.Ready : status == 5 ? RloReadStatus.Incompatible : RloReadStatus.NotReady, read.Status);
             if (status == 5) Assert.Equal("ContractException: RLO's CityApi reported a fault.", read.Message);
-            if (continuity == DonorContinuity.Transient) { Assert.False(read.MatchesPopulation(state)); Assert.True(DonorReads.Continues(continuity)); }
-            else Assert.Equal(continuity == DonorContinuity.Match, DonorReads.Continues(continuity));
+            Assert.Equal(status == 0, read.MatchesPopulation(state));
+            Assert.Equal(status != 4, DonorReads.Continues(reason));
+            Assert.Equal(status is 2 or 3, DonorReads.Starting(reason));
         }
 
         [Fact]
@@ -73,62 +68,62 @@ namespace PersistentCity.Tests
         {
             Serve(Flare());
             var rlo = StandIn.Build("0.99.0");
-            var state = Create(adapter.Read(rlo));
             CityApiHooks.Throw = true;
             var thrown = adapter.Read(rlo);
-            Assert.Equal((RloReadStatus.Incompatible, DonorReadReason.Incompatible, DonorContinuity.Unsupported), (thrown.Status, thrown.Reason, thrown.Continuity(state)));
+            Assert.Equal((RloReadStatus.Incompatible, DonorReadReason.Incompatible), (thrown.Status, thrown.Reason));
             CityApiHooks.Throw = false; CityApiHooks.Seed = 0;
             Assert.Equal(DonorReadReason.NotYet, adapter.Read(rlo).Reason);
             Serve(Flare()); CityApiHooks.Citizens.Clear();
             Assert.Equal(DonorReadReason.NotYet, adapter.Read(rlo).Reason);
             Assert.Equal(DonorReadReason.Missing, adapter.Read(null).Reason);
-            Assert.Equal(DonorContinuity.Unsupported, adapter.Read(null).Continuity(state));
-            foreach (DonorReadReason reason in Enum.GetValues(typeof(DonorReadReason)))
-                Assert.Equal(reason == DonorReadReason.Refreshing, DonorReads.AttachesWhile(reason));
-            Assert.Equal(DonorContinuity.Unsupported, DonorReads.Continuity(DonorReadReason.NotReady));
+            Assert.True(DonorReads.Continues(DonorReadReason.Missing));
         }
 
         [Fact]
-        public void ReadyButDifferentStopsWithThePayloadKept()
+        public void ASavedCityKeepsItsPeopleWhateverRloAnswers()
         {
             Serve(Flare());
             var rlo = StandIn.Build("0.99.0");
             var state = Create(adapter.Read(rlo));
             var data = new Dictionary<string, string> { [SaveStore.StateKey] = SaveCodec.Write(state) };
             string kept = data[SaveStore.StateKey];
-            CityApiHooks.Citizens[7] = CityApiHooks.Citizens[7] with { AppearanceSeed = 12345 };
-            var different = adapter.Read(rlo);
-            Assert.Equal(RloReadStatus.Ready, different.Status);
-            Assert.Equal(DonorContinuity.Different, different.Continuity(state));
-            Assert.Null(SaveAfter(different, state));
-            Assert.False(different.MatchesPopulation(SaveCodec.Read(kept).State!));
-        }
+            var own = FoundingCitizens.For("a city");
 
-        [Fact]
-        public void ATransientWindowContinuesSavesTheReadyBytesAndChangesNoIdentity()
-        {
-            var flare = Flare(); Serve(flare);
-            var rlo = StandIn.Build("0.99.0");
-            var ready = adapter.Read(rlo);
-            var state = Create(ready);
-            string readySave = SaveAfter(ready, state)!;
-
-            foreach (int status in new[] { 1, 2, 3, 2, 1 })
+            var opened = new List<SaveSession> { SaveSession.OpenStored(data, own.PopulationKey) };
+            foreach (int status in new[] { 1, 2, 3, 5 })
             {
                 CityApiHooks.CitizensStatus = status;
                 var read = adapter.Read(rlo);
-                Assert.Equal(DonorContinuity.Transient, read.Continuity(state));
-                Assert.Equal(readySave, SaveAfter(read, state));
+                Assert.Equal(kept, SaveAfter(read, state));
+                opened.Add(SaveSession.OpenStored(data, own.PopulationKey));
             }
-            CityApiHooks.CitizensStatus = 0;
-            var back = adapter.Read(rlo);
-            Assert.Equal(DonorContinuity.Match, back.Continuity(state));
+            Serve(Flare(seed: 2000)); CityApiHooks.CitizensStatus = 0;
+            var different = adapter.Read(rlo);
+            Assert.False(different.MatchesPopulation(state));
+            Assert.Equal(kept, SaveAfter(different, state));
+            opened.Add(SaveSession.OpenStored(data, different.PopulationKey));
+            foreach (var session in opened)
+            {
+                Assert.Equal(SaveReadStatus.Loaded, session.InitialReadResult.Status);
+                Assert.Equal(kept, SaveCodec.Write(session.InitialReadResult.State!));
+            }
+            Assert.NotEqual(SaveReadStatus.Loaded, SaveSession.Open(data, own.PopulationKey).InitialReadResult.Status);
+        }
 
-            var loaded = SaveCodec.Read(readySave);
-            Assert.Equal(SaveReadStatus.Loaded, loaded.Status);
-            Assert.True(back.MatchesPopulation(loaded.State!));
-            Serve(Flare(seed: 2000));
-            Assert.False(adapter.Read(rlo).MatchesPopulation(loaded.State!));
+        [Fact]
+        public void WithoutRloNobodyIsReservedAndACityOfItsOwnPeopleIgnoresRlosIndexes()
+        {
+            var own = FoundingCitizens.For("a city");
+            var guard = new RloPhysicalReservations(null, own.Identities);
+            guard.Update();
+            Assert.True(guard.Ready); Assert.Empty(guard.ReservedCitizenIds);
+            Assert.False(guard.IsReserved("p3")); Assert.False(guard.IsReservedNativePedestrian(new object(), new object()));
+            Assert.Null(RloPhysicalReservations.Last);
+
+            Serve(Flare());
+            guard = new RloPhysicalReservations(StandIn.Build("0.99.0"), own.Identities);
+            Assert.True(guard.Ready, guard.LastError);
+            Assert.All(own.Identities, person => Assert.False(guard.IsReserved(person.Id)));
         }
 
         [Fact]
@@ -184,32 +179,31 @@ namespace PersistentCity.Tests
             var assembly = typeof(Fake.FlareDirector).Assembly;
             var ready = adapter.ReadContract(assembly, "0.45.0", flare, true);
             Assert.Equal(RloReadStatus.Ready, ready.Status);
-            var state = Create(ready);
 
             RealLifeOverhaul.GoingPublic.InSession = true;
             var shared = adapter.ReadContract(assembly, "0.45.0", flare, true);
-            Assert.Equal((DonorReadReason.Shared, DonorContinuity.Unsupported), (shared.Reason, shared.Continuity(state)));
+            Assert.Equal(DonorReadReason.Shared, shared.Reason);
             RealLifeOverhaul.GoingPublic.InSession = false;
 
             flare.Running = false;
             var off = adapter.ReadContract(assembly, "0.45.0", flare, true);
-            Assert.Equal((DonorReadReason.Off, DonorContinuity.Transient), (off.Reason, off.Continuity(state)));
+            Assert.Equal(DonorReadReason.Off, off.Reason);
             flare.Running = true;
 
             Assert.Equal(DonorReadReason.NotYet, adapter.ReadContract(assembly, "0.45.0", new Fake.FlareDirector { Running = true }, true).Reason);
             Assert.Equal(DonorReadReason.NotYet, adapter.ReadContract(assembly, "0.45.0", null, true).Reason);
-            Assert.Equal(DonorContinuity.Match, adapter.ReadContract(assembly, "0.45.0", flare, true).Continuity(state));
+            Assert.Equal(DonorReadReason.Ready, adapter.ReadContract(assembly, "0.45.0", flare, true).Reason);
         }
 
         [Fact]
         public void TheReportNamesTheTransientWindowAndTheRunningCity()
         {
             var inputs = CapabilityReportTests.Healthy();
-            inputs.RloReason = DonorReadReason.Off; inputs.RloMessage = "RLO's Flare is switched off or not running."; inputs.RloTransient = true;
+            inputs.RloReason = DonorReadReason.Off; inputs.RloMessage = "RLO's Flare is switched off or not running.";
             var registry = CapabilitySnapshot.Build(inputs);
             string text = new CapabilityReport().Status(registry, "0.9.1", CapabilitySnapshot.Context(inputs));
             Assert.StartsWith("Persistent City capabilities (game 0.9.1): city running\n", text);
-            Assert.Contains("rlo.donor required off: transient (Off): RLO's Flare is switched off or not running. The city continues and saves on its saved donor catalogue. | scope: whole city", text);
+            Assert.Contains("rlo.donor optional off: RLO's Flare is switched off or not running. The city keeps the people it has. | scope: whole city", text);
             Assert.Equal(CapabilityState.Active, registry.State(CapabilityId.RloReservations));
             Assert.Equal(CapabilityState.Active, registry.State(CapabilityId.RloRoadSpeeds));
 
@@ -228,43 +222,13 @@ namespace PersistentCity.Tests
             inputs.RloReason = DonorReadReason.Refreshing; inputs.RoadSpeedWaiting = null;
 
             inputs.CityActive = false;
-            Assert.Equal("start waiting (rlo.donor transient)", CapabilitySnapshot.Context(inputs));
-            Assert.Contains("Persistent City waits for RLO before it starts.", CapabilitySnapshot.Build(inputs).Reason(CapabilityId.RloDonor));
+            Assert.Equal("start waiting for RLO", CapabilitySnapshot.Context(inputs));
+            Assert.Contains("A new city waits for RLO's people.", CapabilitySnapshot.Build(inputs).Reason(CapabilityId.RloDonor));
             inputs.RloReason = DonorReadReason.Shared;
             Assert.Null(CapabilitySnapshot.Context(inputs));
-            Assert.Equal(CapabilityStartStatus.Refused, CapabilitySnapshot.Build(inputs).Start().Status);
             inputs.RloReason = DonorReadReason.Missing;
+            Assert.Equal(CapabilityStartStatus.Ready, CapabilitySnapshot.Build(inputs).Start().Status);
             Assert.Equal(CapabilityState.Absent, CapabilitySnapshot.Build(inputs).State(CapabilityId.RloRoadSpeeds));
-        }
-
-        [Fact]
-        public void ClassificationCostPerRead()
-        {
-            Serve(Flare());
-            var rlo = StandIn.Build("0.99.0");
-            var ready = adapter.Read(rlo);
-            var state = Create(ready);
-            CityApiHooks.CitizensStatus = 1;
-            var transient = adapter.Read(rlo);
-            const int Samples = 2_000;
-            double tick = 1000.0 / Stopwatch.Frequency;
-            string Measure(string arm, RloReadResult read)
-            {
-                var times = new double[Samples];
-                for (int i = -200; i < Samples; i++)
-                {
-                    long t0 = Stopwatch.GetTimestamp();
-                    _ = read.Continuity(state);
-                    if (i >= 0) times[i] = (Stopwatch.GetTimestamp() - t0) * tick;
-                }
-                Array.Sort(times);
-                return string.Format(CultureInfo.InvariantCulture, "F8d classification {0}: p50={1:0.0000} ms p95={2:0.0000} ms max={3:0.0000} ms", arm,
-                    times[Samples / 2], times[Samples * 95 / 100], times[^1]);
-            }
-            var lines = new[] { Measure("Ready (400-identity match, as before)", ready), Measure("transient (no comparison)", transient) };
-            foreach (var line in lines) output.WriteLine(line);
-            string? path = PerfGate.Variable("PC_F8_MEASURE");
-            if (!string.IsNullOrEmpty(path)) File.AppendAllLines(path, lines);
         }
     }
 }

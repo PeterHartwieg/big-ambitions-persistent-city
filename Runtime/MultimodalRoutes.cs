@@ -71,16 +71,21 @@ namespace PersistentCity.Runtime
             this.clockRate = clockRate; subwayMetresPerMinute = TravelTiming.SubwayMetresPerMinute(clockRate);
             walkingSpeed = walkingMetresPerMinute;
             if (dependency == null) roadSpeeds = new NativeRoadSpeeds();
-            else
-            {
-                var reviewed = new RloRoadSpeedOverrides(dependency);
-                roadSpeeds = new NativeRoadSpeeds(NativeRoadSpeeds.Reusing<RloRoadSpeedOverride>(reviewed.CaptureInto, RloRoadSpeedOverrides.NewBuffer,
-                    pair => (pair.OriginalKilometresPerHour, pair.EffectiveKilometresPerHour)),
-                    error => error is RloRoadSpeedsNotReadyException ? error.Message : null);
-            }
+            else roadSpeeds = RloSpeeds(dependency);
             walking = new WalkingRoutes(walkingMetresPerMinute, (from, to) => access != null && access.ClearSegment(from, to));
             foreach (var place in places) this.places[place.Id] = place;
         }
+
+        private static NativeRoadSpeeds RloSpeeds(Assembly dependency)
+        {
+            RloRoadSpeedOverrides reviewed;
+            try { reviewed = new RloRoadSpeedOverrides(dependency); }
+            catch (InvalidOperationException error) { return NativeRoadSpeeds.WithoutRlo(error.Message); }
+            return new NativeRoadSpeeds(NativeRoadSpeeds.Reusing<RloRoadSpeedOverride>(reviewed.CaptureInto, RloRoadSpeedOverrides.NewBuffer,
+                    pair => (pair.OriginalKilometresPerHour, pair.EffectiveKilometresPerHour)),
+                    error => error is RloRoadSpeedsNotReadyException ? error.Message : null);
+        }
+
         internal void RetainedCaches(Action<string, object, int> add)
         {
             add("walking.cache", walking.RetainedPaths, WalkingRoutes.RetainedPathLimit);

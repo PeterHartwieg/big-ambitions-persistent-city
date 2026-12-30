@@ -9,21 +9,25 @@ namespace PersistentCity.Persistence
         private IDictionary<string, string>? validatedDictionary;
         private string? validatedPayload;
         private bool validatedHasPayload;
-        private readonly string populationKey;
+        private string? populationKey;
 
-        private SaveSession(IDictionary<string, string> modData, string expectedPopulationKey)
+        private SaveSession(IDictionary<string, string> modData, string expectedPopulationKey, bool adopt)
         {
             if (modData == null) throw new ArgumentNullException(nameof(modData));
             if (string.IsNullOrWhiteSpace(expectedPopulationKey)) throw new ArgumentException("A population key is required.", nameof(expectedPopulationKey));
-            populationKey = expectedPopulationKey;
+            populationKey = adopt ? null : expectedPopulationKey;
             InitialReadResult = ValidateSource(modData);
+            populationKey ??= InitialReadResult.State?.PopulationKey ?? expectedPopulationKey;
         }
 
         public SaveReadResult InitialReadResult { get; }
         public int StoredPayloadValidationCount { get; private set; }
 
         public static SaveSession Open(IDictionary<string, string> modData, string expectedPopulationKey)
-            => new SaveSession(modData, expectedPopulationKey);
+            => new SaveSession(modData, expectedPopulationKey, false);
+
+        public static SaveSession OpenStored(IDictionary<string, string> modData, string newPopulationKey)
+            => new SaveSession(modData, newPopulationKey, true);
 
         private SaveReadResult ValidateSource(IDictionary<string, string> modData)
         {
