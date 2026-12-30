@@ -51,20 +51,47 @@ public sealed class WalkerTraceTests
         Assert.Contains("new_paths=1 [NextCorner=1]", line); Assert.Contains("stops_after_someone_elses=1", line); Assert.Contains("jumps=1", line);
     }
 
-    [Fact]
-    public void AWalkerKeepsAnEvenPaceWhileTheCityTakesMostOfASecondOverANewMinute()
+    private static Route Walk(TravelMode second) => new Route { Legs = new()
     {
-        const double frame = 1.0 / 60, pace = 2;
-        double clock = 0, logical = 0, body = 0, slowest = pace, fastest = 0;
-        for (int i = 0; i < 3600; i++)
+        new RouteLeg { From = new Position(0, 0, 0), To = new Position(12, 0, 0), Minutes = 2, Mode = TravelMode.Walk },
+        new RouteLeg { From = new Position(12, 0, 0), To = new Position(18, 0, 0), Minutes = 1, Mode = TravelMode.Walk },
+        new RouteLeg { From = new Position(18, 0, 0), To = new Position(30, 0, 0), Minutes = 2, Mode = second }
+    } };
+
+    [Theory]
+    [InlineData(TravelMode.Walk, 1.8, .5, 2.3)]
+    [InlineData(TravelMode.Walk, 4.8, .5, 5)]
+    [InlineData(TravelMode.Walk, 1.8, 0, 1.8)]
+    [InlineData(TravelMode.Walk, 1.8, double.NaN, 1.8)]
+    [InlineData(TravelMode.Subway, 1.8, .5, 2.3)]
+    [InlineData(TravelMode.Subway, 2.8, .5, 3 - WalkerFollow.TransferMarginMinutes)]
+    [InlineData(TravelMode.Subway, 3.5, .5, 3.5)]
+    public void PeopleWalkOnPastTheirPlanButNotIntoARide(TravelMode second, double plan, double lead, double expected)
+    {
+        var route = Walk(second);
+        double at = WalkerFollow.WalkOn(route, WalkerFollow.Sample(route, plan), lead);
+        Assert.Equal(expected, at, 9);
+        if (plan < 3) Assert.Equal(TravelMode.Walk, WalkerFollow.Sample(route, at).Mode);
+    }
+
+    [Fact]
+    public void SomeoneJustOutOfADoorDoesNotStopWhileTheCityTakesMostOfASecondOverANewMinute()
+    {
+        const double frame = 1.0 / 60, pace = 2, minutes = 1.0 / 180;
+        var route = new Route { Legs = new() { new RouteLeg { From = new Position(0, 0, 0), To = new Position(600, 0, 0), Minutes = 100, Mode = TravelMode.Walk } } };
+        double clock = 0, plan = 0, body = 0, x = 0, slowest = pace;
+        for (int i = 0; i < 1800; i++)
         {
-            clock += pace * frame;
-            if (i % 180 >= 50) logical = clock;
-            double lag = logical - body, speed = WalkerFollow.CommandSpeed(pace * WalkerFollow.PaceFactor(lag + clock - logical), lag, frame);
-            body += speed * frame;
-            Assert.True(body <= logical + 1e-9);
-            if (i > 360) { slowest = System.Math.Min(slowest, speed); fastest = System.Math.Max(fastest, speed); }
+            clock += minutes;
+            if ((i + 150) % 180 >= 50) plan = clock;
+            double goal = WalkerFollow.WalkOn(route, WalkerFollow.Sample(route, plan), clock - plan);
+            body = WalkerFollow.Advance(route, body, goal, new Position(x, 0, 0));
+            double lag = WalkerFollow.RouteMetres(route, body, goal), speed = WalkerFollow.CommandSpeed(pace * WalkerFollow.PaceFactor(lag), lag, frame);
+            double before = speed; x += speed * frame;
+            Assert.True(x <= clock * 6 + 1e-6);
+            if (i > 20) slowest = System.Math.Min(slowest, before);
+            if (i > 120) Assert.InRange(before, 1.5, pace);
         }
-        Assert.InRange(slowest, 1.7, pace); Assert.InRange(fastest, 1.7, pace); Assert.InRange(clock - body, 1, WalkerFollow.CatchUpMetres);
+        Assert.True(slowest > WalkerTrace.StoppedMetresPerSecond);
     }
 }

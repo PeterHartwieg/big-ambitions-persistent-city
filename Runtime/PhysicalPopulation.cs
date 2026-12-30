@@ -97,7 +97,7 @@ namespace PersistentCity.Runtime
         private Func<string, Position, bool>? touching;
         private readonly int faultAcquirePercent;
         private readonly System.Random faultDice = new System.Random(0x2F2C);
-        private double trailingMetres;
+        private double trailingMinutes;
         private float followClock, followDelta, traceSeconds, lastScaledSeconds;
         private double followMinute = double.NaN;
         private readonly Dictionary<string, (CitizenState Citizen, Route? Journey, string? ArrivedAt)> fadedUntilHidden

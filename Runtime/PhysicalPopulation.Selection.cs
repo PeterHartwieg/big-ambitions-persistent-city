@@ -132,7 +132,7 @@ namespace PersistentCity.Runtime
             followDelta = simulation.View.Minute > followMinute ? Time.unscaledDeltaTime : 0;
             followClock += followDelta;
             followMinute = simulation.View.Minute;
-            trailingMetres = NativeTravelPace.TrailingMetres;
+            trailingMinutes = NativeTravelPace.TrailingMinutes;
             pedestrians.Minute = followMinute;
             PhysicalAllocation.Detail(GcAllocationSegment.PhysicalUnattributedEntry);
             PhysicalAllocation.Charge(GcAllocationSegment.PhysicalUnattributed);

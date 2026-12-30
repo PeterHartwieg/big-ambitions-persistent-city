@@ -230,6 +230,17 @@ namespace PersistentCity.Core
             return metres;
         }
 
+        public const double TransferMarginMinutes = 1e-6;
+        public static double WalkOn(Route route, PhysicalJourneySample plan, double leadMinutes)
+        {
+            if (route == null) throw new ArgumentNullException(nameof(route));
+            if (plan.Mode != TravelMode.Walk || !(leadMinutes > 0) || !Position.Finite(leadMinutes)) return plan.ElapsedMinutes;
+            double end = plan.ElapsedMinutes + plan.RemainingLegMinutes; int next = plan.LegIndex + 1;
+            while (next < route.Legs.Count && route.Legs[next].Mode == TravelMode.Walk) end += route.Legs[next++].Minutes;
+            double limit = next < route.Legs.Count ? end - TransferMarginMinutes : route.Minutes;
+            return Math.Max(plan.ElapsedMinutes, Math.Min(limit, plan.ElapsedMinutes + leadMinutes));
+        }
+
         public static double Advance(Route route, double bodyMinutes, double logicalMinutes, Position actual)
         {
             if (route == null) throw new ArgumentNullException(nameof(route));
