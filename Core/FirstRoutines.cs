@@ -7,7 +7,7 @@ namespace PersistentCity.Core
     {
         public const int DefaultSpreadMinutes = 60;
         public const int MaximumSpreadMinutes = 120;
-        public const double CautiousDetour = 1.5, CautiousMarginMinutes = 60;
+        public const double CautiousDetour = 1.5, CautiousMarginMinutes = 60, ShortSpreadMinutes = 30;
         public const double MaximumActivityShare = .25;
 
         internal static bool Untouched(CitizenState person, double minute) => person.JoinedMinute == minute && person.NextEventMinute == minute
@@ -35,8 +35,8 @@ namespace PersistentCity.Core
             var work = places[next.Value.PlaceId];
             double available = next.Value.StartsAt - minute, left = next.Value.EndsAt - minute;
             if (available >= FastestMinutes(person.Preferences, places[person.HomeId].Position, work.Position, walking, clockRate, portals))
-                return Math.Min(limit, Math.Max(DailyRoutine.CommutePreparationAt(person, seed, next.Value, 0) - minute,
-                    BeforeShiftStarts(person, slot.Activity, available, walking, Position.Distance(places[person.HomeId].Position, work.Position), clockRate)));
+                return Math.Min(limit, Math.Max(Math.Min(ShortSpreadMinutes, available * MaximumActivityShare), Math.Max(DailyRoutine.CommutePreparationAt(person, seed, next.Value, 0) - minute,
+                    BeforeShiftStarts(person, slot.Activity, available, walking, Position.Distance(places[person.HomeId].Position, work.Position), clockRate))));
             return Math.Min(slot.Activity == Activity.Home ? Math.Min(spread, left * MaximumActivityShare) : limit,
                 BeforeShiftEnds(person, work, left, walking, clockRate, places));
         }
