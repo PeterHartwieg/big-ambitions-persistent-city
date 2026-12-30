@@ -21,7 +21,7 @@ namespace PersistentCity.Runtime
     internal static class NativeShopFloor
     {
         internal const int MostVisible = 40;
-        private const double SpawnMinutes = 10, LongestVisitMinutes = 90, SeatedAfterMinutes = 30;
+        private const double SpawnMinutes = 10, LongestVisitMinutes = 90, SeatedAfterMinutes = 30, BookedAfterMinutes = 2;
         private const float SpeakGapSeconds = 2.5f, SpeechSeconds = 4.5f;
         private const string PatchId = "persistentcity.shop-floor";
         private static readonly Harmony patches = new Harmony(PatchId);
@@ -316,6 +316,9 @@ namespace PersistentCity.Runtime
             if (order.completed)
             {
                 if (body.CompletedAt < 0) body.CompletedAt = now;
+                bool booked = reg.unprocessedCompletedOrders.Exists(o => ReferenceEquals(o, order));
+                if (!gone && !booked && now - body.CompletedAt < BookedAfterMinutes) return;
+                if (!booked && Took(body).Count > 0) reg.unprocessedCompletedOrders.Add(order);
                 if (!gone && body.Family == PurchaseFamily.CinemaTheater && customer!.tpc.isSittingOn == null && now - body.CompletedAt < SeatedAfterMinutes) return;
                 Settle(body, reg, now);
                 return;
@@ -374,6 +377,7 @@ namespace PersistentCity.Runtime
             body.Entry.completed = true; body.Done = true;
             if (body.Crowd) { reg.unprocessedCompletedOrders.RemoveAll(o => ReferenceEquals(o, order)); return; }
             bool booked = reg.unprocessedCompletedOrders.Exists(o => ReferenceEquals(o, order));
+            if (!booked && order.completed && Took(body).Count > 0) { reg.unprocessedCompletedOrders.Add(order); booked = true; }
             if (booked) body.Took = Took(body);
             if (body.Took.Count > 0) { Paid++; return; }
             body.Lost = true; SoldAtOnce++;
