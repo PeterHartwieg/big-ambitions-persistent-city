@@ -42,6 +42,12 @@ namespace PersistentCity.Runtime
             Model = model; Root = root;
             root.GetComponentsInChildren(true, Renderers);
             Features = root.GetComponentsInChildren<CarFeatures>(true);
+            Colliders = root.GetComponentsInChildren<Collider>(true);
+        }
+        internal readonly Collider[] Colliders;
+        internal void SetLayer(int layer)
+        {
+            foreach (var collider in Colliders) if (collider != null) collider.gameObject.layer = layer;
         }
         internal readonly OwnCarModel Model;
         internal readonly GameObject Root;
@@ -201,10 +207,11 @@ namespace PersistentCity.Runtime
 
     internal sealed class ParkedCarBody
     {
-        internal ParkedCarBody(string carId, OwnCarInstance instance, Position at) { CarId = carId; Instance = instance; At = at; }
+        internal ParkedCarBody(string carId, OwnCarInstance instance, Position at, int spot) { CarId = carId; Instance = instance; At = at; Spot = spot; }
         internal readonly string CarId;
         internal readonly OwnCarInstance Instance;
         internal readonly Position At;
+        internal readonly int Spot;
         internal double FadeIn, FadeOut = double.NaN;
     }
 
@@ -276,6 +283,7 @@ namespace PersistentCity.Runtime
             UnityEngine.Object.DontDestroyOnLoad(holder);
             OwnHolder = holder.transform;
             HoldNativeAmbient(pool);
+            ParkingSpots.Guard(this);
             PrimeLoads(pool);
             if (onAdded == null) { onAdded = OnNativeVehicleAdded; DensityEvents.onVehicleAdded += onAdded; }
             RloOverrules.TrafficHeld = heldGroups.Count != 0 || nativeDensity.HasValue;
@@ -354,6 +362,7 @@ namespace PersistentCity.Runtime
         public void Disable()
         {
             active = false;
+            ParkingSpots.Unguard();
             Exception? failure = null;
             foreach (var body in bodies.Values.ToArray())
                 try { Release(body); } catch (Exception error) { failure = failure ?? error; }
@@ -426,6 +435,7 @@ namespace PersistentCity.Runtime
                 double along = Math.Max(0, Math.Min(1, fraction)) * Math.Sqrt(segment.sqrMagnitude);
                 body = new PhysicalVehicleBody(citizen.Car.Id, citizen.Identity.Id, ++generation, instance, sample.TopologyId, path,
                     Point(spawn.position), Point(first.position), along, rotation);
+                instance.SetLayer(drivingLayer);
                 instance.Place(body.Position, rotation);
                 ModUnityWork.Activate(instance.Root);
                 bodies.Add(body.Id, body);
@@ -498,6 +508,8 @@ namespace PersistentCity.Runtime
         {
             if (instance == null || !instance.Live) return;
             instance.SetFade(1);
+            if (TrafficManager.IsInitialized && TrafficManager.HasInstance)
+                foreach (var collider in instance.Colliders) if (collider != null) Manager.TriggerColliderRemovedEvent(collider);
             instance.Root.SetActive(false);
             pool.Return(instance.Model.Name, instance);
         }
@@ -559,8 +571,6 @@ namespace PersistentCity.Runtime
             foreach (var obstacle in root.GetComponentsInChildren<UnityEngine.AI.NavMeshObstacle>(true)) obstacle.enabled = false;
             foreach (var behaviour in root.GetComponentsInChildren<Behaviour>(true))
                 if (behaviour != null && behaviour.GetType().Name == "AudioSource") behaviour.enabled = false;
-            int layer = LayerMask.NameToLayer("Obstacles");
-            if (layer >= 0) foreach (var collider in root.GetComponentsInChildren<Collider>(true)) collider.gameObject.layer = layer;
             return true;
         }
 
@@ -777,6 +787,7 @@ namespace PersistentCity.Runtime
             }
             parkedScratch.Clear();
             foreach (var shown in parked.Values) parkedScratch.Add(shown);
+            if (parkedScratch.Count > 0) RecheckParked(parkedScratch[parkedRecheck++ % parkedScratch.Count]);
             foreach (var shown in parkedScratch)
                 if (!keep.Contains(shown.CarId) && double.IsNaN(shown.FadeOut))
                 {
@@ -816,8 +827,9 @@ namespace PersistentCity.Runtime
             var state = car(entry.CarId);
             if (state == null || !CarAppearance.TryModel(state, modelNameList ??= () => modelNames, out string modelId)
                 || !models!.TryGetValue(modelId, out var model) || model.Refused) return ParkedPlacement.Failed;
-            var rotation = Quaternion.Euler(0, ParkedYaw(entry), 0);
-            if (!ParkedClear(model, entry.At, rotation)) return ParkedPlacement.Failed;
+            int spot = FreeSpot(model, entry.At);
+            if (spot < 0) return ParkedPlacement.Failed;
+            var place = ParkingSpots.Map![spot];
             OwnCarInstance? instance;
             if (parkedCreates >= ParkedCreatesPerRefresh)
             {
@@ -832,8 +844,9 @@ namespace PersistentCity.Runtime
                 if (pool.Creations != creations) parkedCreates++;
             }
             if (instance == null) return ParkedPlacement.Failed;
-            instance.Root.transform.SetPositionAndRotation(Vector(entry.At), rotation);
-            var body = new ParkedCarBody(entry.CarId, instance, entry.At);
+            instance.SetLayer(LayerHelper.ParkedVehiclesLayerIndex);
+            instance.Root.transform.SetPositionAndRotation(Vector(place.At), Quaternion.Euler(0, (float)place.YawDegrees, 0));
+            var body = new ParkedCarBody(entry.CarId, instance, entry.At, spot);
             if (instance.CanFade) instance.SetFade(0); else body.FadeIn = BodyFade.FadeInSeconds;
             ModUnityWork.Activate(instance.Root);
             parked.Add(entry.CarId, body);
@@ -841,28 +854,63 @@ namespace PersistentCity.Runtime
         }
         private Func<IReadOnlyList<string>>? modelNameList;
 
-        private bool ParkedClear(OwnCarModel model, Position at, Quaternion rotation)
+        internal const double ParkingSearchMetres = 25;
+        private const int ParkingChecksPerCar = 12;
+        private static readonly int drivingLayer = LayerHelper.AiVehiclesLayerIndex;
+        private readonly List<int> spotScratch = new List<int>();
+        private int parkedRecheck;
+
+        private int FreeSpot(OwnCarModel model, Position near)
         {
-            var box = new CarRectangle(at, rotation.eulerAngles.y, model.Length / 2 + 0.3, model.Width / 2 + 0.2);
-            return !Occupied(box, model.Height, null);
+            var map = ParkingSpots.Map;
+            if (map == null) return -1;
+            map.Within(near, ParkingSearchMetres, spotScratch);
+            int checks = 0;
+            foreach (int spot in spotScratch)
+            {
+                if (SpotTaken(spot) || !ParkingSpots.Usable(spot)) continue;
+                if (SpotClear(model, spot, null)) return spot;
+                if (++checks >= ParkingChecksPerCar) break;
+            }
+            return -1;
+        }
+
+        private bool SpotTaken(int spot)
+        {
+            foreach (var car in parked.Values) if (car.Spot == spot) return true;
+            return false;
+        }
+
+        private bool SpotClear(OwnCarModel model, int spot, Transform? ignore)
+        {
+            var place = ParkingSpots.Map![spot];
+            var centre = Vector(place.At) + Vector3.up * (model.Height / 2f + 0.2f);
+            var half = new Vector3(model.Width / 2f, Math.Max(0.3f, model.Height / 2f - 0.15f), model.Length / 2f);
+            int count = Physics.OverlapBoxNonAlloc(centre, half, overlaps, Quaternion.Euler(0, (float)place.YawDegrees, 0),
+                spotMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (overlaps[i] != null && (ignore == null || !overlaps[i].transform.IsChildOf(ignore))) return false;
+            return true;
+        }
+        private static readonly int spotMask = LayerMask.GetMask("ParkedVehicles", "Vehicles", "AiVehicles", "PlayerVehicles", "Player", "Human", "Obstacles");
+
+        private void RecheckParked(ParkedCarBody car)
+        {
+            if (!car.Instance.Live || !double.IsNaN(car.FadeOut)) return;
+            if (ParkingSpots.Map == null || !ParkingSpots.Usable(car.Spot) || !SpotClear(car.Instance.Model, car.Spot, car.Instance.Root.transform)) LeaveParked(car);
+        }
+
+        internal bool RemoveParked(Transform part)
+        {
+            foreach (var car in parked.Values)
+                if (car.Instance.Live && part.IsChildOf(car.Instance.Root.transform)) { ReleaseParked(car); return true; }
+            return false;
         }
 
         private void LeaveParked(ParkedCarBody car)
         {
             if (car.Instance.Live && car.Instance.CanFade && car.Instance.OnScreen) { if (double.IsNaN(car.FadeOut)) car.FadeOut = 0; }
             else ReleaseParked(car);
-        }
-
-        private static float ParkedYaw(ParkedCar car)
-        {
-            try
-            {
-                if (TrafficManager.IsInitialized && TrafficManager.HasInstance
-                    && TrafficManager.Instance.TryGetClosestRoadYaw(Vector(car.At), Vector3.forward, 12f, out float yaw)
-                    && !float.IsNaN(yaw) && !float.IsInfinity(yaw)) return yaw;
-            }
-            catch (Exception) { }
-            return CarAppearance.Hash(car.CarId, ":parked") % 360u;
         }
 
         private void FadeParked(float seconds)
