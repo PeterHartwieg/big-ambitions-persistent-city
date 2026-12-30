@@ -91,8 +91,8 @@ namespace PersistentCity.Core
             new ShoppingProfile(Florist, PlaceKind.Shop, 100, 30, 10, 1, 3, 3000, 1) { TouristBasisPoints = 50, FullRange = 2 },
             new ShoppingProfile(Books, PlaceKind.Shop, 45, 30, 10, 1, 3, 2500, 1.6) { TouristBasisPoints = 180 },
             new ShoppingProfile(Hairdresser, PlaceKind.Shop, 100, 35, 10, 1, 2, 8500, 1.2) { TouristBasisPoints = 50, Loyalty = 2.5, VisitMinutes = 40 },
-            new ShoppingProfile(Cinema, PlaceKind.Leisure, 100, 24, 8, 2, 3, 1100, 1.2) { TouristBasisPoints = 600, VisitMinutes = 120, LargestParty = 4, SeatsPerScreen = 25 },
-            new ShoppingProfile(Theater, PlaceKind.Leisure, 33, 60, 20, 1, 2, 6000, .7) { TouristBasisPoints = 300, IncomeLean = 1, VisitMinutes = 120, LargestParty = 4 },
+            new ShoppingProfile(Cinema, PlaceKind.Leisure, 100, 14, 4, 2, 3, 1100, 1.2) { TouristBasisPoints = 600, VisitMinutes = 120, LargestParty = 4, SeatsPerScreen = 25 },
+            new ShoppingProfile(Theater, PlaceKind.Leisure, 10, 14, 4, 1, 2, 6000, .7) { TouristBasisPoints = 200, IncomeLean = 1, VisitMinutes = 120, LargestParty = 4 },
             new ShoppingProfile(Gym, PlaceKind.Leisure, 35, 2, 1, 1, 1, 2000, 1.4) { Loyalty = 3, MinimumAge = 16, VisitMinutes = 60 },
             new ShoppingProfile(Nightclub, PlaceKind.Leisure, 50, 14, 3, 1, 3, 1500, 1.4) { TouristBasisPoints = 400, LargestParty = 4, MinimumAge = 21, MaximumAge = 45, VisitMinutes = 120, EarliestMinute = 1320 },
         };
@@ -347,7 +347,7 @@ namespace PersistentCity.Core
         internal double Utility(ShopView view, double metres, double care, string lastVenue)
         {
             double value = -metres * (1 - AdReach * view.Ad) / DistanceScaleMetres + AdPull * view.Ad + .3 * Math.Log(1 + view.Range, 2) + .8 * (view.Service - 50) / 50
-                - Math.Max(0, view.Load - .8) * 5 + view.LuxuryStreet + ShoppingRules.ShowPull * view.Stars;
+                - Math.Max(0, view.Load - .8) * (view.Place.Id == lastVenue ? 2.5 : 5) + view.LuxuryStreet + ShoppingRules.ShowPull * view.Stars;
             value += view.Ratio > 1 ? -2 * care * Math.Pow(view.Ratio - 1, 1.5) : care * (1 - view.Ratio);
             return view.Place.Id == lastVenue ? value + view.Profile.Loyalty : value;
         }

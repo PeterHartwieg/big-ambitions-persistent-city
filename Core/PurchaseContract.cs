@@ -40,13 +40,15 @@ namespace PersistentCity.Core
     public sealed class PurchaseRequest
     {
         public PurchaseRequest(string residentId, string venueId, PurchaseIntention intention, Money ceiling, long minute,
-            IReadOnlyList<PurchaseLine>? basket = null)
+            IReadOnlyList<PurchaseLine>? basket = null, double patienceMinutes = ShopQueues.UsualMinutes)
         {
+            PatienceMinutes = patienceMinutes;
             if (string.IsNullOrEmpty(residentId) || string.IsNullOrEmpty(venueId)) throw new ArgumentException("A purchase needs a resident and a venue.");
             if (ceiling < Money.Zero) throw new ArgumentOutOfRangeException(nameof(ceiling));
             ResidentId = residentId; VenueId = venueId; Intention = intention; Ceiling = ceiling; Minute = minute; Basket = basket;
         }
         public IReadOnlyList<PurchaseLine>? Basket { get; }
+        public double PatienceMinutes { get; }
         public string ResidentId { get; }
         public string VenueId { get; }
         public PurchaseIntention Intention { get; }
@@ -208,7 +210,12 @@ namespace PersistentCity.Core
             if (!PurchaseAdapters.For(native.Family).Supported)
                 return PurchaseResult.Refused(key, PurchaseRefusal.Unsupported, null, "Unsupported processor; stays native-owned");
             if (wallet == null) return PurchaseResult.Refused(key, PurchaseRefusal.Wallet, null, "Resident has no wallet");
-            if (native.ServedThisHour >= native.CapacityThisHour)
+            if (native is IPurchaseQueue line && line.WaitMinutes is double wait)
+            {
+                if (native.CapacityThisHour <= 0) return PurchaseResult.Refused(key, PurchaseRefusal.VenueFull, null, "No register is staffed");
+                if (wait > request.PatienceMinutes) return PurchaseResult.Refused(key, PurchaseRefusal.VenueFull, null, "The queue was too long");
+            }
+            else if (native.ServedThisHour >= native.CapacityThisHour)
                 return PurchaseResult.Refused(key, PurchaseRefusal.VenueFull, null, "Venue served its capacity this hour");
             var quote = Quote(native.Basket, Ceiling(request.Ceiling, wallet));
             if (quote.Refusal != PurchaseRefusal.None)
@@ -269,18 +276,24 @@ namespace PersistentCity.Core
         public static Dictionary<string, int> ServedInHour(IDictionary<string, string> receipts, long hour)
         {
             var served = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var sale in Sales(receipts))
+                if (sale.Minute / 60 == hour) { served.TryGetValue(sale.Building, out int count); served[sale.Building] = count + sale.Guests; }
+            return served;
+        }
+
+        internal static List<(string Building, long Minute, int Guests)> Sales(IDictionary<string, string> receipts)
+        {
+            var sales = new List<(string, long, int)>();
             foreach (var pair in receipts)
             {
                 if (!IsReceiptKey(pair.Key)) continue;
                 string status = pair.Value.Length > 0 && pair.Value.IndexOf('|') > 0 ? pair.Value.Substring(0, pair.Value.IndexOf('|')) : pair.Value;
                 if (status != "paid" && status != "declined" && status != "uncertain") continue;
                 var parts = pair.Key.Substring(Prefix.Length).Split(':');
-                if (parts.Length != 3 || !long.TryParse(parts[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long minute)
-                    || minute / 60 != hour) continue;
-                string building = Building(Uri.UnescapeDataString(parts[1]));
-                served.TryGetValue(building, out int count); served[building] = count + Guests(pair.Value.Split('|'), part => part);
+                if (parts.Length != 3 || !long.TryParse(parts[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long minute)) continue;
+                sales.Add((Building(Uri.UnescapeDataString(parts[1])), minute, Guests(pair.Value.Split('|'), part => part)));
             }
-            return served;
+            return sales;
         }
 
         public static int Guests(IReadOnlyList<PurchaseLine> lines) => Guests(lines, line => line.ItemId);

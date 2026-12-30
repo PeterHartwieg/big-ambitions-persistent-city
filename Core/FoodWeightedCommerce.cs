@@ -137,7 +137,8 @@ namespace PersistentCity.Core
         }
         private bool QueueTooLongOnArrival(ResidentMeal meal,CitizenState person,double minutes)
             => minutes>0 && (meal.HostSlot>0 ? minutes>meal.Excursion!.MaximumQueueMinutes
-                : NewChoice(meal) && minutes>2*QueueLimit(meal,person,person.MealOuting!.OriginActivity));
+                : NewChoice(meal) && minutes>DoorPatience*WaitShare(meal,person,meal.BusinessId)*QueueLimit(meal,person,person.MealOuting!.OriginActivity));
+        private const double DoorPatience=1.25;
 
         private FoodRoutineStop ChoiceStop(ResidentMeal meal,CitizenState p,FoodRoutineStop? into=null)
         {
@@ -397,7 +398,7 @@ namespace PersistentCity.Core
             var intent=reuse==null ? new FoodIntent() : FreshIntent(reuse);
             intent.Id=d.IntentId??meal.IntentId;intent.ConsumerId=meal.ResidentId;intent.Day=meal.Day;intent.DesiredAt=meal.DesiredAt;intent.RequestedAt=d.OriginAt;
             intent.Deadline=d.Deadline;intent.OriginPlaceId=stop.PlaceId;intent.OriginActivity=stop.Activity;intent.EatingMinutes=MealRhythm.EatingMinutes(meal.Kind);
-            intent.MaximumQueueMinutes=QueueLimit(meal,person,stop.Activity);intent.TimeCostMultiplier=1+Math.Min(1,(d.OriginAt-meal.DesiredAt)/120);
+            intent.MaximumQueueMinutes=(int)Math.Ceiling(ShopQueues.Regular*QueueLimit(meal,person,stop.Activity));intent.TimeCostMultiplier=1+Math.Min(1,(d.OriginAt-meal.DesiredAt)/120);
             if(meal.Budget?.HomeFoodFundedDay==meal.Day)
             {intent.OutsideOption=FoodOutsideOption.FundedHouseholdFood;intent.OutsideOptionScoreCents=0;}
             return intent;
@@ -588,6 +589,9 @@ namespace PersistentCity.Core
             var from=city.FindPlace(stop.PlaceId).Position;var next=Onward(d) ? city.FindPlace(onward.PlaceId).Position : default;
             foreach(var c in intent.Choices)
             {
+                if(c.ScoreCents.HasValue && Math.Max(0,BusinessById(businesses,c.BusinessId).NextServiceMinute-c.AdmissionMinute!.Value) is var queue && queue>0
+                    && queue>WaitShare(meal,person,c.BusinessId)*QueueLimit(meal,person,stop.Activity))
+                {c.ScoreCents=null;c.Reason="Expected queue exceeds patience";continue;}
                 if(c.ScoreCents.HasValue && Onward(d))
                 {
                     string shopId=ShopById(d.Shops,c.BusinessId).PlaceId;
@@ -701,7 +705,7 @@ namespace PersistentCity.Core
                         meal.Excursion=new MealExcursion {OriginId=stop.PlaceId,DestinationId=shop.PlaceId,OriginActivity=stop.Activity,
                             OriginPosition=city.FindPlace(stop.PlaceId).Position,DestinationPosition=city.FindPlace(shop.PlaceId).Position,
                             DepartedAt=d.OriginAt,ArrivesAt=d.OriginAt+shop.Outward.Minutes,SharedDepartureAt=stop.DepartureAt,
-                            AdmissionAt=choice.AdmissionMinute!.Value,ReturnGeometry=GeometrySignature(shop.Return),MaximumQueueMinutes=intent.MaximumQueueMinutes};
+                            AdmissionAt=choice.AdmissionMinute!.Value,ReturnGeometry=GeometrySignature(shop.Return),MaximumQueueMinutes=(int)Math.Ceiling(WaitShare(meal,person,shop.BusinessId)*QueueLimit(meal,person,stop.Activity))};
                         meal.DueAt=meal.Excursion.AdmissionAt;
                     }
                     else meal.DueAt=person.NextEventMinute;

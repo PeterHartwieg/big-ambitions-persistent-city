@@ -34,7 +34,7 @@
   "persistentcity_venue_refusal_unsupported" : "the business serves its own customers",
   "persistentcity_venue_refusal_closed" : "the business was closed",
   "persistentcity_venue_refusal_playerinside" : "you were inside",
-  "persistentcity_venue_refusal_venuefull" : "the business was full this hour",
+  "persistentcity_venue_refusal_venuefull" : "the queue was too long or no seat was free",
   "persistentcity_venue_refusal_venuenotready" : "the business was not ready to serve",
   "persistentcity_venue_refusal_alreadyrecorded" : "this purchase was already recorded",
   "persistentcity_venue_refusal_dropped" : "they left without buying",

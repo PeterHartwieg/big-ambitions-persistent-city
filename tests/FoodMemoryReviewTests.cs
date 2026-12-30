@@ -231,10 +231,25 @@ public sealed partial class FoodMemoryTests
         var (city, market, paths, settings) = Ready(); city.State.Capabilities.Active = active; settings.FoodMemoryWeight = weight;
         var meal = city.State.Food!.Residents[0]; double at = meal.DesiredAt;
         Advance(city, at); Assert.Equal(MealStatus.Travelling, meal.Status);
-        city.State.Food.Shops[0].NextServiceAt = at + 20;
-        Assert.True(at + 20 + meal.ServiceMinutes + MealRhythm.EatingMinutes(meal.Kind) + meal.ReturnMinutes < meal.Deadline);
+        city.State.Food.Shops[0].NextServiceAt = at + 8;
+        Assert.True(at + 8 + meal.ServiceMinutes + MealRhythm.EatingMinutes(meal.Kind) + meal.ReturnMinutes < meal.Deadline);
         Advance(city, at + 35); Assert.Equal(1, market.Calls); Assert.Equal(1, meal.Purchases);
         Assert.Equal(1, paths.Out);
+    }
+
+    [Fact]
+    public void AStrangerLeavesALongQueueAtTheDoorRemembersItAndLooksForAnotherPlace()
+    {
+        var (city, market, paths, _) = Ready(); city.State.Capabilities.Active = true;
+        var meal = city.State.Food!.Residents[0]; double at = meal.DesiredAt;
+        Advance(city, at); Assert.Equal(MealStatus.Travelling, meal.Status);
+        city.State.Food.Shops[0].NextServiceAt = at + 40;
+        while (city.State.Minute < at + 35 && meal.Status == MealStatus.Travelling) Advance(city, city.State.Minute + 1);
+        Assert.Equal(MealStatus.Pending, meal.Status); Assert.Equal(ResidentMeal.LeftQueue, meal.LastContextKey);
+        Assert.Equal(ShopExperience.Queue, Assert.Single(meal.Memory.Entries).Outcome);
+        Assert.Equal(0, market.Calls); Assert.Equal(1, paths.Out);
+        SaveCodec.Write(city.State);
+        Advance(city, at + 90); Assert.NotEqual(ResidentMeal.LeftQueue, meal.LastContextKey);
     }
 
     [Theory]

@@ -74,6 +74,7 @@ namespace PersistentCity.Core
     public enum FoodScopeChannel { Shop = 0, Vehicle = 1 }
     public sealed class ResidentMeal
     {
+        public const string LeftQueue = "queue";
         internal FoodMoneyCounters? counters;
         private MealStatus status;
         private MealExcursion? excursion;
@@ -495,7 +496,7 @@ namespace PersistentCity.Core
                     if (QueueTooLongOnArrival(meal, person, scope.NextServiceAt - now))
                     {
                         if (meal.HostSlot == 0) Experience(meal, ShopExperience.Queue, now);
-                        Finish(meal, MealStatus.Missed, "Queue exceeds patience on arrival");
+                        if (!LookElsewhere(meal)) Finish(meal, MealStatus.Missed, "Queue exceeds patience on arrival");
                     }
                     else if (meal.HostSlot > 0 && (!close.HasValue || meal.ServiceAt >= close.Value))
                         Finish(meal, MealStatus.Missed, "Service no longer fits shop opening hours");

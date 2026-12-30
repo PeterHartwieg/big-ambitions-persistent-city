@@ -21,8 +21,9 @@ public sealed class NeedPurchaseTests
         => new PurchaseRequest(Resident, Venue, PurchaseIntention.Need(Gift), Money.FromCents(ceilingCents), minute);
     private static string WalletText(ResidentBudget w) => string.Join("|", w.Balance, w.PreparedFoodSpent, w.Ledger.Discretionary, w.HeldPurchase);
 
-    internal sealed class Native : IPurchaseNative
+    internal sealed class Native : IPurchaseNative, IPurchaseQueue
     {
+        public double? WaitMinutes { get; set; }
         public PurchaseFamily Family { get; set; } = PurchaseFamily.Gym;
         public IReadOnlyList<PurchaseLine> Basket { get; set; } = new[] { Fee, Shirt, Socks };
         public int ServedThisHour { get; set; }
@@ -49,6 +50,20 @@ public sealed class NeedPurchaseTests
             if (Orders.Count > 0) Orders.RemoveAt(Orders.Count - 1);
         }
         public void Commit() => Commits++;
+    }
+
+    [Fact]
+    public void AQueueLongerThanThePatienceSendsPeopleAwayButAFullHourAloneDoesNot()
+    {
+        PurchaseResult Buy(double? wait, int served, double patience)
+        {
+            var request = new PurchaseRequest(Resident, Venue, PurchaseIntention.Need(Gift), Money.FromCents(5000), 600, null, patience);
+            return PurchaseContract.Run(request, Wallet(10000), new Dictionary<string, string>(StringComparer.Ordinal), new Native { WaitMinutes = wait, ServedThisHour = served });
+        }
+        Assert.Equal(PurchaseRefusal.VenueFull, Buy(8, 0, 6).Refusal);
+        Assert.True(Buy(8, 0, 15).IsBought);
+        Assert.True(Buy(0, 10, 6).IsBought);
+        Assert.Equal(PurchaseRefusal.VenueFull, Buy(null, 10, 6).Refusal);
     }
 
     [Fact]
