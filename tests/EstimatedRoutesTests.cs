@@ -118,4 +118,56 @@ public sealed class EstimatedRoutesTests
         Assert.True(planner.Further > 40 && working > 1000);
         Assert.All(engine.State.Citizens, c => Assert.Equal(700, c.Preferences.WalkingToleranceMetres));
     }
+
+    private sealed class RealPlanner : IResumableRoutePlanner
+    {
+        public bool UsualWay = true, AnyWay = true;
+        public Route? Plan(Place from, Place to, double departureMinute, TravelPreferences preferences)
+            => !AnyWay || !UsualWay && preferences.WalkingToleranceMetres < CitySimulator.FurtherWalkingMetres ? null : Around(from.Position, to.Position);
+        public IRoutePlanningJob Begin(RouteRequest request) => new Job(this, request);
+        private sealed class Job : IRoutePlanningJob
+        {
+            private readonly RealPlanner owner; private readonly RouteRequest request; private int slices;
+            public Job(RealPlanner owner, RouteRequest request) { this.owner = owner; this.request = request; }
+            public bool Continue(double budgetMilliseconds) => ++slices > 2;
+            public Route? Result => owner.Plan(request.From, request.To, request.DepartureMinute, request.Preferences);
+            public void Dispose() { }
+        }
+    }
+
+    [Theory]
+    [InlineData(true, true, 5)] [InlineData(false, true, 5)] [InlineData(true, true, 45)] [InlineData(false, false, 5)]
+    public void ACancelledSkipGivesEverybodyUnderWayARealTrip(bool usual, bool any, int after)
+    {
+        var state = City(30);
+        var engine = new CitySimulator(state, new EstimatePlanner());
+        double now = 1440;
+        while (!state.Citizens.Any(c => c.Phase == CitizenPhase.Travelling)) engine.AdvanceTo(++now);
+        engine.AdvanceTo(now += after);
+        var travelling = state.Citizens.Where(c => c.Phase == CitizenPhase.Travelling).ToArray();
+        Assert.NotEmpty(travelling);
+        foreach (var person in travelling)
+        {
+            person.Preferences.WalkingToleranceMetres = 700;
+            person.Journey = new Route { Legs = new() { new RouteLeg { From = person.Journey!.Legs[0].From, To = person.Journey.Legs[0].To,
+                Mode = person == travelling[0] ? TravelMode.Car : TravelMode.Walk, Minutes = person.Journey.Minutes, ServiceId = EstimatedRoutes.Service } } };
+        }
+        var driver = travelling[0];
+        driver.Preferences.OwnsCar = true;
+        driver.Car = new CarState { Id = driver.Identity.Id + ":car", ParkedPosition = driver.Journey!.Legs[0].From };
+        var refit = new EstimatedTripRefit(); var planner = new RealPlanner { UsualWay = usual, AnyWay = any };
+        int frames = 0;
+        while (!refit.Continue(engine, planner, (_, _) => null, A, 0)) Assert.True(++frames < 2000);
+        Assert.Equal(any ? travelling.Length : 0, refit.Replaced); Assert.Equal(any ? 0 : travelling.Length, refit.Unreachable);
+        foreach (var person in travelling)
+        {
+            Assert.Equal(!any, person.Journey!.Legs.Any(l => l.ServiceId == EstimatedRoutes.Service));
+            Assert.Equal(person.NextEventMinute, person.DepartureMinute + person.Journey.Minutes, 6);
+            Assert.True(person.NextEventMinute > engine.State.Minute);
+        }
+        if (any) Assert.True(engine.ActiveJourneyIndexMatchesState());
+        if (any) Assert.Equal(SaveReadStatus.Loaded, SaveWire.Read(SaveCodec.Write(state)).Status);
+        engine.AdvanceTo(now + 60);
+        Assert.All(travelling, c => Assert.True(c.CompletedJourneys > 0));
+    }
 }

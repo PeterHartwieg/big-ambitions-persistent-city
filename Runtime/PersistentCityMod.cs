@@ -503,7 +503,7 @@ namespace PersistentCity.Runtime
                     int collectionsBefore = GC.CollectionCount(0);
                     long sinceBefore = collectionGuard == 1 ? GcAllocationCounter.BytesSinceCollection() : -1;
                     double advanceTarget = HoldReplayLimit(Math.Max(AccountingClock.Target(target), simulation.State.Minute));
-                    try { AdvancePopulation(advanceTarget); WarmUpcomingPaths(advanceTarget); }
+                    try { AdvancePopulation(advanceTarget); FinishEstimatedTrips(); WarmUpcomingPaths(advanceTarget); }
                     finally { AdvanceAllocation.End(); }
                     long sinceAfter = sinceBefore >= 0 ? GcAllocationCounter.BytesSinceCollection() : -1;
                     if (sinceBefore >= 0 && GC.CollectionCount(0) == collectionsBefore) collectionHeadroom.NoteAdvance(sinceAfter - sinceBefore);
@@ -789,6 +789,17 @@ namespace PersistentCity.Runtime
         private readonly PathReserve warmPathReserve = new PathReserve();
         private int upcomingTrip;
         private CitySimulator? upcomingCity;
+
+        private const double EstimatedTripMilliseconds = 10;
+        private readonly EstimatedTripRefit estimatedTrips = new EstimatedTripRefit();
+
+        private void FinishEstimatedTrips()
+        {
+            if (NativeCityClock.ProcessingEconomySkip) { estimatedTrips.Request(); return; }
+            if (simulation == null || routes == null || !routes.ReadyForPopulation) return;
+            routes.EstimatesUntil = null;
+            estimatedTrips.Continue(simulation, routes, routes.RealWalk, NativeTravelPace.Focus, EstimatedTripMilliseconds);
+        }
 
         private void WarmUpcomingPaths(double target)
         {
