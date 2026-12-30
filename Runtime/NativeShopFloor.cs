@@ -9,6 +9,7 @@ using BigAmbitions.DayNightCycle;
 using BigAmbitions.Items;
 using BigAmbitions.Tags;
 using Buildings;
+using Buildings.BuildingTypes.Shared.Dirtiness;
 using Entities;
 using HarmonyLib;
 using Helpers;
@@ -325,7 +326,7 @@ namespace PersistentCity.Runtime
                 return;
             }
             if (gone) { Close(body, reg); return; }
-            if (customer!.state == CustomerState.GoingToWaitingLine || customer.state == CustomerState.InWaitingLine || customer.state == CustomerState.MovingInWaitingLine) body.Waited += passed;
+            if (customer!.state == CustomerState.InWaitingLine || customer.state == CustomerState.MovingInWaitingLine) body.Waited += passed;
             bool counter = body.Family == PurchaseFamily.FullService || body.Family == PurchaseFamily.SelfService || body.Family == PurchaseFamily.Hairdresser;
             if (!counter || customer.state == CustomerState.BeingServed) return;
             double patience = body.Guest?.PatienceMinutes ?? ShopQueues.UsualMinutes;
@@ -397,7 +398,8 @@ namespace PersistentCity.Runtime
         }
 
         private static ShopImpression Impression(BuildingRegistration reg)
-            => reg.satisfaction == null ? new ShopImpression(50, 50, 50) : new ShopImpression(reg.satisfaction.customerService, reg.satisfaction.cleanliness, reg.satisfaction.facility);
+            => reg.satisfaction == null ? new ShopImpression(50, 50, 50) : new ShopImpression(reg.satisfaction.customerService, reg.satisfaction.cleanliness, reg.satisfaction.facility,
+                reg.dirtSpots?.Exists(spot => spot.dirtiness >= BuildingCleanliness.DirtinessNeededToShowVisualDirt) == true);
 
         private static void Say(Body body, CustomerRemark remark, float delay)
         {

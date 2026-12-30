@@ -208,6 +208,8 @@ public sealed class ShopFloorTests
         Assert.True(Heard(g => g.PriceRatio = 1.4, plain, price: '4').ContainsKey("steep_product"));
         var bad = Heard(_ => { }, poor);
         Assert.True(bad.ContainsKey("dirty") && bad.ContainsKey("service_poor"));
+        Assert.True(Heard(_ => { }, new ShopImpression(55, 95, 55)).ContainsKey("clean"));
+        Assert.False(Heard(_ => { }, new ShopImpression(55, 95, 55, true)).ContainsKey("clean"));
         Assert.Null(CustomerRemarks.Leaving(Guest(1), good, 1, false));
         Assert.Equal("left_queue_hurry", CustomerRemarks.LeftQueue(Guest(1, hurry: '4')).Key.Substring(CustomerRemarks.Prefix.Length));
     }

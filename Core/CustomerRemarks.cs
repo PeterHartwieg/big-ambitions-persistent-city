@@ -35,10 +35,11 @@ namespace PersistentCity.Core
 
     public readonly struct ShopImpression
     {
-        public ShopImpression(int service, int cleanliness, int interior) { Service = service; Cleanliness = cleanliness; Interior = interior; }
+        public ShopImpression(int service, int cleanliness, int interior, bool visibleDirt = false) { Service = service; Cleanliness = cleanliness; Interior = interior; VisibleDirt = visibleDirt; }
         public int Service { get; }
         public int Cleanliness { get; }
         public int Interior { get; }
+        public bool VisibleDirt { get; }
         public double Quality => ShopQuality.Rating(Service, Cleanliness, Interior);
     }
 
@@ -147,7 +148,7 @@ namespace PersistentCity.Core
 
         private static void Looks(ref Pick said, ShopImpression shop)
         {
-            if (shop.Cleanliness >= 85) said.Add("clean", RemarkMood.Happy, 1);
+            if (shop.Cleanliness >= 85 && !shop.VisibleDirt) said.Add("clean", RemarkMood.Happy, 1);
             else if (shop.Cleanliness < 40) said.Add("dirty", RemarkMood.Unhappy, 2);
             if (shop.Interior >= 80) said.Add("interior", RemarkMood.Happy, 1);
             else if (shop.Interior < 35 && shop.Service >= 60) said.Add("interior_plain", RemarkMood.Mixed, 1);
