@@ -7,7 +7,7 @@ namespace PersistentCity.Core
     {
         public const int DefaultSpreadMinutes = 60;
         public const int MaximumSpreadMinutes = 120;
-        public const double CautiousDetour = 1.5, CautiousMarginMinutes = 60, ShortSpreadMinutes = 30;
+        public const double CautiousDetour = 1.5, CautiousMarginMinutes = 60, ShortSpreadMinutes = 30, ShortestSpreadMinutes = 10;
         public const double MaximumActivityShare = .25;
 
         internal static bool Untouched(CitizenState person, double minute) => person.JoinedMinute == minute && person.NextEventMinute == minute
@@ -18,6 +18,8 @@ namespace PersistentCity.Core
             double clockRate, IReadOnlyDictionary<string, Place> places, IReadOnlyList<Place> portals)
         {
             double limit = Limit(person, seed, minute, spreadMinutes, walkingMetresPerMinute, clockRate, places, portals);
+            var slot = DailyRoutine.At(person, seed, minute, places);
+            limit = Math.Max(limit, Math.Min(Math.Min(spreadMinutes, ShortestSpreadMinutes), (slot.EndsAt - minute) * MaximumActivityShare));
             if (!(limit > 0)) return minute;
             return minute + limit * (StableRandom.Hash(person.Identity.Id, ":first-routine", seed) / (uint.MaxValue + 1.0));
         }
