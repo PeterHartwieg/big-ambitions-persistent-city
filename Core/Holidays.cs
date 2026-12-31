@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace PersistentCity.Core
 {
@@ -20,13 +21,22 @@ namespace PersistentCity.Core
         public double YearShare { get; }
         public int Weekday { get; }
         public int TouristPercent { get; internal set; } = 200;
-        public double SundayShare => Math.Min(1, (double)HolidayRules.SundayTouristPercent / TouristPercent);
+        public int SundayTourists { get; private set; } = HolidayRules.SundayTouristPercent;
+        public double SundayShare => Math.Min(1, (double)SundayTourists / TouristPercent);
         public double EatingOut { get; internal set; } = 1;
         public double Snacks { get; internal set; } = 1;
         public double PriceCare { get; internal set; } = 1;
         public double Budget { get; internal set; } = 1;
         public int SavingDays { get; internal set; }
         public IReadOnlyDictionary<string, double> Demand => demand;
+
+        internal Holiday Against(int sundayTourists)
+        {
+            if (sundayTourists == SundayTourists) return this;
+            var copy = (Holiday)MemberwiseClone();
+            copy.SundayTourists = sundayTourists;
+            return copy;
+        }
 
         internal Holiday Favours(double times, params string[] products)
         {
@@ -84,9 +94,19 @@ namespace PersistentCity.Core
     {
         public const int UsualDaysPerYear = 60;
         private readonly IReadOnlyDictionary<int, Holiday>? chosen;
+        private readonly Holiday[] holidays;
 
-        public HolidayCalendar(int daysPerYear = UsualDaysPerYear) { DaysPerYear = Math.Max(1, daysPerYear); }
-        public HolidayCalendar(IReadOnlyDictionary<int, Holiday> days) : this() { chosen = days ?? throw new ArgumentNullException(nameof(days)); }
+        public HolidayCalendar(int daysPerYear = UsualDaysPerYear, int sundayTourists = HolidayRules.SundayTouristPercent)
+        {
+            DaysPerYear = Math.Max(1, daysPerYear);
+            holidays = HolidayRules.All.Select(h => h.Against(sundayTourists)).ToArray();
+        }
+
+        public HolidayCalendar(IReadOnlyDictionary<int, Holiday> days, int sundayTourists = HolidayRules.SundayTouristPercent) : this()
+        {
+            if (days == null) throw new ArgumentNullException(nameof(days));
+            chosen = days.ToDictionary(d => d.Key, d => d.Value.Against(sundayTourists));
+        }
 
         public int DaysPerYear { get; }
 
@@ -95,7 +115,7 @@ namespace PersistentCity.Core
             if (day < 1) return null;
             if (chosen != null) return chosen.TryGetValue(day, out var fixedDay) ? fixedDay : null;
             int year = (day - 1) / DaysPerYear;
-            foreach (var holiday in HolidayRules.All)
+            foreach (var holiday in holidays)
                 for (int y = Math.Max(0, year - 1); y <= year + 1; y++)
                     if (DayIn(holiday, y) == day) return holiday;
             return null;
@@ -152,8 +172,8 @@ namespace PersistentCity.Core
         public static string English(HolidayNotice notice)
         {
             string name = notice.Holiday.Name;
-            string trade = notice.Holiday == HolidayRules.Valentines ? "flowers, jewelry, gifts, shows and dinners out"
-                : notice.Holiday == HolidayRules.Independence ? "groceries, drinks, hot dogs, burgers and ice cream" : "electronics, clothing, jewelry, gifts and books, above all at good prices";
+            string trade = notice.Holiday.Id == HolidayRules.Valentines.Id ? "flowers, jewelry, gifts, shows and dinners out"
+                : notice.Holiday.Id == HolidayRules.Independence.Id ? "groceries, drinks, hot dogs, burgers and ice cream" : "electronics, clothing, jewelry, gifts and books, above all at good prices";
             return notice.DaysAhead == 0 ? name + ": offices are closed and visitors fill the city. In demand: " + trade + "."
                 : notice.DaysAhead == 1 ? name + " is tomorrow. Offices close. Stock up on " + trade + "."
                 : name + " is in " + notice.DaysAhead.ToString(CultureInfo.InvariantCulture) + " days. Many visitors will want " + trade + ". Offices will have hardly any clients that day.";

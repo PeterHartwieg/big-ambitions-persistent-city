@@ -330,8 +330,10 @@ namespace PersistentCity.Core
             return intervals;
         }
 
+        private const int LatestCarryOver = 480;
+
         private static bool Opens(OpeningWindow window, int weekday, bool sunday)
-            => window.Day == weekday || sunday && window.Day == HolidayRules.Sunday && window.FromMinute > 0;
+            => window.Day == weekday || sunday && window.Day == HolidayRules.Sunday && (window.FromMinute > 0 || window.ToMinute > LatestCarryOver);
 
         private static void AddInterval(OpeningInterval[] intervals, ref int at, double midnight, int from, int to)
         {

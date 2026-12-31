@@ -1200,7 +1200,7 @@ namespace PersistentCity.Runtime
             simulation.AttachSpending(settings.Spending());
             var areas = settings.Areas();
             if (areas != null) simulation.AttachVisitorAreas(areas, save.modData);
-            if (settings.HolidaysEnabled) log?.Info(NativeHolidays.Attach(simulation));
+            if (settings.HolidaysEnabled) log?.Info(NativeHolidays.Attach(simulation, settings.TouristWeekendPercent));
             var fill = new PopulationFillCatalogue(censusPlaces, censusWorkplaces);
             if (fill.Refused) log?.Warn("Population fill detached: census refused the catalogue (" + fill.RefusalReason + "). No person is created or removed.");
             simulation.AttachPopulationFill(fill);

@@ -138,6 +138,10 @@ public sealed class HolidayTests
         Assert.Null(DailyRoutine.NextClose(theater, tuesday * 1440.0 + 60));
         Assert.Null(DailyRoutine.NextClose(theater, noon + 1440));
         Assert.Null(DailyRoutine.NextClose(shop, noon));
+        var allDay = Site("allday", PlaceKind.Leisure, ShoppingRules.Cinema);
+        allDay.WeeklyHours = new() { Window(6, 0, 1440) };
+        allDay.Holidays = theater.Holidays;
+        Assert.Equal((tuesday + 1) * 1440.0, DailyRoutine.NextClose(allDay, noon));
         theater.OwnersHours = true; theater.OpeningCache = null;
         Assert.Null(DailyRoutine.NextClose(theater, noon));
     }
@@ -153,6 +157,9 @@ public sealed class HolidayTests
             }
         Assert.Equal(HolidayRules.SundayTouristPercent, new PrototypeSettings().TouristWeekendPercent);
         Assert.True(HolidayRules.Valentines.Themed(ShoppingRules.Theater));
+        var busy = new HolidayCalendar(60, 160).On(31)!;
+        Assert.Equal(160, busy.TouristPercent * busy.DemandFor(ShoppingRules.Cinema), 6);
+        Assert.Equal(HolidayRules.Independence.DemandFor(ShoppingRules.Liquor), busy.DemandFor(ShoppingRules.Liquor));
     }
 
     [Fact]

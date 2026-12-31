@@ -69,7 +69,7 @@ internal static class BalanceRun
         if (goodsMarket != null) { city.AttachPurchases(goodsMarket); city.AttachShoppingRules(); }
         city.AttachSpending(settings.Spending());
         if (settings.Areas() is { } areas) city.AttachVisitorAreas(areas, new Dictionary<string, string>(StringComparer.Ordinal));
-        if (holidays is { Count: > 0 }) city.AttachHolidays(new HolidayCalendar(holidays));
+        if (holidays is { Count: > 0 }) city.AttachHolidays(new HolidayCalendar(holidays, settings.TouristWeekendPercent));
         if (input.Fill(settings.VisitorAreasEnabled) is { } fill) city.AttachPopulationFill(fill);
         if (input.Grown) city.NightlyNewcomers = PopulationCensusPolicy.MaximumVisitors;
 

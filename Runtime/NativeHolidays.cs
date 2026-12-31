@@ -9,9 +9,9 @@ namespace PersistentCity.Runtime
         private static HolidayCalendar? calendar;
         private static int minute, day;
 
-        internal static string Attach(CitySimulator simulation)
+        internal static string Attach(CitySimulator simulation, int sundayTourists)
         {
-            calendar = new HolidayCalendar(SaveGameManager.Current?.gameVariables.daysPerYear ?? HolidayCalendar.UsualDaysPerYear);
+            calendar = new HolidayCalendar(SaveGameManager.Current?.gameVariables.daysPerYear ?? HolidayCalendar.UsualDaysPerYear, sundayTourists);
             simulation.AttachHolidays(calendar);
             minute = (int)simulation.State.Minute; day = minute / 1440;
             return calendar.Next(day) is { } next ? "Holidays attached: " + next.Holiday.Name + " on day " + next.Day + ", " + calendar.DaysPerYear + " days a year." : "No holiday found.";
