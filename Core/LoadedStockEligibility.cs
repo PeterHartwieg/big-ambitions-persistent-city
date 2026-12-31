@@ -275,6 +275,7 @@ namespace PersistentCity.Core
             bool contains = false, produces = false;
             for (int i = 0; i < cargo.Length; i++)
             {
+                if (string.IsNullOrEmpty(cargo[i].Name) && cargo[i].Amount == 0 && cargo[i].NestedCount == 0) continue;
                 if (!catalogue.TryGet(cargo[i].Name, out _)) { Fail(FoodEligibilityRefusal.MissingDefinition); return; }
                 contains |= Product(cargo[i].Name) >= 0;
             }

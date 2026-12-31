@@ -7,7 +7,7 @@ using Xunit;
 public sealed class CompleteFoodMenuTests
 {
     private const string Dumplings = "foodtrucks:itemname_dumplings", Cheese = "foodtrucks:itemname_choppedcheese";
-    private static FoodEligibilityImage Image(string[]? ids = null, int stock = 2)
+    private static FoodEligibilityImage Image(string[]? ids = null, int stock = 2, StockCargoFields? spareShelf = null)
     {
         ids ??= new[] { Dumplings, Cheese };
         var catalogue = new LoadedStockCatalogue(1);
@@ -22,6 +22,7 @@ public sealed class CompleteFoodMenuTests
             ids.Select(id => new StockPriceFields(id, 3)).ToArray());
         for (int i = 0; i < ids.Length; i++) builder.AddHolder("s"+i, "s"+i, "fixture:shelf", true,
             new[] { new StockCargoFields(ids[i], stock, 0) });
+        if (spareShelf.HasValue) builder.AddHolder("spare", "spare", "fixture:shelf", true, new[] { spareShelf.Value });
         builder.AddHolder("c", "c", "fixture:counter", true, new[] { new StockCargoFields("fixture:bag", 1, 0) });
         return builder.Finish();
     }
@@ -29,6 +30,15 @@ public sealed class CompleteFoodMenuTests
         bool current = true, bool native = true, string[]? history = null, string[]? names = null)
         => CompleteFoodMenu.Check(image, resolver ?? FoodProductMetadataResolver.Empty, current, native,
             history ?? Array.Empty<string>(), names ?? Array.Empty<string>());
+
+    [Fact]
+    public void AShelfClearedToSellNothingKeepsTheShopOpenToResidents()
+    {
+        Assert.Equal(FoodEligibilityRefusal.None, Image(spareShelf: new StockCargoFields("", 0, 0)).Refusal);
+        Assert.Equal(2, Image(spareShelf: new StockCargoFields("", 0, 0)).Offers.Count);
+        Assert.Equal(FoodEligibilityRefusal.MissingDefinition, Image(spareShelf: new StockCargoFields("", 5, 0)).Refusal);
+        Assert.Equal(FoodEligibilityRefusal.MissingDefinition, Image(spareShelf: new StockCargoFields("fixture:gone", 0, 0)).Refusal);
+    }
 
     [Theory]
     [InlineData(MealClass.Unknown)] [InlineData(MealClass.Drink)]
