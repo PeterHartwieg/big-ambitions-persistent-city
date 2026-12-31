@@ -31,18 +31,21 @@ namespace PersistentCity.Core
         private static List<Want> Wants(CitizenState person, ShoppingMarket market, PlaceKind kind, int day, int seed, double level)
         {
             var wants = new List<Want>();
+            var holiday = market.Holidays?.On(day);
             foreach (var profile in ShoppingRules.Profiles)
             {
                 if (profile.Kind != kind || !market.Sells(profile.Type)) continue;
                 if (person.IsVisitor)
                 {
                     double gain = market.DemandGain(profile.Type);
-                    if (person.Wallet != null && ShoppingRules.VisitorWants(profile, person, level, gain, day, seed, ShoppingRules.PassingVisitorGain))
-                        wants.Add(new Want(profile, 0, ShoppingRules.VisitorWants(profile, person, level, gain, day, seed), ""));
+                    if (person.Wallet != null && ShoppingRules.VisitorWants(profile, person, level, gain, day, seed, ShoppingRules.PassingVisitorGain, holiday))
+                        wants.Add(new Want(profile, 0, ShoppingRules.VisitorWants(profile, person, level, gain, day, seed, 1, holiday), ""));
                     continue;
                 }
                 var need = person.Needs?.Find(profile.Type);
-                if (need != null && SoonDue(need, day)) wants.Add(new Want(profile, NeedModel.Urgency(need, day), NeedModel.Due(need, day), need.LastVenue));
+                bool festive = holiday != null && person.Wallet != null && HolidayRules.Wants(holiday, profile, person, level, day, seed);
+                if (need != null && SoonDue(need, day)) wants.Add(new Want(profile, NeedModel.Urgency(need, day), festive || NeedModel.Due(need, day), need.LastVenue));
+                else if (festive) wants.Add(new Want(profile, 1, true, need?.LastVenue ?? ""));
             }
             wants.Sort((a, b) => a.Due != b.Due ? b.Due.CompareTo(a.Due) : a.Urgency != b.Urgency ? b.Urgency.CompareTo(a.Urgency) : string.CompareOrdinal(a.Profile.Type, b.Profile.Type));
             return wants;
@@ -56,12 +59,14 @@ namespace PersistentCity.Core
             var wants = Wants(person, market, kind, day, seed, level);
             if (wants.Count == 0 || !wants[0].Due) return null;
             bool tourist = CitySpending.Tourist(person);
+            var holiday = market.Holidays?.On(day);
+            int browsing = holiday != null && kind == PlaceKind.Shop ? HolidayRules.BrowsingMinutes : 0;
             places.TryGetValue(person.DayPlaceId, out var job);
             double leavesWork = work.HasValue ? work.Value.EndsAt + DayPlanner.LeavingMinutes(person, seed, day) : 0;
             double homeAgain = work.HasValue && job != null ? leavesWork + market.TravelMinutes(person, job.Position, home.Position) : 0;
             var fromHome = new Dictionary<string, double>(StringComparer.Ordinal);
             var fromWork = new Dictionary<string, double>(StringComparer.Ordinal);
-            foreach (double start in Starts(person, day, seed, kind, routineFrom, work, tourist, wants[0].Profile, leavesWork))
+            foreach (double start in Starts(person, day, seed, kind, routineFrom, work, tourist || holiday != null && !work.HasValue, wants[0].Profile, leavesWork))
             {
                 bool afterWork = work.HasValue && job != null && start == leavesWork;
                 if (work.HasValue && !afterWork && start >= work.Value.StartsAt && start < homeAgain) continue;
@@ -71,11 +76,11 @@ namespace PersistentCity.Core
                 {
                     if (!want.Due) break;
                     if (start < day * 1440.0 + want.Profile.EarliestMinute) continue;
-                    double care = ShoppingRules.PriceCare(want.Profile, level, tourist);
+                    double care = ShoppingRules.PriceCare(want.Profile, level, tourist, holiday);
                     double Ends(ShopView view)
                     {
                         if (!travel.TryGetValue(view.Place.Id, out double minutes)) travel.Add(view.Place.Id, minutes = market.TravelMinutes(person, anchor.Position, view.Place.Position));
-                        return minutes > ShoppingMarket.LongestTravelMinutes ? double.PositiveInfinity : start + want.Profile.VisitMinutes + minutes;
+                        return minutes > ShoppingMarket.LongestTravelMinutes ? double.PositiveInfinity : start + want.Profile.VisitMinutes + browsing + minutes;
                     }
                     var first = market.Choose(want.Profile, anchor.Position, double.PositiveInfinity, care, want.LastVenue, person.Identity.Id, day, seed,
                         view => Clear(planned, start, Ends(view)) && OpenFor(view.Place, start, Ends(view)),
@@ -93,6 +98,7 @@ namespace PersistentCity.Core
             int day, int seed, IReadOnlyList<PlanItem> planned, int maximumStops)
         {
             var at = first;
+            var holiday = market.Holidays?.On(day);
             double reach = Math.Min(ShoppingRules.NearbyMetres, market.WalkMetresPerMinute * ShoppingRules.NearbyWalkMinutes);
             foreach (var want in wants)
             {
@@ -101,7 +107,7 @@ namespace PersistentCity.Core
                 double start = stops[stops.Count - 1].EndsAt;
                 var from = at.Place.Position;
                 double Ends(ShopView view) => start + want.Profile.VisitMinutes + NearbyWalk(market, from, view.Place.Position);
-                var next = market.Choose(want.Profile, from, reach, ShoppingRules.PriceCare(want.Profile, level, tourist), want.LastVenue, personId, day, seed,
+                var next = market.Choose(want.Profile, from, reach, ShoppingRules.PriceCare(want.Profile, level, tourist, holiday), want.LastVenue, personId, day, seed,
                     view => Clear(planned, start, Ends(view)) && OpenFor(view.Place, start, Ends(view)));
                 if (next == null) continue;
                 stops.Add(Stop(next, start, Ends(next)));
@@ -158,7 +164,7 @@ namespace PersistentCity.Core
                 }
                 return true;
             }
-            var choice = market.Choose(profile, here.Position, double.PositiveInfinity, ShoppingRules.PriceCare(profile, Level(person), CitySpending.Tourist(person)), lastVenue,
+            var choice = market.Choose(profile, here.Position, double.PositiveInfinity, ShoppingRules.PriceCare(profile, Level(person), CitySpending.Tourist(person), market.Holidays?.On(plan.Day)), lastVenue,
                 person.Identity.Id, plan.Day, seed, Fits);
             if (choice == null) return false;
             double until = Ends(choice), shift = until - planned, late = shift + Detour(choice);

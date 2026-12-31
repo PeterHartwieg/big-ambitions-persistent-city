@@ -127,18 +127,18 @@ namespace PersistentCity.Core
         }
 
         public static void PostDay(ResidentBudget budget, double minute, CitizenState? person = null, bool visitorEndowment = false, EssentialNeeds? needs = null,
-            CitySpending? spending = null, int seed = 0, bool ownGroceries = false)
-            => PostDayCore(budget, minute, person, visitorEndowment, needs, spending, seed, ownGroceries);
+            CitySpending? spending = null, int seed = 0, bool ownGroceries = false, Holiday? holiday = null, bool holidayPay = false)
+            => PostDayCore(budget, minute, person, visitorEndowment, needs, spending, seed, ownGroceries, holiday, holidayPay);
 
         private static void PostDayCore(ResidentBudget budget, double minute, CitizenState? person, bool visitorEndowment, EssentialNeeds? needs,
-            CitySpending? spending, int seed, bool ownGroceries)
+            CitySpending? spending, int seed, bool ownGroceries, Holiday? holiday, bool holidayPay)
         {
             int day = checked((int)(minute / 1440));
             if (minute != budget.NextPostingMinute || day <= budget.LastPostedDay)
                 throw new InvalidOperationException("Household posting is duplicate or out of order.");
             if (spending != null && person != null && CitySpending.Tourist(person))
             {
-                PostHoliday(budget, person, day, spending, seed);
+                PostHoliday(budget, person, day, spending, seed, holiday);
                 return;
             }
             if (visitorEndowment && spending == null && person?.IsVisitor == true)
@@ -154,6 +154,7 @@ namespace PersistentCity.Core
                 && person.VisitorCarried == ResidentIncomeSource.ExternalEmployment && !EmploymentWages.Eligible(person);
             var income = source == ResidentIncomeSource.ExternalEmployment && !carriedOutsideEmployment
                 ? Money.Zero : Money.FromCents(dailyIncome);
+            if (holidayPay) income += Money.FromCents((long)((spending?.Income(budget.BaseIncomeCents) ?? budget.BaseIncomeCents) * HolidayRules.PaidDays));
             var balance = budget.Balance + income;
             var received = budget.IncomeReceived + income;
             var homeFood = ownGroceries ? Money.Zero : Money.FromCents(budget.DailyHomeFoodCents);
@@ -179,13 +180,13 @@ namespace PersistentCity.Core
             CheckCash(budget);
         }
 
-        private static void PostHoliday(ResidentBudget budget, CitizenState person, int day, CitySpending spending, int seed)
+        private static void PostHoliday(ResidentBudget budget, CitizenState person, int day, CitySpending spending, int seed, Holiday? today)
         {
             CheckCash(budget);
             budget.VisitorEndowment = true;
             if (budget.HeldPurchase == Money.Zero && VisitorSchedules.VisitsOn(person, seed, day))
             {
-                var holiday = spending.HolidayBudget(budget);
+                var holiday = spending.HolidayBudget(budget, today?.Budget ?? 1);
                 var brought = Money.Max(Money.Zero, holiday - budget.Balance);
                 var kept = Money.Max(Money.Zero, budget.Balance - holiday);
                 var received = budget.IncomeReceived + brought;

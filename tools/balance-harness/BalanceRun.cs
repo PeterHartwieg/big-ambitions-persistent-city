@@ -44,7 +44,7 @@ internal static class BalanceRun
     };
 
     internal static RunResult Run(BalanceCity input, PrototypeSettings settings, IReadOnlyList<ShopSpec> shops, IReadOnlyList<ShopSpec> rivals, int seed, int warmupDays, int days,
-        Action<CitySimulator>? finished = null, IReadOnlyList<GoodsSpec>? goods = null)
+        Action<CitySimulator>? finished = null, IReadOnlyList<GoodsSpec>? goods = null, IReadOnlyDictionary<int, Holiday>? holidays = null)
     {
         if (days < 1 || warmupDays < 0) throw new HarnessInputException("a run needs at least one measured day and no negative warm-up");
         goods ??= input.Goods;
@@ -69,6 +69,7 @@ internal static class BalanceRun
         if (goodsMarket != null) { city.AttachPurchases(goodsMarket); city.AttachShoppingRules(); }
         city.AttachSpending(settings.Spending());
         if (settings.Areas() is { } areas) city.AttachVisitorAreas(areas, new Dictionary<string, string>(StringComparer.Ordinal));
+        if (holidays is { Count: > 0 }) city.AttachHolidays(new HolidayCalendar(holidays));
         if (input.Fill(settings.VisitorAreasEnabled) is { } fill) city.AttachPopulationFill(fill);
         if (input.Grown) city.NightlyNewcomers = PopulationCensusPolicy.MaximumVisitors;
 

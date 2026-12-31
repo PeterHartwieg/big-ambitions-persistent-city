@@ -150,8 +150,8 @@ namespace PersistentCity.Core
         private const uint TreatPercent=4;
         public static bool IsTreat(string product) => Treats.Contains(product);
         public static bool IsGrocery(string? businessType) => businessType!=null && Groceries.Contains(businessType);
-        public static bool WantsOnlyATreat(int seed,string consumer,int day,MealKind meal)
-            => meal!=MealKind.Breakfast && !CoffeeRuns.Is(meal) && DayHash(seed,"pc:food-treat:v1|",consumer,day,MealKey(meal))%100<TreatPercent;
+        public static bool WantsOnlyATreat(int seed,string consumer,int day,MealKind meal,double times=1)
+            => meal!=MealKind.Breakfast && !CoffeeRuns.Is(meal) && DayHash(seed,"pc:food-treat:v1|",consumer,day,MealKey(meal))%100<times*TreatPercent;
         private static string MealKey(MealKind meal) => meal==MealKind.Lunch ? "lunch" : meal==MealKind.Dinner ? "dinner" : "meal";
         public static double TreatFit(string product,string? businessType,bool servesMeals)
             => !IsTreat(product) ? MealInstead : IsGrocery(businessType) ? GroceryPull : servesMeals ? RestaurantPull : 1;

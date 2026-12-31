@@ -39,6 +39,7 @@ namespace PersistentCity.Runtime
         public int TouristDailyBudgetDollars { get => touristBudget; set => touristBudget = Within(value, 1, 1000, 150); }
 
         public bool ShoppingRulesEnabled { get; set; } = true;
+        public bool HolidaysEnabled { get; set; } = true;
 
         internal VisitorAreas? Areas() => !VisitorAreasEnabled ? null
             : new VisitorAreas(visitorAreas.Select(a => new VisitorArea(a.Key, a.Value.Commuters, a.Value.Tourists)), touristWeekend, touristMaximum, touristReaction);

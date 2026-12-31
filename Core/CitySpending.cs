@@ -29,8 +29,8 @@ namespace PersistentCity.Core
             return Money.FromCents(left * (100 - CommuterCityPercent) / 100);
         }
 
-        internal Money HolidayBudget(ResidentBudget budget)
-            => Money.FromCents((long)(TouristDailyBudgetCents * Math.Max(.5, Math.Min(3, budget.BaseIncomeCents / (double)TypicalIncomeCents))));
+        internal Money HolidayBudget(ResidentBudget budget, double times = 1)
+            => Money.FromCents((long)(times * TouristDailyBudgetCents * Math.Max(.5, Math.Min(3, budget.BaseIncomeCents / (double)TypicalIncomeCents))));
     }
 
     public sealed partial class CitySimulator

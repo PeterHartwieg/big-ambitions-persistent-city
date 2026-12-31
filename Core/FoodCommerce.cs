@@ -676,7 +676,7 @@ namespace PersistentCity.Core
             day = meal.Day + (nextDay ? 1 : 0);
             kind = state.MealRhythmVersion == 0 ? MealKind.Legacy : MealRhythm.Next(meal.Kind);
             if (CoffeeRuns.Is(kind) && (!NewChoice(meal) || kind == MealKind.Coffee && meal.Status == MealStatus.Paid
-                || !(Owner(meal) is CitizenState person) || !CoffeeRuns.Wants(person, city.State.Seed, day, kind))) kind = MealRhythm.Next(kind);
+                || !(Owner(meal) is CitizenState person) || !CoffeeRuns.Wants(person, city.State.Seed, day, kind, city.Holidays?.On(day)?.Snacks ?? 1))) kind = MealRhythm.Next(kind);
         }
         private FoodRoutineResident Resident(CitizenState p) => new FoodRoutineResident { Identity = p.Identity, HomeId = p.HomeId,
             HomeDistrictId = city.FindPlace(p.HomeId).District, WalkingToleranceMetres = p.Preferences.WalkingToleranceMetres };

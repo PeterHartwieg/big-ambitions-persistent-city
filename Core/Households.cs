@@ -65,7 +65,7 @@ namespace PersistentCity.Core
         {
             if (household == null || catalogue == null || places == null || household.Members.Count < 2 || day < 0) return null;
             if (!places.TryGetValue(household.HomeId, out var home)) return null;
-            bool weekend = DayPlanner.Weekend(day);
+            bool weekend = DayPlanner.Weekend(day) || home.Holidays?.On(day) != null;
             uint draw = StableRandom.Finish(StableRandom.AppendDecimal(StableRandom.Append(StableRandom.Append(StableRandom.Begin(citySeed), household.Key), ":outing:"), day));
             if (draw % 100 >= (uint)(weekend ? WeekendPercent : EveningPercent)) return null;
             double start = day * 1440.0 + (weekend ? WeekendStartMinute : EveningStartMinute) + draw / 100 % DayPlanner.OwnMinuteSpread;

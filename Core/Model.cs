@@ -53,6 +53,7 @@ namespace PersistentCity.Core
         public double ResidentialAreaSquareMetres { get; set; }
         public string BusinessType { get; set; } = "";
         internal OpeningCache? OpeningCache;
+        internal HolidayCalendar? Holidays;
         string IPlaceView.Id => Id;
         string IPlaceView.Name => Name;
         string IPlaceView.District => District;

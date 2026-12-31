@@ -30,13 +30,14 @@ namespace PersistentCity.Core
         {
             if (!ShoppingActive || person.Activity != Activity.Home || person.PlaceId != person.HomeId) return next;
             bool tourist = CitySpending.Tourist(person);
-            if (person.IsVisitor && !tourist) return next;
+            bool commuter = person.IsVisitor && !tourist;
+            if (commuter && Holidays == null) return next;
             int from = Math.Max(DayPlanner.PlanDay(now), person.Plan == null ? 0 : person.Plan.Day + 1);
             for (int day = from; day <= from + 9; day++)
             {
                 double wake = day * 1440.0 + DayPlanner.DayBoundaryMinute + 1 + RoutineKeys.EmploymentTimeFor(person) % 240;
                 if (wake >= next) return next;
-                if (wake > now && (!tourist || VisitorSchedules.VisitsOn(person, State.Seed, day))) return wake;
+                if (wake > now && (commuter ? DayPlanner.HolidayTrip(person, RoutineKeys.For(person, State.Seed), day, places) : !tourist || VisitorSchedules.VisitsOn(person, State.Seed, day))) return wake;
             }
             return next;
         }
@@ -56,15 +57,20 @@ namespace PersistentCity.Core
             if (wallet == null || day < 0 || view == null) return;
             var profile = view.Profile;
             double level = ShoppingTrips.Level(live);
+            var holiday = Holidays?.On(day);
             NeedState? need = null;
             if (live.IsVisitor)
             {
-                if (!ShoppingRules.VisitorWants(profile, live, level, NeedPlanningNow()!.Shops!.DemandGain(profile.Type), day, State.Seed, ShoppingRules.PassingVisitorGain)) return;
+                if (!ShoppingRules.VisitorWants(profile, live, level, NeedPlanningNow()!.Shops!.DemandGain(profile.Type), day, State.Seed, ShoppingRules.PassingVisitorGain, holiday)) return;
             }
             else
             {
                 need = live.Needs?.Find(profile.Type);
-                if (need == null || !ShoppingTrips.SoonDue(need, day)) return;
+                if (need == null || !ShoppingTrips.SoonDue(need, day))
+                {
+                    if (holiday == null || !HolidayRules.Wants(holiday, profile, live, level, day, State.Seed)) return;
+                    need = null;
+                }
             }
             Money paid; int items; bool bought, full = false;
             var market = purchases;
@@ -114,8 +120,9 @@ namespace PersistentCity.Core
         private Basket? Fill(CitizenState live, ResidentBudget wallet, ShopView view, double level, int day)
         {
             var limit = HouseholdFinance.SpendingLimit(wallet);
-            var savings = limit == Money.Zero ? Money.Zero : Money.FromCents((long)wallet.BaseIncomeCents * view.Profile.SavingDays);
-            var lines = ShoppingRules.PartyBasket(view.Profile, ((IShopOffers)purchases!).Offers(view.Place.Id), live.Identity.Id, level, CitySpending.Tourist(live), limit + savings, day, State.Seed, out var others);
+            var holiday = Holidays?.On(day);
+            var savings = limit == Money.Zero ? Money.Zero : Money.FromCents((long)wallet.BaseIncomeCents * Math.Max(view.Profile.SavingDays, holiday?.SavingDays ?? 0));
+            var lines = ShoppingRules.PartyBasket(view.Profile, ((IShopOffers)purchases!).Offers(view.Place.Id), live.Identity.Id, level, CitySpending.Tourist(live), limit + savings, day, State.Seed, out var others, holiday);
             return lines.Count == 0 ? null : new Basket(lines, others);
         }
 
