@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace PersistentCity.Core
 {
@@ -20,7 +21,8 @@ namespace PersistentCity.Core
         public double YearShare { get; }
         public int Weekday { get; }
         public int TouristPercent { get; internal set; } = 200;
-        public double OtherShops { get; internal set; } = .6;
+        public int SundayTourists { get; private set; } = HolidayRules.SundayTouristPercent;
+        public double SundayShare => Math.Min(1, (double)SundayTourists / TouristPercent);
         public double EatingOut { get; internal set; } = 1;
         public double Snacks { get; internal set; } = 1;
         public double PriceCare { get; internal set; } = 1;
@@ -28,19 +30,28 @@ namespace PersistentCity.Core
         public int SavingDays { get; internal set; }
         public IReadOnlyDictionary<string, double> Demand => demand;
 
+        internal Holiday Against(int sundayTourists)
+        {
+            if (sundayTourists == SundayTourists) return this;
+            var copy = (Holiday)MemberwiseClone();
+            copy.SundayTourists = sundayTourists;
+            return copy;
+        }
+
         internal Holiday Favours(double times, params string[] products)
         {
             foreach (string product in products) favourites.Add("ba:itemname_" + product, times);
             return this;
         }
 
-        public double DemandFor(string businessType) => demand.TryGetValue(businessType, out double times) ? times : OtherShops;
+        public bool Themed(string businessType) => demand.ContainsKey(businessType);
+        public double DemandFor(string businessType) => demand.TryGetValue(businessType, out double times) ? times : SundayShare;
         public double Favour(string product) => favourites.TryGetValue(product, out double times) ? times : 1;
     }
 
     public static class HolidayRules
     {
-        public const int CommutersInTownPercent = 40, BrowsingMinutes = 20;
+        public const int CommutersInTownPercent = 40, BrowsingMinutes = 20, SundayTouristPercent = 125, Sunday = 6;
         public const double OfficeClientShare = .02, PaidDays = 7.0 / ShoppingRules.CommuterWorkdaysPerWeek;
         private const int Friday = 4;
 
@@ -52,12 +63,11 @@ namespace PersistentCity.Core
 
         public static readonly Holiday Independence = new Holiday("independence", "Independence Day", .507, -1,
             (ShoppingRules.Supermarket, 2), (ShoppingRules.FruitAndVegetables, 1.5), (ShoppingRules.Liquor, 3), (ShoppingRules.Gifts, .75), (ShoppingRules.Nightclub, 2))
-        { TouristPercent = 200, OtherShops = .5, EatingOut = 1.6, Snacks = 2, Budget = 1.25, SavingDays = 1 }
+        { TouristPercent = 200, EatingOut = 1.6, Snacks = 2, Budget = 1.25, SavingDays = 1 }
             .Favours(2.5, "hotdog", "icecream", "beer").Favours(1.75, "burger", "sodacan", "slushi", "cottoncandy", "frenchfries");
 
         public static readonly Holiday BlackFriday = new Holiday("blackfriday", "Black Friday", .907, Friday,
-            (ShoppingRules.Electronics, 3.5), (ShoppingRules.Clothing, 2.25), (ShoppingRules.Jewelry, 1.75), (ShoppingRules.Gifts, 2), (ShoppingRules.Books, 2),
-            (ShoppingRules.Cinema, 1.25), (ShoppingRules.Theater, 1.25))
+            (ShoppingRules.Electronics, 3.5), (ShoppingRules.Clothing, 2.25), (ShoppingRules.Jewelry, 1.75), (ShoppingRules.Gifts, 2), (ShoppingRules.Books, 2))
         { TouristPercent = 190, EatingOut = 1.6, Snacks = 1.75, PriceCare = 1.5, Budget = 2, SavingDays = 3 };
 
         public static readonly IReadOnlyList<Holiday> All = new[] { Valentines, Independence, BlackFriday };
@@ -84,9 +94,19 @@ namespace PersistentCity.Core
     {
         public const int UsualDaysPerYear = 60;
         private readonly IReadOnlyDictionary<int, Holiday>? chosen;
+        private readonly Holiday[] holidays;
 
-        public HolidayCalendar(int daysPerYear = UsualDaysPerYear) { DaysPerYear = Math.Max(1, daysPerYear); }
-        public HolidayCalendar(IReadOnlyDictionary<int, Holiday> days) : this() { chosen = days ?? throw new ArgumentNullException(nameof(days)); }
+        public HolidayCalendar(int daysPerYear = UsualDaysPerYear, int sundayTourists = HolidayRules.SundayTouristPercent)
+        {
+            DaysPerYear = Math.Max(1, daysPerYear);
+            holidays = HolidayRules.All.Select(h => h.Against(sundayTourists)).ToArray();
+        }
+
+        public HolidayCalendar(IReadOnlyDictionary<int, Holiday> days, int sundayTourists = HolidayRules.SundayTouristPercent) : this()
+        {
+            if (days == null) throw new ArgumentNullException(nameof(days));
+            chosen = days.ToDictionary(d => d.Key, d => d.Value.Against(sundayTourists));
+        }
 
         public int DaysPerYear { get; }
 
@@ -95,7 +115,7 @@ namespace PersistentCity.Core
             if (day < 1) return null;
             if (chosen != null) return chosen.TryGetValue(day, out var fixedDay) ? fixedDay : null;
             int year = (day - 1) / DaysPerYear;
-            foreach (var holiday in HolidayRules.All)
+            foreach (var holiday in holidays)
                 for (int y = Math.Max(0, year - 1); y <= year + 1; y++)
                     if (DayIn(holiday, y) == day) return holiday;
             return null;
@@ -116,6 +136,8 @@ namespace PersistentCity.Core
                 if (On(day) is Holiday holiday) return (holiday, day);
             return null;
         }
+
+        internal bool SundayHours(Place place, int day) => place.Kind == PlaceKind.Leisure && !place.OwnersHours && DayPlanner.Weekday(day) != HolidayRules.Sunday && On(day) != null;
 
         internal bool Closed(Place? place, int day) => place != null && HolidayRules.Closes(place) && On(day) != null;
     }
@@ -150,8 +172,8 @@ namespace PersistentCity.Core
         public static string English(HolidayNotice notice)
         {
             string name = notice.Holiday.Name;
-            string trade = notice.Holiday == HolidayRules.Valentines ? "flowers, jewelry, gifts, shows and dinners out"
-                : notice.Holiday == HolidayRules.Independence ? "groceries, drinks, hot dogs, burgers and ice cream" : "electronics, clothing, jewelry, gifts and books, above all at good prices";
+            string trade = notice.Holiday.Id == HolidayRules.Valentines.Id ? "flowers, jewelry, gifts, shows and dinners out"
+                : notice.Holiday.Id == HolidayRules.Independence.Id ? "groceries, drinks, hot dogs, burgers and ice cream" : "electronics, clothing, jewelry, gifts and books, above all at good prices";
             return notice.DaysAhead == 0 ? name + ": offices are closed and visitors fill the city. In demand: " + trade + "."
                 : notice.DaysAhead == 1 ? name + " is tomorrow. Offices close. Stock up on " + trade + "."
                 : name + " is in " + notice.DaysAhead.ToString(CultureInfo.InvariantCulture) + " days. Many visitors will want " + trade + ". Offices will have hardly any clients that day.";
@@ -168,6 +190,18 @@ namespace PersistentCity.Core
             foreach (var place in State.Places) { place.Holidays = calendar; place.OpeningCache = null; }
             if (crowd != null) crowd.Holidays = calendar;
             planning = null;
+        }
+
+        private void KeepOwnersHours(IPurchaseMarket? market)
+        {
+            if (Holidays == null) return;
+            foreach (var place in State.Places)
+            {
+                if (place.Kind != PlaceKind.Leisure) continue;
+                bool owned = market != null && market.Serves(place.Id);
+                if (place.OwnersHours == owned) continue;
+                place.OwnersHours = owned; place.OpeningCache = null;
+            }
         }
 
         internal bool HolidayPay(CitizenState person, int day)

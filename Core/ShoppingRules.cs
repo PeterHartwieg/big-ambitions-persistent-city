@@ -123,9 +123,9 @@ namespace PersistentCity.Core
         public static double VisitorChance(ShoppingProfile profile, CitizenState person, double incomeLevel, double demandGain, int seed, Holiday? holiday = null)
         {
             double chance;
-            if (CitySpending.Tourist(person) || holiday != null) chance = profile.TouristBasisPoints / 10000.0 * Math.Pow(2, profile.IncomeLean * incomeLevel);
+            if (CitySpending.Tourist(person) || holiday?.Themed(profile.Type) == true) chance = profile.TouristBasisPoints / 10000.0 * Math.Pow(2, profile.IncomeLean * incomeLevel);
             else chance = Takes(profile, person, incomeLevel, seed) ? 7.0 / profile.Need.IntervalDays * CommuterShare / CommuterWorkdaysPerWeek : 0;
-            return Math.Min(1, chance * (1 + demandGain) * (holiday?.DemandFor(profile.Type) ?? 1));
+            return Math.Min(1, chance * (1 + demandGain) * (holiday != null && (CitySpending.Tourist(person) || holiday.Themed(profile.Type)) ? holiday.DemandFor(profile.Type) : 1));
         }
 
         public static bool VisitorWants(ShoppingProfile profile, CitizenState person, double incomeLevel, double demandGain, int day, int seed, double gain = 1, Holiday? holiday = null)

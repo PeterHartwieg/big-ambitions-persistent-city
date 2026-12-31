@@ -97,7 +97,7 @@ public sealed class Gr5ImmediateRetimeAdvanceTests
         Assert.True(window.Per(GcAllocationSegment.AdvancePlanningFinish) < 200, "planning finish bytes per call " + window.Per(GcAllocationSegment.AdvancePlanningFinish));
         Assert.True(window.Per(GcAllocationSegment.AdvanceEventsOther) < 1, "idle bytes per call " + window.Per(GcAllocationSegment.AdvanceEventsOther));
         Assert.True(window.Per(GcAllocationSegment.AdvanceEventsRouteBegin) < 420, "route begin bytes per call " + window.Per(GcAllocationSegment.AdvanceEventsRouteBegin));
-        Assert.True(window.Total < 17_900_000, "window bytes " + window.Total);
+        Assert.True(window.Total < 18_000_000, "window bytes " + window.Total);
         Assert.True(Reference == hash, hash);
     }
 

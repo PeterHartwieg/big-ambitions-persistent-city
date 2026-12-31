@@ -54,6 +54,7 @@ namespace PersistentCity.Core
         public string BusinessType { get; set; } = "";
         internal OpeningCache? OpeningCache;
         internal HolidayCalendar? Holidays;
+        internal bool OwnersHours;
         string IPlaceView.Id => Id;
         string IPlaceView.Name => Name;
         string IPlaceView.District => District;

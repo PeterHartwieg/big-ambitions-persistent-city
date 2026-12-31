@@ -113,7 +113,7 @@ namespace PersistentCity.Core
         internal int BasisPoints(int weekday, double appeal, Holiday? holiday = null)
         {
             if (TouristPool == 0) return 0;
-            double share = (double)Tourists / TouristPool * Math.Max(DayPlanner.IsWeekend(weekday) ? WeekendPercent / 100.0 : 1, (holiday?.TouristPercent ?? 100) / 100.0);
+            double share = (double)Tourists / TouristPool * Math.Max(holiday != null || DayPlanner.IsWeekend(weekday) ? WeekendPercent / 100.0 : 1, (holiday?.TouristPercent ?? 100) / 100.0);
             return (int)Math.Round(10000 * Math.Min(1, share * appeal));
         }
     }

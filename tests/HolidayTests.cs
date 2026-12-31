@@ -122,6 +122,47 @@ public sealed class HolidayTests
     }
 
     [Fact]
+    public void LeisureVenuesOpenAsOnASundayUnlessThePlayerRunsThem()
+    {
+        const int tuesday = 9;
+        OpeningWindow Window(int day, int from, int to) => new() { Day = day, FromMinute = from, ToMinute = to };
+        var theater = Site("theater", PlaceKind.Leisure, ShoppingRules.Theater);
+        theater.WeeklyHours = new() { Window(1, 1140, 1320), Window(6, 0, 120), Window(6, 720, 1380) };
+        var shop = Site("shop", PlaceKind.Shop, ShoppingRules.Gifts);
+        shop.WeeklyHours = theater.WeeklyHours;
+        double noon = tuesday * 1440.0 + 780;
+        Assert.Null(DailyRoutine.NextClose(theater, noon));
+        foreach (var place in new[] { theater, shop })
+        { place.OpeningCache = null; place.Holidays = new HolidayCalendar(new Dictionary<int, Holiday> { [tuesday] = HolidayRules.Independence }); }
+        Assert.Equal(tuesday * 1440.0 + 1380, DailyRoutine.NextClose(theater, noon));
+        Assert.Null(DailyRoutine.NextClose(theater, tuesday * 1440.0 + 60));
+        Assert.Null(DailyRoutine.NextClose(theater, noon + 1440));
+        Assert.Null(DailyRoutine.NextClose(shop, noon));
+        var allDay = Site("allday", PlaceKind.Leisure, ShoppingRules.Cinema);
+        allDay.WeeklyHours = new() { Window(6, 0, 1440) };
+        allDay.Holidays = theater.Holidays;
+        Assert.Equal((tuesday + 1) * 1440.0, DailyRoutine.NextClose(allDay, noon));
+        theater.OwnersHours = true; theater.OpeningCache = null;
+        Assert.Null(DailyRoutine.NextClose(theater, noon));
+    }
+
+    [Fact]
+    public void ShowsOutsideTheThemeSellAsOnASunday()
+    {
+        foreach (var holiday in new[] { HolidayRules.Independence, HolidayRules.BlackFriday })
+            foreach (string type in new[] { ShoppingRules.Cinema, ShoppingRules.Theater, ShoppingRules.Gym })
+            {
+                Assert.False(holiday.Themed(type));
+                Assert.Equal(HolidayRules.SundayTouristPercent, holiday.TouristPercent * holiday.DemandFor(type), 6);
+            }
+        Assert.Equal(HolidayRules.SundayTouristPercent, new PrototypeSettings().TouristWeekendPercent);
+        Assert.True(HolidayRules.Valentines.Themed(ShoppingRules.Theater));
+        var busy = new HolidayCalendar(60, 160).On(31)!;
+        Assert.Equal(160, busy.TouristPercent * busy.DemandFor(ShoppingRules.Cinema), 6);
+        Assert.Equal(HolidayRules.Independence.DemandFor(ShoppingRules.Liquor), busy.DemandFor(ShoppingRules.Liquor));
+    }
+
+    [Fact]
     public void ResidentsBuyMoreOfTheThemeOnly()
     {
         int Buyers(string type) => Enumerable.Range(0, 5000).Count(n => HolidayRules.Wants(HolidayRules.Valentines, ShoppingRules.For(type)!, Person(n), 0, 8, Seed));
