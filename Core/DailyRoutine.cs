@@ -300,8 +300,9 @@ namespace PersistentCity.Core
                 if (weekly)
                 {
                     int weekday = ((day + offset - 1) % 7 + 7) % 7;
+                    bool sunday = place.Holidays?.SundayHours(place, day + offset) == true;
                     for (int i = 0; i < hours.Count; i++)
-                        if (hours[i].Day == weekday && hours[i].FromMinute != hours[i].ToMinute) count++;
+                        if (Opens(hours[i], weekday, sunday) && hours[i].FromMinute != hours[i].ToMinute) count++;
                 }
                 else if (place.OpenMinute != place.CloseMinute) count++;
             }
@@ -316,10 +317,11 @@ namespace PersistentCity.Core
                 if (weekly)
                 {
                     int weekday = ((currentDay - 1) % 7 + 7) % 7;
+                    bool sunday = place.Holidays?.SundayHours(place, currentDay) == true;
                     for (int i = 0; i < hours.Count; i++)
                     {
                         var window = hours[i];
-                        if (window.Day == weekday) AddInterval(intervals, ref at, midnight, window.FromMinute, window.ToMinute);
+                        if (Opens(window, weekday, sunday)) AddInterval(intervals, ref at, midnight, window.FromMinute, window.ToMinute);
                     }
                 }
                 else AddInterval(intervals, ref at, midnight, place.OpenMinute, place.CloseMinute);
@@ -327,6 +329,9 @@ namespace PersistentCity.Core
             Array.Sort(intervals, IntervalOrder);
             return intervals;
         }
+
+        private static bool Opens(OpeningWindow window, int weekday, bool sunday)
+            => window.Day == weekday || sunday && window.Day == HolidayRules.Sunday && window.FromMinute > 0;
 
         private static void AddInterval(OpeningInterval[] intervals, ref int at, double midnight, int from, int to)
         {

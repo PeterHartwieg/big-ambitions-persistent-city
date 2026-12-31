@@ -136,6 +136,7 @@ namespace PersistentCity.Core
             if (planning != null && hour == planningHour) return planning;
             if (ShoppingActive)
             {
+                KeepOwnersHours(market);
                 planning = new NeedPlanning(Array.Empty<Place>(), new ShoppingMarket(State.Places, market, routes is IFoodWalkingPace walking ? walking.WalkingMetresPerMinute : 0, State.TravelClockRate) { Holidays = Holidays });
                 planningHour = hour;
                 return planning;
