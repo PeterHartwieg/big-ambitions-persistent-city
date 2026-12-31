@@ -289,6 +289,7 @@ namespace PersistentCity.Runtime
                     text.AppendLine(VenueFeedbackPanel.Text(row, simulation.PlaceLabel(row.VenueId), ModWords.Text));
                 text.AppendLine();
             }
+            if (NativeHolidays.Next(day) is string holiday) text.AppendLine(holiday);
             if (money.Budgets > 0) text.Append(money.Text());
             CityViewReports.AppendCityEconomy(text, money, city, day);
             text.AppendLine();

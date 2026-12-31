@@ -107,8 +107,8 @@ namespace PersistentCity.Core
 
         public static double IncomeLevel(int baseIncomeCents) => Math.Max(-1, Math.Min(1, Math.Log(Math.Max(1, baseIncomeCents) / 20000.0, 2)));
 
-        public static double PriceCare(ShoppingProfile profile, double incomeLevel, bool tourist)
-            => profile.PriceAversion * Math.Pow(2, -.6 * incomeLevel) * (tourist ? TouristPriceCare : 1);
+        public static double PriceCare(ShoppingProfile profile, double incomeLevel, bool tourist, Holiday? holiday = null)
+            => (holiday?.PriceCare ?? 1) * profile.PriceAversion * Math.Pow(2, -.6 * incomeLevel) * (tourist ? TouristPriceCare : 1);
 
         public static double WillingShare(double ratio, double care) => ratio <= 1 ? 1 : Math.Exp(-care * Math.Pow(ratio - 1, 1.5));
 
@@ -120,17 +120,17 @@ namespace PersistentCity.Core
             return Uniform(seed, person.Identity.Id, profile.Type, "takes", 0) < share;
         }
 
-        public static double VisitorChance(ShoppingProfile profile, CitizenState person, double incomeLevel, double demandGain, int seed)
+        public static double VisitorChance(ShoppingProfile profile, CitizenState person, double incomeLevel, double demandGain, int seed, Holiday? holiday = null)
         {
             double chance;
-            if (CitySpending.Tourist(person)) chance = profile.TouristBasisPoints / 10000.0 * Math.Pow(2, profile.IncomeLean * incomeLevel);
+            if (CitySpending.Tourist(person) || holiday != null) chance = profile.TouristBasisPoints / 10000.0 * Math.Pow(2, profile.IncomeLean * incomeLevel);
             else chance = Takes(profile, person, incomeLevel, seed) ? 7.0 / profile.Need.IntervalDays * CommuterShare / CommuterWorkdaysPerWeek : 0;
-            return Math.Min(1, chance * (1 + demandGain));
+            return Math.Min(1, chance * (1 + demandGain) * (holiday?.DemandFor(profile.Type) ?? 1));
         }
 
-        public static bool VisitorWants(ShoppingProfile profile, CitizenState person, double incomeLevel, double demandGain, int day, int seed, double gain = 1)
+        public static bool VisitorWants(ShoppingProfile profile, CitizenState person, double incomeLevel, double demandGain, int day, int seed, double gain = 1, Holiday? holiday = null)
             => person.Identity.Age >= profile.MinimumAge && person.Identity.Age <= profile.MaximumAge
-                && Uniform(seed, person.Identity.Id, profile.Type, "visitor", day) < gain * VisitorChance(profile, person, incomeLevel, demandGain, seed);
+                && Uniform(seed, person.Identity.Id, profile.Type, "visitor", day) < gain * VisitorChance(profile, person, incomeLevel, demandGain, seed, holiday);
 
         public static double Stars(ShoppingProfile profile, double servicePercent, double priceRatio, int seats)
         {
@@ -141,15 +141,15 @@ namespace PersistentCity.Core
         }
 
         public static IReadOnlyList<PurchaseLine> PartyBasket(ShoppingProfile profile, IReadOnlyList<ShopOffer> offers, string personId, double incomeLevel, bool tourist,
-            Money ceiling, int day, int seed, out Money companions)
+            Money ceiling, int day, int seed, out Money companions, Holiday? holiday = null)
         {
             companions = Money.Zero;
-            var own = Basket(profile, offers, personId, incomeLevel, tourist, ceiling, day, seed);
+            var own = Basket(profile, offers, personId, incomeLevel, tourist, ceiling, day, seed, holiday);
             if (own.Count == 0 || !profile.Show) return own;
             var all = new List<PurchaseLine>(own);
             int party = 1 + (int)(Uniform(seed, personId, profile.Type, "party", day) * profile.LargestParty);
             for (int i = 1; i < party; i++)
-                foreach (var line in Basket(profile, offers, personId + "+" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), incomeLevel, tourist, ceiling, day, seed))
+                foreach (var line in Basket(profile, offers, personId + "+" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), incomeLevel, tourist, ceiling, day, seed, holiday))
                 { all.Add(line); companions += line.Price; }
             return all;
         }
@@ -165,10 +165,10 @@ namespace PersistentCity.Core
         private static double ShowHour(int hour) => hour < 14 ? .5 : hour < 18 ? .75 : 1;
 
         public static IReadOnlyList<PurchaseLine> Basket(ShoppingProfile profile, IReadOnlyList<ShopOffer> offers, string personId, double incomeLevel, bool tourist,
-            Money ceiling, int day, int seed)
+            Money ceiling, int day, int seed, Holiday? holiday = null)
         {
             var lines = new List<PurchaseLine>();
-            double care = PriceCare(profile, incomeLevel, tourist);
+            double care = PriceCare(profile, incomeLevel, tourist, holiday);
             string Key(int item) => profile.Type + ":" + item.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var left = ceiling;
             bool entry = false;
@@ -316,6 +316,7 @@ namespace PersistentCity.Core
         }
 
         public double WalkMetresPerMinute { get; }
+        internal HolidayCalendar? Holidays { get; set; }
         public IEnumerable<string> Types => byType.Keys;
         public ShopView? Find(string placeId) => byPlace.TryGetValue(placeId, out var view) ? view : null;
         public bool Sells(string type) => byType.ContainsKey(type);

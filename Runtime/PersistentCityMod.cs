@@ -297,6 +297,7 @@ namespace PersistentCity.Runtime
                 }
                 NativeShopFloor.Update();
                 FastForwardLights.Step();
+                NativeHolidays.Step(Now(), message => log?.Warn(message));
                 if (!BeginAccountingObservations()) return;
                 foodMarket?.RefreshDiscovery();
                 routeObjects?.Step(preparingPausedCity: Time.timeScale == 0);
@@ -1199,6 +1200,7 @@ namespace PersistentCity.Runtime
             simulation.AttachSpending(settings.Spending());
             var areas = settings.Areas();
             if (areas != null) simulation.AttachVisitorAreas(areas, save.modData);
+            if (settings.HolidaysEnabled) log?.Info(NativeHolidays.Attach(simulation));
             var fill = new PopulationFillCatalogue(censusPlaces, censusWorkplaces);
             if (fill.Refused) log?.Warn("Population fill detached: census refused the catalogue (" + fill.RefusalReason + "). No person is created or removed.");
             simulation.AttachPopulationFill(fill);
@@ -1371,6 +1373,7 @@ namespace PersistentCity.Runtime
             NativePurchaseMarket.Release();
             try { NativeShopFloor.Detach(); } catch (Exception error) { log?.Warn("Shop floor unpatch failed: " + error.Message); }
             try { NativeBuildingLimit.Detach(); } catch (Exception error) { log?.Warn("Building limit unpatch failed: " + error.Message); }
+            NativeHolidays.Detach();
             try { NativeOfficeClients.Detach(); } catch (Exception error) { log?.Warn("Office clients unpatch failed: " + error.Message); }
             try { NativeSalePath.Unpatch(); } catch (Exception error) { log?.Warn("Sale path unpatch failed: " + error.Message); }
             inspector.Detach();

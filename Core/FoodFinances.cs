@@ -101,7 +101,8 @@ namespace PersistentCity.Core
                     Schedule(e);
                 }
                 else HouseholdFinance.PostDay(budget, food.city.State.Minute, e.Person, food.city.VisitorEndowments, food.city.PurchaseEssentials() ?? food.EssentialNeeds,
-                    food.city.Spending, food.city.State.Seed, food.city.CooksOwnGroceries(e.Person));
+                    food.city.Spending, food.city.State.Seed, food.city.CooksOwnGroceries(e.Person),
+                    food.city.Holidays?.On((int)(food.city.State.Minute / 1440)), food.city.HolidayPay(e.Person, (int)(food.city.State.Minute / 1440)));
                 e.Minute = Math.Min(budget.NextPostingMinute, e.WageAt);
                 Repair(0);
             }

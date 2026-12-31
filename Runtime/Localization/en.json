@@ -45,5 +45,14 @@
   "persistentcity_venue_missed_late" : "they ran out of time",
   "persistentcity_venue_missed_noroute" : "they found no way there",
   "persistentcity_venue_missed_refused" : "they were turned away",
-  "persistentcity_through_inspector" : "Passing through the city"
+  "persistentcity_through_inspector" : "Passing through the city",
+  "persistentcity_holiday_valentines_week" : "Valentine's Day is in 7 days. Many visitors will want flowers, jewelry, gifts, shows and dinners out. Offices will have hardly any clients that day.",
+  "persistentcity_holiday_valentines_tomorrow" : "Valentine's Day is tomorrow. Offices close. Stock up on flowers, jewelry, gifts, shows and dinners out.",
+  "persistentcity_holiday_valentines_today" : "Valentine's Day: offices are closed and visitors fill the city. In demand: flowers, jewelry, gifts, shows and dinners out.",
+  "persistentcity_holiday_independence_week" : "Independence Day is in 7 days. Many visitors will want groceries, drinks, hot dogs, burgers and ice cream. Offices will have hardly any clients that day.",
+  "persistentcity_holiday_independence_tomorrow" : "Independence Day is tomorrow. Offices close. Stock up on groceries, drinks, hot dogs, burgers and ice cream.",
+  "persistentcity_holiday_independence_today" : "Independence Day: offices are closed and visitors fill the city. In demand: groceries, drinks, hot dogs, burgers and ice cream.",
+  "persistentcity_holiday_blackfriday_week" : "Black Friday is in 7 days. Many visitors will want electronics, clothing, jewelry, gifts and books, above all at good prices. Offices will have hardly any clients that day.",
+  "persistentcity_holiday_blackfriday_tomorrow" : "Black Friday is tomorrow. Offices close. Stock up on electronics, clothing, jewelry, gifts and books, above all at good prices.",
+  "persistentcity_holiday_blackfriday_today" : "Black Friday: offices are closed and visitors fill the city. In demand: electronics, clothing, jewelry, gifts and books, above all at good prices."
 }

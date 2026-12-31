@@ -170,7 +170,7 @@ namespace PersistentCity.Core
             activityObservers = source.activityObservers;
             workplaceAvailability = source.workplaceAvailability;
             ordinaryOwnership = source.ordinaryOwnership; ordinaryPrices = source.ordinaryPrices;
-            Spending = source.Spending; crowd = source.crowd; shopping = source.shopping;
+            Spending = source.Spending; crowd = source.crowd; Holidays = source.Holidays; shopping = source.shopping;
             ordinaryLoadedHour = source.ordinaryLoadedHour; ordinaryObservedHour = source.ordinaryObservedHour;
             logicalWorkplaceClosures = source.logicalWorkplaceClosures;
             venueFeedback = source.venueFeedback; throughTraffic = source.throughTraffic?.Fresh();

@@ -110,10 +110,10 @@ namespace PersistentCity.Core
             return area < 0 ? "" : areas[area].District;
         }
 
-        internal int BasisPoints(int weekday, double appeal)
+        internal int BasisPoints(int weekday, double appeal, Holiday? holiday = null)
         {
             if (TouristPool == 0) return 0;
-            double share = (double)Tourists / TouristPool * (DayPlanner.IsWeekend(weekday) ? WeekendPercent / 100.0 : 1);
+            double share = (double)Tourists / TouristPool * Math.Max(DayPlanner.IsWeekend(weekday) ? WeekendPercent / 100.0 : 1, (holiday?.TouristPercent ?? 100) / 100.0);
             return (int)Math.Round(10000 * Math.Min(1, share * appeal));
         }
     }
@@ -150,6 +150,7 @@ namespace PersistentCity.Core
         }
 
         public VisitorAreas Areas { get; }
+        internal HolidayCalendar? Holidays { get; set; }
         public int Day { get; private set; }
         public double Appeal(string district)
         {
@@ -164,7 +165,10 @@ namespace PersistentCity.Core
         }
 
         internal int BasisPoints(int area, int day)
-            => Areas.BasisPoints(DayPlanner.Weekday(day), area < 0 ? 1 : (day <= Day ? today : tomorrow)[area]);
+        {
+            double appeal = area < 0 ? 1 : (day <= Day ? today : tomorrow)[area];
+            return Areas.BasisPoints(DayPlanner.Weekday(day), appeal, Holidays?.On(day));
+        }
 
         internal void Roll(double[]? venues)
         {
@@ -219,7 +223,7 @@ namespace PersistentCity.Core
         public void AttachVisitorAreas(VisitorAreas areas, IDictionary<string, string>? memory = null)
         {
             if (areas == null) throw new ArgumentNullException(nameof(areas));
-            crowd = new VisitorCrowd(areas.In(State.Places), (int)(State.Minute / 1440), memory);
+            crowd = new VisitorCrowd(areas.In(State.Places), (int)(State.Minute / 1440), memory) { Holidays = Holidays };
             foreach (var visitor in State.Visitors) crowd.Join(visitor, State.Seed);
             fillPlan = null;
         }

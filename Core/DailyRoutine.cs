@@ -296,6 +296,7 @@ namespace PersistentCity.Core
             int count = 0;
             for (int offset = -1; offset <= 8; offset++)
             {
+                if (place.Holidays?.Closed(place, day + offset) == true) continue;
                 if (weekly)
                 {
                     int weekday = ((day + offset - 1) % 7 + 7) % 7;
@@ -310,6 +311,7 @@ namespace PersistentCity.Core
             for (int offset = -1; offset <= 8; offset++)
             {
                 int currentDay = day + offset;
+                if (place.Holidays?.Closed(place, currentDay) == true) continue;
                 double midnight = currentDay * 1440.0;
                 if (weekly)
                 {

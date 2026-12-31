@@ -20,10 +20,10 @@ namespace PersistentCity.Core
             => StableRandom.Hash(person,domain,day,"",seed)/4294967296.0;
         private static double Percent(CitizenState person,MealKind kind)
             => !person.IsVisitor ? kind==MealKind.Coffee ? 18 : 11 : CitySpending.Tourist(person) ? kind==MealKind.Coffee ? 24 : 18 : kind==MealKind.Coffee ? 30 : 16;
-        public static bool Wants(CitizenState person,int seed,int day,MealKind kind)
+        public static bool Wants(CitizenState person,int seed,int day,MealKind kind,double times=1)
         {
             double habit=2.0*StableRandom.Hash(person.Identity.Id,":coffee-habit",seed)/4294967296.0;
-            return Draw(seed,kind==MealKind.Coffee ? ":coffee-morning:" : ":coffee-break:",person.Identity.Id,day)*100<habit*Percent(person,kind);
+            return Draw(seed,kind==MealKind.Coffee ? ":coffee-morning:" : ":coffee-break:",person.Identity.Id,day)*100<times*habit*Percent(person,kind);
         }
         public static bool WantsSweet(int seed,string person,int day,MealKind kind)
             => Draw(seed,kind==MealKind.Coffee ? ":sweet-morning:" : ":sweet-break:",person,day)<(kind==MealKind.Coffee ? .05 : .35);

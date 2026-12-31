@@ -76,6 +76,7 @@
   "MarketResearchConsumersPerUnit": 256,
 
   "ShoppingRulesEnabled": true,
+  "HolidaysEnabled": true,
   "SpendingRulesEnabled": true,
   "HigherIncomeSpendingPercent": 100,
   "CommuterCitySpendingPercent": 33,

@@ -368,7 +368,7 @@ namespace PersistentCity.Core
             result.Work = WorkOn(person, day, shift, places);
             bool dayVisit = person.Visitor?.Stay.Pattern == VisitorPattern.DayVisit;
             bool leisurely = dayVisit ? RoutineKeys.Draw(keys.LeisureDay, day) % 2 == 0 : DayOff(person, day, places);
-            if (person.IsVisitor && (dayVisit ? !VisitorSchedules.PresentOn(person, keys, day) : leisurely)) return result;
+            if (person.IsVisitor && (dayVisit ? !VisitorSchedules.PresentOn(person, keys, day) : leisurely && !HolidayTrip(person, keys, day, places))) return result;
             result.Present = true;
             double midnight = day * 1440.0;
             bool late = person.Identity.Persona == Persona.NightOwl;
@@ -405,8 +405,21 @@ namespace PersistentCity.Core
         private static Place? Workplace(CitizenState person, IReadOnlyDictionary<string, Place>? places)
             => places != null && person.DayPlaceId.Length != 0 && places.TryGetValue(person.DayPlaceId, out var workplace) ? workplace : null;
 
-        public static bool DayOff(CitizenState person, int day, IReadOnlyDictionary<string, Place>? places)
+        internal static bool UsuallyOff(CitizenState person, int day, IReadOnlyDictionary<string, Place>? places)
             => (DaysOff(person, places) >> Weekday(day) & 1) != 0;
+
+        public static bool DayOff(CitizenState person, int day, IReadOnlyDictionary<string, Place>? places)
+        {
+            if (UsuallyOff(person, day, places)) return true;
+            var workplace = Workplace(person, places);
+            return workplace == null ? HolidayFor(person, day, places) != null : workplace.Holidays?.Closed(workplace, day) == true;
+        }
+
+        internal static Holiday? HolidayFor(CitizenState person, int day, IReadOnlyDictionary<string, Place>? places)
+            => places != null && places.TryGetValue(person.HomeId, out var home) ? home.Holidays?.On(day) : null;
+
+        internal static bool HolidayTrip(CitizenState person, RoutineKeys keys, int day, IReadOnlyDictionary<string, Place>? places)
+            => HolidayFor(person, day, places) != null && RoutineKeys.Draw(keys.VisitDay, day) % 100 < HolidayRules.CommutersInTownPercent && DayOff(person, day, places);
 
         public static ShiftType ShiftOf(CitizenState person, IReadOnlyDictionary<string, Place>? places) => ShiftOf(person, Workplace(person, places));
 
@@ -420,7 +433,7 @@ namespace PersistentCity.Core
         {
             if (person.DayPlaceId.Length == 0 || person.Identity.Persona == Persona.Retiree) return null;
             var workplace = Workplace(person, places);
-            if ((DaysOff(person, workplace) >> Weekday(day) & 1) != 0) return null;
+            if ((DaysOff(person, workplace) >> Weekday(day) & 1) != 0 || workplace?.Holidays?.Closed(workplace, day) == true) return null;
             var shift = ShiftOf(person, workplace);
             double start = day * 1440.0 + ShiftStart(shift) + hourShift;
             if (workplace != null)

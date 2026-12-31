@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using PersistentCity.Core;
 using PersistentCity.Runtime;
 
 namespace PersistentCity.BalanceHarness;
@@ -29,6 +30,7 @@ public sealed class Plan
 {
     public int Days { get; set; } = 7;
     public int WarmupDays { get; set; } = 3;
+    public SortedDictionary<int, string> Holidays { get; set; } = new();
     public List<int> Seeds { get; set; } = new() { 0, 1, 2 };
     public List<Variant> Variants { get; set; } = new();
     public SortedDictionary<string, List<JToken>> Grid { get; set; } = new(StringComparer.Ordinal);
@@ -121,13 +123,15 @@ public static class BalanceSweep
         if ((long)variants.Count * plan.Seeds.Count > MaximumRuns) throw new HarnessInputException("the plan needs more than " + MaximumRuns + " runs");
         foreach (var v in variants)
             try { BalanceConfig.Build(config, v.Config); } catch (HarnessInputException error) { throw new HarnessInputException(v.Name + ": " + error.Message); }
+        var holidays = plan.Holidays.ToDictionary(h => h.Key, h => HolidayRules.All.FirstOrDefault(x => x.Id == h.Value)
+            ?? throw new HarnessInputException("unknown holiday " + h.Value + "; use one of " + string.Join(", ", HolidayRules.All.Select(x => x.Id))));
         var runs = new RunResult[variants.Count * plan.Seeds.Count];
         int done = 0;
         Parallel.For(0, runs.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads) }, i =>
         {
             var v = variants[i / plan.Seeds.Count];
             runs[i] = BalanceRun.Run(city, BalanceConfig.Build(config, v.Config), Scale(city.Shops, v.OwnPricePercent, v.OwnCapacityPercent),
-                Scale(city.Rivals, v.RivalPricePercent, 100), plan.Seeds[i % plan.Seeds.Count], plan.WarmupDays, plan.Days, goods: Priced(city.Goods, v.NonFoodPricePercent));
+                Scale(city.Rivals, v.RivalPricePercent, 100), plan.Seeds[i % plan.Seeds.Count], plan.WarmupDays, plan.Days, goods: Priced(city.Goods, v.NonFoodPricePercent), holidays: holidays);
             progress?.Invoke(System.Threading.Interlocked.Increment(ref done), runs.Length);
         });
         var results = variants.Select((v, i) => Summarise(v, runs.Skip(i * plan.Seeds.Count).Take(plan.Seeds.Count).ToList(), runs, plan)).ToList();

@@ -52,9 +52,10 @@ namespace PersistentCity.Runtime
         private static void WillingClients(BuildingRegistration ___registration, ref float initialCustomers)
         {
             if (active == null || !active() || !Office(___registration)) return;
+            double willing = NativeHolidays.Today() ? HolidayRules.OfficeClientShare : 1;
             string? fee = ___registration.cachedAvailableProducts != null && ___registration.cachedAvailableProducts.Count > 0 ? ___registration.cachedAvailableProducts[0] : null;
-            if (string.IsNullOrEmpty(fee)) return;
-            initialCustomers = (float)OfficeClients.Local(Workers(___registration.Neighborhood), SameOffices(___registration, fee!));
+            if (string.IsNullOrEmpty(fee)) { initialCustomers *= (float)willing; return; }
+            initialCustomers = (float)(willing * OfficeClients.Local(Workers(___registration.Neighborhood), SameOffices(___registration, fee!)));
             if (!Money.TryFromNative(ItemHelper.GetPrice(fee, ___registration), out var price)
                 || !Money.TryFromNative(ItemHelper.GetDefaultMarketPrice(fee), out var normal)) return;
             initialCustomers *= (float)OfficeClients.Share(fee!, price, normal);
