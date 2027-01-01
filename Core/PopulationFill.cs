@@ -127,8 +127,10 @@ namespace PersistentCity.Core
             var targets = fillCatalogue!.Targets(State);
             if (crowd != null) targets = VisitorTargets.ForAreas(targets, crowd.Areas);
             if (MeasurementPersonTarget is int persons) targets = VisitorTargets.ForMeasurement(targets, persons - (long)State.Citizens.Count);
+            bool needMore = commuters + pool < targets.VisitorCapacity
+                && (commuters < targets.CommuterTarget || pool < targets.PoolTarget);
             fillPlan = new PopulationFillPlan { Boundary = boundary, Targets = targets, Commuters = commuters, Pool = pool,
-                CreatedHere = here, Closed = OrdinaryBoundaryEventsBegan(boundary),
+                CreatedHere = here, Closed = !needMore || OrdinaryBoundaryEventsBegan(boundary),
                 BoundaryLimit = MeasurementPersonTarget.HasValue ? PersonTable.MaximumVisitors : NightlyNewcomers };
             return fillPlan;
         }

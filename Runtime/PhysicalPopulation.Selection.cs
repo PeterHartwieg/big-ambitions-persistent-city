@@ -208,41 +208,45 @@ namespace PersistentCity.Runtime
                 if (selectionGate.Spent(UpdateCityClock.OptionalElapsed())) { nextSelection = Time.unscaledTime; return; }
             }
             PhysicalAllocation.Charge(GcAllocationSegment.PhysicalIndex);
-            PlanQueues(focus, radius);
+            var roster = journeyIndexFallback ? simulation.View.ResidentList : simulation.ActiveJourneys.Grid.Query(focus, radius, nearby);
+            PlanQueues(focus, radius, roster);
             PlanVendorQueues(focus, radius);
             PhysicalAllocation.Charge(GcAllocationSegment.PhysicalQueues);
             candidates.Clear();
-            var roster = journeyIndexFallback ? simulation.View.ResidentList : simulation.ActiveJourneys.Grid.Query(focus, radius, nearby);
-            for (int index = 0; index < roster.Count; index++)
+            if (people < pedestrianLimit || cars < vehicleLimit)
             {
-                var c = roster[index];
-                if (people >= pedestrianLimit && cars >= vehicleLimit) break;
-                if (!(c.NextEventMinute > simulation.View.Minute) || bindings.ContainsKey(c.Id) || ambient.IsReserved(c.Id)) continue;
-                bool tried = attempted.TryGetValue(c.Id, out float lastAttempt);
-                if (tried && !(Time.unscaledTime - lastAttempt >= 2)) continue;
-                var entity = Entity(c);
-                if (!((c.Phase == CitizenPhase.Travelling && entity.Journey != null) || queuers.ContainsKey(c.Id) || Outdoor(entity))) continue;
-                Position sampled = simulation.PositionOf(entity);
-                double distance = Position.Distance(sampled, focus);
-                if (!(distance <= radius)) continue;
-                candidates.Add(new SelectionCandidate(entity, sampled, tried ? lastAttempt : float.NegativeInfinity, distance, candidates.Count));
+                for (int index = 0; index < roster.Count; index++)
+                {
+                    var c = roster[index];
+                    if (people >= pedestrianLimit && cars >= vehicleLimit) break;
+                    if (!(c.NextEventMinute > simulation.View.Minute) || bindings.ContainsKey(c.Id) || ambient.IsReserved(c.Id)) continue;
+                    bool tried = attempted.TryGetValue(c.Id, out float lastAttempt);
+                    if (tried && !(Time.unscaledTime - lastAttempt >= 2)) continue;
+                    var entity = Entity(c);
+                    if (!((c.Phase == CitizenPhase.Travelling && entity.Journey != null) || queuers.ContainsKey(c.Id) || Outdoor(entity))) continue;
+                    Position sampled = simulation.PositionOf(entity);
+                    double distance = Position.Distance(sampled, focus);
+                    if (!(distance <= radius)) continue;
+                    candidates.Add(new SelectionCandidate(entity, sampled, tried ? lastAttempt : float.NegativeInfinity, distance, candidates.Count));
+                }
+                foreach (var waiter in vendorWaiters.Values)
+                {
+                    if (journeyIndexFallback || simulation.ActiveJourneys.Contains(waiter)
+                        || people >= pedestrianLimit || !queuers.TryGetValue(waiter.Id, out var queue)
+                        || bindings.ContainsKey(waiter.Id) || ambient.IsReserved(waiter.Id)
+                        || !(waiter.NextEventMinute > simulation.View.Minute)) continue;
+                    bool tried = attempted.TryGetValue(waiter.Id, out float lastAttempt);
+                    if (tried && Time.unscaledTime - lastAttempt < 2) continue;
+                    double distance = Position.Distance(queue.Line.Entrance, focus);
+                    if (distance <= radius) candidates.Add(new SelectionCandidate(Entity(waiter), queue.Line.Entrance,
+                        tried ? lastAttempt : float.NegativeInfinity, distance, candidates.Count));
+                }
+                candidates.Sort(SelectionCandidate.ByPriorityOrder);
             }
-            foreach (var waiter in vendorWaiters.Values)
-            {
-                if (journeyIndexFallback || simulation.ActiveJourneys.Contains(waiter)
-                    || people >= pedestrianLimit || !queuers.TryGetValue(waiter.Id, out var queue)
-                    || bindings.ContainsKey(waiter.Id) || ambient.IsReserved(waiter.Id)
-                    || !(waiter.NextEventMinute > simulation.View.Minute)) continue;
-                bool tried = attempted.TryGetValue(waiter.Id, out float lastAttempt);
-                if (tried && Time.unscaledTime - lastAttempt < 2) continue;
-                double distance = Position.Distance(queue.Line.Entrance, focus);
-                if (distance <= radius) candidates.Add(new SelectionCandidate(Entity(waiter), queue.Line.Entrance,
-                    tried ? lastAttempt : float.NegativeInfinity, distance, candidates.Count));
-            }
-            candidates.Sort(SelectionCandidate.ByPriorityOrder);
             PhysicalAllocation.Charge(GcAllocationSegment.PhysicalRoster);
             foreach (var candidate in candidates)
             {
+                if (people >= pedestrianLimit && cars >= vehicleLimit) break;
                 var citizen = candidate.Citizen;
                 bool moving = citizen.Phase == CitizenPhase.Travelling && citizen.Journey != null;
                 PhysicalJourneySample sample = moving ? simulation.SampleJourney(citizen) : default;
@@ -323,12 +327,23 @@ namespace PersistentCity.Runtime
             var view = simulation.View;
             if (attempted.Count > view.ResidentList.Count + view.VisitorCount + 128)
             {
-                var ids = new HashSet<string>(view.ResidentList.Concat(view.VisitorRoutineList).Select(c => c.Id), StringComparer.Ordinal);
-                foreach (var id in attempted.Keys.Where(id => !ids.Contains(id)).ToArray()) attempted.Remove(id);
+                liveAttemptIds.Clear();
+                var residents = view.ResidentList;
+                for (int i = 0; i < residents.Count; i++) liveAttemptIds.Add(residents[i].Id);
+                var visitors = view.VisitorRoutineList;
+                for (int i = 0; i < visitors.Count; i++) liveAttemptIds.Add(visitors[i].Id);
+                staleAttemptIds.Clear();
+                foreach (var id in attempted.Keys) if (!liveAttemptIds.Contains(id)) staleAttemptIds.Add(id);
+                for (int i = 0; i < staleAttemptIds.Count; i++) attempted.Remove(staleAttemptIds[i]);
+                staleAttemptIds.Clear();
+                liveAttemptIds.Clear();
             }
             PhysicalAllocation.Charge(GcAllocationSegment.PhysicalSelection);
             if (pedestrians.TrimIdle(Time.unscaledTime)) PhysicalAllocation.Charge(GcAllocationSegment.PhysicalRelease);
         }
+
+        private readonly HashSet<string> liveAttemptIds = new HashSet<string>(StringComparer.Ordinal);
+        private readonly List<string> staleAttemptIds = new List<string>();
 
         private void ReleaseCharged(Binding binding)
         {
@@ -358,26 +373,49 @@ namespace PersistentCity.Runtime
         private float nextParked, nextParkedScan;
         internal int ParkedScans { get; private set; }
         private readonly List<ParkedCar> parkedCandidates = new List<ParkedCar>();
+        private readonly List<CitizenState> carOwners = new List<CitizenState>();
+        private int carOwnerScanned;
+        private static bool WithinLoose(Position a, Position b, double radiusSq)
+        {
+            double dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
+            return dx * dx + dy * dy + dz * dz <= radiusSq;
+        }
         private bool ShowParked(Position focus, double radius, int limit)
         {
             ParkedScans++;
             parkedCandidates.Clear(); parkedStates.Clear();
             var residents = simulation.View.ResidentList;
-            for (int i = 0; i < residents.Count; i++)
+            if (residents.Count < carOwnerScanned) { carOwners.Clear(); carOwnerScanned = 0; }
+            for (; carOwnerScanned < residents.Count; carOwnerScanned++)
             {
-                var person = Entity(residents[i]);
+                var resident = Entity(residents[carOwnerScanned]);
+                if (resident.Preferences.OwnsCar) carOwners.Add(resident);
+            }
+            double loose = radius + 1e-6;
+            double looseSq = loose * loose;
+            for (int i = 0; i < carOwners.Count; i++)
+            {
+                var person = carOwners[i];
                 var car = person.Car;
-                if (car == null || !person.Preferences.OwnsCar || bindings.TryGetValue(person.Identity.Id, out var bound) && bound.Car != null) continue;
-                double elapsed = 0;
-                if (person.Phase == CitizenPhase.Travelling && person.Journey != null)
+                if (car == null) continue;
+                bool travelling = person.Phase == CitizenPhase.Travelling && person.Journey != null;
+                if (!travelling)
                 {
-                    bool near = Position.Distance(car.ParkedPosition, focus) <= radius;
-                    var legs = person.Journey.Legs;
-                    for (int leg = legs.Count - 1; leg >= 0 && !near; leg--)
-                        if (legs[leg].Mode == TravelMode.Car) { near = Position.Distance(legs[leg].To, focus) <= radius; break; }
-                    if (!near) continue;
-                    elapsed = simulation.SampleJourney(person).ElapsedMinutes;
+                    if (!WithinLoose(car.ParkedPosition, focus, looseSq)) continue;
                 }
+                else
+                {
+                    bool near = WithinLoose(car.ParkedPosition, focus, looseSq);
+                    if (!near)
+                    {
+                        var legs = person.Journey!.Legs;
+                        for (int leg = legs.Count - 1; leg >= 0; leg--)
+                            if (legs[leg].Mode == TravelMode.Car) { near = WithinLoose(legs[leg].To, focus, looseSq); break; }
+                    }
+                    if (!near) continue;
+                }
+                if (bindings.TryGetValue(person.Identity.Id, out var bound) && bound.Car != null) continue;
+                double elapsed = travelling ? simulation.SampleJourney(person).ElapsedMinutes : 0;
                 if (ParkedCars.TryParked(person, elapsed, out var at) && Position.Distance(at, focus) <= radius)
                 {
                     parkedCandidates.Add(new ParkedCar(car.Id, person.Identity.Id, at, 0));
@@ -460,14 +498,13 @@ namespace PersistentCity.Runtime
         private bool Outdoor(CitizenState c)
             => OptionalVisible(c) && simulation.OptionalStopStatus(c.OptionalStop!) == OptionalStopAvailability.Ready || c.Phase == CitizenPhase.AtPlace && c.Activity == Activity.Leisure && places[c.PlaceId].Id.StartsWith("scene-", StringComparison.Ordinal);
 
-        private void PlanQueues(Position focus, double radius)
+        private void PlanQueues(Position focus, double radius, IReadOnlyList<IPersonView> roster)
         {
             queuers.Clear();
             double now = simulation.View.Minute;
             var planned = plannedQueues;
             foreach (var line in planned.Values) { line.Dwells.Clear(); dwellLists.Push(line.Dwells); }
             planned.Clear();
-            var roster = journeyIndexFallback ? simulation.View.ResidentList : simulation.ActiveJourneys.Grid.Query(focus, radius, nearby);
             for (int index = 0; index < roster.Count; index++)
             {
                 var citizen = roster[index];

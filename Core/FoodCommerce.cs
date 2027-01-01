@@ -219,7 +219,20 @@ namespace PersistentCity.Core
         private readonly FoodCommerceState state;
         private readonly Dictionary<string, ResidentMeal> records;
         private readonly SortedSet<ResidentMeal> due = new SortedSet<ResidentMeal>(new Order());
-        private readonly Dictionary<string, int> reservations = new Dictionary<string, int>(StringComparer.Ordinal);
+        private readonly struct ReservationEntry : IEquatable<ReservationEntry>
+        {
+            public readonly string Shop;
+            public readonly string Product;
+            public ReservationEntry(string shop, string product) { Shop = shop; Product = product; }
+            public bool Equals(ReservationEntry other)
+                => string.Equals(Shop, other.Shop, StringComparison.Ordinal)
+                    && string.Equals(Product, other.Product, StringComparison.Ordinal);
+            public override bool Equals(object? obj) => obj is ReservationEntry other && Equals(other);
+            public override int GetHashCode()
+                => unchecked(StringComparer.Ordinal.GetHashCode(Shop) * 397 ^ StringComparer.Ordinal.GetHashCode(Product));
+        }
+        private readonly Dictionary<ReservationEntry, int> reservations = new Dictionary<ReservationEntry, int>();
+        private long reservationsRevision;
         public double NextMinute => pendingDecision?.Decision?.OriginAt
             ?? Math.Min(NextBudgetMinute, due.Count == 0 ? double.PositiveInfinity : due.Min!.DueAt);
         internal IFoodMarket Market => market;
@@ -311,13 +324,19 @@ namespace PersistentCity.Core
             yield return true;
         }
         private static bool Active(ResidentMeal m) => m.Status == MealStatus.Travelling || m.Status == MealStatus.Serving;
-        private static string ReservationKey(string shop, string product) => shop + "\n" + product;
+        private static ReservationEntry ReservationKey(string shop, string product) => new ReservationEntry(shop, product);
         private void Reserve(ResidentMeal meal, int delta)
         {
             if (meal.TargetKind == FoodAlternativeKind.Rival) return;
-            string key = ReservationKey(meal.PlaceId, meal.ProductId);
-            reservations.TryGetValue(key, out int count); reservations[key] = count + delta;
+            var key = ReservationKey(meal.PlaceId, meal.ProductId);
+            reservations.TryGetValue(key, out int count);
+            int next = count + delta;
+            if (next == 0) reservations.Remove(key);
+            else reservations[key] = next;
+            reservationsRevision++;
         }
+        internal int ReservedCount(string shop, string product)
+            => reservations.TryGetValue(ReservationKey(shop, product), out int count) ? count : 0;
         private void ApplyReservations(FoodBusiness business)
         {
             foreach (var offer in business.Offers)
@@ -325,6 +344,19 @@ namespace PersistentCity.Core
                 reservations.TryGetValue(ReservationKey(business.PlaceId, offer.ProductId), out int count);
                 if (offer.Units.HasValue) offer.Units = Math.Max(0, offer.Units.Value - count);
             }
+        }
+        private FoodScope? FindScopeAtPlace(string placeId)
+        {
+            var shops = state.Shops;
+            for (int i = 0; i < shops.Count; i++) if (shops[i].PlaceId == placeId) return shops[i];
+            return null;
+        }
+        private FoodScope? FindScope(string placeId, string businessId)
+        {
+            var shops = state.Shops;
+            for (int i = 0; i < shops.Count; i++)
+                if (shops[i].PlaceId == placeId && shops[i].BusinessId == businessId) return shops[i];
+            return null;
         }
         private ResidentMeal Enrol(CitizenState person, int slot = 0)
         {
@@ -494,7 +526,7 @@ namespace PersistentCity.Core
                         close = DailyRoutine.NextClose(hours, now);
                     }
                     meal.ServiceMinutes = 60.0 / available.MealsPerHour.Value;
-                    var scope = state.Shops.Single(s => s.PlaceId == meal.PlaceId);
+                    var scope = FindScopeAtPlace(meal.PlaceId) ?? throw new InvalidOperationException("Sequence contains no matching element");
                     meal.ServiceAt = Math.Max(now, scope.NextServiceAt) + meal.ServiceMinutes;
                     if (QueueTooLongOnArrival(meal, person, scope.NextServiceAt - now))
                     {
@@ -577,7 +609,7 @@ namespace PersistentCity.Core
         private bool CounterRedecision(ResidentMeal meal, double now, ref Money mainPrice)
         {
             var business = ReadBusiness(meal.BusinessId, now);
-            var scope = state.Shops.FirstOrDefault(s => s.PlaceId == meal.PlaceId && s.BusinessId == meal.BusinessId);
+            var scope = FindScope(meal.PlaceId, meal.BusinessId);
             var person = Owner(meal);
             if (business == null || business.Id != meal.BusinessId || business.PlaceId != meal.PlaceId || scope == null || person == null)
                 return false;
@@ -713,7 +745,7 @@ namespace PersistentCity.Core
             var preferences = new TravelPreferences { AllowTransit = false, OwnsCar = false, WalkingToleranceMetres = person.Preferences.WalkingToleranceMetres };
             foreach (var b in businesses)
             {
-                var scope = state.Shops.Single(s => s.PlaceId == b.PlaceId);
+                var scope = FindScopeAtPlace(b.PlaceId) ?? throw new InvalidOperationException("Sequence contains no matching element");
                 b.NextServiceMinute = Math.Max(now, scope.NextServiceAt);
                 ApplyReservations(b);
                 var rejection = FoodDemand.KnownUnavailable(b, consumer, now, intent.Deadline);

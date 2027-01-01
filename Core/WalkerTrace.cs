@@ -122,14 +122,15 @@ namespace PersistentCity.Core
                     if (now - track.PathAt <= ShortStopSeconds) stopsAfterOwnPath++;
                     else if (now - lastPathAt <= ShortStopSeconds && lastPathPerson != id) stopsAfterOtherPath++;
                 }
-                Line("stop", id, step.Position, "cause=" + track.Cause + " behind=" + Number(before.LagMetres) + " commanded=" + Number(before.CommandedSpeed) + (track.Held && !double.IsNaN(holdStarted) ? " clock_held=" + Number(now - holdStarted) + " behind_then=" + Number(track.HeldLag) : "") + " player=" + Number(before.PlayerMetres)
-                    + " after_new_path=" + (now - track.PathAt <= ShortStopSeconds ? "own" : now - lastPathAt <= ShortStopSeconds ? "other:" + lastPathPerson : "none"));
+                if (Detailed)
+                    Line("stop", id, step.Position, "cause=" + track.Cause + " behind=" + Number(before.LagMetres) + " commanded=" + Number(before.CommandedSpeed) + (track.Held && !double.IsNaN(holdStarted) ? " clock_held=" + Number(now - holdStarted) + " behind_then=" + Number(track.HeldLag) : "") + " player=" + Number(before.PlayerMetres)
+                        + " after_new_path=" + (now - track.PathAt <= ShortStopSeconds ? "own" : now - lastPathAt <= ShortStopSeconds ? "other:" + lastPathPerson : "none"));
             }
             else if (!stopped && track.Stopped && track.Walked)
             {
                 double lasted = now - track.StoppedAt;
                 if (lasted < ShortStopSeconds) shortStops[(int)track.Cause]++;
-                Line("go", id, step.Position, "cause=" + track.Cause + " stood=" + Number(lasted));
+                if (Detailed) Line("go", id, step.Position, "cause=" + track.Cause + " stood=" + Number(lasted));
             }
             track.Stopped = stopped;
             track.Walked |= !stopped;
@@ -151,13 +152,13 @@ namespace PersistentCity.Core
             if (!found) failedPaths++;
             if (!tracks.TryGetValue(id, out var track)) tracks[id] = track = new Track { Frame = -2 };
             track.PathAt = now; lastPathAt = now; lastPathPerson = id;
-            Line("path", id, at, "cause=" + cause + " found=" + (found ? "yes" : "no"));
+            if (Detailed) Line("path", id, at, "cause=" + cause + " found=" + (found ? "yes" : "no"));
         }
 
         public void Jump(string id, Position from, Position to, string kind)
         {
             jumps++;
-            Line("jump", id, from, "kind=" + kind + " metres=" + Number(Position.Distance(from, to)));
+            if (Detailed) Line("jump", id, from, "kind=" + kind + " metres=" + Number(Position.Distance(from, to)));
         }
 
         public string Summary(double seconds)

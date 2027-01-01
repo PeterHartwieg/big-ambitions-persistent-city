@@ -1370,6 +1370,7 @@ namespace PersistentCity.Runtime
             NativeInteriorCityView.Stop();
             vendorMarket?.Dispose(); vendorMarket = null;
             foodMarket?.Dispose(); foodMarket = null; ordinaryOwnershipIndex = null;
+            FoodBusinessCatalogue.ClearDemandCache();
             NativePurchaseMarket.Release();
             try { NativeShopFloor.Detach(); } catch (Exception error) { log?.Warn("Shop floor unpatch failed: " + error.Message); }
             try { NativeBuildingLimit.Detach(); } catch (Exception error) { log?.Warn("Building limit unpatch failed: " + error.Message); }

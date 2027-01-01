@@ -46,17 +46,64 @@ namespace PersistentCity.Core
     }
     public sealed partial class FoodCommerce
     {
-        private FoodShopDay ShopDay(string place, string business, int day)
+        private readonly Dictionary<(int Day, string PlaceId, string BusinessId), FoodShopDay> historyByKey = new Dictionary<(int, string, string), FoodShopDay>();
+        private List<FoodShopDay>? historySource;
+        private int historyIndexedCount = -1;
+        private int historyPrunedThroughDay = int.MinValue;
+
+        private void EnsureHistoryIndex()
         {
             var rows = state.History;
-            int kept = 0;
+            if (ReferenceEquals(historySource, rows) && historyIndexedCount == rows.Count) return;
+            historyByKey.Clear();
             for (int i = 0; i < rows.Count; i++)
-                if (!(rows[i].Day < day - 13)) { if (kept != i) rows[kept] = rows[i]; kept++; }
-            if (kept != rows.Count) rows.RemoveRange(kept, rows.Count - kept);
-            FoodShopDay? history = null;
-            foreach (var row in rows)
-                if (row.Day == day && row.PlaceId == place && row.BusinessId == business) { history = row; break; }
-            if (history == null) { history = new FoodShopDay { Day = day, PlaceId = place, BusinessId = business }; rows.Add(history); }
+            {
+                var row = rows[i];
+                var key = (row.Day, row.PlaceId, row.BusinessId);
+                if (!historyByKey.ContainsKey(key)) historyByKey.Add(key, row);
+            }
+            historySource = rows;
+            historyIndexedCount = rows.Count;
+            historyPrunedThroughDay = int.MinValue;
+        }
+
+        private FoodShopDay? FindShopDay(string place, string business, int day)
+        {
+            EnsureHistoryIndex();
+            return historyByKey.TryGetValue((day, place, business), out var row) ? row : null;
+        }
+
+        private FoodShopDay ShopDay(string place, string business, int day)
+        {
+            EnsureHistoryIndex();
+            var rows = state.History;
+            if (day > historyPrunedThroughDay)
+            {
+                int cutoff = day - 13;
+                int kept = 0;
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    var row = rows[i];
+                    if (row.Day < cutoff)
+                    {
+                        var removedKey = (row.Day, row.PlaceId, row.BusinessId);
+                        if (historyByKey.TryGetValue(removedKey, out var indexed) && ReferenceEquals(indexed, row))
+                            historyByKey.Remove(removedKey);
+                        continue;
+                    }
+                    if (kept != i) rows[kept] = row;
+                    kept++;
+                }
+                if (kept != rows.Count) rows.RemoveRange(kept, rows.Count - kept);
+                historyIndexedCount = rows.Count;
+                historyPrunedThroughDay = day;
+            }
+            var key = (day, place, business);
+            if (historyByKey.TryGetValue(key, out var history)) return history;
+            history = new FoodShopDay { Day = day, PlaceId = place, BusinessId = business };
+            rows.Add(history);
+            historyByKey.Add(key, history);
+            historyIndexedCount = rows.Count;
             return history;
         }
         private static FoodBusiness RecordedBusiness(IReadOnlyList<FoodBusiness> businesses, string id)
@@ -66,28 +113,49 @@ namespace PersistentCity.Core
         }
         private void RecordChoices(FoodIntent intent, IReadOnlyList<FoodBusiness> businesses, MealKind period)
         {
-            foreach (var choice in intent.Choices)
+            string? cachedBusinessId = null;
+            FoodBusiness? cachedShop = null;
+            FoodShopDay? cachedRow = null;
+            var choices = intent.Choices;
+            int periodOffset = (int)MealRhythm.Period(period) * 4;
+            for (int i = 0; i < choices.Count; i++)
             {
-                var shop = RecordedBusiness(businesses, choice.BusinessId);
-                if (shop.AlternativeKind == FoodAlternativeKind.Rival) continue;
-                var row = ShopDay(shop.PlaceId, shop.Id, intent.Day); row.OffersConsidered++;
-                int cause = choice.Reason == "No staffed counter" ? 0 : choice.Reason.StartsWith("Out of stock", StringComparison.Ordinal) ? 1
-                    : choice.Reason == "Closed or too late" ? 3
-                    : choice.Reason == "Service unavailable" || choice.Reason.Contains("queue") || choice.Reason.Contains("Service and return") ? 2 : -1;
+                var choice = choices[i];
+                FoodBusiness shop;
+                FoodShopDay? row;
+                if (cachedBusinessId != null && string.Equals(cachedBusinessId, choice.BusinessId, StringComparison.Ordinal))
+                {
+                    shop = cachedShop!;
+                    if (shop.AlternativeKind == FoodAlternativeKind.Rival) continue;
+                    row = cachedRow!;
+                }
+                else
+                {
+                    shop = RecordedBusiness(businesses, choice.BusinessId);
+                    cachedBusinessId = choice.BusinessId;
+                    cachedShop = shop;
+                    if (shop.AlternativeKind == FoodAlternativeKind.Rival) { cachedRow = null; continue; }
+                    row = cachedRow = ShopDay(shop.PlaceId, shop.Id, intent.Day);
+                }
+                row.OffersConsidered++;
+                string reason = choice.Reason;
+                int cause = reason == "No staffed counter" ? 0 : reason.StartsWith("Out of stock", StringComparison.Ordinal) ? 1
+                    : reason == "Closed or too late" ? 3
+                    : reason == "Service unavailable" || reason.Contains("queue") || reason.Contains("Service and return") ? 2 : -1;
                 if (cause >= 0 && !choice.ScoreCents.HasValue)
                 {
-                    int cell = (int)MealRhythm.Period(period) * 4 + cause;
+                    int cell = periodOffset + cause;
                     if (row.PeriodCauses.Counts[cell] < MealPeriodCauses.MaximumCount) row.PeriodCauses.Counts[cell]++;
                     if (cause == 1) row.StockoutObserved = true;
                 }
-                if (choice.Reason.StartsWith("Chosen:", StringComparison.Ordinal) && intent.Status == FoodIntentStatus.Travelling) row.ChosenOffers++;
+                if (reason.StartsWith("Chosen:", StringComparison.Ordinal) && intent.Status == FoodIntentStatus.Travelling) row.ChosenOffers++;
                 else if (choice.ScoreCents.HasValue) row.PreferredAlternatives++;
-                else if (choice.Reason == "Over allowance") row.PriceRejections++;
-                else if (choice.Reason == "No staffed counter") row.StaffRejections++;
-                else if (choice.Reason.StartsWith("Out of stock", StringComparison.Ordinal)) row.StockRejections++;
-                else if (choice.Reason == "Closed or too late") row.ClosedRejections++;
-                else if (choice.Reason == "Service unavailable" || choice.Reason.Contains("queue") || choice.Reason.Contains("Service and return")) row.ServiceRejections++;
-                else if (choice.Reason.Contains("unknown") || choice.Reason.Contains("unavailable")) row.UnknownEvidence++;
+                else if (reason == "Over allowance") row.PriceRejections++;
+                else if (reason == "No staffed counter") row.StaffRejections++;
+                else if (reason.StartsWith("Out of stock", StringComparison.Ordinal)) row.StockRejections++;
+                else if (reason == "Closed or too late") row.ClosedRejections++;
+                else if (reason == "Service unavailable" || reason.Contains("queue") || reason.Contains("Service and return")) row.ServiceRejections++;
+                else if (reason.Contains("unknown") || reason.Contains("unavailable")) row.UnknownEvidence++;
                 else row.AccessRejections++;
             }
         }
@@ -96,8 +164,14 @@ namespace PersistentCity.Core
             if (!Money.TryAdd(meal.Spent, meal.Price, out _)
                 || meal.Budget == null && !Money.TryAdd(meal.DayAllowanceUsed, meal.Price, out _)) return false;
             int purchaseDay = (int)(city.State.Minute / 1440);
-            var row = state.History.FirstOrDefault(h => h.Day == purchaseDay && h.PlaceId == meal.PlaceId && h.BusinessId == meal.BusinessId);
-            var product = row?.ProductSales.FirstOrDefault(p => p.ProductId == meal.ProductId);
+            var row = FindShopDay(meal.PlaceId, meal.BusinessId, purchaseDay);
+            FoodProductSales? product = null;
+            if (row != null)
+            {
+                var sales = row.ProductSales;
+                for (int i = 0; i < sales.Count; i++)
+                    if (sales[i].ProductId == meal.ProductId) { product = sales[i]; break; }
+            }
             return (row == null || Money.TryAdd(row.Revenue, meal.Price, out _))
                 && (product == null || Money.TryAdd(product.Revenue, meal.Price, out _));
         }
@@ -117,13 +191,20 @@ namespace PersistentCity.Core
             row.Purchases++; row.Revenue += revenue;
             if (meal.ExistingStop) row.ExistingStopPurchases++;
             row.PurchaseHours[(int)(meal.ServiceAt % 1440 / 60)]++;
-            row.PurchaseMeals[(int)MealRhythm.Period(meal.Kind)]++;
-            var product = row.ProductSales.FirstOrDefault(p => p.ProductId == productId);
-            if (product == null) { product = new FoodProductSales { ProductId = productId }; row.ProductSales.Add(product); }
+            int mealPeriod = (int)MealRhythm.Period(meal.Kind);
+            row.PurchaseMeals[mealPeriod]++;
+            FoodProductSales? product = null;
+            var sales = row.ProductSales;
+            for (int i = 0; i < sales.Count; i++)
+                if (sales[i].ProductId == productId) { product = sales[i]; break; }
+            if (product == null) { product = new FoodProductSales { ProductId = productId }; sales.Add(product); }
             product.Purchases++; product.Revenue += revenue;
-            product.PurchaseMeals[(int)MealRhythm.Period(meal.Kind)]++;
-            var group = row.BuyerDistricts.FirstOrDefault(d => d.DistrictId == district);
-            if (group == null) { group = new FoodBuyerDistrict { DistrictId = district }; row.BuyerDistricts.Add(group); }
+            product.PurchaseMeals[mealPeriod]++;
+            FoodBuyerDistrict? group = null;
+            var districts = row.BuyerDistricts;
+            for (int i = 0; i < districts.Count; i++)
+                if (districts[i].DistrictId == district) { group = districts[i]; break; }
+            if (group == null) { group = new FoodBuyerDistrict { DistrictId = district }; districts.Add(group); }
             group.Purchases++;
         }
     }

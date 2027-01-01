@@ -28,7 +28,7 @@ namespace PersistentCity.Core
                 ResumeUntil = person.ActivityUntilMinute, ResumeEvent = person.NextEventMinute };
             DepartForMeal(item, outing, shopId, outward, leave);
             if(!deferObservation) ObserveFoodDeparture(person);
-            SynchronizeSnapshot(); return true;
+            return true;
         }
         private void DepartForMeal(Due item, MealOuting outing, string shopId, Route outward, double leave)
         {
@@ -158,7 +158,6 @@ namespace PersistentCity.Core
             due.Add(item);
             activeJourneys.File(person);
             activityObservers.Handlers?.Invoke(citizenId, person, now);
-            SynchronizeSnapshot();
             return true;
         }
     }

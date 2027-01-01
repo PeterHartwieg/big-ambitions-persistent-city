@@ -228,9 +228,8 @@ public sealed class RetimeTrafficPoseTests
 
     private static int LunchReservations(CitySimulator city)
     {
-        var food = typeof(CitySimulator).GetField("food", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(city)!;
-        var reservations = (Dictionary<string, int>)food.GetType().GetField("reservations", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(food)!;
-        return reservations.TryGetValue(Stand + "\n" + FoodProducts.Croissant, out int count) ? count : 0;
+        var food = (FoodCommerce)typeof(CitySimulator).GetField("food", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(city)!;
+        return food.ReservedCount(Stand, FoodProducts.Croissant);
     }
 
     private static CitySimulator Restored(CitySimulator city)

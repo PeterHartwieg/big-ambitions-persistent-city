@@ -235,11 +235,18 @@ namespace PersistentCity.Persistence
             double latestObservation = state.Minute, nextMinute = Math.Floor(state.Minute) + 1;
             if (nextMinute <= 1e9 && state.Minute == AccountingClock.PreviousEpochTarget(nextMinute)) latestObservation = nextMinute;
             var references = state.Food?.BusinessReferences.ToDictionary(r => r.Slot);
+            HashSet<(string BusinessId, string PlaceId)>? managedShops = null;
+            if (state.Food != null && economy.Shops.Count > 0)
+            {
+                managedShops = new HashSet<(string, string)>(state.Food.Shops.Count);
+                foreach (var s in state.Food.Shops) if (s != null) managedShops.Add((s.BusinessId, s.PlaceId));
+            }
+            var productNames = economy.Shops.Count > 0 ? new HashSet<string>(state.ProductNames, StringComparer.Ordinal) : null;
             foreach (var shop in economy.Shops)
             {
                 Require(shop != null && shop.BusinessRef > previous && references != null && references.ContainsKey(shop.BusinessRef), "Invalid or unordered observed-shop reference.");
                 var reference = references![shop.BusinessRef];
-                Require(state.Food!.Shops.Any(s => s.BusinessId == reference.BusinessId && s.PlaceId == reference.PlaceId), "Observed shop is not managed.");
+                Require(managedShops != null && managedShops.Contains((reference.BusinessId, reference.PlaceId)), "Observed shop is not managed.");
                 previous = shop.BusinessRef;
                 Require(ValidFingerprint(shop.Fingerprint), "Invalid shop fingerprint.");
                 Require(shop.Evicted >= 0 && shop.Supply != null && shop.Supply.Length <= FoodMenuPolicy.MaximumOffers && shop.StaffedCounters >= -1
@@ -247,7 +254,7 @@ namespace PersistentCity.Persistence
                 string? priorProduct = null;
                 foreach (var offer in shop.Supply)
                 {
-                    Require(offer.ProductId != null && state.ProductNames.Contains(offer.ProductId)
+                    Require(offer.ProductId != null && productNames!.Contains(offer.ProductId)
                         && (priorProduct == null || StringComparer.Ordinal.Compare(priorProduct, offer.ProductId) < 0)
                         && offer.PriceUnits > 0 && offer.PriceUnits <= Money.FromCents(Money.MaximumNativePriceCents).Units && offer.Stock >= -1 && offer.Stock <= 1, "Invalid observed offer.");
                     priorProduct = offer.ProductId;
@@ -277,7 +284,7 @@ namespace PersistentCity.Persistence
                     Require(change.ObservedMinute >= last && change.ObservedMinute <= latestObservation && change.ObservedMinute >= 0, "Invalid first-observed minute.");
                     Require(change.Before >= 0 && change.After >= 0 && change.Before != change.After, "Invalid shop-change values.");
                     Require(change.Subject >= 0 && (change.Kind == ShopChangeKind.Price || change.Kind == ShopChangeKind.Stock
-                        ? change.Subject == 0 && change.ProductId != null && state.ProductNames.Contains(change.ProductId) : change.Kind == ShopChangeKind.Hours ? change.Subject < 7 * MaxOpeningWindows * 2 && change.ProductId == null : change.Subject == 0 && change.ProductId == null), "Invalid shop-change subject.");
+                        ? change.Subject == 0 && change.ProductId != null && productNames!.Contains(change.ProductId) : change.Kind == ShopChangeKind.Hours ? change.Subject < 7 * MaxOpeningWindows * 2 && change.ProductId == null : change.Subject == 0 && change.ProductId == null), "Invalid shop-change subject.");
                     long bound = change.Kind == ShopChangeKind.Price ? Money.FromCents(Money.MaximumNativePriceCents).Units
                         : change.Kind == ShopChangeKind.Hours ? 1441 : int.MaxValue;
                     Require(change.Before <= bound && change.After <= bound && seen.Add(change.ObservedMinute.ToString(CultureInfo.InvariantCulture) + ":" + change.Kind + ":" + change.Subject + ":" + change.ProductId + ":" + change.Before + ":" + change.After), "Invalid or duplicate shop change.");
@@ -290,7 +297,8 @@ namespace PersistentCity.Persistence
                 var a = person.Accrual;
                 Require(a.AttendedMinutes >= 0 && a.AttendedMinutes <= 1440 && a.UnpostedWage >= Money.Zero && a.MissMask >= 0 && a.MissMask < 1 << 14
                     && a.Day >= 0 && a.Day <= day && a.Shift >= 0 && a.Shift <= 1439, "Invalid employment accrual.");
-                if (person.DayPlaceId.Length == 0) Require(EconomicText(a) == new string('0', 26), "Accrual has no employment.");
+                if (person.DayPlaceId.Length == 0)
+                    Require(a.AttendedMinutes == 0 && a.UnpostedWage == Money.Zero && a.MissMask == 0 && a.Day == 0 && a.Shift == 0, "Accrual has no employment.");
             }
             if (state.Food != null)
             {

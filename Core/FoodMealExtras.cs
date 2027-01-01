@@ -75,7 +75,7 @@ namespace PersistentCity.Core
 
         [ThreadStatic] private static List<FoodExtraOffer>? menuScratch;
         [ThreadStatic] private static List<(FoodExtraOffer Offer, FoodExtraBand Band, double Rank)>? likedScratch;
-        [ThreadStatic] private static List<string>? seenScratch;
+        [ThreadStatic] private static HashSet<string>? seenScratch;
 
         private static readonly Comparison<(FoodExtraOffer Offer, FoodExtraBand Band, double Rank)> LikedOrder = (a, b) =>
         {
@@ -93,18 +93,11 @@ namespace PersistentCity.Core
             return copy;
         }
 
-        private static bool Seen(List<string> seen, string product)
-        {
-            for (int i = 0; i < seen.Count; i++) if (string.Equals(seen[i], product, StringComparison.Ordinal)) return true;
-            seen.Add(product);
-            return false;
-        }
-
         private static Money Choose(int seed, string consumerId, int day, MealKind kind, string businessId,
             FoodTicketLine main, List<FoodExtraOffer> menu, Money allowance, List<FoodTicketLine>? extras)
         {
             var liked = likedScratch ??= new List<(FoodExtraOffer Offer, FoodExtraBand Band, double Rank)>();
-            var seen = seenScratch ??= new List<string>();
+            var seen = seenScratch ??= new HashSet<string>(StringComparer.Ordinal);
             liked.Clear(); seen.Clear(); seen.Add(main.ProductId);
             try
             {
@@ -112,7 +105,7 @@ namespace PersistentCity.Core
                 for (int i = 0; i < menu.Count; i++)
                 {
                     var offer = menu[i];
-                    if (Seen(seen, offer.ProductId) || offer.Price <= Money.Zero || offer.Units.HasValue && offer.Units.Value <= 0) continue;
+                    if (!seen.Add(offer.ProductId) || offer.Price <= Money.Zero || offer.Units.HasValue && offer.Units.Value <= 0) continue;
                     var band = CoffeeRuns.Is(kind) && CoffeeRuns.GoWell(main.ProductId, offer.ProductId) ? FoodExtraBand.Cheaper : Band(main.Price, offer.Price);
                     double chance = Chance(band, offer.TasteBand);
                     if (chance <= 0 || Uniform(prefix, "like", offer.ProductId) >= chance) continue;

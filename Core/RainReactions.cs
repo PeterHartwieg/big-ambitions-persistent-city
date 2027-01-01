@@ -98,9 +98,12 @@ namespace PersistentCity.Core
         public RainTally Rain => rainTally;
         public WeatherSample SettledWeather => settledWeather;
 
+        private readonly List<Place> leisurePlaces = new List<Place>();
+
         private void CatalogueOptionalPlace(Place place)
         {
             optionalPlaces.Add(place);
+            if (place.Kind == PlaceKind.Leisure) leisurePlaces.Add(place);
             if (OutdoorVenues.Is(place)) outdoorPlaces.Add(place.Id); else indoorPlaces.Add(place);
         }
 
@@ -120,15 +123,20 @@ namespace PersistentCity.Core
 
         private bool WeatherUnsettled(WeatherSample weather) => reactionCursor > 0 || weather != settledWeather && food?.HasPendingDecision != true;
 
+        private const int WeatherInspectPerUnit = 512;
+
         private void SettleWeather(WeatherSample weather)
         {
             if (reactionCursor == 0) reactingTo = weather;
-            int residents = State.Citizens.Count, people = reactingTo == WeatherSample.Unknown ? 0 : residents + State.VisitorRoutines.Count, reacted = 0;
+            int residents = State.Citizens.Count, people = reactingTo == WeatherSample.Unknown ? 0 : residents + State.VisitorRoutines.Count, reacted = 0, inspected = 0;
             while (reactionCursor < people)
             {
                 var person = reactionCursor < residents ? State.Citizens[reactionCursor] : State.VisitorRoutines[reactionCursor - residents];
                 reactionCursor++;
-                if (React(person, reactingTo) && ++reacted == ReactionsPerUnit && reactionCursor < people) return;
+                inspected++;
+                bool didReact = React(person, reactingTo);
+                if (didReact) reacted++;
+                if ((reacted == ReactionsPerUnit || inspected == WeatherInspectPerUnit) && reactionCursor < people) return;
             }
             settledWeather = reactingTo; reactionCursor = 0;
         }

@@ -188,10 +188,27 @@ namespace PersistentCity.Runtime
         private void RefreshVendorMeals()
         {
             var food = simulation.State.Food;
-            if (owner?.PhysicalVendorMarket == null || food == null
-                || ReferenceEquals(food, vendorFood) && food.Residents.Count == vendorMealCount) return;
+            if (owner?.PhysicalVendorMarket == null || food == null) return;
+            if (ReferenceEquals(food, vendorFood))
+            {
+                if (food.Residents.Count == vendorMealCount) return;
+                if (food.Residents.Count > vendorMealCount)
+                {
+                    for (int i = vendorMealCount; i < food.Residents.Count; i++)
+                    {
+                        var meal = food.Residents[i];
+                        vendorMeals[meal.ResidentId] = meal;
+                    }
+                    vendorMealCount = food.Residents.Count;
+                    return;
+                }
+            }
             vendorMeals.Clear();
-            foreach (var meal in food.Residents) vendorMeals[meal.ResidentId] = meal;
+            for (int i = 0; i < food.Residents.Count; i++)
+            {
+                var meal = food.Residents[i];
+                vendorMeals[meal.ResidentId] = meal;
+            }
             vendorFood = food; vendorMealCount = food.Residents.Count;
         }
 

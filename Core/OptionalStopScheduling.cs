@@ -117,17 +117,89 @@ namespace PersistentCity.Core
         private static readonly IComparer<CitizenState> ById = Comparer<CitizenState>.Create((a, b) => string.CompareOrdinal(a.Identity.Id, b.Identity.Id));
         private readonly SortedSet<CitizenState> bankedChances = new SortedSet<CitizenState>(ById);
         private readonly SortedSet<CitizenState> waitingChances = new SortedSet<CitizenState>(ById);
+        private readonly Dictionary<string, SortedSet<CitizenState>> waitingByPlace = new Dictionary<string, SortedSet<CitizenState>>(StringComparer.Ordinal);
+        private readonly Dictionary<CitizenState, string> waitingPlaceOf = new Dictionary<CitizenState, string>();
         private readonly HashSet<CitizenState> withStops = new HashSet<CitizenState>();
         private readonly SortedSet<CitizenState> freeOfChances = new SortedSet<CitizenState>(ById);
         private readonly HashSet<CitizenState> activeStops = new HashSet<CitizenState>();
+        private readonly Dictionary<(int X, int Z), List<CitizenState>> activeStopCells = new Dictionary<(int, int), List<CitizenState>>();
+        private readonly Dictionary<CitizenState, (int X, int Z)> activeStopCellOf = new Dictionary<CitizenState, (int, int)>();
         private readonly List<CitizenState> stopScratch = new List<CitizenState>();
+        private const double ActiveStopCellMetres = 8;
+        private static (int X, int Z) StopCell(Position at)
+            => ((int)Math.Floor(at.X / ActiveStopCellMetres), (int)Math.Floor(at.Z / ActiveStopCellMetres));
+        private void TrackWaiting(CitizenState person, bool waiting)
+        {
+            if (waiting)
+            {
+                waitingChances.Add(person);
+                string place = person.PlaceId;
+                if (waitingPlaceOf.TryGetValue(person, out var previous))
+                {
+                    if (string.Equals(previous, place, StringComparison.Ordinal)) return;
+                    if (waitingByPlace.TryGetValue(previous, out var oldSet)) { oldSet.Remove(person); if (oldSet.Count == 0) waitingByPlace.Remove(previous); }
+                }
+                if (!waitingByPlace.TryGetValue(place, out var set)) waitingByPlace.Add(place, set = new SortedSet<CitizenState>(ById));
+                set.Add(person);
+                waitingPlaceOf[person] = place;
+            }
+            else
+            {
+                waitingChances.Remove(person);
+                if (waitingPlaceOf.TryGetValue(person, out var previous))
+                {
+                    waitingPlaceOf.Remove(person);
+                    if (waitingByPlace.TryGetValue(previous, out var oldSet)) { oldSet.Remove(person); if (oldSet.Count == 0) waitingByPlace.Remove(previous); }
+                }
+            }
+        }
+        private void TrackActiveStop(CitizenState person, bool active)
+        {
+            if (active)
+            {
+                activeStops.Add(person);
+                var cell = StopCell(person.OptionalStop!.Position);
+                if (activeStopCellOf.TryGetValue(person, out var previous))
+                {
+                    if (previous == cell) return;
+                    RemoveStopFromCell(person, previous);
+                }
+                if (!activeStopCells.TryGetValue(cell, out var bucket)) activeStopCells.Add(cell, bucket = new List<CitizenState>(4));
+                bucket.Add(person);
+                activeStopCellOf[person] = cell;
+            }
+            else
+            {
+                activeStops.Remove(person);
+                if (activeStopCellOf.TryGetValue(person, out var previous))
+                {
+                    activeStopCellOf.Remove(person);
+                    RemoveStopFromCell(person, previous);
+                }
+            }
+        }
+        private void RemoveStopFromCell(CitizenState person, (int X, int Z) cell)
+        {
+            if (!activeStopCells.TryGetValue(cell, out var bucket)) return;
+            for (int i = 0; i < bucket.Count; i++)
+                if (ReferenceEquals(bucket[i], person))
+                {
+                    int last = bucket.Count - 1;
+                    bucket[i] = bucket[last];
+                    bucket.RemoveAt(last);
+                    if (bucket.Count == 0) activeStopCells.Remove(cell);
+                    return;
+                }
+        }
         private OptionalStopChanceTally chanceTally;
         public OptionalStopChanceTally OptionalStopChances => chanceTally;
         public void AttachOptionalStops(IOptionalStopEnvironment environment, int? percentage, OptionalStopTiming? timing = null)
         {
             if (percentage < 0 || percentage > 100) throw new ArgumentOutOfRangeException(nameof(percentage));
             stopEnvironment = environment ?? throw new ArgumentNullException(nameof(environment)); stopPercentage = percentage; stopTiming = timing;
-            bankedChances.Clear(); waitingChances.Clear(); withStops.Clear(); freeOfChances.Clear(); activeStops.Clear(); chanceTally = default;
+            bankedChances.Clear(); waitingChances.Clear(); waitingByPlace.Clear(); waitingPlaceOf.Clear();
+            withStops.Clear(); freeOfChances.Clear(); activeStops.Clear(); activeStopCells.Clear(); activeStopCellOf.Clear();
+            chanceTally = default;
             foreach (var person in State.Citizens) FileOptionalStop(person);
             RefreshOptionalStops();
         }
@@ -168,8 +240,16 @@ namespace PersistentCity.Core
         }
         private static bool StopActive(CitizenState c, double minute)
             => c.OptionalStop != null && !c.OptionalStop.Cancelled && minute < c.OptionalStop.EndMinute;
-        private Predicate<CitizenState>? inactiveStop;
-        private void PruneActiveStops() => activeStops.RemoveWhere(inactiveStop ??= c => !StopActive(c, State.Minute));
+        private readonly List<CitizenState> pruneStopsScratch = new List<CitizenState>();
+        private void PruneActiveStops()
+        {
+            if (activeStops.Count == 0) return;
+            pruneStopsScratch.Clear();
+            double minute = State.Minute;
+            foreach (var c in activeStops) if (!StopActive(c, minute)) pruneStopsScratch.Add(c);
+            for (int i = 0; i < pruneStopsScratch.Count; i++) TrackActiveStop(pruneStopsScratch[i], false);
+            pruneStopsScratch.Clear();
+        }
         public void CancelOptionalStop(string citizenId)
         {
             if (!citizenEvents.TryGetValue(citizenId, out var item) || item.Citizen.OptionalStop == null) return;
@@ -187,9 +267,9 @@ namespace PersistentCity.Core
             if (stopEnvironment == null || person.IsVisitor) return;
             bool pending = PendingChance(person), waiting = pending && WaitingForPartner(person);
             if (pending && !waiting) bankedChances.Add(person); else bankedChances.Remove(person);
-            if (waiting) waitingChances.Add(person); else waitingChances.Remove(person);
+            TrackWaiting(person, waiting);
             if (person.OptionalStop != null) withStops.Add(person); else withStops.Remove(person);
-            if (StopActive(person, State.Minute)) activeStops.Add(person); else activeStops.Remove(person);
+            TrackActiveStop(person, StopActive(person, State.Minute));
             if (Free(person)) freeOfChances.Add(person); else freeOfChances.Remove(person);
         }
         private static bool Free(CitizenState c) => c.OptionalStopChoice != true && c.OptionalStop == null;
@@ -308,16 +388,26 @@ namespace PersistentCity.Core
         }
         private bool Occupied(Position at, double start, double end)
         {
-            foreach (var c in activeStops)
-                if (c.OptionalStop != null && !c.OptionalStop.Cancelled && c.OptionalStop.EndMinute > start
-                    && c.OptionalStop.StartMinute < end && Position.Distance(c.OptionalStop.Position, at) < 0.65) return true;
+            var cell = StopCell(at);
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    if (!activeStopCells.TryGetValue((cell.X + dx, cell.Z + dz), out var bucket)) continue;
+                    for (int i = 0; i < bucket.Count; i++)
+                    {
+                        var stop = bucket[i].OptionalStop;
+                        if (stop != null && !stop.Cancelled && stop.EndMinute > start
+                            && stop.StartMinute < end && Position.Distance(stop.Position, at) < 0.65) return true;
+                    }
+                }
             return false;
         }
         private bool TryConversation(CitizenState arriving, double now, bool taker)
         {
             if (waitingChances.Count == 0 || taker && bankedChances.Count + waitingChances.Count < 2) return false;
+            if (!waitingByPlace.TryGetValue(arriving.PlaceId, out var candidates) || candidates.Count == 0) return false;
             CitizenState? partner = null;
-            foreach (var other in waitingChances)
+            foreach (var other in candidates)
             {
                 if (ReferenceEquals(other, arriving) || other.PlaceId != arriving.PlaceId || other.RecentVisits.Count == 0) continue;
                 double visit = other.RecentVisits[other.RecentVisits.Count - 1].AtMinute;

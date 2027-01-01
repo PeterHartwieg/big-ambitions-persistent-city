@@ -598,7 +598,7 @@ namespace PersistentCity.Runtime
                 || offer.Price != mainPrice || meal.Price > meal.Allowance || quote.Refusal != PurchaseRefusal.None
                 || meal.ServiceMinutes + 1e-7 < 60.0 / business.MealsPerHour.Value)
                 return new FoodSale(false, "Stock or staffing changed");
-            var scope = state.Shops.Single(s => s.PlaceId == meal.PlaceId);
+            var scope = scopesByPlace[meal.PlaceId];
             var products = scope.Products().ToArray();
             double now = SaveGameManager.Current.Day * 1440.0 + SaveGameManager.Current.Hour * 60.0 + SaveGameManager.Current.Minute;
             IReadOnlyDictionary<string, FoodSupplySnapshot> before;
@@ -694,24 +694,53 @@ namespace PersistentCity.Runtime
         }
         public long CheckoutPriceOnlyRefusals { get; private set; }
         public const string PriceOnlyRefusal = "Approved price changed during native setup; ownership kept";
+        [ThreadStatic] private static Dictionary<string, int>? advertisedCountsScratch;
+        [ThreadStatic] private static Dictionary<string, (int Count, Money Price, bool Valid)>? livePricesScratch;
+
         private static FoodPriceVerdict CompletePrices(BuildingRegistration reg, FoodBusiness approved)
         {
-            if (reg.cachedAvailableProducts == null || reg.retailPrices == null || reg.retailPrices.Count > 128
-                || reg.cachedAvailableProducts.Count != approved.Offers.Count) return FoodPriceVerdict.Refused;
-            var verdict = FoodPriceVerdict.Same;
-            foreach (var offer in approved.Offers)
+            var advertisedList = reg.cachedAvailableProducts;
+            var priceList = reg.retailPrices;
+            if (advertisedList == null || priceList == null || priceList.Count > 128
+                || advertisedList.Count != approved.Offers.Count) return FoodPriceVerdict.Refused;
+            var advertisedCounts = advertisedCountsScratch ??= new Dictionary<string, int>(64, StringComparer.Ordinal);
+            var livePrices = livePricesScratch ??= new Dictionary<string, (int, Money, bool)>(64, StringComparer.Ordinal);
+            advertisedCounts.Clear();
+            livePrices.Clear();
+            try
             {
-                int advertised = 0, prices = 0;
-                foreach (string name in reg.cachedAvailableProducts) if (name == offer.ProductId) advertised++;
-                foreach (var price in reg.retailPrices) if (price != null && price.itemName == offer.ProductId)
+                for (int i = 0; i < advertisedList.Count; i++)
                 {
-                    prices++;
-                    if (!Money.TryFromNative(price.price, out var live)) return FoodPriceVerdict.Refused;
-                    if (live != offer.Price) verdict = FoodPriceVerdict.PriceOnly;
+                    string name = advertisedList[i];
+                    if (name == null) continue;
+                    advertisedCounts.TryGetValue(name, out int c);
+                    advertisedCounts[name] = c + 1;
                 }
-                if (advertised != 1 || prices != 1) return FoodPriceVerdict.Refused;
+                for (int i = 0; i < priceList.Count; i++)
+                {
+                    var row = priceList[i];
+                    if (row == null || row.itemName == null) continue;
+                    bool valid = Money.TryFromNative(row.price, out var live);
+                    if (livePrices.TryGetValue(row.itemName, out var existing))
+                        livePrices[row.itemName] = (existing.Count + 1, live, existing.Valid && valid);
+                    else livePrices[row.itemName] = (1, live, valid);
+                }
+                var verdict = FoodPriceVerdict.Same;
+                var offers = approved.Offers;
+                for (int i = 0; i < offers.Count; i++)
+                {
+                    var offer = offers[i];
+                    if (!advertisedCounts.TryGetValue(offer.ProductId, out int advertised) || advertised != 1) return FoodPriceVerdict.Refused;
+                    if (!livePrices.TryGetValue(offer.ProductId, out var priceEntry) || priceEntry.Count != 1 || !priceEntry.Valid) return FoodPriceVerdict.Refused;
+                    if (priceEntry.Price != offer.Price) verdict = FoodPriceVerdict.PriceOnly;
+                }
+                return verdict;
             }
-            return verdict;
+            finally
+            {
+                advertisedCounts.Clear();
+                livePrices.Clear();
+            }
         }
         public void Dispose()
         {

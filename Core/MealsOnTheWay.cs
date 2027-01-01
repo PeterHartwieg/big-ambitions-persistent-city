@@ -35,7 +35,7 @@ namespace PersistentCity.Core
             DepartForMeal(item, new MealOuting { OriginId = person.PlaceId, OriginActivity = person.Activity, ResumeUntil = now, ResumeEvent = now },
                 shopId, outward, leave);
             if (person.Visitor != null) VisitorSchedules.Sync(person.Visitor);
-            SynchronizeSnapshot(); return true;
+            return true;
         }
 
         private bool ContinueToWork(EventSteps s)

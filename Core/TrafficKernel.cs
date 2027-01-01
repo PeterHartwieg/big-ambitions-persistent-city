@@ -25,6 +25,7 @@ namespace PersistentCity.Core
             internal SortedIds Incoming;
             internal TrafficEventState Event => linkEvent ??= new TrafficEventState { LinkId = Definition.Id };
             internal int HeapIndex = -1;
+            internal int ActiveIndex = -1;
             internal bool Seen;
             internal bool Scheduled => HeapIndex >= 0;
             internal Link(TrafficLinkDefinition definition) { Definition = definition; }
@@ -125,7 +126,7 @@ namespace PersistentCity.Core
         }
         private readonly Dictionary<int, Link> links;
         private readonly List<Link> orderedLinks;
-        private SortedIds activeLinks;
+        private readonly List<Link> activeLinks = new List<Link>();
         private SortedIds closedLinks;
         private readonly Dictionary<string, TrafficVehicleState> vehicles;
         private readonly EventHeap events = new EventHeap();
@@ -169,9 +170,9 @@ namespace PersistentCity.Core
         {
             result.Clear();
             foreach (int id in closedLinks) result.Add(id);
-            foreach (int id in activeLinks)
+            for (int i = 0; i < activeLinks.Count; i++)
             {
-                Link link = links[id]; result.Add(id);
+                Link link = activeLinks[i]; result.Add(link.Definition.Id);
                 if (link.Queue.First == null) continue;
                 TrafficVehicleState head = link.Queue.First.Value;
                 if (head.RouteIndex + 1 < head.Route.Count) result.Add(head.Route[head.RouteIndex + 1].LinkId);
@@ -693,7 +694,7 @@ namespace PersistentCity.Core
             {
                 Link used = projection.links[id];
                 while (used.Queue.First != null) projection.Detach(used, used.Queue.First);
-                used.ClearSources(); used.Incoming.Clear();
+                used.ClearSources(); used.Incoming.Clear(); used.ActiveIndex = -1;
             }
             scratch.Used.Clear();
             projection.events.Clear(); projection.vehicles.Clear(); projection.activeLinks.Clear(); projection.closedLinks.Clear();
@@ -867,8 +868,26 @@ namespace PersistentCity.Core
 
         private void UpdateActivity(Link link)
         {
-            if (link.Queue.Count != 0 || link.Sources.Count != 0) activeLinks.Add(link.Definition.Id);
-            else activeLinks.Remove(link.Definition.Id);
+            if (link.Queue.Count != 0 || link.Sources.Count != 0)
+            {
+                if (link.ActiveIndex >= 0) return;
+                link.ActiveIndex = activeLinks.Count;
+                activeLinks.Add(link);
+            }
+            else
+            {
+                int index = link.ActiveIndex;
+                if (index < 0) return;
+                int last = activeLinks.Count - 1;
+                if (index != last)
+                {
+                    Link moved = activeLinks[last];
+                    activeLinks[index] = moved;
+                    moved.ActiveIndex = index;
+                }
+                activeLinks.RemoveAt(last);
+                link.ActiveIndex = -1;
+            }
         }
 
         private static bool CanReceive(Link destination, TrafficVehicleState vehicle, int routeIndex)
@@ -1035,27 +1054,44 @@ namespace PersistentCity.Core
         public TrafficKernelState Capture(Func<string, bool> exclude)
         {
             if (exclude == null) throw new ArgumentNullException(nameof(exclude));
-            return RunToEnd(CaptureExcludingSteps(exclude, int.MaxValue));
+            return RunToEnd(CaptureExcludingSteps(exclude, int.MaxValue, shareDefinitions: false));
+        }
+
+        internal TrafficKernelState CaptureShared(Func<string, bool> exclude)
+        {
+            if (exclude == null) throw new ArgumentNullException(nameof(exclude));
+            return RunToEnd(CaptureExcludingSteps(exclude, int.MaxValue, shareDefinitions: true));
         }
 
         public IEnumerator<TrafficKernelState?> CaptureInSteps(Func<string, bool> exclude, int linksPerStep)
         {
             if (exclude == null) throw new ArgumentNullException(nameof(exclude));
             if (linksPerStep < 1) throw new ArgumentOutOfRangeException(nameof(linksPerStep));
-            return CaptureExcludingSteps(exclude, linksPerStep);
+            return CaptureExcludingSteps(exclude, linksPerStep, shareDefinitions: false);
         }
 
-        private IEnumerator<TrafficKernelState?> CaptureExcludingSteps(Func<string, bool> exclude, int linksPerStep)
+        private IEnumerator<TrafficKernelState?> CaptureExcludingSteps(Func<string, bool> exclude, int linksPerStep, bool shareDefinitions)
         {
-            object? result = null;
-            var excluding = ExcludingSteps(exclude, linksPerStep, false);
+            bool any = false;
+            foreach (var id in vehicles.Keys) if (exclude(id)) { any = true; break; }
+            if (!any)
+            {
+                var direct = CaptureSteps(linksPerStep, withLinks: true, shareDefinitions: shareDefinitions);
+                while (direct.MoveNext())
+                {
+                    if (direct.Current != null) { yield return direct.Current; yield break; }
+                    yield return null;
+                }
+                yield break;
+            }
+            TrafficKernel? filtered = null;
+            var excluding = ExcludingSteps(exclude, linksPerStep, true);
             while (excluding.MoveNext())
             {
-                if (excluding.Current != null) { result = excluding.Current; break; }
+                if (excluding.Current is TrafficKernel kernel) { filtered = kernel; break; }
                 yield return null;
             }
-            if (result is TrafficKernelState unchanged) { yield return unchanged; yield break; }
-            var recapture = ((TrafficKernel)result!).CaptureInSteps(linksPerStep);
+            var recapture = filtered!.CaptureSteps(linksPerStep, withLinks: true, shareDefinitions: shareDefinitions);
             while (recapture.MoveNext())
             {
                 if (recapture.Current != null) { yield return recapture.Current; yield break; }

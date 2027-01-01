@@ -356,29 +356,48 @@ namespace PersistentCity.Core
             foreach (var business in shopOrder)
             {
             OrderByProduct(business.Offers, offerOrder);
+            if (offerOrder.Count == 0) continue;
+            double serviceQualityAdjustment = business.CustomerServicePercent.HasValue
+                ? (50 - business.CustomerServicePercent.Value) / 100.0 * person.ServiceQualityValueCents : 0;
+            var route = observedRoutes != null ? ObservedRoute(observedRoutes, business, intent, person) : routeFor!(business);
+            var knownUnavailable = routine ? KnownUnavailable(business, person, minute, intent.Deadline) : null;
+            string? businessRefusal = knownUnavailable;
+            if (businessRefusal == null && refusals != null && refusals.TryGetValue(business.Id, out var refusal)) businessRefusal = refusal;
+            else if (businessRefusal == null && route == null) businessRefusal = "Route unknown";
+            else if (businessRefusal == null && !route!.Minutes.HasValue) businessRefusal = "Unreachable";
+            else if (businessRefusal == null && routine && !route!.ReturnMinutes.HasValue) businessRefusal = "Return route unavailable";
+            double? admission = null, close = null, serviceFinish = null;
+            double travelMinutes = 0, serviceTime = 0;
+            bool queueExceeded = false, timeExceeded = false;
+            if (businessRefusal == null)
+            {
+                travelMinutes = route!.Minutes!.Value;
+                double arrival = minute + travelMinutes;
+                admission = arrival < intent.Deadline ? DailyRoutine.NextOpen(business.Hours, arrival, intent.Deadline) : null;
+                if (admission.HasValue)
+                {
+                    double finish = routine ? Math.Max(admission.Value, business.NextServiceMinute) + business.ServiceMinutes : admission.Value;
+                    serviceFinish = routine ? finish : (double?)null;
+                    serviceTime = finish - minute + (routine ? route.ReturnMinutes!.Value + intent.EatingMinutes : 0);
+                    close = DailyRoutine.NextClose(business.Hours, admission.Value);
+                    queueExceeded = routine && Math.Max(0, business.NextServiceMinute - admission.Value) > intent.MaximumQueueMinutes;
+                    timeExceeded = routine && (minute + serviceTime > intent.Deadline || !close.HasValue || finish >= close.Value);
+                }
+            }
             foreach (var offer in offerOrder)
             {
                 var choice = NewChoice(spareChoices);
                 choice.BusinessId = business.Id; choice.ProductId = offer.ProductId; choice.Price = offer.Price;
                 choice.CustomerServicePercent = business.CustomerServicePercent; choice.DistrictDemandPercent = offer.DistrictDemandPercent;
-                choice.ServiceQualityAdjustmentCents = business.CustomerServicePercent.HasValue
-                    ? (50 - business.CustomerServicePercent.Value) / 100.0 * person.ServiceQualityValueCents : 0;
+                choice.ServiceQualityAdjustmentCents = serviceQualityAdjustment;
                 choice.DistrictAppealAdjustmentCents = offer.DistrictDemandPercent.HasValue
                     ? (50 - offer.DistrictDemandPercent.Value) / 100.0 * person.DistrictAppealValueCents : 0;
-                var route = observedRoutes != null ? ObservedRoute(observedRoutes, business, intent, person) : routeFor!(business);
-                var knownUnavailable = routine ? KnownUnavailable(business, person, minute, intent.Deadline) : null;
-                if (knownUnavailable != null) choice.Reason = knownUnavailable;
-                else if (refusals != null && refusals.TryGetValue(business.Id, out var refusal)) choice.Reason = refusal;
-                else if (route == null) choice.Reason = "Route unknown";
-                else if (!route.Minutes.HasValue) choice.Reason = "Unreachable";
-                else if (routine && !route.ReturnMinutes.HasValue) choice.Reason = "Return route unavailable";
+                if (businessRefusal != null) choice.Reason = businessRefusal;
                 else
                 {
-                    choice.TravelMinutes = route.Minutes.Value;
-                    double arrival = minute + route.Minutes.Value;
-                    double? admission = arrival < intent.Deadline ? DailyRoutine.NextOpen(business.Hours, arrival, intent.Deadline) : null;
+                    choice.TravelMinutes = travelMinutes;
                     choice.AdmissionMinute = admission;
-                    choice.ReturnMinutes = route.ReturnMinutes;
+                    choice.ReturnMinutes = route!.ReturnMinutes;
                     if (!offer.Units.HasValue && business.AlternativeKind != FoodAlternativeKind.Rival) choice.Reason = "Stock unknown";
                     else if (offer.Units == 0) choice.Reason = "Out of stock";
                     else if (offer.Price > person.DailyAllowance) choice.Reason = "Over allowance";
@@ -387,15 +406,12 @@ namespace PersistentCity.Core
                     else if (routine && business.MealsPerHour == 0) choice.Reason = "Service unavailable";
                     else
                     {
-                        double finish = routine ? Math.Max(admission.Value, business.NextServiceMinute) + business.ServiceMinutes : admission.Value;
-                        choice.ServiceEndsAt = routine ? finish : (double?)null;
-                        double time = finish - minute + (routine ? route.ReturnMinutes!.Value + intent.EatingMinutes : 0);
-                        double? close = DailyRoutine.NextClose(business.Hours, admission.Value);
-                        if (routine && Math.Max(0, business.NextServiceMinute - admission.Value) > intent.MaximumQueueMinutes)
+                        choice.ServiceEndsAt = serviceFinish;
+                        if (queueExceeded)
                         { choice.Reason = "Expected queue exceeds patience"; intent.Choices.Add(choice); continue; }
-                        if (routine && (minute + time > intent.Deadline || !close.HasValue || finish >= close.Value))
+                        if (timeExceeded)
                         { choice.Reason = "Service and return do not fit available time"; intent.Choices.Add(choice); continue; }
-                        choice.ScoreCents = offer.Price.ApproximateCents() + time * person.ValueOfTimeCentsPerMinute * intent.TimeCostMultiplier
+                        choice.ScoreCents = offer.Price.ApproximateCents() + serviceTime * person.ValueOfTimeCentsPerMinute * intent.TimeCostMultiplier
                             - (offer.ProductId == person.PreferredProductId ? person.PreferenceBonusCents : 0)
                             + choice.ServiceQualityAdjustmentCents + choice.DistrictAppealAdjustmentCents
                             + MealRhythm.ProductPenalty(mealKind, offer.ProductId);

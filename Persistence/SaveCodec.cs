@@ -119,7 +119,11 @@ namespace PersistentCity.Persistence
                 cost?.EndSections();
                 return buffer.ToString();
             }
-            finally { buffer.Clear(); }
+            finally
+            {
+                if (buffer.Capacity > 4 * 1024 * 1024) bodyBuffer = null;
+                else buffer.Clear();
+            }
         }
 
         private sealed class BodyWriter : JsonTextWriter

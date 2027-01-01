@@ -15,7 +15,7 @@ namespace PersistentCity.Persistence
     {
         public const string TokenPrefix = "persistentcity:pending-";
         private readonly object gate = new object();
-        private readonly SaveSnapshot snapshot;
+        private SaveSnapshot? snapshot;
         private readonly SaveHandOffWriter writer;
         private readonly bool countRecords;
         private bool resolved, started, cancelled, publishing;
@@ -25,6 +25,7 @@ namespace PersistentCity.Persistence
             bool hadPreviousPayload, string? previousPayload, SaveCostRecorder? cost, bool countRecords)
         {
             this.snapshot = snapshot; this.writer = writer; this.countRecords = countRecords;
+            Minute = snapshot.Minute; PopulationKey = snapshot.PopulationKey;
             Target = target; HadPreviousPayload = hadPreviousPayload; PreviousPayload = previousPayload; Cost = cost;
             string id = Guid.NewGuid().ToString("N");
             PayloadToken = TokenPrefix + "state-" + id;
@@ -35,8 +36,8 @@ namespace PersistentCity.Persistence
         public string PayloadToken { get; }
         public string MarkerToken { get; }
         public long Sequence { get; internal set; }
-        public double Minute => snapshot.Minute;
-        public string PopulationKey => snapshot.PopulationKey;
+        public double Minute { get; }
+        public string PopulationKey { get; }
         public bool HadPreviousPayload { get; }
         public string? PreviousPayload { get; }
         public SaveCostRecorder? Cost { get; }
@@ -194,6 +195,8 @@ namespace PersistentCity.Persistence
         internal void Write(Func<long>? allocation)
         {
             if (Resolved) return;
+            var current = snapshot;
+            if (current == null) return;
             long started = Stopwatch.GetTimestamp();
             long allocatedBefore = allocation?.Invoke() ?? 0;
             string payload = "", marker = "", error = "";
@@ -204,10 +207,10 @@ namespace PersistentCity.Persistence
                 cost?.Begin();
                 cost?.Enter(SaveCostPhase.Validate);
                 if (writer.Fault?.Invoke() is string fault) throw new SaveValidationException(fault);
-                SaveCodec.RequireExecutablePolicy(snapshot.Wire);
-                payload = SaveCodec.Encode(snapshot, cost);
+                SaveCodec.RequireExecutablePolicy(current.Wire);
+                payload = SaveCodec.Encode(current, cost);
                 cost?.Enter(SaveCostPhase.Publish);
-                marker = SaveEpochStore.Success(Sequence, CityState.CurrentSchema, snapshot.Minute, snapshot.PopulationKey, payload.Length);
+                marker = SaveEpochStore.Success(Sequence, CityState.CurrentSchema, current.Minute, current.PopulationKey, payload.Length);
                 ok = true;
             }
             catch (SaveValidationException exception) { error = "Population save refused: " + exception.Message; }
@@ -218,11 +221,12 @@ namespace PersistentCity.Persistence
                 long counting = Stopwatch.GetTimestamp();
                 try
                 {
-                    var counts = SaveCodec.CountRecords(snapshot.Wire, payload);
+                    var counts = SaveCodec.CountRecords(current.Wire, payload);
                     cost.Counts(counts.Streaming, counts.Semantic, (Stopwatch.GetTimestamp() - counting) * 1000.0 / Stopwatch.Frequency);
                 }
                 catch (Exception) { cost.Counts(-1, -1, (Stopwatch.GetTimestamp() - counting) * 1000.0 / Stopwatch.Frequency); }
             }
+            snapshot = null;
             WriteMilliseconds = (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
             if (allocation != null) WriterAllocatedBytes = allocation() - allocatedBefore;
             Resolve(ok, payload, marker, error, false);
@@ -234,6 +238,7 @@ namespace PersistentCity.Persistence
             {
                 if (resolved) return;
                 Succeeded = ok; Payload = payload; Marker = marker; Error = error; Aborted = aborted;
+                snapshot = null;
                 resolved = true;
                 Monitor.PulseAll(gate);
             }
@@ -390,12 +395,8 @@ namespace PersistentCity.Persistence
             long deadline = Stopwatch.GetTimestamp() + (long)(SameSlotWaitMilliseconds * (double)Stopwatch.Frequency / 1000);
             while (!earlier.SpliceDone)
             {
-                if (Stopwatch.GetTimestamp() >= deadline)
-                {
-                    Interlocked.Increment(ref suppressedCompressions);
-                    return false;
-                }
-                if (!Thread.Yield()) Thread.SpinWait(64);
+                if (Stopwatch.GetTimestamp() >= deadline) { Interlocked.Increment(ref suppressedCompressions); return false; }
+                Thread.Yield();
             }
             return null;
         }
@@ -464,7 +465,7 @@ namespace PersistentCity.Persistence
                         + (waitMilliseconds / 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) + " s; the save carries a refusal marker.");
                     break;
                 }
-                if (!Thread.Yield()) Thread.SpinWait(64);
+                Thread.Yield();
             }
             long waited = Stopwatch.GetTimestamp();
             string[] tokens = { save.PayloadToken, save.MarkerToken };

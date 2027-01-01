@@ -121,15 +121,16 @@ namespace PersistentCity.Persistence
             var remove = new List<string>();
             foreach (var pair in data)
             {
-                if (!IsReceiptKey(pair.Key) || protectedKeys.Contains(pair.Key) || !ConfirmedValue(pair.Value)) continue;
-                if (!KnownDay(pair.Key, out int day)) continue;
-                if (day < nativeDay - 1) remove.Add(pair.Key);
+                if (!IsReceiptKey(pair.Key) || protectedKeys.Contains(pair.Key)) continue;
+                if (!KnownDay(pair.Key, out int day) || day >= nativeDay - 1) continue;
+                if (!ConfirmedValue(pair.Value)) continue;
+                remove.Add(pair.Key);
             }
             foreach (var key in remove) data.Remove(key);
         }
         private static bool ConfirmedValue(string value)
         {
-            if (value == null) return false;
+            if (value == null || !value.StartsWith("paid|", StringComparison.Ordinal)) return false;
             var parts = value.Split('|');
             if (parts.Length < 4 || parts[0] != "paid" || !PositiveCents(parts[1])) return false;
             return CanonicalText(parts[2]) && CanonicalText(parts[3]) && ExtraFields(parts, 4);
@@ -137,17 +138,51 @@ namespace PersistentCity.Persistence
         private static bool PositiveCents(string text)
             => decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal cents) && cents > 0
                 && cents.ToString("0.############################", CultureInfo.InvariantCulture) == text;
-        private static bool CanonicalText(string value) => value.Length > 0 && value.Length <= 8192
-            && Uri.EscapeDataString(Uri.UnescapeDataString(value)) == value;
+        private static bool CanonicalText(string value)
+        {
+            if (value.Length == 0 || value.Length > 8192) return false;
+            bool fast = true;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char ch = value[i];
+                if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
+                    || ch == '-' || ch == '_' || ch == '.' || ch == '~') continue;
+                fast = false; break;
+            }
+            return fast || Uri.EscapeDataString(Uri.UnescapeDataString(value)) == value;
+        }
         private static bool KnownDay(string key, out int day)
         {
             day = 0;
-            var parts = key.Substring(Prefix.Length).Split(':');
-            if ((parts.Length != 3 && parts.Length != 4) || parts[0] != "food" || !CanonicalText(parts[1])) return false;
-            if (parts.Length == 4 && parts[2] != "breakfast" && parts[2] != "lunch" && parts[2] != "dinner" && parts[2] != "coffee" && parts[2] != "break") return false;
-            string value = parts[parts.Length - 1];
-            return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out day)
-                && day.ToString(CultureInfo.InvariantCulture) == value;
+            int start = Prefix.Length;
+            if (key.Length <= start + 5 || string.CompareOrdinal(key, start, "food:", 0, 5) != 0) return false;
+            int lastColon = key.LastIndexOf(':');
+            if (lastColon <= start + 5 || lastColon + 1 >= key.Length) return false;
+            int dayStart = lastColon + 1;
+            int parsed = 0;
+            if (key[dayStart] == '0' && dayStart + 1 < key.Length) return false;
+            for (int i = dayStart; i < key.Length; i++)
+            {
+                int digit = key[i] - '0';
+                if ((uint)digit > 9) return false;
+                long next = (long)parsed * 10 + digit;
+                if (next > int.MaxValue) return false;
+                parsed = (int)next;
+            }
+            int middleColon = key.IndexOf(':', start + 5);
+            if (middleColon == lastColon)
+            {
+                if (!CanonicalText(key.Substring(start + 5, lastColon - (start + 5)))) return false;
+            }
+            else
+            {
+                if (key.IndexOf(':', middleColon + 1) != lastColon) return false;
+                string kind = key.Substring(middleColon + 1, lastColon - middleColon - 1);
+                if (kind != "breakfast" && kind != "lunch" && kind != "dinner" && kind != "coffee" && kind != "break") return false;
+                if (!CanonicalText(key.Substring(start + 5, middleColon - (start + 5)))) return false;
+            }
+            day = parsed;
+            return true;
         }
     }
 }

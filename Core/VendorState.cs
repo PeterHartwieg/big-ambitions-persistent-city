@@ -268,6 +268,7 @@ namespace PersistentCity.Core
     {
         public const int MaximumLive = 64, MaximumLiveAndRetired = 128, MaximumTombstones = 1024;
         private readonly List<VendorRow> rows = new List<VendorRow>();
+        private Dictionary<string, VendorRow>? byPlace;
         public IReadOnlyList<VendorRow> Rows => rows;
         public int Live { get; private set; }
         public int Retired { get; private set; }
@@ -281,8 +282,8 @@ namespace PersistentCity.Core
 
         public VendorRow? FindPlace(string placeId)
         {
-            foreach (var row in rows) if (row.PlaceId == placeId) return row;
-            return null;
+            if (placeId == null || byPlace == null) return null;
+            return byPlace.TryGetValue(placeId, out var row) ? row : null;
         }
 
         public string? AdmissionRefusal(VendorRow? existing)
@@ -300,6 +301,7 @@ namespace PersistentCity.Core
             if (index >= 0) throw new InvalidOperationException("Vendor row already exists.");
             var row = new VendorRow(vehicleId, kind);
             rows.Insert(~index, row);
+            (byPlace ??= new Dictionary<string, VendorRow>(StringComparer.Ordinal))[row.PlaceId] = row;
             Live++;
             return row;
         }
@@ -317,6 +319,7 @@ namespace PersistentCity.Core
         internal void Remove(VendorRow row)
         {
             if (!rows.Remove(row)) throw new InvalidOperationException("Unknown vendor row.");
+            byPlace?.Remove(row.PlaceId);
             Count(row.State, -1);
         }
 

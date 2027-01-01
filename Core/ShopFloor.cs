@@ -113,12 +113,43 @@ namespace PersistentCity.Core
             };
         }
 
+        private readonly Dictionary<string, List<Place>> placesByBusinessType = new Dictionary<string, List<Place>>(StringComparer.Ordinal);
+        private long businessTypeIndexRevision = long.MinValue;
         internal const double CompetitorMetres = 1000;
+
+        private void EnsureBusinessTypeIndex()
+        {
+            long current = BusinessTypeRefresh.Revision;
+            if (current == businessTypeIndexRevision) return;
+            foreach (var list in placesByBusinessType.Values) list.Clear();
+            var all = State.Places;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var place = all[i];
+                if (string.IsNullOrEmpty(place.BusinessType)) continue;
+                if (!placesByBusinessType.TryGetValue(place.BusinessType, out var sameType))
+                    placesByBusinessType.Add(place.BusinessType, sameType = new List<Place>());
+                sameType.Add(place);
+            }
+            businessTypeIndexRevision = current;
+        }
+
         internal int CompetitorsNear(Place here, Func<Place, bool> own)
         {
+            IReadOnlyList<Place> candidates;
+            if (string.IsNullOrEmpty(here.BusinessType)) candidates = State.Places;
+            else
+            {
+                EnsureBusinessTypeIndex();
+                if (!placesByBusinessType.TryGetValue(here.BusinessType, out var typed) || typed.Count == 0) return 0;
+                candidates = typed;
+            }
             int count = 0;
-            foreach (var place in State.Places)
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var place = candidates[i];
                 if (place.BusinessType == here.BusinessType && place.Id != here.Id && Position.Distance(place.Position, here.Position) <= CompetitorMetres && !own(place)) count++;
+            }
             return count;
         }
 

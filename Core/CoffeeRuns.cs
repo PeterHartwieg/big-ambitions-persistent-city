@@ -7,7 +7,8 @@ namespace PersistentCity.Core
     {
         public const double MakeOwnCoffee=.05, TravelCare=2;
         public const int ShortestWalkMinutes=25, WalkStepMinutes=10;
-        private const double OtherMenu=.15;
+        internal const double OtherMenuShare=.15;
+        private const double OtherMenu=OtherMenuShare;
         private static readonly HashSet<string> HotDrinks=new HashSet<string>(StringComparer.Ordinal) { "ba:itemname_cupofcoffee","ba:itemname_cupoftea" };
         private static readonly HashSet<string> Pastries=new HashSet<string>(StringComparer.Ordinal) { FoodProducts.Croissant,"ba:itemname_cupcake","ba:itemname_donut" };
         private const string IceCream="ba:itemname_icecream";

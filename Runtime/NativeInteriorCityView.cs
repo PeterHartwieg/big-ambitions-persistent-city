@@ -149,6 +149,7 @@ namespace PersistentCity.Runtime
                 Vector3 p = door.position;
                 cachedAnchor = new Position(p.x, p.y, p.z);
             }
+            if (!shop || elevator) return InteriorViewEligibility.Check(shop, elevator, cachedAnchor.Value, double.NaN);
             double floor = double.NaN;
             if (cachedFloor == null)
                 foreach (var element in InteriorElementsHelper.InteriorElementsCache.Values)

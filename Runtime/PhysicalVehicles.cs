@@ -301,7 +301,8 @@ namespace PersistentCity.Runtime
             foreach (var vehicle in pool)
             {
                 if (vehicle == null) continue;
-                bool ordinary = Ordinary(vehicle) && !IsTaxi(vehicle);
+                ClassifyVehicle(vehicle, out bool isOrdinary, out bool isTaxi);
+                bool ordinary = isOrdinary && !isTaxi;
                 groups[vehicle.vehicleGroupType] = groups.TryGetValue(vehicle.vehicleGroupType, out bool all) ? all && ordinary : ordinary;
             }
             heldGroups.Clear();
@@ -349,14 +350,53 @@ namespace PersistentCity.Runtime
         }
 
         internal static bool IsTaxi(VehicleComponent vehicle) => vehicle != null && vehicle.GetComponentInChildren<TaxiController>(true) != null;
-        internal static bool Ordinary(VehicleComponent vehicle) => vehicle != null && vehicle.vehicleType == VehicleTypes.Car && RandomAmbient(vehicle);
+        internal static bool Ordinary(VehicleComponent vehicle)
+        {
+            ClassifyVehicle(vehicle, out bool ordinary, out _);
+            return ordinary;
+        }
         internal static bool RandomAmbient(VehicleComponent vehicle)
         {
             if (vehicle == null || vehicle.prefab == null) return false;
-            return vehicle.GetComponentInChildren<TaxiController>(true) == null
-                && vehicle.GetComponentInChildren<PrivateDriverVehicle>(true) == null
-                && vehicle.GetComponentInChildren<VehicleController>(true) == null
-                && VehicleScriptOwnership.NativeOnly(vehicle);
+            ClassifyScripts(vehicle, out bool randomAmbient, out _);
+            return randomAmbient;
+        }
+        [ThreadStatic] private static List<MonoBehaviour>? classifyScripts;
+        private static void ClassifyVehicle(VehicleComponent? vehicle, out bool ordinary, out bool isTaxi)
+        {
+            if (vehicle == null) { ordinary = false; isTaxi = false; return; }
+            if (vehicle.vehicleType != VehicleTypes.Car || vehicle.prefab == null)
+            {
+                ordinary = false;
+                isTaxi = vehicle.GetComponentInChildren<TaxiController>(true) != null;
+                return;
+            }
+            ClassifyScripts(vehicle, out ordinary, out isTaxi);
+        }
+        private static void ClassifyScripts(VehicleComponent vehicle, out bool randomAmbient, out bool isTaxi)
+        {
+            var scripts = classifyScripts ?? new List<MonoBehaviour>(32);
+            classifyScripts = null;
+            bool blocked = false;
+            isTaxi = false;
+            try
+            {
+                vehicle.GetComponentsInChildren(true, scripts);
+                for (int i = 0; i < scripts.Count; i++)
+                {
+                    var script = scripts[i];
+                    if (script == null) continue;
+                    if (script is TaxiController) { isTaxi = true; blocked = true; }
+                    else if (script is PrivateDriverVehicle || script is VehicleController || !VehicleScriptOwnership.NativeType(script.GetType()))
+                        blocked = true;
+                }
+                randomAmbient = !blocked;
+            }
+            finally
+            {
+                scripts.Clear();
+                if (scripts.Capacity <= 2048 && classifyScripts == null) classifyScripts = scripts;
+            }
         }
 
         public void Disable()
@@ -620,8 +660,10 @@ namespace PersistentCity.Runtime
                 bool held = ActiveHeld(vehicle);
                 var at = held ? vehicle!.transform.position : default;
                 if (!loads.IsLoad(i, held, at.x, at.z, seconds) || vehicle == null) continue;
-                if (RloOverrule.RetiresNewNativeLoad(true, vehicle.presetPath != null, TrafficManager.Instance.IsVehicleIgnored(vehicle.GetIndex()),
-                    Ordinary(vehicle), IsTaxi(vehicle)))
+                bool ignored = TrafficManager.Instance.IsVehicleIgnored(vehicle.GetIndex());
+                bool ordinary = false, isTaxi = false;
+                if (vehicle.presetPath == null && !ignored) ClassifyVehicle(vehicle, out ordinary, out isTaxi);
+                if (RloOverrule.RetiresNewNativeLoad(true, vehicle.presetPath != null, ignored, ordinary, isTaxi))
                 { Manager.RemoveVehicle(vehicle.GetIndex()); retired++; loadsRetired++; loads.Forget(i); }
                 else loads.Accept(i, at.x, at.z);
             }
@@ -655,8 +697,10 @@ namespace PersistentCity.Runtime
         {
             if (vehicle == null || !vehicle.gameObject.activeInHierarchy || vehicle.presetPath != null
                 || !(nativeDensity.HasValue || heldGroups.Contains(vehicle.vehicleGroupType))) return;
-            if (RloOverrule.RetiresNativeCar(true, true, false, TrafficManager.Instance.IsVehicleIgnored(vehicle.GetIndex()), Ordinary(vehicle), IsTaxi(vehicle),
-                AnyVisible(vehicle)))
+            if (TrafficManager.Instance.IsVehicleIgnored(vehicle.GetIndex())) return;
+            ClassifyVehicle(vehicle, out bool ordinary, out bool isTaxi);
+            if (!ordinary || isTaxi) return;
+            if (RloOverrule.RetiresNativeCar(true, true, false, false, true, false, AnyVisible(vehicle)))
             { Manager.RemoveVehicle(vehicle.GetIndex()); retired++; loads.Forget(slot); }
         }
 

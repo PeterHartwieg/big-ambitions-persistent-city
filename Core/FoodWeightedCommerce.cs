@@ -469,37 +469,66 @@ namespace PersistentCity.Core
                 d.QuotesDone++;
             }
             ContinuationStep=requested ? "decision-quote-evaluate" : "decision-evaluate";
-            var intent=EvaluateDecision(meal,person,d,stop,out var businesses,out var quotes);
+            var allowance=AvailableForMeal(meal);
+            FoodIntent intent; List<FoodBusiness> businesses; List<FoodTravelQuote> quotes;
+            if(CanReuseCachedEvaluation(d,allowance))
+            {
+                intent=cachedEvalIntent!; businesses=cachedEvalBusinesses!; quotes=cachedEvalQuotes!;
+            }
+            else intent=EvaluateDecision(meal,person,d,stop,out businesses,out quotes);
             var evaluated=evaluatedOffers;evaluated.Clear();
             RivalSellOutExclusions+=rivalSoldOutShops.Count;
             double usualBreak=UsualBreak(meal,person,stop);
-            var allowance=AvailableForMeal(meal);
             var next=Onward(d) ? city.FindPlace(city.NextStopAfter(person,stop.DepartureAt).PlaceId).Position : default;
             var favourite=MenuFocus.Favourite(city.State.Seed,meal.ResidentId);
             ForgetCandidateMenus();
             var holiday=city.Holidays?.On(meal.Day);
             bool treat=FoodChoicePolicy.WantsOnlyATreat(city.State.Seed,meal.ResidentId,meal.Day,meal.Kind,holiday?.Snacks ?? 1) && OffersTreat(intent);
             bool coffee=CoffeeRuns.Is(meal.Kind),sweet=coffee && CoffeeRuns.WantsSweet(city.State.Seed,meal.ResidentId,meal.Day,meal.Kind);
+            int shopCount=d.Shops.Count;
+            var shopSummaries=scratchShopSummaries;
+            var shopTypes=scratchShopTypes;
+            for(int i=0;i<shopCount;i++)
+            {
+                var held=d.Shops[i];
+                string? type=city.FindPlace(held.PlaceId).BusinessType;
+                shopTypes[i]=type;
+                shopSummaries[i]=new MenuFocus.ShopMenuSummary(held.Offers,meal.Kind,type);
+            }
+            var traits=Traits(meal,person);
+            int qualityBand=traits.Band(ResidentTrait.QualityOrientation);
+            bool onward=Onward(d);
+            Position stopPos=onward ? city.FindPlace(stop.PlaceId).Position : default;
+            var cachedChoiceShopId="";
+            int cachedShopIndex=-1;
+            FoodBusiness? cachedBusiness=null;
             foreach(var c in intent.Choices)
             {
                 if(!c.ScoreCents.HasValue) continue;
-                var b=BusinessById(businesses,c.BusinessId);
-                var heldShop=ShopById(d.Shops,c.BusinessId);
-                string? shopType=city.FindPlace(heldShop.PlaceId).BusinessType;
-                bool servesMeals=ServesMeals(heldShop,meal.Kind);
-                int taste=HeldTaste(meal,person,heldShop,c.ProductId);
-                double devotion=MenuFocus.Devotion(favourite,c.ProductId,taste,heldShop.Offers,shopType);
+                if(!string.Equals(cachedChoiceShopId,c.BusinessId,StringComparison.Ordinal))
+                {
+                    cachedChoiceShopId=c.BusinessId;
+                    cachedShopIndex=ShopIndexById(d.Shops,c.BusinessId);
+                    cachedBusiness=BusinessById(businesses,c.BusinessId);
+                }
+                var b=cachedBusiness!;
+                var heldShop=d.Shops[cachedShopIndex];
+                string? shopType=shopTypes[cachedShopIndex];
+                var summary=shopSummaries[cachedShopIndex];
+                bool servesMeals=summary.ServesMeals;
+                var dynamic=HeldDynamic(heldShop,c.ProductId);
+                int taste=FoodProducts.Known(c.ProductId) ? ExtraTaste(meal,person,c.ProductId) : dynamic?.TasteBand ?? ExtraTaste(meal,person,c.ProductId);
+                double devotion=summary.Devotion(favourite,c.ProductId,taste);
                 var ticket=CandidateTotal(meal,person,heldShop,c.ProductId,c.Price,allowance);
                 double queue=Math.Max(0,b.NextServiceMinute-c.AdmissionMinute!.Value);
-                var dynamic=HeldDynamic(heldShop,c.ProductId);
                 bool craving=Craves(meal,c.ProductId,taste);
-                double travel=Onward(d) ? DetourMinutes(city.FindPlace(stop.PlaceId).Position,city.FindPlace(heldShop.PlaceId).Position,next,c.TravelMinutes!.Value) : c.TravelMinutes!.Value;
-                double back=Onward(d) ? 2*travel-c.TravelMinutes.Value : c.ReturnMinutes!.Value;
+                double travel=onward ? DetourMinutes(stopPos,city.FindPlace(heldShop.PlaceId).Position,next,c.TravelMinutes!.Value) : c.TravelMinutes!.Value;
+                double back=onward ? 2*travel-c.TravelMinutes.Value : c.ReturnMinutes!.Value;
                 evaluated.Add(new EvaluatedFoodOffer(c.BusinessId,c.ProductId,c.Price,coffee ? CoffeeRuns.TravelCare*travel : travel,queue,
                     c.ServiceEndsAt!.Value-d.OriginAt+back+intent.EatingMinutes,atStop ? d.Deadline-d.OriginAt : usualBreak,
                     c.CustomerServicePercent,c.DistrictDemandPercent,meal.Kind,heldShop.MemoryContribution,
-                    heldShop.AlternativeWeight*(holiday?.Favour(c.ProductId) ?? 1)*(craving ? FoodChoicePolicy.CravingWeight : 1)*MenuFocus.Pull(devotion)*MenuFocus.Trust(c.ProductId,heldShop.Offers,Traits(meal,person).Band(ResidentTrait.QualityOrientation),shopType)
-                        *(coffee ? CoffeeRuns.Fit(c.ProductId,sweet)*CoffeeRuns.Focus(heldShop.Offers) : MenuFocus.Breadth(favourite,heldShop.Offers,meal.Kind,servesMeals,shopType)*(treat ? FoodChoicePolicy.TreatFit(c.ProductId,shopType,servesMeals)
+                    heldShop.AlternativeWeight*(holiday?.Favour(c.ProductId) ?? 1)*(craving ? FoodChoicePolicy.CravingWeight : 1)*MenuFocus.Pull(devotion)*summary.Trust(c.ProductId,qualityBand)
+                        *(coffee ? CoffeeRuns.Fit(c.ProductId,sweet)*summary.CoffeeFocus : summary.Breadth(favourite)*(treat ? FoodChoicePolicy.TreatFit(c.ProductId,shopType,servesMeals)
                         : servesMeals ? FoodChoicePolicy.Filling(c.ProductId,meal.Kind) : 1)),
                     dynamic.HasValue ? dynamic.Value.TasteBand : FoodMenuPolicy.Code(c.ProductId)>3 ? FoodMenuPolicy.Taste(city.State.Seed,meal.ResidentId,FoodMenuPolicy.Code(c.ProductId)) : -1,
                     ad: d.Awareness?.CampaignActive(c.BusinessId)==true ? AdStrength(c.BusinessId) : 0, ticket: ticket, metadata: dynamic, normal: NormalPrice(c.ProductId),
@@ -508,16 +537,53 @@ namespace PersistentCity.Core
             ForgetCandidateMenus();
             long choiceStarted=city.ObservingFood ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             bool visitor=person.IsVisitor && intent.OutsideOption==FoodOutsideOption.None && evaluated.Count>0;
-            if(visitor) {intent.OutsideOption=FoodOutsideOption.PackedMeal;intent.OutsideOptionScoreCents=0;}
-            var pick=FoodChoicePolicy.Select(evaluated,Traits(meal,person),allowance,Draw(meal,d),d.Tuning.Settings,intent.OutsideOption!=FoodOutsideOption.None,d.WeatherTravelMultiplier,
+            var outsideKind=visitor ? FoodOutsideOption.PackedMeal : intent.OutsideOption;
+            var pick=FoodChoicePolicy.Select(evaluated,traits,allowance,Draw(meal,d),d.Tuning.Settings,visitor || intent.OutsideOption!=FoodOutsideOption.None,d.WeatherTravelMultiplier,
                 coffee ? CoffeeRuns.MakeOwnCoffee : visitor ? CitySpending.Tourist(person) ? FoodChoicePolicy.TouristPackedMeal : FoodChoicePolicy.CommuterPackedMeal : FoodChoicePolicy.HomeCooking(meal.Budget?.DailyIncomeCents,BoughtToday(meal))/(holiday?.EatingOut ?? 1));
             if(choiceMilliseconds.HasValue) choiceMilliseconds+=(System.Diagnostics.Stopwatch.GetTimestamp()-choiceStarted)*1000.0/System.Diagnostics.Stopwatch.Frequency;
             d.Result=pick.Outside ? FoodDecisionResult.Outside : pick.Index>=0 ? FoodDecisionResult.Selected : FoodDecisionResult.NoFeasible;
             d.Reason=pick.Reason;d.Factor1=pick.Factor1;d.Factor2=pick.Factor2;
             if(pick.Index>=0) {d.BusinessId=evaluated[pick.Index].BusinessId;d.ProductId=evaluated[pick.Index].ProductId;}
-            else if(pick.Outside) d.Outside=intent.OutsideOption;
+            else if(pick.Outside) d.Outside=outsideKind;
             else d.Reason=FailureReason(intent);
             evaluated.Clear();
+            if(!city.ObservingFood)
+            {
+                cachedEvalDecision=d;cachedEvalIntent=intent;cachedEvalBusinesses=businesses;cachedEvalQuotes=quotes;
+                cachedEvalAllowance=allowance;cachedEvalReservations=reservationsRevision;cachedEvalBusinessTypes=BusinessTypeRefresh.Revision;
+                cachedEvalNormals.Clear();
+                if(market is IFoodNormalPrices)
+                    for(int i=0;i<intent.Choices.Count;i++)
+                    {
+                        string pid=intent.Choices[i].ProductId;
+                        cachedEvalNormals.Add((pid,NormalPrice(pid)));
+                    }
+            }
+        }
+        private readonly MenuFocus.ShopMenuSummary[] scratchShopSummaries=new MenuFocus.ShopMenuSummary[FoodChoicePolicy.MaximumShortlist];
+        private readonly string?[] scratchShopTypes=new string?[FoodChoicePolicy.MaximumShortlist];
+        private readonly List<(string ProductId,Money? Price)> cachedEvalNormals=new List<(string,Money?)>();
+        private FoodDecisionState? cachedEvalDecision;
+        private FoodIntent? cachedEvalIntent;
+        private List<FoodBusiness>? cachedEvalBusinesses;
+        private List<FoodTravelQuote>? cachedEvalQuotes;
+        private Money cachedEvalAllowance;
+        private long cachedEvalReservations;
+        private long cachedEvalBusinessTypes;
+        private bool CanReuseCachedEvaluation(FoodDecisionState d,Money allowance)
+        {
+            if(city.ObservingFood || !ReferenceEquals(cachedEvalDecision,d) || cachedEvalAllowance!=allowance
+                || cachedEvalReservations!=reservationsRevision || cachedEvalBusinessTypes!=BusinessTypeRefresh.Revision
+                || cachedEvalIntent==null || cachedEvalBusinesses==null || cachedEvalQuotes==null) return false;
+            if(market is IFoodNormalPrices)
+                for(int i=0;i<cachedEvalNormals.Count;i++)
+                    if(NormalPrice(cachedEvalNormals[i].ProductId)!=cachedEvalNormals[i].Price) return false;
+            return true;
+        }
+        private static int ShopIndexById(List<FoodDecisionShop> shops,string id)
+        {
+            for(int i=0;i<shops.Count;i++) if(shops[i].BusinessId==id) return i;
+            throw new InvalidOperationException("Sequence contains no matching element");
         }
         private static int BoughtToday(ResidentMeal meal)
         {
@@ -528,11 +594,6 @@ namespace PersistentCity.Core
         private static bool OffersTreat(FoodIntent intent)
         {
             foreach(var c in intent.Choices) if(c.ScoreCents.HasValue && FoodChoicePolicy.IsTreat(c.ProductId)) return true;
-            return false;
-        }
-        private static bool ServesMeals(FoodDecisionShop shop,MealKind meal)
-        {
-            foreach(var offer in shop.Offers) if(FoodChoicePolicy.Filling(offer.ProductId,meal)==1) return true;
             return false;
         }
         private static Route PresentRoute(Position point) => new Route {Legs=new List<RouteLeg> {new RouteLeg {From=point,To=point,Mode=TravelMode.Walk}}};
@@ -586,33 +647,51 @@ namespace PersistentCity.Core
             refusals.Clear();
             rivalSoldOutShops.Clear();
             bool atStop=d.ContextKey.StartsWith("stop:",StringComparison.Ordinal);double usualBreak=UsualBreak(meal,person,stop),walkLimit=WalkLimit(meal,person);
-            var onward=Onward(d) ? city.NextStopAfter(person,stop.DepartureAt) : default;
-            var from=city.FindPlace(stop.PlaceId).Position;var next=Onward(d) ? city.FindPlace(onward.PlaceId).Position : default;
+            bool onwardFlag=Onward(d);
+            var onward=onwardFlag ? city.NextStopAfter(person,stop.DepartureAt) : default;
+            var from=city.FindPlace(stop.PlaceId).Position;var next=onwardFlag ? city.FindPlace(onward.PlaceId).Position : default;
+            var favourite=MenuFocus.Favourite(city.State.Seed,meal.ResidentId);
+            int shopCount=d.Shops.Count;
+            var shopSummaries=scratchShopSummaries;
+            for(int i=0;i<shopCount;i++)
+            {
+                var held=d.Shops[i];
+                shopSummaries[i]=new MenuFocus.ShopMenuSummary(held.Offers,meal.Kind,city.FindPlace(held.PlaceId).BusinessType);
+            }
+            string cachedId="";
+            int cachedIndex=-1;
+            FoodBusiness? cachedBiz=null;
             foreach(var c in intent.Choices)
             {
-                if(c.ScoreCents.HasValue && Math.Max(0,BusinessById(businesses,c.BusinessId).NextServiceMinute-c.AdmissionMinute!.Value) is var queue && queue>0
+                if(!c.ScoreCents.HasValue) continue;
+                if(!string.Equals(cachedId,c.BusinessId,StringComparison.Ordinal))
+                {
+                    cachedId=c.BusinessId;
+                    cachedIndex=ShopIndexById(d.Shops,c.BusinessId);
+                    cachedBiz=BusinessById(businesses,c.BusinessId);
+                }
+                var seller=d.Shops[cachedIndex];
+                if(Math.Max(0,cachedBiz!.NextServiceMinute-c.AdmissionMinute!.Value) is var queue && queue>0
                     && queue>WaitShare(meal,person,c.BusinessId)*QueueLimit(meal,person,stop.Activity))
                 {c.ScoreCents=null;c.Reason="Expected queue exceeds patience";continue;}
-                if(c.ScoreCents.HasValue && Onward(d))
+                if(onwardFlag)
                 {
-                    string shopId=ShopById(d.Shops,c.BusinessId).PlaceId;
+                    string shopId=seller.PlaceId;
                     if(c.ServiceEndsAt+intent.EatingMinutes+OnwardMinutes(person,stop,shopId,next)>onward.ArriveBy)
                     {c.ScoreCents=null;c.Reason="Service and return do not fit available time";continue;}
                     if(2*DetourMinutes(from,city.FindPlace(shopId).Position,next,c.TravelMinutes!.Value)>walkLimit)
                     {c.ScoreCents=null;c.Reason="Too far to walk";continue;}
                 }
-                if(c.ScoreCents.HasValue && (c.AdmissionMinute>meal.ExpiresAt
-                    || !atStop && c.ServiceEndsAt-d.OriginAt-c.TravelMinutes+intent.EatingMinutes>usualBreak))
+                if(c.AdmissionMinute>meal.ExpiresAt
+                    || !atStop && c.ServiceEndsAt-d.OriginAt-c.TravelMinutes+intent.EatingMinutes>usualBreak)
                 {c.ScoreCents=null;c.Reason="Service and return do not fit available time";continue;}
-                if(c.ScoreCents.HasValue && !atStop && c.TravelMinutes>walkLimit) {c.ScoreCents=null;c.Reason="Too far to walk";continue;}
-                if(c.ScoreCents.HasValue && ShopById(d.Shops,c.BusinessId) is var seller
-                    && HeldTaste(meal,person,seller,c.ProductId) is var liking
-                    && !AcceptsPrice(meal,person,c.ProductId,c.Price,liking,seller.PlaceId,false,HasCompetition(d,seller,c.ProductId),
-                        MenuFocus.PriceRoom(MenuFocus.Devotion(MenuFocus.Favourite(city.State.Seed,meal.ResidentId),c.ProductId,liking,seller.Offers,city.FindPlace(seller.PlaceId).BusinessType)))) {c.ScoreCents=null;c.Reason="Too expensive";continue;}
-                if(!c.ScoreCents.HasValue || !c.ServiceEndsAt.HasValue) continue;
-                var s=ShopById(d.Shops,c.BusinessId);
-                if(s.AlternativeKind!=FoodAlternativeKind.Rival || !SoldOut(s.PlaceId,RivalType(s),c.ServiceEndsAt.Value)) continue;
-                c.ScoreCents=null;c.Reason="Out of stock";rivalSoldOutShops.Add(s);
+                if(!atStop && c.TravelMinutes>walkLimit) {c.ScoreCents=null;c.Reason="Too far to walk";continue;}
+                int liking=HeldTaste(meal,person,seller,c.ProductId);
+                if(!AcceptsPrice(meal,person,c.ProductId,c.Price,liking,seller.PlaceId,false,HasCompetition(d,seller,c.ProductId),
+                    MenuFocus.PriceRoom(shopSummaries[cachedIndex].Devotion(favourite,c.ProductId,liking)))) {c.ScoreCents=null;c.Reason="Too expensive";continue;}
+                if(!c.ServiceEndsAt.HasValue) continue;
+                if(seller.AlternativeKind!=FoodAlternativeKind.Rival || !SoldOut(seller.PlaceId,RivalType(seller),c.ServiceEndsAt.Value)) continue;
+                c.ScoreCents=null;c.Reason="Out of stock";rivalSoldOutShops.Add(seller);
             }
             return intent;
         }
@@ -639,7 +718,11 @@ namespace PersistentCity.Core
             foreach(var c in choices) if(c.Reason=="Service unavailable") return MealReasonCode.ServiceUnavailable;
             return MealReasonCode.NoFeasibleOffer;
         }
-        private void EndDecision(ResidentMeal meal) {meal.Decision=null;pendingDecision=null;capturedStop=null;evaluatedBusinesses.Clear();rivalSoldOutShops.Clear();}
+        private void EndDecision(ResidentMeal meal)
+        {
+            meal.Decision=null;pendingDecision=null;capturedStop=null;evaluatedBusinesses.Clear();rivalSoldOutShops.Clear();
+            cachedEvalDecision=null;cachedEvalIntent=null;cachedEvalBusinesses=null;cachedEvalQuotes=null;cachedEvalNormals.Clear();competitionDecision=null;
+        }
         private bool ValidateCapturedRoute(Place from,Place to,Route route,TravelPreferences preferences,bool present)
         {
             if(present) return route.Minutes==0 && route.Legs.Count==1 && Position.Distance(route.Legs[0].From,from.Position)<=.01
@@ -668,7 +751,12 @@ namespace PersistentCity.Core
                     return;
                 }
             }
-            var intent=EvaluateDecision(meal,person,d,stop,out var businesses,out var quotes);
+            FoodIntent intent; List<FoodBusiness> businesses; List<FoodTravelQuote> quotes;
+            if(CanReuseCachedEvaluation(d,AvailableForMeal(meal)))
+            {
+                intent=cachedEvalIntent!; businesses=cachedEvalBusinesses!; quotes=cachedEvalQuotes!;
+            }
+            else intent=EvaluateDecision(meal,person,d,stop,out businesses,out quotes);
             if(d.Result==FoodDecisionResult.Selected)
             {
                 var shop=ShopById(d.Shops,d.BusinessId);

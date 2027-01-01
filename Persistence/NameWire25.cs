@@ -61,20 +61,30 @@ namespace PersistentCity.Persistence
         private static bool Opaque25(FoodProductSales cell)
             => cell.HasOpaqueIdentity() || !FoodNameIdentity.IsCanonical(cell.ProductId);
 
-        private static FoodOfferMetadata LegacyMetadata25(CityState state, ResidentMeal meal, string product)
+        private static FoodOfferMetadata LegacyMetadata25(CityState state, ResidentMeal meal, string product, ref Dictionary<string, CitizenState>? citizensById)
         {
             Require(FoodProducts.Known(product), "Uncaptured dynamic offer metadata; E5c/E5b capture is required.");
-            var traits = meal.RepresentedTraits ?? state.Citizens?.FirstOrDefault(c => c?.Identity?.Id == meal.HostId)?.Traits;
+            ResidentTraits? traits = meal.RepresentedTraits;
+            if (traits == null && state.Citizens != null)
+            {
+                if (citizensById == null)
+                {
+                    citizensById = new Dictionary<string, CitizenState>(state.Citizens.Count, StringComparer.Ordinal);
+                    foreach (var c in state.Citizens) if (c?.Identity?.Id != null && !citizensById.ContainsKey(c.Identity.Id)) citizensById.Add(c.Identity.Id, c);
+                }
+                if (citizensById.TryGetValue(meal.HostId, out var owner)) traits = owner.Traits;
+            }
             Require(traits != null && traits.IsValid, "Missing held-offer traits.");
             return LegacyFoodOfferMetadata.Capture(traits!, state.Seed, meal.ResidentId, product);
         }
         private static void PrepareNames25(CityState state)
         {
+            Dictionary<string, CitizenState>? citizensById = null;
             if (state.Food?.Residents != null) foreach (var meal in state.Food.Residents)
                 if (meal?.Decision?.Shops != null) foreach (var shop in meal.Decision.Shops)
                     if (shop?.Offers != null) foreach (var offer in shop.Offers)
                         if (offer != null && offer.Metadata == null)
-                            offer.Metadata = LegacyMetadata25(state, meal, offer.ProductId);
+                            offer.Metadata = LegacyMetadata25(state, meal, offer.ProductId, ref citizensById);
             state.ProductNames = ReferencedNames25(state);
         }
 
@@ -89,6 +99,7 @@ namespace PersistentCity.Persistence
             Require(table.Length + 16 <= FoodNameIdentity.MaximumTableWire
                 && System.Text.Encoding.UTF8.GetByteCount(table) + 16 <= FoodNameIdentity.MaximumTableWire, "Product name table exceeds its character/UTF-8 budget.");
             int tuples = 0;
+            Dictionary<string, CitizenState>? citizensById = null;
             if (state.Food != null) foreach (var meal in state.Food.Residents)
                 if (meal.Decision != null) foreach (var shop in meal.Decision.Shops)
                     foreach (var offer in shop.Offers)
@@ -100,7 +111,7 @@ namespace PersistentCity.Persistence
                             || offer.Metadata.MealClass == FoodMealClass.Food && !FoodProducts.Known(offer.ProductId), "Held dynamic offer is not an admitted Food name.");
                         if (offer.Metadata!.Revision == 1 || FoodProducts.KnownLegacy(offer.ProductId))
                         {
-                            var old = LegacyMetadata25(state, meal, offer.ProductId);
+                            var old = LegacyMetadata25(state, meal, offer.ProductId, ref citizensById);
                             Require(SameMetadata25(old, offer.Metadata), "Held predecessor metadata changed its original policy.");
                         }
                         Require(++tuples <= FoodNameIdentity.MaximumHeldTuples, "Oversized held metadata image.");

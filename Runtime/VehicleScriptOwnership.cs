@@ -27,7 +27,7 @@ namespace PersistentCity.Runtime
             }
         }
 
-        private static bool NativeType(Type type)
+        internal static bool NativeType(Type type)
         {
             var types = nativeTypes ?? (nativeTypes = new Dictionary<Type, bool>());
             if (types.TryGetValue(type, out bool native)) return native;
