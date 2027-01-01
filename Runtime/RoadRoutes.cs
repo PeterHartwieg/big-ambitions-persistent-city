@@ -118,6 +118,8 @@ namespace PersistentCity.Runtime
         private readonly int[] searchedAt;
         private readonly bool[] searchDisabled;
         private int searchGeneration;
+        private RoadStretchPrices? stretchPrices;
+        private long stretchPricesExpireAt;
         private static readonly System.Reflection.FieldInfo? AssociatedIntersection = typeof(Waypoint).GetField("associatedIntersection",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         private bool sampleScope;
@@ -471,6 +473,8 @@ namespace PersistentCity.Runtime
                 Start();
             }
 
+            private bool refreshed;
+
             private void Start()
             {
                 var owner = this.owner; var from = this.from; var to = this.to;
@@ -497,7 +501,7 @@ namespace PersistentCity.Runtime
                 scratch.Begin(speeds, waypoints, network, owner.trafficForecast, owner.trafficEntryForecast, from.Node, to.Node, departureMinute + begin.Minutes);
                 search = owner.graph.BeginSearch(from.Node, to.Node, owner.disabledSearch ??= owner.SearchDisabled, owner.ClearSegment(), scratch.Traversal,
                     pathFound: scratch.PathFound, extraMinutes: scratch.Extra, maximumEstimatedMinutes: roadCeiling, edgeTag: owner.edgeTagFor ??= owner.EdgeTag,
-                    landmarks: network.Landmarks);
+                    landmarks: network.Landmarks, stretches: owner.StretchPrices(network), linkDelay: scratch.Delay);
             }
 
             public bool Continue(long deadlineTimestamp)
@@ -520,6 +524,15 @@ namespace PersistentCity.Runtime
                     {
                         try { done = search!.Advance(ExpansionStep); }
                         catch (RoadSpeedsWaitingException) { search?.Dispose(); search = null; WaitingForSpeeds = true; return false; }
+                        if (done && search.Outdated && !refreshed)
+                        {
+                            refreshed = true; owner.stretchPrices?.Expire();
+                            search.Dispose(); search = null;
+                            Start();
+                            if (Finished) return true;
+                            if (WaitingForSpeeds) return false;
+                            done = false;
+                        }
                         if (done) { completing = true; completeStage = completeIndex = 0; completeResumed = false; }
                     }
                     else
@@ -636,6 +649,7 @@ namespace PersistentCity.Runtime
             public readonly Dictionary<int, double> SectionPace = new Dictionary<int, double>();
             public readonly Func<int, int, double, double> Traversal;
             public readonly Func<int, int, double> Extra;
+            public readonly Func<int, double> Delay;
             public readonly Action<int[]> PathFound;
             public int[]? Path;
             private NativeRoadSpeeds? speeds;
@@ -650,6 +664,7 @@ namespace PersistentCity.Runtime
             {
                 Traversal = TraversalMinutes;
                 Extra = ExtraMinutes;
+                Delay = LinkDelay;
                 PathFound = found => Path = found;
             }
 
@@ -711,9 +726,15 @@ namespace PersistentCity.Runtime
                     }
                     if (!Position.Finite(entryDelay) || entryDelay < 0) return 1e15;
                 }
-                if (!Captured.TryGetValue(edge.LinkId, out var value)) { value = forecast(edge.LinkId, entryMinute); Captured.Add(edge.LinkId, value); }
-                if (value.Closed || !Position.Finite(value.DelayMinutes)) return 1e15;
-                return entryDelay + value.DelayMinutes * edge.FreeFlowMinutes / network.Links[edge.LinkId].FreeFlowMinutes;
+                double delay = LinkDelay(edge.LinkId);
+                return double.IsInfinity(delay) ? 1e15 : entryDelay + delay * (edge.EndLinkFraction - edge.StartLinkFraction);
+            }
+
+            private double LinkDelay(int link)
+            {
+                if (forecast == null) return 0;
+                if (!Captured.TryGetValue(link, out var value)) { value = forecast(link, entryMinute); Captured.Add(link, value); }
+                return value.Closed || !Position.Finite(value.DelayMinutes) ? double.PositiveInfinity : value.DelayMinutes;
             }
         }
         private readonly Stack<PlanScratch> planScratch = new Stack<PlanScratch>();
@@ -823,8 +844,17 @@ namespace PersistentCity.Runtime
         private Func<int, bool>? disabledSearch;
         private Func<Position, Position, bool>? clearSegment;
         private PublicRoadAccess? clearSegmentAccess;
+        private RoadStretchPrices? StretchPrices(TrafficNetwork network)
+        {
+            if (network.Stretches == null) return null;
+            if (stretchPrices == null || !ReferenceEquals(stretchPrices.Stretches, network.Stretches)) stretchPrices = new RoadStretchPrices(network.Stretches);
+            long now = Stopwatch.GetTimestamp();
+            if (now >= stretchPricesExpireAt) { stretchPrices.Expire(); stretchPricesExpireAt = now + Stopwatch.Frequency; }
+            return stretchPrices;
+        }
         private Func<Position, Position, bool> ClearSegment()
         {
+            if (!ReferenceEquals(clearSegmentAccess, access)) stretchPrices?.Expire();
             if (clearSegment == null || !ReferenceEquals(clearSegmentAccess, access)) { clearSegment = access.ClearSegment; clearSegmentAccess = access; }
             return clearSegment;
         }

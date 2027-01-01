@@ -114,6 +114,7 @@ namespace PersistentCity.Core
         public IReadOnlyList<TrafficLinkDefinition> Links { get; }
         internal bool RatedCopy { get; }
         public RoadLandmarks? Landmarks { get; }
+        public RoadStretches? Stretches { get; }
 
         private sealed class Edge
         {
@@ -213,6 +214,7 @@ namespace PersistentCity.Core
             this.clockRate = clockRate;
             linkSpeeds = speeds.ToArray();
             Landmarks = RoadLandmarks.Build(edges.Count, edges.From, edges.To, i => edges.Metres[i] / linkSpeeds[edges.Link[i]]);
+            Stretches = RoadStretches.Build(edges.Count, edges.From, edges.To, edges.Link, i => edges.End[i] - edges.Start[i]);
             Links = links.AsReadOnly();
             using var buffer = new MemoryStream();
             using (var writer = new BinaryWriter(buffer, System.Text.Encoding.UTF8, true))
@@ -241,7 +243,7 @@ namespace PersistentCity.Core
         private TrafficNetwork(TrafficNetwork source, double clockRate, Func<int, TrafficSignalSchedule?> signalAt)
         {
             NativeTopologyId = source.NativeTopologyId; TopologyId = source.TopologyId;
-            Landmarks = source.Landmarks;
+            Landmarks = source.Landmarks; Stretches = source.Stretches;
             positions = source.positions; sectionNodes = source.sectionNodes;
             edges = source.edges; sectionPoints = source.sectionPoints; sectionDistances = source.sectionDistances; sectionStarts = source.sectionStarts;
             linkSpeeds = source.linkSpeeds; this.clockRate = clockRate; RatedCopy = true;
