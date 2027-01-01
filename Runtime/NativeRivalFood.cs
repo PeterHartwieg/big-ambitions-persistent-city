@@ -12,8 +12,11 @@ namespace PersistentCity.Runtime
         private long unavailableRivalRevision;
         public string RivalUnavailable { get; private set; } = "";
         public long RivalRevision => RivalUnavailable.Length > 0 ? unavailableRivalRevision : rivalCatalogue?.MetadataRevision ?? 0;
-        public void CloseRivals() { rivalCatalogue?.Dispose(); rivalCatalogue=null; }
+        public void CloseRivals() { rivalReads.Clear(); rivalCatalogue?.Dispose(); rivalCatalogue=null; }
         private double nextRivalRefresh;
+        private readonly Dictionary<string, FoodAlternativeObservation?> rivalReads = new Dictionary<string, FoodAlternativeObservation?>(StringComparer.Ordinal);
+        private long rivalReadsMinute = long.MinValue, rivalReadsRevision = long.MinValue;
+        private object? rivalReadsSave;
         public long RivalRefreshUnits { get; private set; }
         public long RivalDetailReads { get; private set; }
         public bool NeedsRivalRefresh(double minute) => RivalUnavailable.Length == 0
@@ -21,6 +24,7 @@ namespace PersistentCity.Runtime
         public void ContinueRivalRefresh(double minute)
         {
             if (RivalUnavailable.Length > 0) return;
+            rivalReads.Clear();
             try
             {
                 if (rivalCatalogue == null) rivalCatalogue = new RivalFoodCatalogue(() => CurrentProductPolicy);
@@ -45,11 +49,17 @@ namespace PersistentCity.Runtime
         public FoodAlternativeObservation? ReadRival(string businessId)
         {
             if (rivalCatalogue == null || !rivalCatalogue.TryRivalPlace(businessId, out var place)) return null;
+            var save = SaveGameManager.Current;
+            if (save == null) return null;
+            long minute = save.Day * 1440L + save.Hour * 60 + (long)save.Minute, revision = rivalCatalogue.MetadataRevision;
+            if (minute != rivalReadsMinute || revision != rivalReadsRevision || !ReferenceEquals(save, rivalReadsSave))
+            { rivalReads.Clear(); rivalReadsMinute = minute; rivalReadsRevision = revision; rivalReadsSave = save; }
+            if (rivalReads.TryGetValue(businessId, out var known)) return known;
             RivalDetailReads++;
             var selected = rivalCatalogue.ReadSelected(new[] { place }).Businesses;
-            if(selected.Count != 1) return null;
-            var observation = selected[0];
-            return observation.Id == businessId && observation.Kind == FoodAlternativeKind.Rival ? observation : null;
+            var observation = selected.Count == 1 && selected[0].Id == businessId && selected[0].Kind == FoodAlternativeKind.Rival ? selected[0] : null;
+            rivalReads[businessId] = observation;
+            return observation;
         }
     }
 }

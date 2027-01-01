@@ -73,14 +73,16 @@ namespace PersistentCity.Core
             places.TryGetValue(person.DayPlaceId, out var job);
             double leavesWork = work.HasValue ? work.Value.EndsAt + DayPlanner.LeavingMinutes(person, seed, day) : 0;
             double homeAgain = work.HasValue && job != null ? leavesWork + market.TravelMinutes(person, job.Position, home.Position) : 0;
-            var fromHome = new Dictionary<string, double>(StringComparer.Ordinal);
-            var fromWork = new Dictionary<string, double>(StringComparer.Ordinal);
+            Dictionary<string, double>? fromHome = null, fromWork = null;
+            double homeStation = person.Preferences.AllowTransit ? market.StationMetres(home.Position) : 0, workStation = -1;
             foreach (double start in Starts(person, day, seed, kind, routineFrom, work, tourist || holiday != null && !work.HasValue, wants[0].Profile, leavesWork))
             {
                 bool afterWork = work.HasValue && job != null && start == leavesWork;
                 if (work.HasValue && !afterWork && start >= work.Value.StartsAt && start < homeAgain) continue;
                 var anchor = afterWork ? job! : home;
-                var travel = afterWork ? fromWork : fromHome;
+                if (afterWork && workStation < 0) workStation = person.Preferences.AllowTransit ? market.StationMetres(anchor.Position) : 0;
+                double station = afterWork ? workStation : homeStation;
+                var travel = afterWork ? fromWork ??= new Dictionary<string, double>(StringComparer.Ordinal) : fromHome ??= new Dictionary<string, double>(StringComparer.Ordinal);
                 foreach (var want in wants)
                 {
                     if (!want.Due) break;
@@ -88,7 +90,7 @@ namespace PersistentCity.Core
                     double care = ShoppingRules.PriceCare(want.Profile, level, tourist, holiday);
                     double Ends(ShopView view)
                     {
-                        if (!travel.TryGetValue(view.Place.Id, out double minutes)) travel.Add(view.Place.Id, minutes = market.TravelMinutes(person, anchor.Position, view.Place.Position));
+                        if (!travel.TryGetValue(view.Place.Id, out double minutes)) travel.Add(view.Place.Id, minutes = market.TravelMinutes(person, anchor.Position, station, view));
                         return minutes > ShoppingMarket.LongestTravelMinutes ? double.PositiveInfinity : start + want.Profile.VisitMinutes + GrandShops.MinutesPerDepartment * InStore(wants, view) + browsing + minutes;
                     }
                     var first = market.Choose(want.Profile, anchor.Position, double.PositiveInfinity, care, want.LastVenue, person.Identity.Id, day, seed,

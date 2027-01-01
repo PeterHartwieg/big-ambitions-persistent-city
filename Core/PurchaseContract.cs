@@ -277,17 +277,18 @@ namespace PersistentCity.Core
         public static Dictionary<string, int> ServedInHour(IDictionary<string, string> receipts, long hour)
         {
             var served = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var sale in Sales(receipts))
+            foreach (var sale in Sales(receipts, hour))
                 if (sale.Minute / 60 == hour) { served.TryGetValue(sale.Building, out int count); served[sale.Building] = count + sale.Guests; }
             return served;
         }
 
-        internal static List<(string Building, long Minute, int Guests)> Sales(IDictionary<string, string> receipts)
+        internal static List<(string Building, long Minute, int Guests)> Sales(IDictionary<string, string> receipts, long hour = -1)
         {
             var sales = new List<(string, long, int)>();
             foreach (var pair in receipts)
             {
                 if (!IsReceiptKey(pair.Key)) continue;
+                if (hour >= 0 && MinuteOf(pair.Key) / 60 != hour) continue;
                 string status = pair.Value.Length > 0 && pair.Value.IndexOf('|') > 0 ? pair.Value.Substring(0, pair.Value.IndexOf('|')) : pair.Value;
                 if (status != "paid" && status != "declined" && status != "uncertain") continue;
                 var parts = pair.Key.Substring(Prefix.Length).Split(':');
@@ -295,6 +296,17 @@ namespace PersistentCity.Core
                 sales.Add((Building(Uri.UnescapeDataString(parts[1])), minute, Guests(pair.Value.Split('|'), part => part)));
             }
             return sales;
+        }
+
+        private static long MinuteOf(string key)
+        {
+            long minute = 0;
+            for (int i = key.LastIndexOf(':') + 1; i < key.Length; i++)
+            {
+                if (key[i] < '0' || key[i] > '9' || minute > int.MaxValue) return -60;
+                minute = minute * 10 + key[i] - '0';
+            }
+            return minute;
         }
 
         public static List<(string Resident, long Minute, int Guests)> Since(IDictionary<string, string> receipts, string building, long from)

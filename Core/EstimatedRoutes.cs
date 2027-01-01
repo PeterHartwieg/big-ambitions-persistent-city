@@ -37,7 +37,11 @@ namespace PersistentCity.Core
         private static double Road(Position from, Position to)
         {
             ulong mixed = 1469598103934665603;
-            foreach (double part in new[] { from.X, from.Z, to.X, to.Z }) { mixed = (mixed ^ (ulong)(long)Math.Round(part)) * 1099511628211; mixed ^= mixed >> 29; }
+            for (int i = 0; i < 4; i++)
+            {
+                double part = i == 0 ? from.X : i == 1 ? from.Z : i == 2 ? to.X : to.Z;
+                mixed = (mixed ^ (ulong)(long)Math.Round(part)) * 1099511628211; mixed ^= mixed >> 29;
+            }
             return (mixed >> 11) / 9007199254740992.0;
         }
 

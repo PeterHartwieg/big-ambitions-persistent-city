@@ -78,19 +78,20 @@ namespace PersistentCity.Core
 
         internal static double FastestMinutes(TravelPreferences preferences, Position from, Position to, double walking, double clockRate,
             IReadOnlyList<Place> portals)
+            => FastestMinutes(preferences, from, to, walking, clockRate,
+                portals.Count == 0 || !preferences.AllowTransit ? 0 : Nearest(from, portals) + Nearest(to, portals));
+
+        internal static double FastestMinutes(TravelPreferences preferences, Position from, Position to, double walking, double clockRate, double access)
         {
             double metres = Position.Distance(from, to), fastest = metres / walking;
             if (preferences.OwnsCar)
                 fastest = Math.Min(fastest, TransportComposition.ModeLowerBound(TravelMode.Car, from, to, preferences, "", walking, gameMinutesPerScaledSecond: clockRate));
             if (preferences.AllowTransit)
-            {
-                double access = portals.Count == 0 ? 0 : Nearest(from, portals) + Nearest(to, portals);
                 fastest = Math.Min(fastest, TransportComposition.SubwayWaitMinutes + access / walking + Math.Max(0, metres - access) / Ride(walking, clockRate));
-            }
             return fastest;
         }
 
-        private static double Nearest(Position from, IReadOnlyList<Place> portals)
+        internal static double Nearest(Position from, IReadOnlyList<Place> portals)
         {
             double nearest = double.PositiveInfinity;
             for (int i = 0; i < portals.Count; i++) nearest = Math.Min(nearest, Position.Distance(from, portals[i].Position));

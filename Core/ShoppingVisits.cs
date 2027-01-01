@@ -164,10 +164,10 @@ namespace PersistentCity.Core
                 var offers = view.Department ? ((IGrandShops)purchases!).Department(view.Place.Id, view.Profile.Type) : ((IShopOffers)purchases!).Offers(view.Place.Id);
                 var basket = ShoppingRules.PartyBasket(view.Profile, offers, live.Identity.Id, level, CitySpending.Tourist(live), ceiling - spent, day, State.Seed, out var company, holiday, view.PriceEase, view.HelpNow);
                 others += company;
-                var taken = new HashSet<string>(lines.Select(l => l.ItemId), StringComparer.Ordinal);
+                var taken = lines.Count == 0 ? null : new HashSet<string>(lines.Select(l => l.ItemId), StringComparer.Ordinal);
                 foreach (var line in basket)
                 {
-                    if (taken.Contains(line.ItemId)) continue;
+                    if (taken != null && taken.Contains(line.ItemId)) continue;
                     lines.Add(new PurchaseLine(line.ItemId, line.Price, line.Mandatory && (first == null || ReferenceEquals(first, view))));
                     errand.Items.Add(line.ItemId); spent += line.Price; first ??= view;
                 }

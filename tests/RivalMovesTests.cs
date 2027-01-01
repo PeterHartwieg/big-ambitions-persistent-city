@@ -88,6 +88,10 @@ public sealed class RivalMovesTests
         var rival = new FoodAlternativeObservation("b", id, "Street", 1, 0, "ba:businesstype_coffeeshop", "o", FoodAlternativeKind.Rival, true, true, false, 50, 0,
             new[] { new FoodAdvertisedOffer(FoodProducts.Croissant, Money.FromCents(1000)) }, Array.Empty<FoodAdvertisedHours>());
         Assert.Equal(Money.FromCents(940), moves.Apply(rival, 1)!.Offers[0].Price);
+        Assert.Same(moves.Apply(rival, 1), moves.Apply(rival, 1));
+        var dearer = new FoodAlternativeObservation("b", id, "Street", 1, 0, "ba:businesstype_coffeeshop", "o", FoodAlternativeKind.Rival, true, true, false, 50, 0,
+            new[] { new FoodAdvertisedOffer(FoodProducts.Croissant, Money.FromCents(2000)) }, Array.Empty<FoodAdvertisedHours>());
+        Assert.Equal(Money.FromCents(1880), moves.Apply(dearer, 1)!.Offers[0].Price);
         var place = new Place { Id = id, Kind = PlaceKind.Shop, BusinessType = ShoppingRules.Books };
         Assert.Equal(.94, new ShoppingMarket(new[] { place }, null, 80, 1, moves, 1).Find(id)!.Ratio, 9);
     }

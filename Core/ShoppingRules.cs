@@ -41,6 +41,10 @@ namespace PersistentCity.Core
             Need = new NeedProfile(type, intervalDays, spreadDays, 4000, 8000, 16000);
         }
         public string Type { get; }
+        private readonly string[] itemKeys = new string[32];
+        internal string ItemKey(int item)
+            => item < -1 || item + 1 >= itemKeys.Length ? Type + ":" + item.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : itemKeys[item + 1] ??= Type + ":" + item.ToString(System.Globalization.CultureInfo.InvariantCulture);
         public PlaceKind Kind { get; }
         internal int Index { get; set; }
         public int SharePercent { get; }
@@ -175,7 +179,7 @@ namespace PersistentCity.Core
         {
             var lines = new List<PurchaseLine>();
             double care = ease * PriceCare(profile, incomeLevel, tourist, holiday);
-            string Key(int item) => profile.Type + ":" + item.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string Key(int item) => profile.ItemKey(item);
             var left = ceiling;
             bool entry = false;
             for (int i = 0; i < offers.Count && !entry; i++)
@@ -272,6 +276,9 @@ namespace PersistentCity.Core
         public double HelpNow { get; internal set; }
         public IReadOnlyList<FreeExtra> Extras { get; internal set; } = Array.Empty<FreeExtra>();
         internal double PriceEase => 1 - GrandShops.EleganceEase * Math.Max(0, Elegance);
+        internal double StationMetres { get; set; }
+        internal ShopView[] Alone => alone ??= new[] { this };
+        private ShopView[]? alone;
         internal int StoreMask { get; set; }
         internal int MainType { get; set; }
         internal int NearbyTypesMask { get; set; }
@@ -360,11 +367,12 @@ namespace PersistentCity.Core
                 view.NearbyTypesMask = mask;
                 if (view.Luxury) view.LuxuryStreet = 1 - Math.Pow(2, -neighbours / 2.0);
             }
+            foreach (var view in byPlace.Values) view.StationMetres = StationMetres(view.Place.Position);
             foreach (var store in departments.Values)
                 foreach (var view in store)
                 {
                     var main = byPlace[view.Place.Id];
-                    view.StoreMask = main.StoreMask; view.MainType = main.MainType; view.NearbyTypesMask = main.NearbyTypesMask;
+                    view.StoreMask = main.StoreMask; view.MainType = main.MainType; view.NearbyTypesMask = main.NearbyTypesMask; view.StationMetres = main.StationMetres;
                     if (view.Luxury) view.LuxuryStreet = main.LuxuryStreet;
                 }
             foreach (var row in byType.Values)
@@ -398,7 +406,7 @@ namespace PersistentCity.Core
         }
 
         internal IReadOnlyList<ShopView> Store(string placeId) => departments.TryGetValue(placeId, out var store) ? store
-            : byPlace.TryGetValue(placeId, out var view) ? new[] { view } : Array.Empty<ShopView>();
+            : byPlace.TryGetValue(placeId, out var view) ? view.Alone : Array.Empty<ShopView>();
 
         private static (int X, int Z) NearbyCell(Position at)
             => ((int)Math.Floor(at.X / ShoppingRules.NearbyMetres), (int)Math.Floor(at.Z / ShoppingRules.NearbyMetres));
@@ -432,6 +440,11 @@ namespace PersistentCity.Core
 
         internal double TravelMinutes(CitizenState person, Position from, Position to)
             => Math.Ceiling(TravelMargin * FirstRoutines.FastestMinutes(person.Preferences, from, to, WalkMetresPerMinute, clockRate, portals) + TravelSlackMinutes);
+
+        internal double StationMetres(Position at) => portals.Count == 0 ? 0 : FirstRoutines.Nearest(at, portals);
+
+        internal double TravelMinutes(CitizenState person, Position from, double fromStation, ShopView to)
+            => Math.Ceiling(TravelMargin * FirstRoutines.FastestMinutes(person.Preferences, from, to.Place.Position, WalkMetresPerMinute, clockRate, fromStation + to.StationMetres) + TravelSlackMinutes);
 
         internal double Utility(ShopView view, double metres, double care, string lastVenue, double level = 0)
         {

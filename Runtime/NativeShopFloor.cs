@@ -26,7 +26,7 @@ namespace PersistentCity.Runtime
     {
         internal const int MostVisible = 40;
         private const double SpawnMinutes = 10, LongestVisitMinutes = 90, SeatedAfterMinutes = 30, BookedAfterMinutes = 2;
-        private const float SpeakGapSeconds = 2.5f, SpeechSeconds = 4.5f, SpeakWithinSeconds = 8f;
+        private const float SpeakGapSeconds = 2.5f, SpeechSeconds = 4.5f, SpeakWithinSeconds = 8f, LookAgainSeconds = .15f;
         private const string PatchId = "persistentcity.shop-floor";
         private static readonly Harmony patches = new Harmony(PatchId);
         private static readonly List<Visit> visits = new List<Visit>();
@@ -44,6 +44,7 @@ namespace PersistentCity.Runtime
         private static double clock;
         private static float quietUntil;
         private static readonly List<CharacterEmojiExpression> shown = new List<CharacterEmojiExpression>();
+        private static readonly List<BubbleBox> taken = new List<BubbleBox>();
         private static readonly List<Graphic> drawn = new List<Graphic>();
         private static readonly Vector3[] corners = new Vector3[4];
         private static BubbleBox reach = new BubbleBox(-170, -30, 170, 90);
@@ -58,7 +59,7 @@ namespace PersistentCity.Runtime
         internal static double WaitedMinutes { get; private set; }
         internal static double VisitMinutes { get; private set; }
 
-        private sealed class Speech { internal Customer Customer = null!; internal CustomerEntry Entry = null!; internal CustomerRemark Remark; internal string Product = ""; internal float At; }
+        private sealed class Speech { internal Customer Customer = null!; internal CustomerEntry Entry = null!; internal CustomerRemark Remark; internal string Product = ""; internal float At, LookAgain; }
 
         internal sealed class Body
         {
@@ -323,7 +324,7 @@ namespace PersistentCity.Runtime
             bool gone = customer == null || !customer.gameObject.activeSelf || !ReferenceEquals(customer.customerEntry, body.Entry);
             if (body.Crowd)
             {
-                reg.unprocessedCompletedOrders.RemoveAll(o => ReferenceEquals(o, order));
+                Unbook(reg, order);
                 body.Done = gone;
                 return;
             }
@@ -349,6 +350,12 @@ namespace PersistentCity.Runtime
             RemoveEmpty(body, reg);
             if (!queue) { body.Lost = true; SoldAtOnce++; }
             else if (body.Guest != null) Say(body, CustomerRemarks.LeftQueue(body.Guest), .2f);
+        }
+
+        private static void Unbook(BuildingRegistration reg, Order order)
+        {
+            var orders = reg.unprocessedCompletedOrders;
+            for (int i = orders.Count - 1; i >= 0; i--) if (ReferenceEquals(orders[i], order)) orders.RemoveAt(i);
         }
 
         private static void SendAway(Body body)
@@ -389,7 +396,7 @@ namespace PersistentCity.Runtime
         {
             var order = body.Entry.order;
             body.Entry.completed = true; body.Done = true;
-            if (body.Crowd) { reg.unprocessedCompletedOrders.RemoveAll(o => ReferenceEquals(o, order)); return; }
+            if (body.Crowd) { Unbook(reg, order); return; }
             bool booked = reg.unprocessedCompletedOrders.Exists(o => ReferenceEquals(o, order));
             if (!booked && order.completed && Took(body).Count > 0) { reg.unprocessedCompletedOrders.Add(order); booked = true; }
             if (booked) body.Took = Took(body);
@@ -406,7 +413,7 @@ namespace PersistentCity.Runtime
         private static void RemoveEmpty(Body body, BuildingRegistration reg)
         {
             var order = body.Entry.order;
-            if (order.entries.Count == 0 || body.Lost) reg.unprocessedCompletedOrders.RemoveAll(o => ReferenceEquals(o, order));
+            if (order.entries.Count == 0 || body.Lost) Unbook(reg, order);
         }
 
         private static ShopImpression Impression(BuildingRegistration reg)
@@ -427,8 +434,12 @@ namespace PersistentCity.Runtime
                 var speech = speeches[i];
                 if (Time.time < speech.At) continue;
                 bool gone = speech.Customer == null || !speech.Customer.gameObject.activeSelf || !ReferenceEquals(speech.Customer.customerEntry, speech.Entry);
-                bool canSpeak = !gone && Time.time >= quietUntil && HasRoom(speech.Customer!.tpc);
-                if (!gone && !canSpeak && Time.time < speech.At + SpeakWithinSeconds) continue;
+                bool canSpeak = !gone && Time.time >= quietUntil && Time.time >= speech.LookAgain && HasRoom(speech.Customer!.tpc);
+                if (!gone && !canSpeak && Time.time < speech.At + SpeakWithinSeconds)
+                {
+                    if (Time.time >= quietUntil && Time.time >= speech.LookAgain) speech.LookAgain = Time.time + LookAgainSeconds;
+                    continue;
+                }
                 speeches.RemoveAt(i--);
                 if (!canSpeak) { Unsaid++; continue; }
                 quietUntil = Time.time + SpeakGapSeconds;
@@ -455,7 +466,7 @@ namespace PersistentCity.Runtime
             if (parent == null || camera == null) return true;
             parent.GetComponentsInChildren(false, shown);
             if (shown.Count == 0) return true;
-            var taken = new List<BubbleBox>(shown.Count);
+            taken.Clear();
             foreach (var bubble in shown)
             {
                 float scale = bubble.transform.lossyScale.x;
@@ -476,7 +487,8 @@ namespace PersistentCity.Runtime
             }
             var head = camera.WorldToScreenPoint(person.head.position);
             var wanted = reach.At(head.x, head.y, parent.lossyScale.x);
-            return !taken.Exists(box => box.Overlaps(wanted));
+            foreach (var box in taken) if (box.Overlaps(wanted)) return false;
+            return true;
         }
 
         private static string Words(CustomerRemark remark, string product)
