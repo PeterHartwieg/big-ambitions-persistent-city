@@ -146,6 +146,7 @@ internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers, IGrandShops
     public IReadOnlyList<ShopOffer> Department(string venueId, string type) => shops[venueId].Spec.Items.Where(i => i.Department == type)
         .Select(i => new ShopOffer(i.ItemId, Money.FromCents(i.PriceCents), Money.FromCents(i.NormalPriceCents), int.MaxValue / 2, false, 1)).ToArray();
     public ShopSetting Setting(string venueId) => shops[venueId].Spec is var s ? new ShopSetting(s.InteriorPercent ?? s.ServicePercent, s.Fitting, s.Wanted, s.Extras.Select(e => new FreeExtra(e.ItemId, Money.FromCents(e.NormalPriceCents))).ToArray(), s.Help) : default;
+    public IReadOnlyList<FreeExtra> GivenOut { get; private set; } = Array.Empty<FreeExtra>();
     public int Seats(string venueId) => shops[venueId].Spec.CustomersPerHour;
     public int ServicePercent(string venueId) => shops[venueId].Spec is var s ? (int)Math.Round(s.Comfort * ShopQuality.Rating(s.ServicePercent, s.CleanlinessPercent ?? s.ServicePercent, s.InteriorPercent ?? s.ServicePercent)) : 0;
     public double AdStrength(string venueId) => ShopQuality.AdStrength(shops[venueId].Spec.MarketingPercent);
@@ -155,6 +156,7 @@ internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers, IGrandShops
     {
         refusal = PurchaseRefusal.None; reason = "";
         var spec = shops[request.VenueId].Spec;
+        GivenOut = Setting(request.VenueId).Extras.Where(e => FreeExtras.Allowed(e.Item, request.Adult)).ToArray();
         return new Native(this, request.VenueId, Family(spec.BusinessType), request.Basket ?? Array.Empty<PurchaseLine>(), served.TryGetValue(request.VenueId, out int count) ? count : 0, spec.CustomersPerHour, request.Minute);
     }
 

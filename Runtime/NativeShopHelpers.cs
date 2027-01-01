@@ -49,13 +49,13 @@ namespace PersistentCity.Runtime
             if (__instance is SecurityGuardLockerController) __result = false;
         }
 
-        internal static double Help(BuildingRegistration reg)
+        internal static double Help(BuildingRegistration reg, int? at = null)
         {
             if (native == null || reg.itemInstances == null) return 0;
             var today = BuildingHelper.GetTodaySchedule(reg);
             if (today == null || !today.isOpen || today.workShifts == null) return 0;
             int open = 0;
-            for (int hour = 0; hour < 24; hour++) if (today.IsOpenAtHour(hour)) open++;
+            for (int hour = 0; hour < 24; hour++) if ((at == null || hour == at) && today.IsOpenAtHour(hour)) open++;
             double work = 0;
             foreach (var shift in today.workShifts)
             {
@@ -64,7 +64,7 @@ namespace PersistentCity.Runtime
                 var employee = EmployeeHelper.GetEmployeeById(shift.employeeId, showError: false);
                 if (employee == null || !employee.HasSkill(CustomerService) || !employee.IsEmployeeAvailable()) continue;
                 int hours = 0;
-                for (int hour = shift.startingHour; hour < shift.endingHour; hour++) if (today.IsOpenAtHour(hour)) hours++;
+                for (int hour = shift.startingHour; hour < shift.endingHour; hour++) if ((at == null || hour == at) && today.IsOpenAtHour(hour)) hours++;
                 work += hours * ShopHelpers.Work(employee.GetSkillValue(CustomerService));
             }
             var building = open == 0 || work == 0 ? null : BuildingHelper.GetBuilding(reg.Address);

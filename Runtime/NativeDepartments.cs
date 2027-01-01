@@ -66,9 +66,13 @@ namespace PersistentCity.Runtime
             return extras ?? (IReadOnlyList<FreeExtra>)Array.Empty<FreeExtra>();
         }
 
-        internal static void HandOut(BuildingRegistration reg)
+        internal static IReadOnlyList<FreeExtra> HandOut(BuildingRegistration reg, bool adult)
         {
-            foreach (var shelf in FreeShelves(reg).Values) shelf.SubtractFromStock();
+            var given = new List<FreeExtra>();
+            if (ShoppingRules.For(reg.businessTypeName)?.Kind != PlaceKind.Shop) return given;
+            foreach (var shelf in FreeShelves(reg))
+                if (FreeExtras.Allowed(shelf.Key, adult) && shelf.Value.SubtractFromStock() && Money.TryFromNative(ItemHelper.GetDefaultMarketPrice(shelf.Key), out var worth)) given.Add(new FreeExtra(shelf.Key, worth));
+            return given;
         }
 
         internal static int Capacity(IEnumerable<Item.ItemCapacity> limits, BuildingRegistration reg)

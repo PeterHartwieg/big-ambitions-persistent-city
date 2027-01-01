@@ -13,10 +13,13 @@ public sealed class ShopFloorTests
         internal PurchaseRequest Request = null!;
         internal ShopGuest Guest = null!;
         internal double From;
+        internal Money Balance;
         internal FloorStage Ends;
         internal Func<double> Clock = null!;
         internal Func<IReadOnlyList<PurchaseLine>, IReadOnlyList<PurchaseLine>> Buys = lines => lines;
         public FloorStage Stage => Clock() < From + 12 ? FloorStage.Shopping : Ends;
+        internal Func<IReadOnlyList<PurchaseLine>, IReadOnlyList<PurchaseLine>>? Mine;
+        public Money OwnPaid => Money.Sum((Mine ?? Buys)(Request.Basket!).Select(l => l.Price));
         public IPurchaseNative Checkout => new FloorCheckout(PurchaseFamily.SelfService, Request.Basket!, Buys(Request.Basket!), _ => { });
     }
 
@@ -29,10 +32,14 @@ public sealed class ShopFloorTests
         internal readonly List<string> All = new();
         internal readonly List<Body> Bodies = new();
         internal readonly List<PurchaseRequest> AtOnce = new();
+        internal bool Everywhere;
+        internal Func<string, Money>? Wallet;
+        internal Func<IReadOnlyList<PurchaseLine>, IReadOnlyList<PurchaseLine>>? Mine;
+        internal ShopOffer[] Goods = { new ShopOffer("a", Money.FromCents(600), Money.FromCents(600), 1000) };
         public IFloorVisit? Receive(PurchaseRequest request, Func<ShopGuest> guest)
         {
-            if (request.VenueId != Watched) return null;
-            Bodies.Add(new Body { Request = request, Guest = guest(), From = Clock(), Ends = Ends, Clock = Clock, Buys = Buys });
+            if (request.VenueId != Watched && !Everywhere) return null;
+            Bodies.Add(new Body { Mine = Mine, Balance = Wallet?.Invoke(request.ResidentId) ?? Money.Zero, Request = request, Guest = guest(), From = Clock(), Ends = Ends, Clock = Clock, Buys = Buys });
             return Bodies[Bodies.Count - 1];
         }
         public bool Serves(string venueId) => All.Contains(venueId);
@@ -44,7 +51,7 @@ public sealed class ShopFloorTests
             refusal = PurchaseRefusal.None; reason = ""; AtOnce.Add(request);
             return new NeedPurchaseTests.Native { Family = PurchaseFamily.SelfService, Basket = request.Basket! };
         }
-        public IReadOnlyList<ShopOffer> Offers(string venueId) => new[] { new ShopOffer("a", Money.FromCents(600), Money.FromCents(600), 1000) };
+        public IReadOnlyList<ShopOffer> Offers(string venueId) => Goods;
         public int ServicePercent(string venueId) => 80;
         public double Load(string venueId) => 0;
         public int Seats(string venueId) => 100;
@@ -122,6 +129,81 @@ public sealed class ShopFloorTests
         var people = FloorCheckout.People(new[] { Line("ticket", 1000, true), Line("popcorn", 300), Line("ticket", 1000, true), Line("ticket", 1000, true) }, "ticket");
         Assert.Equal(new[] { 2, 1, 1 }, people.Select(p => p.Count));
         Assert.Single(FloorCheckout.People(asked, null));
+    }
+
+    [Fact]
+    public void SomebodyInTheStoreStillBuysAfterASaveAndReload()
+    {
+        var (state, food) = WorkplaceCapacityTests.Fresh(3, 5150);
+        var market = new Shop { Ends = FloorStage.Served };
+        foreach (var place in state.Places.Where(p => p.Kind == PlaceKind.Shop)) { place.BusinessType = ShoppingRules.Gifts; market.All.Add(place.Id); }
+        market.Watched = market.All[0];
+        var city = new CitySimulator(state, new FreshCityTraceTests.Walk());
+        market.Clock = () => city.State.Minute;
+        void Attach() { city.AttachFoodMarket(food); city.AttachPurchases(market); city.AttachShoppingRules(); }
+        Attach();
+        double at = Math.Ceiling(state.Minute);
+        while (city.FloorVisits == 0 && at < 6 * 1440) while (!city.AdvanceTo(at += 1, 128).CaughtUp) { }
+        string person = Assert.Single(city.State.FloorShoppers);
+        city = new CitySimulator(PersistentCity.Persistence.SaveCodec.Read(PersistentCity.Persistence.SaveCodec.Write(city.State)).State!, new FreshCityTraceTests.Walk());
+        Attach();
+        var visits = new List<ShoppingVisit>(); city.ShoppingObserver = visits.Add;
+        while (!city.AdvanceTo(at += 1, 128).CaughtUp) { }
+        Assert.Equal(1, city.FloorVisits);
+        for (int i = 0; i < 15; i++) while (!city.AdvanceTo(at += 1, 128).CaughtUp) { }
+        Assert.True(Assert.Single(visits, v => v.PersonId == person).Bought);
+        Assert.DoesNotContain(person, city.State.FloorShoppers);
+    }
+
+    [Theory]
+    [InlineData(9, false)]
+    [InlineData(6, true)]
+    public void APartyOnlyEntersWhenThereAreSeatsForAllOfIt(int sold, bool enters)
+    {
+        var tickets = Enumerable.Repeat(new PurchaseLine("ticket", Money.FromCents(500), true), 4).ToArray();
+        var native = new NeedPurchaseTests.Native { Family = PurchaseFamily.CinemaTheater, Basket = tickets, ServedThisHour = sold, CapacityThisHour = 10 };
+        var wallet = new ResidentBudget { OpeningBalance = Money.FromCents(5000), Balance = Money.FromCents(5000) };
+        var result = PurchaseContract.Run(new PurchaseRequest("p", "s", PurchaseIntention.Need(ShoppingRules.Cinema), Money.FromCents(4000), 600, tickets), wallet, new Dictionary<string, string>(), new SeatsOnly(native));
+        Assert.Equal(enters, result.IsBought);
+        if (!enters) Assert.Equal(PurchaseRefusal.VenueFull, result.Refusal);
+    }
+
+    private sealed class SeatsOnly : IPurchaseNative
+    {
+        private readonly NeedPurchaseTests.Native inner;
+        internal SeatsOnly(NeedPurchaseTests.Native inner) { this.inner = inner; }
+        public PurchaseFamily Family => inner.Family;
+        public IReadOnlyList<PurchaseLine> Basket => inner.Basket;
+        public int ServedThisHour => inner.ServedThisHour;
+        public int CapacityThisHour => inner.CapacityThisHour;
+        public int? NativeHourlyCount => null;
+        public PurchaseNativeOutcome Sell(IReadOnlyList<PurchaseLine> lines) => inner.Sell(lines);
+        public void Undo() => inner.Undo();
+        public void Commit() => inner.Commit();
+    }
+
+    [Fact]
+    public void WhoeverGetsNothingDoesNotPayForTheirCompany()
+    {
+        var (state, food) = WorkplaceCapacityTests.Fresh(3, 5150);
+        var market = new Shop { Ends = FloorStage.Served, Goods = new[] { new ShopOffer("ticket", Money.FromCents(1000), Money.FromCents(1000), 1000, true) } };
+        foreach (var place in state.Places.Where(p => p.Kind == PlaceKind.Shop || p.Kind == PlaceKind.Leisure)) { place.BusinessType = ShoppingRules.Cinema; market.All.Add(place.Id); }
+        var city = new CitySimulator(state, new FreshCityTraceTests.Walk());
+        market.Clock = () => city.State.Minute; market.Everywhere = true;
+        market.Buys = lines => lines.Count < 2 ? lines : lines.Skip(1).ToArray();
+        market.Mine = lines => lines.Count < 2 ? lines : Array.Empty<PurchaseLine>();
+        city.AttachFoodMarket(food); city.AttachPurchases(market); city.AttachShoppingRules();
+        int parties = 0, unharmed = 0;
+        city.ShoppingObserver = visit =>
+        {
+            var body = market.Bodies.Last(b => b.Request.ResidentId == visit.PersonId);
+            if (!visit.Bought || body.Request.Basket!.Count < 2) return;
+            parties++;
+            if (body.Balance == city.FindCitizen(visit.PersonId)!.Wallet!.Balance) unharmed++;
+        };
+        market.Wallet = id => city.FindCitizen(id)!.Wallet!.Balance;
+        for (double at = Math.Ceiling(state.Minute) + 5; at <= 6 * 1440; at += 5) while (!city.AdvanceTo(at, 128).CaughtUp) { }
+        Assert.True(parties > 3 && unharmed * 10 >= parties * 8, unharmed + " of " + parties);
     }
 
     private sealed class Counter : IFoodMarket, IFoodBusinessAuthority, IFoodFloor

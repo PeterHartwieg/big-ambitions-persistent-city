@@ -98,6 +98,7 @@ namespace PersistentCity.Runtime
                     return took ? FloorStage.Served : queue ? FloorStage.LeftQueue : lost ? FloorStage.Released : FloorStage.Served;
                 }
             }
+            public Money OwnPaid => Bodies.Count == 0 ? Money.Zero : Money.Sum(Bodies[0].Took.Select(l => l.Price));
             public IPurchaseNative Checkout => new FloorCheckout(Family, Asked, Took, Sold);
         }
 
@@ -163,6 +164,9 @@ namespace PersistentCity.Runtime
             var type = BuildingManager.Instance.businessType;
             return type != null && type.spawnCustomers && !type.spawnCustomersOnlyOnEnter && visits.Count(v => v.Stage == FloorStage.Shopping) < MostVisible;
         }
+
+        internal static int Waiting(BuildingRegistration reg)
+            => Here(reg) ? visits.Where(v => v.Family == PurchaseFamily.CinemaTheater && v.Stage == FloorStage.Shopping).Sum(v => v.Bodies.Count) : 0;
 
         private static bool Governs(BuildingRegistration reg) => reg.RentedByPlayer && (NativeSalePath.FoodOwned(reg) || NativePurchaseMarket.Welcomes(reg));
 

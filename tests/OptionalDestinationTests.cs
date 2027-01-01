@@ -64,11 +64,11 @@ public sealed class OptionalDestinationTests
         var sim = new CitySimulator(city, routes); sim.AdvanceTo(Start);
         Assert.Equal("s1", city.Citizens[0].DestinationId);
         Assert.Equal("home", city.Citizens[0].PlaceId);
-        Assert.Equal(new[] { "s0", "s1" }, routes.Calls);
+        Assert.Equal(unreachable ? new[] { "s0", "s0", "s1" } : new[] { "s0", "s1" }, routes.Calls);
         var resumed = Reload(sim, routes); resumed.AdvanceTo(Start + 11);
         Assert.Equal("s1", resumed.State.Citizens[0].PlaceId);
         Assert.Single(resumed.State.Citizens[0].RecentVisits);
-        Assert.Equal(2, routes.Calls.Count);
+        Assert.Equal(unreachable ? 3 : 2, routes.Calls.Count);
     }
 
     [Fact]
@@ -106,13 +106,13 @@ public sealed class OptionalDestinationTests
         var sim = new CitySimulator(city, routes); var observations = new List<RoutineDiagnostic>();
         sim.RoutineObserved += observations.Add;
         sim.AdvanceTo(Start);
-        Assert.Equal(2, routes.Calls.Count);
+        Assert.Equal(3, routes.Calls.Count);
         Assert.Equal(1, city.Citizens[0].MissedActivities);
         Assert.Single(observations, x => x.Outcome == "missed");
         city.Citizens[0].NextEventMinute = Start + 5;
         var resumed = Reload(sim, routes); resumed.AdvanceTo(Start + 44);
         Assert.Equal(1, resumed.State.Citizens[0].MissedActivities);
-        Assert.Equal(2, routes.Calls.Count);
+        Assert.Equal(3, routes.Calls.Count);
     }
 
     [Fact]

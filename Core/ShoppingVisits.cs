@@ -93,7 +93,7 @@ namespace PersistentCity.Core
             {
                 var basket = Fill(live, wallet, errands, level, day);
                 if (basket != null && market is IShopFloor floor && floor.Receive(Request(live, basket.View, basket, HouseholdFinance.SpendingLimit(wallet) + Helped(wallet, basket)), () => ShoppingGuest(live, basket.View, basket)) is IFloorVisit body)
-                { floorVisits.Add(new ShopFloorVisit(live, visit, live.ActivityUntilMinute, errands, basket, body)); return; }
+                { floorVisits.Add(new ShopFloorVisit(live, visit, live.ActivityUntilMinute, errands, basket, body)); State.FloorShoppers.Add(live.Identity.Id); return; }
                 bought = Buy(live, wallet, view, basket, null, out sold, out full);
                 paid = Money.Sum(sold.Select(l => l.Price));
             }
@@ -128,8 +128,8 @@ namespace PersistentCity.Core
                 {
                     NeedModel.Satisfy(live, need, view.Profile.Need, visit.PlaceId, day, State.Seed);
                     double gain = view.DemandGain;
-                    if (view.Extras.Count > 0)
-                        gain += FreeExtras.DemandGain * Math.Max(0, FreeExtras.Appeal(view.Extras, view.Luxury, live.Identity, live.Traits, ShoppingTrips.Level(live), State.Seed));
+                    if (view.Extras.Count > 0 && given.Count > 0)
+                        gain += FreeExtras.DemandGain * Math.Max(0, FreeExtras.Appeal(given, view.Luxury, live.Identity, live.Traits, ShoppingTrips.Level(live), State.Seed));
                     if (gain > 0)
                         need.NextDueDay = day + Math.Max(1, (int)Math.Round((need.NextDueDay - day) / (1 + gain)));
                     continue;
@@ -162,7 +162,7 @@ namespace PersistentCity.Core
                 var ceiling = limit + savings;
                 if (ceiling <= spent && errands.Count > 1) continue;
                 var offers = view.Department ? ((IGrandShops)purchases!).Department(view.Place.Id, view.Profile.Type) : ((IShopOffers)purchases!).Offers(view.Place.Id);
-                var basket = ShoppingRules.PartyBasket(view.Profile, offers, live.Identity.Id, level, CitySpending.Tourist(live), ceiling - spent, day, State.Seed, out var company, holiday, view.PriceEase, view.Help);
+                var basket = ShoppingRules.PartyBasket(view.Profile, offers, live.Identity.Id, level, CitySpending.Tourist(live), ceiling - spent, day, State.Seed, out var company, holiday, view.PriceEase, view.HelpNow);
                 others += company;
                 var taken = new HashSet<string>(lines.Select(l => l.ItemId), StringComparer.Ordinal);
                 foreach (var line in basket)
@@ -179,7 +179,7 @@ namespace PersistentCity.Core
 
         private PurchaseRequest Request(CitizenState live, ShopView view, Basket basket, Money ceiling)
             => new PurchaseRequest(live.Identity.Id, view.Place.Id, PurchaseIntention.Need(view.Profile.Type), ceiling, (long)Math.Floor(State.Minute), basket.Lines,
-                ShopQueues.Patience(live, Regular(live, view), view.Profile.VisitMinutes));
+                ShopQueues.Patience(live, Regular(live, view), view.Profile.VisitMinutes)) { Adult = live.Identity.Age >= FreeExtras.AdultAge };
 
         private static bool Regular(CitizenState live, ShopView view) => live.Needs?.Find(view.Profile.Type)?.LastVenue == view.Place.Id;
 
@@ -190,9 +190,11 @@ namespace PersistentCity.Core
             return guest;
         }
 
+        private IReadOnlyList<FreeExtra> given = Array.Empty<FreeExtra>();
+
         private bool Buy(CitizenState live, ResidentBudget wallet, ShopView view, Basket? basket, IFloorVisit? body, out IReadOnlyList<PurchaseLine> sold, out bool full)
         {
-            sold = Array.Empty<PurchaseLine>(); full = false;
+            sold = Array.Empty<PurchaseLine>(); full = false; given = Array.Empty<FreeExtra>();
             var market = purchases!;
             if (basket == null) { PurchasesRefused++; return false; }
             var total = basket.Total;
@@ -211,11 +213,12 @@ namespace PersistentCity.Core
                 if (native != null) Calibrate(view.Place.Id, request.Minute / 60, native.NativeHourlyCount, result.IsBought);
             });
             var spent = result != null && result.IsBought ? result.Total : Money.Zero;
-            HouseholdFinance.HandBack(wallet, added - Money.Max(Money.Zero, spent - (total - added)));
+            Money own = total - basket.Others, mine = body != null && spent > Money.Zero ? body.OwnPaid : Money.Min(spent, own);
+            HouseholdFinance.HandBack(wallet, added - Money.Min(basket.Others, spent - mine) - Money.Max(Money.Zero, mine - (total - added)));
             if (result == null) return false;
             LastPurchase = result;
             RecordPurchase(live, result, view.Place.Id);
-            if (result.IsBought) { PurchasesBought++; sold = result.Lines; return true; }
+            if (result.IsBought) { PurchasesBought++; sold = result.Lines; if (view.Extras.Count > 0 && market is IGrandShops grand) given = grand.GivenOut; return true; }
             PurchasesRefused++;
             full = result.Refusal == PurchaseRefusal.VenueFull;
             if (result.Refusal == PurchaseRefusal.Uncertain) { PurchaseFault = result.Key + ": " + result.Reason; purchases = null; }

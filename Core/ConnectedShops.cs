@@ -35,6 +35,9 @@ namespace PersistentCity.Core
             return ids;
         }
 
+        internal static bool Sells(Place place, ShoppingProfile profile, HashSet<string> leisure)
+            => profile.Kind == PlaceKind.Leisure ? Hosts(place, leisure) : place.Kind == profile.Kind;
+
         internal static bool Hosts(Place place, HashSet<string> leisure)
             => place.Kind == PlaceKind.Leisure || place.Kind == PlaceKind.Shop && !(place.Id.EndsWith(ShopEnd, StringComparison.Ordinal)
                 && leisure.Contains(place.Id.Substring(0, place.Id.Length - ShopEnd.Length) + LeisureEnd));

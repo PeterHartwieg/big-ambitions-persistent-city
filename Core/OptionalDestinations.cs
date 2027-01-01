@@ -103,6 +103,12 @@ namespace PersistentCity.Core
                     var request = CitizenRequest(origin, candidate, now, person);
                     yield return request;
                     route = request.Result;
+                    if (route == null && first)
+                    {
+                        request = FurtherRequest(person, origin, candidate, now, FurtherWalkingMetres);
+                        yield return request;
+                        route = request.Result;
+                    }
                     if (route == null)
                     { if (first) cause = PlanMissCause.NoRoute; ObserveRoutine(person, slot, now, "route-rejected", "unreachable"); continue; }
                     ValidateRoute(route, origin.Position, candidate.Position); ValidateCarRoute(route, person);

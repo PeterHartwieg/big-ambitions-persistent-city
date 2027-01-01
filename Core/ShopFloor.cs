@@ -10,6 +10,7 @@ namespace PersistentCity.Core
     {
         FloorStage Stage { get; }
         IPurchaseNative Checkout { get; }
+        Money OwnPaid { get; }
     }
 
     public interface IShopFloor
@@ -36,7 +37,7 @@ namespace PersistentCity.Core
         public IReadOnlyList<PurchaseLine> Basket { get; }
         public IReadOnlyList<PurchaseLine> Paid { get; }
         public int ServedThisHour => 0;
-        public int CapacityThisHour => 1;
+        public int CapacityThisHour => int.MaxValue;
         public int? NativeHourlyCount => null;
         public PurchaseNativeOutcome Sell(IReadOnlyList<PurchaseLine> lines) => PurchaseNativeOutcome.Processed(Paid);
         public void Undo() { }
@@ -84,13 +85,29 @@ namespace PersistentCity.Core
         private readonly List<ShopFloorVisit> floorVisits = new List<ShopFloorVisit>();
         internal int FloorVisits => floorVisits.Count;
 
+        private bool floorResumed;
+        private void ResumeShopFloor()
+        {
+            floorResumed = true;
+            var waiting = State.FloorShoppers.ToArray();
+            State.FloorShoppers.Clear();
+            if (purchases == null || !ShoppingActive) return;
+            foreach (string id in waiting)
+            {
+                var person = FindCitizen(id);
+                if (person == null || person.Phase != CitizenPhase.AtPlace || person.RecentVisits.Count == 0) continue;
+                var visit = person.RecentVisits[person.RecentVisits.Count - 1];
+                if (visit.PlaceId == person.PlaceId) CommitShopping(person, visit);
+            }
+        }
+
         private void SettleShopFloor()
         {
             for (int i = floorVisits.Count - 1; i >= 0; i--)
             {
                 var visit = floorVisits[i];
                 if (visit.Body.Stage == FloorStage.Shopping || pending != null && ReferenceEquals(pending.Item.Citizen, visit.Person)) continue;
-                floorVisits.RemoveAt(i);
+                floorVisits.RemoveAt(i); State.FloorShoppers.Remove(visit.Person.Identity.Id);
                 var wallet = visit.Person.Wallet;
                 if (purchases == null || wallet == null || !ReferenceEquals(FindCitizen(visit.Person.Identity.Id), visit.Person)) continue;
                 bool bought = Buy(visit.Person, wallet, visit.Basket.View, visit.Basket, visit.Body, out var sold, out bool full);

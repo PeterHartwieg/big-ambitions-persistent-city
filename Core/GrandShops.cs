@@ -5,18 +5,20 @@ namespace PersistentCity.Core
 {
     public readonly struct ShopSetting
     {
-        public ShopSetting(int interior, int fitting, int wanted, IReadOnlyList<FreeExtra> extras, double help = 0) { Help = help; Interior = interior; Fitting = fitting; Wanted = wanted; Extras = extras; }
+        public ShopSetting(int interior, int fitting, int wanted, IReadOnlyList<FreeExtra> extras, double help = 0, double? helpNow = null) { Help = help; HelpNow = helpNow ?? help; Interior = interior; Fitting = fitting; Wanted = wanted; Extras = extras; }
         public int Interior { get; }
         public int Fitting { get; }
         public int Wanted { get; }
         public IReadOnlyList<FreeExtra> Extras { get; }
         public double Help { get; }
+        public double HelpNow { get; }
     }
 
     public interface IGrandShops
     {
         IReadOnlyList<ShopOffer> Department(string venueId, string type);
         ShopSetting Setting(string venueId);
+        IReadOnlyList<FreeExtra> GivenOut { get; }
     }
 
     public static class GrandShops

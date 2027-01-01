@@ -195,7 +195,7 @@ namespace PersistentCity.Core
 
     public sealed partial class CitySimulator
     {
-        public bool RivalsRespond { get; set; } = true;
+        public bool RivalsRespond { get; set; }
         public Action<RivalMove>? RivalObserver { get; set; }
 
         private void AdvanceRivals()
@@ -204,12 +204,14 @@ namespace PersistentCity.Core
             if (!RivalsRespond) { State.RivalMoves.Reset(); return; }
             if (day < 0 || !State.RivalMoves.Due(day)) return;
             var rivals = new List<RivalShop>();
+            var leisure = LeisureVenues.Ids(State.Places);
             var meal = food?.Market as IRivalFoodMarket;
             foreach (var place in State.Places)
             {
                 if (place.Kind != PlaceKind.Shop && place.Kind != PlaceKind.Leisure) continue;
                 bool meals = meal != null && meal.RivalAtPlace(place.Id);
-                bool shop = ShoppingRules.For(place.BusinessType) != null && purchases is IShopOffers offers && !purchases.Serves(place.Id) && !offers.LeftToGame(place.Id);
+                var profile = ShoppingActive ? ShoppingRules.For(place.BusinessType) : null;
+                bool shop = profile != null && LeisureVenues.Sells(place, profile, leisure) && purchases is IShopOffers offers && !purchases.Serves(place.Id) && !offers.LeftToGame(place.Id);
                 if (meals || shop) rivals.Add(new RivalShop(place.Id, shop ? place.BusinessType : "", meals, place.Position));
             }
             foreach (var move in State.RivalMoves.Advance(day, State.Seed, rivals, id => places.TryGetValue(id, out var at) ? at.Position : (Position?)null)) RivalObserver?.Invoke(move);

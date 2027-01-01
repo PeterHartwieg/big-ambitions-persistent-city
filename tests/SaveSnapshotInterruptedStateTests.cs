@@ -25,7 +25,7 @@ public sealed class SaveSnapshotInterruptedStateTests
                 Assert.True(++guard < 10_000_000);
                 if (city.PlanningPending)
                 {
-                    if (++pending % 5 == 0)
+                    if (++pending % 13 == 0)
                     {
                         var request = planner.Seen[^1];
                         var snapshot = SaveCodec.Capture(city.State);

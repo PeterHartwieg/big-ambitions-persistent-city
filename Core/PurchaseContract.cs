@@ -49,6 +49,7 @@ namespace PersistentCity.Core
         }
         public IReadOnlyList<PurchaseLine>? Basket { get; }
         public double PatienceMinutes { get; }
+        public bool Adult { get; set; } = true;
         public string ResidentId { get; }
         public string VenueId { get; }
         public PurchaseIntention Intention { get; }
@@ -215,7 +216,7 @@ namespace PersistentCity.Core
                 if (native.CapacityThisHour <= 0) return PurchaseResult.Refused(key, PurchaseRefusal.VenueFull, null, "No register is staffed");
                 if (wait > request.PatienceMinutes) return PurchaseResult.Refused(key, PurchaseRefusal.VenueFull, null, "The queue was too long");
             }
-            else if (native.ServedThisHour >= native.CapacityThisHour)
+            else if (native.ServedThisHour + (long)Guests(native.Basket) > native.CapacityThisHour)
                 return PurchaseResult.Refused(key, PurchaseRefusal.VenueFull, null, "Venue served its capacity this hour");
             var quote = Quote(native.Basket, Ceiling(request.Ceiling, wallet));
             if (quote.Refusal != PurchaseRefusal.None)

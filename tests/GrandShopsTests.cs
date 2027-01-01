@@ -29,6 +29,7 @@ public sealed class GrandShopsTests
         public IReadOnlyList<ShopOffer> Offers(string venueId) => Main;
         public IReadOnlyList<ShopOffer> Department(string venueId, string type) => Departments.TryGetValue(type, out var found) ? found : Array.Empty<ShopOffer>();
         public ShopSetting Setting(string venueId) => Settings.TryGetValue(venueId, out var found) ? found : default;
+        public IReadOnlyList<FreeExtra> GivenOut { get; set; } = Array.Empty<FreeExtra>();
         public int ServicePercent(string venueId) => 80;
         public double Load(string venueId) => 0;
         public int Seats(string venueId) => 1000;
@@ -55,6 +56,26 @@ public sealed class GrandShopsTests
         Assert.Equal(new[] { ShoppingRules.Supermarket, ShoppingRules.Gifts }, views.Select(v => v.Profile.Type));
         Assert.Equal(new[] { false, true }, views.Select(v => v.Department));
     }
+
+    [Fact]
+    public void AFullDepartmentStaysOpenWhenTheMainGoodsAreSoldOut()
+    {
+        var store = new Store { Main = Array.Empty<ShopOffer>() }; store.All.Add("big");
+        var places = new[] { Shop("big", ShoppingRules.Supermarket) };
+        var empty = new ShoppingMarket(places, store, 80, 1);
+        Assert.Empty(empty.Store("big")); Assert.Null(empty.Find("big"));
+        store.Departments[ShoppingRules.Gifts] = Gifts(3);
+        var market = new ShoppingMarket(places, store, 80, 1);
+        Assert.Equal(ShoppingRules.Gifts, Assert.Single(market.Store("big")).Profile.Type);
+        Assert.True(market.Sells(ShoppingRules.Gifts) && !market.Sells(ShoppingRules.Supermarket));
+    }
+
+    [Theory]
+    [InlineData(Wine, false)]
+    [InlineData(Cigar, false)]
+    [InlineData(Coffee, true)]
+    public void ChildrenAreGivenNoAlcoholOrTobacco(string item, bool child)
+    { Assert.Equal(child, FreeExtras.Allowed(item, false)); Assert.True(FreeExtras.Allowed(item, true)); }
 
     [Fact]
     public void SomePeopleShopForGiftsInADepartmentStoreAndOthersWantAGiftShop()

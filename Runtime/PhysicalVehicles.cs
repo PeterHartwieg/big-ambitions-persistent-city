@@ -213,6 +213,7 @@ namespace PersistentCity.Runtime
         internal readonly Position At;
         internal readonly int Spot;
         internal double FadeIn, FadeOut = double.NaN;
+        internal bool Evicted;
     }
 
     internal sealed class PhysicalVehicles : IDisposable
@@ -826,7 +827,7 @@ namespace PersistentCity.Runtime
                 if (count >= maximum) break;
                 if (bodies.ContainsKey(entry.CarId)) continue;
                 keep.Add(entry.CarId); count++;
-                if (parked.TryGetValue(entry.CarId, out var shown) && Position.Distance(shown.At, entry.At) <= .01) { shown.FadeOut = double.NaN; continue; }
+                if (parked.TryGetValue(entry.CarId, out var shown) && Position.Distance(shown.At, entry.At) <= .01) { if (!shown.Evicted) shown.FadeOut = double.NaN; continue; }
                 parkedPending.Add(entry);
             }
             parkedScratch.Clear();
@@ -941,7 +942,7 @@ namespace PersistentCity.Runtime
         private void RecheckParked(ParkedCarBody car)
         {
             if (!car.Instance.Live || !double.IsNaN(car.FadeOut)) return;
-            if (ParkingSpots.Map == null || !ParkingSpots.Usable(car.Spot) || !SpotClear(car.Instance.Model, car.Spot, car.Instance.Root.transform)) LeaveParked(car);
+            if (ParkingSpots.Map == null || !ParkingSpots.Usable(car.Spot) || !SpotClear(car.Instance.Model, car.Spot, car.Instance.Root.transform)) { car.Evicted = true; LeaveParked(car); }
         }
 
         internal bool RemoveParked(Transform part)

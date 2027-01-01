@@ -510,7 +510,7 @@ namespace PersistentCity.Persistence
                 if (bounded25) fieldStart25 = text.End((IJsonLineInfo)reader);
             }
             Require(reader.TokenType == JsonToken.EndObject && names.Count == properties.Count - (type == typeof(FoodDecisionState) && !names.Contains("Tuning") ? 1 : 0)
-                - (type == typeof(FoodDecisionShop) && !names.Contains("MemoryContribution") ? 1 : 0) - (type == typeof(CityState) && !names.Contains("RivalMoves") ? 1 : 0), "Missing object fields.");
+                - (type == typeof(FoodDecisionShop) && !names.Contains("MemoryContribution") ? 1 : 0) - (type == typeof(CityState) ? (names.Contains("RivalMoves") ? 0 : 1) + (names.Contains("FloorShoppers") ? 0 : 1) : 0), "Missing object fields.");
         }
 
         internal static int CollectionLimit(Type item) => item == typeof(OutsideSpendingDay) ? EconomicLedger.Days : item == typeof(ShopObservation) ? EconomicLedger.MaximumShops : item == typeof(ShopChange) ? EconomicLedger.ChangesPerShop : item == typeof(FoodCampaignImage) ? 1024 : item == typeof(FoodAwarenessCandidate) ? 32 : item == typeof(BusinessReference) ? MaxPlaces : item == typeof(MealOutcomeRecord) ? MaxMealOutcomes : item == typeof(FoodDecisionShop) ? FoodChoicePolicy.MaximumShortlist
@@ -674,7 +674,8 @@ namespace PersistentCity.Persistence
             cost?.ValidateSection(SaveCostSection.Food);
             int vendorRecords = 0;
             var vendors = ValidateVendors30(state, ref vendorRecords);
-            int embeddedRecords = 1 + vendorRecords + ValidateFood(state, vendors) + (state.RivalMoves?.Records ?? 0);
+            int embeddedRecords = 1 + vendorRecords + ValidateFood(state, vendors) + (state.RivalMoves?.Records ?? 0) + (state.FloorShoppers?.Count ?? 0);
+            foreach (string id in state.FloorShoppers ?? new List<string>()) Text(id, "Floor shopper", 256);
             ValidatePlans(state); ValidateNeeds(state);
             embeddedRecords += ValidateNames25(state);
             cost?.ValidateSection(SaveCostSection.Places);
@@ -1499,6 +1500,8 @@ namespace PersistentCity.Persistence
                     if (type == typeof(FoodDecisionState) && property.PropertyName == "Tuning"
                         || type == typeof(FoodDecisionShop) && property.PropertyName == "MemoryContribution")
                     { property.Required = Required.Default; return property; }
+                    if (type == typeof(CityState) && property.PropertyName == "FloorShoppers")
+                    { property.Required = Required.Default; property.ShouldSerialize = state => ((CityState)state).FloorShoppers?.Count > 0; return property; }
                     if (property.PropertyType == typeof(RivalMoves))
                     { property.Required = Required.Default; property.ShouldSerialize = state => ((CityState)state).RivalMoves?.Records > 0; return property; }
                     property.Required = NullableRecord(property.PropertyType!) || Nullable.GetUnderlyingType(property.PropertyType!) != null ? Required.AllowNull : Required.Always;

@@ -109,7 +109,7 @@ public static class BalanceEconomy
         int? broke = cash < 0 ? 0 : null, paidBack = null;
         for (int day = 1; day <= DaysPerYear; day++)
         {
-            double profit = daily[(day - 1) % daily.Length];
+            double profit = daily[(day - 1) % daily.Length] - Math.Max(0, before) * difficulty.TaxPercent / 100;
             cash += profit - payment; earned += profit;
             lowest = Math.Min(lowest, cash);
             if (cash < 0) broke ??= day;

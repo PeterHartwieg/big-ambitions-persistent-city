@@ -269,6 +269,7 @@ namespace PersistentCity.Core
         public bool Department { get; internal set; }
         public double Elegance { get; internal set; }
         public double Help { get; internal set; }
+        public double HelpNow { get; internal set; }
         public IReadOnlyList<FreeExtra> Extras { get; internal set; } = Array.Empty<FreeExtra>();
         internal double PriceEase => 1 - GrandShops.EleganceEase * Math.Max(0, Elegance);
         internal int StoreMask { get; set; }
@@ -302,29 +303,36 @@ namespace PersistentCity.Core
             foreach (var place in places)
             {
                 var profile = ShoppingRules.For(place.BusinessType);
-                if (profile == null || !(profile.Kind == PlaceKind.Leisure ? LeisureVenues.Hosts(place, leisure) : place.Kind == profile.Kind)) continue;
+                if (profile == null || !LeisureVenues.Sells(place, profile, leisure)) continue;
                 if (offers != null && offers.LeftToGame(place.Id)) continue;
                 bool served = offers != null && market!.Serves(place.Id);
                 ShopView view;
+                bool empty = false;
                 if (served)
                 {
                     var list = offers!.Offers(place.Id);
                     int range = 0;
                     foreach (var offer in list) if (offer.Units > 0 && offer.Main) range++;
-                    if (range == 0) continue;
+                    empty = range == 0;
+                    if (empty && (grand == null || !ConnectedShops.Goods(profile.Type))) continue;
                     double ratio = PriceRatio(list), service = offers.ServicePercent(place.Id);
                     view = new ShopView(place, profile, true, range, ratio, service, offers.Load(place.Id), profile.Luxury || Dear(list, profile),
                         ShoppingRules.Stars(profile, service, ratio, profile.Show ? offers.Seats(place.Id) : 0));
                 }
                 else view = new ShopView(place, profile, false, OutsideRange, rivals?.PriceFactor(place.Id, seed) ?? 1, 50 + (rivals?.ExtraService(place.Id, seed) ?? 0), 0, profile.Luxury);
                 if (served) view.Ad = offers!.AdStrength(place.Id);
-                if (!byType.TryGetValue(profile.Type, out var row)) byType.Add(profile.Type, row = new List<ShopView>());
-                row.Add(view); byPlace.Add(place.Id, view);
-                view.StoreMask = 1 << profile.Index; view.MainType = profile.Index;
+                byPlace.Add(place.Id, view);
+                if (!empty)
+                {
+                    if (!byType.TryGetValue(profile.Type, out var row)) byType.Add(profile.Type, row = new List<ShopView>());
+                    row.Add(view); view.StoreMask = 1 << profile.Index;
+                }
+                view.MainType = profile.Index;
                 if (!served || grand == null || profile.Kind != PlaceKind.Shop) continue;
                 var setting = grand.Setting(place.Id);
                 Furnish(view, setting);
-                if (ConnectedShops.Goods(profile.Type)) AddDepartments(view, grand, setting);
+                if (ConnectedShops.Goods(profile.Type)) AddDepartments(view, grand, setting, empty);
+                if (empty && view.StoreMask == 0) byPlace.Remove(place.Id);
             }
             var grid = new Dictionary<(int X, int Z), List<ShopView>>();
             foreach (var view in byPlace.Values)
@@ -365,14 +373,15 @@ namespace PersistentCity.Core
 
         private static void Furnish(ShopView view, ShopSetting setting)
         {
-            view.Help = setting.Help;
+            view.Help = setting.Help; view.HelpNow = setting.HelpNow;
             view.Extras = setting.Extras ?? Array.Empty<FreeExtra>();
             if (view.Luxury) view.Elegance = GrandShops.Elegance(setting);
         }
 
-        private void AddDepartments(ShopView main, IGrandShops grand, ShopSetting setting)
+        private void AddDepartments(ShopView main, IGrandShops grand, ShopSetting setting, bool empty)
         {
-            var store = new List<ShopView> { main };
+            var store = new List<ShopView>();
+            if (!empty) store.Add(main);
             foreach (var profile in ShoppingRules.Profiles)
             {
                 if (profile.Type == main.Profile.Type || !ConnectedShops.Goods(profile.Type)) continue;
@@ -385,7 +394,7 @@ namespace PersistentCity.Core
                 if (!byType.TryGetValue(profile.Type, out var row)) byType.Add(profile.Type, row = new List<ShopView>());
                 row.Add(view); store.Add(view); main.StoreMask |= 1 << profile.Index;
             }
-            if (store.Count > 1) departments.Add(main.Place.Id, store);
+            if (store.Count > (empty ? 0 : 1)) departments.Add(main.Place.Id, store);
         }
 
         internal IReadOnlyList<ShopView> Store(string placeId) => departments.TryGetValue(placeId, out var store) ? store

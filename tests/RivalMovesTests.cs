@@ -93,5 +93,26 @@ public sealed class RivalMovesTests
     }
 
     [Fact]
+    public void RivalsAreFollowedWithoutTheShoppingRulesAndForgottenWhenSwitchedOff()
+    {
+        var (state, food) = WorkplaceCapacityTests.Fresh(3, 5150);
+        var city = new CitySimulator(state, new FreshCityTraceTests.Walk()) { RivalsRespond = true };
+        city.AttachFoodMarket(food);
+        double at = Math.Ceiling(state.Minute) + 90;
+        while (!city.AdvanceTo(at, 128).CaughtUp) { }
+        Assert.DoesNotContain("1|-1", city.State.RivalMoves.ToWire());
+        city.RivalsRespond = false;
+        while (!city.AdvanceTo(at + 5, 128).CaughtUp) { }
+        Assert.Contains("1|-1", city.State.RivalMoves.ToWire());
+    }
+
+    [Theory]
+    [InlineData("address:x:1:leisure", PlaceKind.Leisure, true)]
+    [InlineData("address:x:1:shop", PlaceKind.Shop, false)]
+    [InlineData("address:x:2:shop", PlaceKind.Shop, true)]
+    public void AGymThatIsAlsoListedAsAShopRespondsOnce(string id, PlaceKind kind, bool responds)
+        => Assert.Equal(responds, LeisureVenues.Sells(new Place { Id = id, Kind = kind, BusinessType = ShoppingRules.Gym }, ShoppingRules.For(ShoppingRules.Gym)!, new HashSet<string> { "address:x:1:leisure" }));
+
+    [Fact]
     public void TheSettingShipsOn() => Assert.True(new PrototypeSettings().RivalsRespondEnabled);
 }
