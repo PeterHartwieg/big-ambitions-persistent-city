@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace PersistentCity.Core
 {
@@ -104,6 +105,7 @@ namespace PersistentCity.Core
     {
         private readonly double[] minutes;
         private readonly int[] pricedAt;
+        private readonly List<int> blocked = new List<int>();
         private int epoch = 1;
         public RoadStretches Stretches { get; }
         public long Priced { get; private set; }
@@ -118,9 +120,28 @@ namespace PersistentCity.Core
         {
             if (epoch == int.MaxValue) { Array.Clear(pricedAt, 0, pricedAt.Length); epoch = 0; }
             epoch++;
+            blocked.Clear();
+        }
+
+        public void ExpireBlocked()
+        {
+            foreach (int stretch in blocked) pricedAt[stretch] = 0;
+            blocked.Clear();
+        }
+
+        internal void ExpireEdge(int from, int to)
+        {
+            int stretch = Stretches.StretchOf(to) >= 0 ? Stretches.StretchOf(to) : Stretches.StretchOf(from);
+            if (stretch >= 0) { pricedAt[stretch] = 0; return; }
+            for (stretch = Stretches.FirstFrom(from); stretch < Stretches.EndFrom(from); stretch++)
+                if (Stretches.Points(stretch)[1] == to) pricedAt[stretch] = 0;
         }
 
         internal bool TryGet(int stretch, out double price) { price = minutes[stretch]; return pricedAt[stretch] == epoch; }
-        internal void Set(int stretch, double price) { minutes[stretch] = price; pricedAt[stretch] = epoch; Priced++; }
+        internal void Set(int stretch, double price)
+        {
+            minutes[stretch] = price; pricedAt[stretch] = epoch; Priced++;
+            if (double.IsInfinity(price)) blocked.Add(stretch);
+        }
     }
 }

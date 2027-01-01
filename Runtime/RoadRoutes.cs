@@ -119,7 +119,8 @@ namespace PersistentCity.Runtime
         private readonly bool[] searchDisabled;
         private int searchGeneration;
         private RoadStretchPrices? stretchPrices;
-        private long stretchPricesExpireAt;
+        private long stretchPricesCheckAt;
+        private int stretchPricesSpeeds;
         private static readonly System.Reflection.FieldInfo? AssociatedIntersection = typeof(Waypoint).GetField("associatedIntersection",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         private bool sampleScope;
@@ -473,7 +474,8 @@ namespace PersistentCity.Runtime
                 Start();
             }
 
-            private bool refreshed;
+            private const int MaximumOutdated = 4;
+            private int outdated;
 
             private void Start()
             {
@@ -524,9 +526,9 @@ namespace PersistentCity.Runtime
                     {
                         try { done = search!.Advance(ExpansionStep); }
                         catch (RoadSpeedsWaitingException) { search?.Dispose(); search = null; WaitingForSpeeds = true; return false; }
-                        if (done && search.Outdated && !refreshed)
+                        if (done && search.Outdated && outdated < MaximumOutdated)
                         {
-                            refreshed = true; owner.stretchPrices?.Expire();
+                            if (++outdated == MaximumOutdated) owner.stretchPrices?.Expire();
                             search.Dispose(); search = null;
                             Start();
                             if (Finished) return true;
@@ -849,7 +851,12 @@ namespace PersistentCity.Runtime
             if (network.Stretches == null) return null;
             if (stretchPrices == null || !ReferenceEquals(stretchPrices.Stretches, network.Stretches)) stretchPrices = new RoadStretchPrices(network.Stretches);
             long now = Stopwatch.GetTimestamp();
-            if (now >= stretchPricesExpireAt) { stretchPrices.Expire(); stretchPricesExpireAt = now + Stopwatch.Frequency; }
+            if (now >= stretchPricesCheckAt)
+            {
+                stretchPricesCheckAt = now + Stopwatch.Frequency;
+                if (stretchPricesSpeeds != speeds.Changes) { stretchPricesSpeeds = speeds.Changes; stretchPrices.Expire(); }
+                else stretchPrices.ExpireBlocked();
+            }
             return stretchPrices;
         }
         private Func<Position, Position, bool> ClearSegment()

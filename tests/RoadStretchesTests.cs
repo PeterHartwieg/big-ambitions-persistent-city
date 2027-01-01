@@ -133,12 +133,30 @@ public sealed class RoadStretchesTests
         using var outdated = trips.Search(0, 24, true);
         Assert.Null(outdated.Result);
         Assert.True(outdated.Outdated);
-        trips.Prices.Expire();
         using var around = trips.Search(0, 24, true);
         using var every = trips.Search(0, 24, false);
         Assert.False(around.Outdated);
         Same(trips.Nodes, every.Result, around.Result);
         Assert.DoesNotContain(around.Result!.Legs, leg => leg.To.Equals(middle));
+    }
+
+    [Fact]
+    public void AReopenedRoadIsUsedAgainOnceBlockedRoadsAreCheckedAgain()
+    {
+        var trips = new Trips(City(new Random(2), 5, 12));
+        using var open = trips.Search(0, 24, true);
+        int blocked = Array.FindIndex(trips.Nodes, node => node.Position.Equals(open.Result!.Legs[open.Result.Legs.Count / 2].From));
+        trips.Closed.Add(blocked);
+        trips.Prices.Expire();
+        long before = trips.Prices.Priced;
+        using var around = trips.Search(0, 24, true);
+        Assert.True(around.Result!.EstimatedMinutes > open.Result!.EstimatedMinutes);
+        trips.Closed.Clear();
+        long priced = trips.Prices.Priced;
+        trips.Prices.ExpireBlocked();
+        using var again = trips.Search(0, 24, true);
+        Assert.Equal(open.Result.EstimatedMinutes, again.Result!.EstimatedMinutes, 9);
+        Assert.InRange(trips.Prices.Priced - priced, 1, (priced - before) / 2);
     }
 
     [Fact]

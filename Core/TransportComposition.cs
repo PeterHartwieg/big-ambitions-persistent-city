@@ -468,7 +468,7 @@ namespace PersistentCity.Core
                     }
                     if (finalIndex >= path.Count)
                     {
-                        if (stretches != null && goalCost > maximumEstimatedMinutes) { Outdated = true; return Finish(null); }
+                        if (stretches != null && goalCost > maximumEstimatedMinutes) { prices!.Expire(); Outdated = true; return Finish(null); }
                         var route = building!; building = null;
                         if (extraMinutes != null) route.WithEstimate(goalCost);
                         pathFound?.Invoke(path.ToArray());
@@ -478,7 +478,11 @@ namespace PersistentCity.Core
                     if (units-- <= 0) return false;
                     int k = finalIndex++;
                     var a = nodes[path[k - 1]]; var b = nodes[path[k]];
-                    if (disabled(path[k - 1]) || disabled(path[k]) || !clear(a.Position, b.Position)) { Outdated = stretches != null; return Finish(null); }
+                    if (disabled(path[k - 1]) || disabled(path[k]) || !clear(a.Position, b.Position))
+                    {
+                        prices?.ExpireEdge(path[k - 1], path[k]); Outdated = prices != null;
+                        return Finish(null);
+                    }
                     double baseline = Position.Distance(a.Position, b.Position) / (Math.Min(40, a.KilometresPerHour) / 3.6 / graph.clockRate);
                     double nominal = baseline;
                     if (traversalMinutes != null && (!Position.Finite(baseline) || baseline <= 0)) return Finish(null);
