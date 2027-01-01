@@ -24,6 +24,7 @@ public sealed class ShopSpec
 {
     public string BusinessId { get; set; } = "";
     public string PlaceId { get; set; } = "";
+    public string BusinessType { get; set; } = "ba:businesstype_fastfoodrestaurant";
     public SortedDictionary<string, int> PricesCents { get; set; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, int> DailyStock { get; set; } = new(StringComparer.Ordinal);
     public int MealsPerHour { get; set; }
@@ -59,6 +60,7 @@ public sealed class SyntheticSpec
 public sealed class CityFile
 {
     public string? Save { get; set; }
+    public bool Fresh { get; set; }
     public string? Capacities { get; set; }
     public int Residents { get; set; }
     public SyntheticSpec? Synthetic { get; set; }
@@ -85,12 +87,15 @@ public sealed class BalanceCity
     public const int MealsPerCounterHour = 30;
     private readonly string? payload;
     private readonly SyntheticSpec? synthetic;
+    private readonly FreshCity? fresh;
     public IReadOnlyList<ShopSpec> Shops { get; }
     public IReadOnlyList<ShopSpec> Rivals { get; }
     public IReadOnlyList<GoodsSpec> Goods { get; }
     public TravelSpec Travel { get; }
     public List<string> Notes { get; } = new();
     public bool FromSave => payload != null;
+    internal bool IsFresh => fresh != null;
+    internal IReadOnlyList<Place> FreshPlaces => fresh?.Places ?? throw new HarnessInputException("this needs a city file with a Save and \"Fresh\": true");
     private IReadOnlyDictionary<string, int> Capacities { get; init; } = new Dictionary<string, int>(StringComparer.Ordinal);
     private int Residents { get; init; }
     internal bool Grown => Capacities.Count > 0 || Residents > 0;
@@ -145,6 +150,27 @@ public sealed class BalanceCity
         if (unpriced.Length > 0) Notes.Add("No normal price is known for " + string.Join(", ", unpriced) + ", so residents have no price limit for it here. The game has one.");
     }
 
+    private BalanceCity(FreshCity fresh, IReadOnlyList<ShopSpec> shops, IReadOnlyList<ShopSpec> rivals, IReadOnlyList<GoodsSpec> goods, TravelSpec travel, IReadOnlyDictionary<string, int> normal, IEnumerable<string> notes)
+    {
+        this.fresh = fresh; Shops = shops; Goods = goods; Travel = travel; NormalPricesCents = normal; Notes.AddRange(notes);
+        var taken = shops.Select(s => s.PlaceId).Concat(goods.Select(g => g.PlaceId)).ToList();
+        if (taken.Distinct(StringComparer.Ordinal).Count() != taken.Count) throw new HarnessInputException("two shops stand at the same address");
+        Rivals = rivals.Where(r => !taken.Contains(r.PlaceId)).ToList();
+        var known = fresh.Places.Where(p => p.Kind is PlaceKind.Shop or PlaceKind.Leisure).Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        if (taken.Concat(Rivals.Select(r => r.PlaceId)).FirstOrDefault(id => !known.Contains(id)) is { } lost) throw new HarnessInputException("the save has no shop place " + lost);
+        Validate();
+    }
+    internal BalanceCity With(IReadOnlyList<ShopSpec> shops, IReadOnlyList<GoodsSpec> goods) => new(fresh!, shops, Rivals, goods, Travel, NormalPricesCents, Notes);
+    internal static BalanceCity FreshFrom(CityState save, CityFile file)
+    {
+        var notes = new List<string>();
+        var travel = file.Travel ?? SaveFacts.Travel(save, notes);
+        var fresh = new FreshCity(save, file.Residents, notes);
+        var normal = new Dictionary<string, int>(BalanceEconomy.NormalPricesCents, StringComparer.Ordinal);
+        foreach (var (product, cents) in file.NormalPricesCents ?? new()) normal[product] = cents > 0 ? cents : throw new HarnessInputException("the normal price of " + product + " must be positive");
+        return new BalanceCity(fresh, file.Shops ?? new(), file.Rivals.Count > 0 ? file.Rivals : fresh.Rivals, file.Goods ?? new(), travel, normal, notes);
+    }
+
     public static BalanceCity FromFile(string path)
     {
         var file = CityFile.Parse<CityFile>(path);
@@ -156,6 +182,11 @@ public sealed class BalanceCity
         {
             if (file.Rivals.Count > 0) throw new HarnessInputException("a city file has either Rivals or RivalCapture, not both");
             file.Rivals = ReadRivals(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, file.RivalCapture));
+        }
+        if (file.Fresh)
+        {
+            if (payload == null || file.ReplaceShops || file.Capacities != null) throw new HarnessInputException("Fresh needs a Save and cannot be combined with ReplaceShops or Capacities");
+            return FreshFrom(Load(payload), file);
         }
         return new BalanceCity(payload, payload == null ? file.Synthetic ?? new SyntheticSpec() : null, file.Shops, file.Rivals, file.Travel, file.ReplaceShops, file.NormalPricesCents, file.Goods) 
         {
@@ -229,6 +260,7 @@ public sealed class BalanceCity
 
     public CityState NewState(int seed)
     {
+        if (fresh != null) return fresh.State(seed, Shops, Goods);
         if (payload == null) return SyntheticCity.Build(synthetic!, Shops, Rivals, seed, Goods);
         var state = LoadGrown();
         SyntheticCity.Equip(state.Places, Goods);
@@ -249,7 +281,7 @@ public sealed class BalanceCity
         return state;
     }
 
-    internal PopulationFillCatalogue? Fill(bool visitorAreas) => synthetic == null ? visitorAreas ? SavedFill() : null : SyntheticCity.Catalogue(synthetic, Shops, Rivals, Goods);
+    internal PopulationFillCatalogue? Fill(bool visitorAreas) => fresh != null ? fresh.Fill(Shops, Goods) : synthetic == null ? visitorAreas ? SavedFill() : null : SyntheticCity.Catalogue(synthetic, Shops, Rivals, Goods);
 
     private PopulationFillCatalogue SavedFill()
     {
@@ -260,7 +292,7 @@ public sealed class BalanceCity
 
     private void Validate()
     {
-        if (Shops.Count == 0) throw new HarnessInputException("the city has no owned food shop to balance");
+        if (Shops.Count == 0 && fresh == null) throw new HarnessInputException("the city has no owned food shop to balance");
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var shop in Shops.Concat(Rivals))
         {

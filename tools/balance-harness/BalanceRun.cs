@@ -29,6 +29,7 @@ public sealed class RunResult
     public SortedDictionary<string, ShopResult> Shops { get; set; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, GoodsResult> NonFood { get; set; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, GoodsResult> NonFoodShops { get; set; } = new(StringComparer.Ordinal);
+    [Newtonsoft.Json.JsonIgnore] public SortedDictionary<string, List<DaySales>> Sold { get; set; } = new(StringComparer.Ordinal);
     public string FinalStateSha256 { get; set; } = "";
 }
 
@@ -71,7 +72,12 @@ internal static class BalanceRun
         if (settings.Areas() is { } areas) city.AttachVisitorAreas(areas, new Dictionary<string, string>(StringComparer.Ordinal));
         if (holidays is { Count: > 0 }) city.AttachHolidays(new HolidayCalendar(holidays, settings.TouristWeekendPercent));
         if (input.Fill(settings.VisitorAreasEnabled) is { } fill) city.AttachPopulationFill(fill);
-        if (input.Grown) city.NightlyNewcomers = PopulationCensusPolicy.MaximumVisitors;
+        if (input.IsFresh)
+        {
+            city.NightlyNewcomers = CityBalance.NightlyNewcomers;
+            if (settings.VisitorAreasEnabled) city.FillFreshCity(CityBalance.OpeningCommuters);
+        }
+        else if (input.Grown) city.NightlyNewcomers = PopulationCensusPolicy.MaximumVisitors;
 
         double start = state.Minute;
         long epoch = (long)Math.Floor(start);
@@ -97,8 +103,10 @@ internal static class BalanceRun
             Begin(city, epoch);
         }
         if (market.DuplicateOrders > 0) throw new InvalidOperationException("A meal was sold twice; the results cannot be trusted.");
-        var result = Summarise(city.State, market, shops, measured, seed, first, days, hash: !input.FromSave || seed == 0);
+        var result = Summarise(city.State, market, shops, measured, seed, first, days, hash: !input.IsFresh && (!input.FromSave || seed == 0));
         tally.Write(result);
+        foreach (var shop in shops) result.Sold[shop.BusinessId] = Enumerable.Range(first, days).Select(d => market.Sales.TryGetValue((d, shop.BusinessId), out var sold) ? sold.Day() : DaySales.None).ToList();
+        foreach (var shop in goods.Where(g => !g.Rival)) result.Sold[shop.BusinessId] = Enumerable.Range(first, days).Select(d => goodsMarket?.Sales.TryGetValue((d, shop.PlaceId), out var sold) == true ? sold.Day() : DaySales.None).ToList();
         finished?.Invoke(city);
         return result;
     }

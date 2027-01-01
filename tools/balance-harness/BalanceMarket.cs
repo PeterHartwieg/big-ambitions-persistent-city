@@ -9,7 +9,13 @@ internal sealed class BalanceMarket : IFoodMarket, ILocalFoodMarket, IFoodTicket
     IFoodFailureMarket, IFoodSaleEvidence, IFoodAwarenessRevision, IRivalFoodMarket, IWorkplaceAvailability, IFoodProductPolicyMarket, IFoodNormalPrices
 {
     internal const int UnlimitedStock = 100000;
-    internal sealed class Tally { public long Meals, Items, RevenueUnits; public readonly long[] Hours = new long[24]; }
+    internal sealed class Tally
+    {
+        public long Meals, Items, RevenueUnits; public readonly long[] Hours = new long[24];
+        public readonly SortedDictionary<string, long> Units = new(StringComparer.Ordinal);
+        internal void Count(string item) => Units[item] = Units.TryGetValue(item, out long sold) ? sold + 1 : 1;
+        internal DaySales Day() => new(Meals, Hours.Max(), BalanceRun.Dollars(RevenueUnits), Units);
+    }
     private sealed class NoCapture : IDisposable { internal static readonly NoCapture Instance = new(); public void Dispose() { } }
 
     private readonly SortedDictionary<string, ShopSpec> shops = new(StringComparer.Ordinal), rivals = new(StringComparer.Ordinal);
@@ -121,6 +127,7 @@ internal sealed class BalanceMarket : IFoodMarket, ILocalFoodMarket, IFoodTicket
         var key = ((int)(meal.ServiceAt / 1440), shop.BusinessId);
         if (!Sales.TryGetValue(key, out var tally)) Sales[key] = tally = new Tally();
         tally.Meals++; tally.Items += 1 + sold.Count; tally.RevenueUnits += price.Units; tally.Hours[(int)(meal.ServiceAt % 1440) / 60]++;
+        tally.Count(meal.ProductId); foreach (var extra in sold) tally.Count(extra.ProductId);
         RevenueUnits += price.Units;
         return new FoodSale(true, "Sold", null, sold);
     }

@@ -89,16 +89,21 @@ internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers
         internal Native(GoodsMarket market, string venue, PurchaseFamily family, IReadOnlyList<PurchaseLine> basket, int served, int capacity, long minute)
         { this.market = market; this.venue = venue; Family = family; Basket = basket; ServedThisHour = served; CapacityThisHour = capacity; this.minute = minute; }
         private readonly long minute;
+        private IReadOnlyList<PurchaseLine> sold = Array.Empty<PurchaseLine>();
         public double? WaitMinutes => Family == PurchaseFamily.CinemaTheater ? (double?)null : market.queues.Wait(venue, minute);
         public PurchaseFamily Family { get; }
         public IReadOnlyList<PurchaseLine> Basket { get; }
         public int ServedThisHour { get; }
         public int CapacityThisHour { get; }
         public int? NativeHourlyCount => null;
-        public PurchaseNativeOutcome Sell(IReadOnlyList<PurchaseLine> lines) => PurchaseNativeOutcome.Processed(lines);
-        public void Undo() { }
+        public PurchaseNativeOutcome Sell(IReadOnlyList<PurchaseLine> lines) { sold = lines; return PurchaseNativeOutcome.Processed(lines); }
+        public void Undo() => sold = Array.Empty<PurchaseLine>();
         public void Commit()
         {
+            var key = ((int)(minute / 1440), venue);
+            if (!market.Sales.TryGetValue(key, out var tally)) market.Sales[key] = tally = new BalanceMarket.Tally();
+            tally.Meals++; tally.Items += sold.Count; tally.Hours[minute % 1440 / 60]++;
+            foreach (var line in sold) { tally.RevenueUnits += line.Price.Units; tally.Count(line.ItemId); }
             if (WaitMinutes.HasValue) market.queues.Join(venue, minute, PurchaseContract.Guests(Basket), CapacityThisHour);
             market.served[venue] = market.served.TryGetValue(venue, out int count) ? count + PurchaseContract.Guests(Basket) : PurchaseContract.Guests(Basket);
         }
@@ -107,6 +112,7 @@ internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers
     private readonly Dictionary<string, (GoodsSpec Spec, ShopOffer[] Offers)> shops = new(StringComparer.Ordinal);
     private Dictionary<string, int> served = new(StringComparer.Ordinal), before = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> receipts = new(StringComparer.Ordinal);
+    internal SortedDictionary<(int Day, string Venue), BalanceMarket.Tally> Sales { get; } = new();
     private readonly ShopQueues queues = new();
     private long hour = -1;
 

@@ -13,6 +13,7 @@ Balance harness: runs the city without the game.
   run      --city <city.json> --plan <plan.json> [--config <persistent-city.json>] [--threads N] [--out <results.json>]
   inspect  --city <city.json> [--out <filled-in-city.json>]
   compare  --city <city.json> --later <later save> [--config <persistent-city.json>] [--tolerance 15] [--threads N]
+  explore  --city <fresh-city.json> --plan <explore-plan.json> [--config <persistent-city.json>] [--threads N] [--out <results.json>]
   settings
 """;
 System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
@@ -22,7 +23,7 @@ try
     var options = new Dictionary<string, string>(StringComparer.Ordinal);
     var allowed = args[0] switch
     {
-        "run" => new[] { "--city", "--plan", "--config", "--threads", "--out" }, "inspect" => new[] { "--city", "--out" },
+        "run" or "explore" => new[] { "--city", "--plan", "--config", "--threads", "--out" }, "inspect" => new[] { "--city", "--out" },
         "compare" => new[] { "--city", "--later", "--config", "--tolerance", "--threads" }, "settings" => Array.Empty<string>(),
         _ => throw new HarnessInputException("unknown command " + args[0] + "\n\n" + Usage),
     };
@@ -49,7 +50,7 @@ try
         {
             var original = CityFile.Parse<CityFile>(options["--city"]);
             string? save = original.Save == null ? null : Path.GetRelativePath(Path.GetDirectoryName(Path.GetFullPath(target))!, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(options["--city"]))!, original.Save));
-            File.WriteAllText(target, JsonConvert.SerializeObject(new CityFile { Save = save, Synthetic = original.Synthetic, Shops = city.Shops.ToList(), Rivals = city.Rivals.ToList(), Goods = city.Goods.Count == 0 ? null : city.Goods.ToList(), Travel = city.Travel, ReplaceShops = original.ReplaceShops, NormalPricesCents = original.NormalPricesCents }, Formatting.Indented,
+            File.WriteAllText(target, JsonConvert.SerializeObject(new CityFile { Save = save, Fresh = original.Fresh, Residents = original.Residents, Synthetic = original.Synthetic, Shops = city.Shops.ToList(), Rivals = city.Rivals.ToList(), Goods = city.Goods.Count == 0 ? null : city.Goods.ToList(), Travel = city.Travel, ReplaceShops = original.ReplaceShops, NormalPricesCents = original.NormalPricesCents }, Formatting.Indented,
                 new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
         }
         return 0;
@@ -67,9 +68,21 @@ try
         Console.WriteLine(within ? "Within " + F(tolerance) + "%." : "Outside " + F(tolerance) + "%: do not use this city for absolute numbers yet.");
         return within ? 0 : 1;
     }
+    if (options.TryGetValue("--out", out var early) && Path.GetDirectoryName(Path.GetFullPath(early)) is { } folder && !Directory.Exists(folder)) throw new HarnessInputException("folder not found: " + folder);
+    if (args[0] == "explore")
+    {
+        var exploration = CityFile.Parse<ExplorePlan>(Need("--plan"));
+        var clock = Stopwatch.StartNew();
+        var report = BalanceExplorer.Run(city, Config(), exploration, Path.GetDirectoryName(Path.GetFullPath(options["--plan"]))!, threads, text => Console.Error.Write("\r" + text + "   "));
+        Console.Error.WriteLine();
+        Notes(report.Notes);
+        foreach (string line in report.Lines()) Console.WriteLine(line);
+        Console.WriteLine("Finished in " + F(clock.Elapsed.TotalSeconds) + " s.");
+        if (early != null) File.WriteAllText(early, JsonConvert.SerializeObject(report, Formatting.Indented));
+        return 0;
+    }
     var plan = CityFile.Parse<Plan>(Need("--plan"));
     var config = Config();
-    if (options.TryGetValue("--out", out var early) && Path.GetDirectoryName(Path.GetFullPath(early)) is { } folder && !Directory.Exists(folder)) throw new HarnessInputException("folder not found: " + folder);
     Notes(city.Notes);
     var timer = Stopwatch.StartNew();
     var results = BalanceSweep.Run(city, config, plan, threads, (done, all) => Console.Error.Write("\r" + done + " of " + all + " runs"));
