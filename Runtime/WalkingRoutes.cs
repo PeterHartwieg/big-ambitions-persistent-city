@@ -73,6 +73,7 @@ namespace PersistentCity.Runtime
         }
 
         public long Generation { get; private set; }
+        internal bool TrustKnownPaths { get; set; }
 
         public void BeginWalkingQuote()
         {
@@ -267,16 +268,17 @@ namespace PersistentCity.Runtime
                 previous = leg.To;
             }
             if (Position.Distance(previous, to.Position) > .001) return false;
-            var observedPath = Observe(from.Position, to.Position);
+            var key = new WalkPathKey(from.Position, to.Position);
+            var observedPath = TrustKnownPaths && cache.TryGet(key, out CachedPath? known) ? AtPace(key, known!) : Observe(from.Position, to.Position);
             var current = observedPath.Route;
             if (current == null || current.Legs.Count != route.Legs.Count)
-            { DistrustGeometry(); cache.Put(new WalkPathKey(from.Position, to.Position), observedPath, current != null); return false; }
+            { DistrustGeometry(); cache.Put(key, observedPath, current != null); return false; }
             for (int i = 0; i < current.Legs.Count; i++)
             {
                 var fresh = current.Legs[i]; var quoted = route.Legs[i];
                 if (Position.Distance(fresh.From, quoted.From) > .001 || Position.Distance(fresh.To, quoted.To) > .001
                     || (publicSegment != null && !publicSegment(fresh.From, fresh.To)))
-                { DistrustGeometry(); cache.Put(new WalkPathKey(from.Position, to.Position), observedPath, current != null); return false; }
+                { DistrustGeometry(); cache.Put(key, observedPath, current != null); return false; }
                 if (Math.Abs(fresh.Minutes - quoted.Minutes) > .000001) return false;
             }
             return true;

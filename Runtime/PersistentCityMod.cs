@@ -244,7 +244,10 @@ namespace PersistentCity.Runtime
             catch (Exception error) { Fail(error.Message); }
         }
 
-        private const int MaximumSkipStepsPerFrame = 16;
+        private const int MaximumSkipStepsPerFrame = 120;
+        private const int SkipEventsPerSlice = 16;
+        private int closureFrame = -1;
+        private bool snapshotDue;
         private long skipFrameStarted;
         private double SkipMillisecondsLeft => PopulationFrameBudget.SkipMilliseconds
             - (skipFrameStarted == 0 ? 0 : (Stopwatch.GetTimestamp() - skipFrameStarted) * MillisecondsPerTimestamp);
@@ -260,7 +263,7 @@ namespace PersistentCity.Runtime
                     UpdateCity();
                 }
             }
-            finally { skipFrameStarted = 0; }
+            finally { skipFrameStarted = 0; if (snapshotDue) { snapshotDue = false; simulation?.SynchronizeSnapshot(); } }
         }
 
         private void UpdateCity()
@@ -295,6 +298,7 @@ namespace PersistentCity.Runtime
                     }
                     return;
                 }
+                NativeMidnightWork.Settle();
                 NativeShopFloor.Update();
                 FastForwardLights.Step();
                 NativeHolidays.Step(Now(), message => log?.Warn(message));
@@ -458,7 +462,9 @@ namespace PersistentCity.Runtime
                     SuspendInspector(); return;
                 }
                 long closureStarted = Stopwatch.GetTimestamp();
-                bool networkReady = simulation.TryRefreshTrafficClosures(frameBudget.Slice(UpdateCityClock.Elapsed(), ClockRetimeStages.SliceMilliseconds));
+                bool closuresKnown = closureFrame == Time.frameCount && NativeCityClock.ProcessingEconomySkip && simulation.TrafficNetworkSettled;
+                bool networkReady = closuresKnown || simulation.TryRefreshTrafficClosures(frameBudget.Slice(UpdateCityClock.Elapsed(), ClockRetimeStages.SliceMilliseconds));
+                closureFrame = networkReady ? Time.frameCount : -1;
                 double closureElapsed = (Stopwatch.GetTimestamp() - closureStarted) * MillisecondsPerTimestamp;
                 if (!networkReady)
                 {
@@ -474,7 +480,7 @@ namespace PersistentCity.Runtime
                 RecordRoutingFrame(prepareElapsed, closureElapsed, true);
                 if (!NativeCityClock.CheckInputEpoch(target, simulation.State.Minute)) { StopAccounting(); return; }
                 ModFrames.Charge(GcAllocationSegment.ModClosures);
-                bool publishedNetwork = simulation.NetworkPublished;
+                bool publishedNetwork = !closuresKnown && simulation.NetworkPublished;
                 int roadChangeArrivals = simulation.JourneysEndedByRoadChanges;
                 if (roadChangeArrivals > loggedRoadChangeArrivals)
                     log?.Info("The city's roads differ from the saved ones: " + (roadChangeArrivals - loggedRoadChangeArrivals) + " travellers whose roads are gone arrived at once.");
@@ -658,11 +664,11 @@ namespace PersistentCity.Runtime
             int collectionsBefore = GC.CollectionCount(0);
             var unitSeams = stopEnvironment?.UnitSeams;
             bool unitCpu = unitSeams?.RecordsCpu == true && ThreadCpuClock.Available;
-            bool forecastCpu = ThreadCpuClock.Available;
+            bool forecastCpu = ThreadCpuClock.Available && !NativeCityClock.ProcessingEconomySkip;
             long callCpu = unitCpu ? ThreadCpuClock.Nanoseconds() : -1;
             stopEnvironment?.Maintain();
             AdvanceAllocation.Detail(GcAllocationSegment.AdvanceStops);
-            bool pendingAtEnd = false, completed = false;
+            bool pendingAtEnd = false, completed = false, hiddenSkip = NativeCityClock.ProcessingEconomySkip;
             unitSeams?.BeginCall(callCpu);
             unitStarted = elapsed = (Stopwatch.GetTimestamp() - started) * MillisecondsPerTimestamp;
             unitSeams?.Maintained(unitStarted, unitCpu ? ThreadCpuClock.Nanoseconds() : -1);
@@ -674,7 +680,6 @@ namespace PersistentCity.Runtime
             }
             try
             {
-                bool hiddenSkip = NativeCityClock.ProcessingEconomySkip;
                 bool fastForward = NativeTravelPace.FastForward;
                 bool behind = NativeCityClock.BehindSeconds > (fastForward ? 0 : UpdateCityBudget.HeldAfterSeconds);
                 var budget = new PopulationFrameBudget(Time.unscaledDeltaTime, hiddenSkip, behind);
@@ -725,7 +730,7 @@ namespace PersistentCity.Runtime
                         int eventCollections = GC.CollectionCount(0);
                         long eventCpu = forecastCpu ? ThreadCpuClock.Nanoseconds() : -1;
                         double sliceStart = (Stopwatch.GetTimestamp() - started) * MillisecondsPerTimestamp;
-                        var result = active.AdvanceFrameSlice(target, 1);
+                        var result = active.AdvanceFrameSlice(target, hiddenSkip ? SkipEventsPerSlice : 1);
                         routes?.ObserveAdvanceWork();
                         slowestFoodContinuation.Observe(result.FoodContinuationEvents > 0, active.LastFoodContinuationMilliseconds, active.FoodContinuationStep);
                         AdvanceAllocation.Sub(GcPauseSampler.AdvanceEventSegment(result.TrafficEvents, result.FoodContinuationEvents, result.CitizenEvents, result.PlanningPending));
@@ -742,7 +747,7 @@ namespace PersistentCity.Runtime
                         if (result.CaughtUp || result.ThroughRoutePending || citizenEvents >= citizenLimit || !advanceAdmission.AdmitsEvent(elapsed, timeBudget)) break;
                     }
                 }
-                finally { advanceAdmission.EndFrame(); active.SynchronizeSnapshot(); NativeCityClock.ObserveSimulationLag(target, active.State.Minute); }
+                finally { advanceAdmission.EndFrame(); if (hiddenSkip) snapshotDue = true; else active.SynchronizeSnapshot(); NativeCityClock.ObserveSimulationLag(target, active.State.Minute); }
                 elapsed = (Stopwatch.GetTimestamp() - started) * MillisecondsPerTimestamp;
                 Unit("snapshot");
                 completed = true;
