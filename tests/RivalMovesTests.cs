@@ -110,6 +110,17 @@ public sealed class RivalMovesTests
         Assert.Contains("1|-1", city.State.RivalMoves.ToWire());
     }
 
+    [Fact]
+    public void EveryDayCountsWhenManyDaysPassInOneAdvance()
+    {
+        var (state, food) = WorkplaceCapacityTests.Fresh(3, 5150);
+        var city = new CitySimulator(state, new FreshCityTraceTests.Walk()) { RivalsRespond = true };
+        city.AttachFoodMarket(food);
+        double until = Math.Ceiling(state.Minute) + 3 * 1440;
+        Assert.True(city.AdvanceTo(until, int.MaxValue).CaughtUp);
+        Assert.StartsWith("1|" + DayPlanner.PlanDay(until), city.State.RivalMoves.ToWire());
+    }
+
     [Theory]
     [InlineData("address:x:1:leisure", PlaceKind.Leisure, true)]
     [InlineData("address:x:1:shop", PlaceKind.Shop, false)]

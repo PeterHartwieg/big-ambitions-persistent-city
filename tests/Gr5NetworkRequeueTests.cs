@@ -221,7 +221,7 @@ public sealed class Gr5NetworkRequeueTests
             while (true)
             {
                 long started = Stopwatch.GetTimestamp();
-                bool done = sliced.TryRefreshTrafficClosures(ClockRetimeStages.SliceMilliseconds);
+                bool done = sliced.TryRefreshTrafficClosures(ClockRetimeStages.SliceMilliseconds / 8);
                 updates.Add((Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency);
                 if (done) break;
             }

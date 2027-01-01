@@ -32,6 +32,20 @@ public sealed class TrafficMappingValidationTests
         network.ValidateMapping(journey, mapped);
     }
 
+    [Theory]
+    [InlineData(-1e-12)] [InlineData(1e-12)]
+    public void ARoundedSectionBoundaryDoesNotCountTheNeighbouringRoad(double rounding)
+    {
+        var network = new TrafficNetwork(NativeId, new[]
+        { Node(0, P(0), 1), Node(1, P(10), 2, 4), Node(2, P(10, 10), 3), Node(3, P(20, 10)), Node(4, P(20)) }, 1);
+        var journey = Journey(Leg(P(0), P(10), 1, Tag(0, 1)), Leg(P(10), P(10, 10), 1, Tag(1, 2)), Leg(P(10, 10), P(20, 10), 1, Tag(2, 3)));
+        Assert.True(network.TryMap(journey, out var mapped));
+        Assert.True(mapped.Count > 1);
+        mapped[0].EndNominalMinutes += Math.Min(0, rounding);
+        mapped[1].StartNominalMinutes += rounding;
+        network.ValidateMapping(journey, mapped);
+    }
+
     [Fact]
     public void AValidSectionIdFromAnotherRoadCannotBorrowTheJourneysNominalOffsets()
     {

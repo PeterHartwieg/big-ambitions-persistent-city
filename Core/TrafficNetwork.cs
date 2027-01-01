@@ -61,6 +61,7 @@ namespace PersistentCity.Core
         private readonly double[] sectionDistances;
         private readonly int[] sectionStarts;
         private const double MappingMetresTolerance = 0.002;
+        private const double MappingMinutesTolerance = 0.0000001;
 
         private readonly struct SectionGeometry
         {
@@ -404,6 +405,12 @@ namespace PersistentCity.Core
             return legs[legs.Count - 1].To;
         }
 
+        private static bool Overlaps(double[] offsets, int leg, TrafficRouteLeg span)
+        {
+            double shared = Math.Min(offsets[leg + 1], span.EndNominalMinutes) - Math.Max(offsets[leg], span.StartNominalMinutes);
+            return shared > 0 && shared >= Math.Min(MappingMinutesTolerance, Math.Min(offsets[leg + 1] - offsets[leg], span.EndNominalMinutes - span.StartNominalMinutes) * 0.01);
+        }
+
         private void ValidateMapping(Route journey, IReadOnlyList<TrafficRouteLeg> traffic, out double[] offsets)
         {
             if (journey == null || journey.Legs == null || journey.Legs.Count == 0 || traffic == null || traffic.Count == 0)
@@ -428,7 +435,7 @@ namespace PersistentCity.Core
                 if (span == null || span.LinkId < 0 || span.LinkId >= SectionCount ||
                     !Position.Finite(span.StartNominalMinutes) || !Position.Finite(span.EndNominalMinutes) ||
                     span.StartNominalMinutes < previousEnd || span.EndNominalMinutes <= span.StartNominalMinutes ||
-                    span.EndNominalMinutes > offsets[journey.Legs.Count] + 0.0000001 ||
+                    span.EndNominalMinutes > offsets[journey.Legs.Count] + MappingMinutesTolerance ||
                     !Position.Finite(span.StartLinkFraction) || !Position.Finite(span.EndLinkFraction) ||
                     span.StartLinkFraction < 0 || span.EndLinkFraction > 1 || span.StartLinkFraction >= span.EndLinkFraction)
                     throw new ArgumentException("Invalid traffic mapping span.", nameof(traffic));
@@ -445,7 +452,7 @@ namespace PersistentCity.Core
                     RouteLeg leg = journey.Legs[i];
                     double fromMinute = Math.Max(offsets[i], span.StartNominalMinutes);
                     double toMinute = Math.Min(offsets[i + 1], span.EndNominalMinutes);
-                    if (toMinute <= fromMinute) continue;
+                    if (!Overlaps(offsets, i, span)) continue;
                     if (leg.Mode != TravelMode.Car || (Position.Distance(leg.From, leg.To) <= 0.000001 &&
                         !leg.ServiceId.StartsWith("native:road:fragment1:", StringComparison.Ordinal)))
                         throw new ArgumentException("Traffic spans must contain moving car geometry.", nameof(traffic));
@@ -542,7 +549,7 @@ namespace PersistentCity.Core
             {
                 lastLeg = i + 1;
                 double end = offsets[i + 1];
-                if (end <= progress || end <= span.StartNominalMinutes) continue;
+                if (end <= progress || !Overlaps(offsets, i, span)) continue;
                 RouteLeg leg = legs[i];
                 double distance = Position.Distance(leg.From, leg.To);
                 if (!Position.Finite(distance) || distance <= 0)
@@ -555,7 +562,7 @@ namespace PersistentCity.Core
             for (int i = firstLeg; i < lastLeg; i++)
             {
                 double end = offsets[i + 1];
-                if (end <= progress || end <= span.StartNominalMinutes) continue;
+                if (end <= progress || !Overlaps(offsets, i, span)) continue;
                 RouteLeg leg = legs[i];
                 double legMetres = Position.Distance(leg.From, leg.To);
                 double coordinate = Math.Max(1, Math.Max(Math.Max(Math.Abs(leg.From.X), Math.Abs(leg.To.X)),

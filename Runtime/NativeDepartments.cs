@@ -12,7 +12,20 @@ namespace PersistentCity.Runtime
     {
         private static readonly Dictionary<string, Dictionary<string, float>> products = new Dictionary<string, Dictionary<string, float>>(StringComparer.Ordinal);
 
-        internal static void Forget() => products.Clear();
+        private static Dictionary<string, bool>? sellable;
+
+        internal static void Forget() { products.Clear(); sellable = null; }
+
+        private static bool Sellable(string item)
+        {
+            if (sellable == null)
+            {
+                sellable = new Dictionary<string, bool>(StringComparer.Ordinal);
+                foreach (var known in ItemsGetter.AllItems)
+                    if (known?.itemName != null) sellable[known.itemName] = (known.type & (ItemType.RetailProduct | ItemType.ServiceProduct)) != 0;
+            }
+            return sellable.TryGetValue(item, out bool sold) && sold;
+        }
 
         private static Dictionary<string, float> Products(string type)
         {
@@ -101,7 +114,7 @@ namespace PersistentCity.Runtime
                         }
             string? Department(string item)
             {
-                if ((ItemsGetter.GetByName(item)?.type & (ItemType.RetailProduct | ItemType.ServiceProduct)) is null or 0) return "";
+                if (!Sellable(item)) return "";
                 if (free.Contains(item)) return null;
                 if (own.ContainsKey(item)) return reg.businessTypeName;
                 foreach (var profile in ShoppingRules.Profiles)
