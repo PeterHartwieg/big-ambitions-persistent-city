@@ -66,7 +66,7 @@ namespace PersistentCity.Core
                 if (view.Department && !GrandShops.BuysInDepartments(profile, live.Identity.Id, State.Seed)) continue;
                 if (live.IsVisitor)
                 {
-                    if (ShoppingRules.VisitorWants(profile, live, level, NeedPlanningNow()!.Shops!.DemandGain(profile.Type), day, State.Seed, ShoppingRules.PassingVisitorGain, holiday)) errands.Add(new Errand(view, null));
+                    if (ShoppingRules.VisitorWants(profile, live, level, NeedPlanningNow()!.Shops!.DemandGain(profile.Type), day, State.Seed, view.Department ? 1 : ShoppingRules.PassingVisitorGain, holiday)) errands.Add(new Errand(view, null));
                     continue;
                 }
                 var need = live.Needs?.Find(profile.Type);
@@ -161,7 +161,7 @@ namespace PersistentCity.Core
                 var ceiling = limit + savings;
                 if (ceiling <= spent && errands.Count > 1) continue;
                 var offers = view.Department ? ((IGrandShops)purchases!).Department(view.Place.Id, view.Profile.Type) : ((IShopOffers)purchases!).Offers(view.Place.Id);
-                var basket = ShoppingRules.PartyBasket(view.Profile, offers, live.Identity.Id, level, CitySpending.Tourist(live), ceiling - spent, day, State.Seed, out var company, holiday, view.PriceEase);
+                var basket = ShoppingRules.PartyBasket(view.Profile, offers, live.Identity.Id, level, CitySpending.Tourist(live), ceiling - spent, day, State.Seed, out var company, holiday, view.PriceEase, view.Help);
                 others += company;
                 var taken = new HashSet<string>(lines.Select(l => l.ItemId), StringComparer.Ordinal);
                 foreach (var line in basket)

@@ -30,6 +30,7 @@ public sealed class GoodsSpec
     public double Comfort { get; set; } = 1;
     public int Fitting { get; set; }
     public int Wanted { get; set; }
+    public double Help { get; set; }
     public List<GoodsItem> Extras { get; set; } = new();
     public int MarketingPercent { get; set; }
     public List<GoodsItem> Items { get; set; } = new();
@@ -144,7 +145,7 @@ internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers, IGrandShops
     public IReadOnlyList<ShopOffer> Offers(string venueId) => shops[venueId].Offers;
     public IReadOnlyList<ShopOffer> Department(string venueId, string type) => shops[venueId].Spec.Items.Where(i => i.Department == type)
         .Select(i => new ShopOffer(i.ItemId, Money.FromCents(i.PriceCents), Money.FromCents(i.NormalPriceCents), int.MaxValue / 2, false, 1)).ToArray();
-    public ShopSetting Setting(string venueId) => shops[venueId].Spec is var s ? new ShopSetting(s.InteriorPercent ?? s.ServicePercent, s.Fitting, s.Wanted, s.Extras.Select(e => new FreeExtra(e.ItemId, Money.FromCents(e.NormalPriceCents))).ToArray()) : default;
+    public ShopSetting Setting(string venueId) => shops[venueId].Spec is var s ? new ShopSetting(s.InteriorPercent ?? s.ServicePercent, s.Fitting, s.Wanted, s.Extras.Select(e => new FreeExtra(e.ItemId, Money.FromCents(e.NormalPriceCents))).ToArray(), s.Help) : default;
     public int Seats(string venueId) => shops[venueId].Spec.CustomersPerHour;
     public int ServicePercent(string venueId) => shops[venueId].Spec is var s ? (int)Math.Round(s.Comfort * ShopQuality.Rating(s.ServicePercent, s.CleanlinessPercent ?? s.ServicePercent, s.InteriorPercent ?? s.ServicePercent)) : 0;
     public double AdStrength(string venueId) => ShopQuality.AdStrength(shops[venueId].Spec.MarketingPercent);

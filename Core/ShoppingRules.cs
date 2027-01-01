@@ -147,10 +147,10 @@ namespace PersistentCity.Core
         }
 
         public static IReadOnlyList<PurchaseLine> PartyBasket(ShoppingProfile profile, IReadOnlyList<ShopOffer> offers, string personId, double incomeLevel, bool tourist,
-            Money ceiling, int day, int seed, out Money companions, Holiday? holiday = null, double ease = 1)
+            Money ceiling, int day, int seed, out Money companions, Holiday? holiday = null, double ease = 1, double help = 0)
         {
             companions = Money.Zero;
-            var own = Basket(profile, offers, personId, incomeLevel, tourist, ceiling, day, seed, holiday, ease);
+            var own = Basket(profile, offers, personId, incomeLevel, tourist, ceiling, day, seed, holiday, ease, help);
             if (own.Count == 0 || !profile.Show) return own;
             var all = new List<PurchaseLine>(own);
             int party = 1 + (int)(Uniform(seed, personId, profile.Type, "party", day) * profile.LargestParty);
@@ -171,7 +171,7 @@ namespace PersistentCity.Core
         private static double ShowHour(int hour) => hour < 14 ? .5 : hour < 18 ? .75 : 1;
 
         public static IReadOnlyList<PurchaseLine> Basket(ShoppingProfile profile, IReadOnlyList<ShopOffer> offers, string personId, double incomeLevel, bool tourist,
-            Money ceiling, int day, int seed, Holiday? holiday = null, double ease = 1)
+            Money ceiling, int day, int seed, Holiday? holiday = null, double ease = 1, double help = 0)
         {
             var lines = new List<PurchaseLine>();
             double care = ease * PriceCare(profile, incomeLevel, tourist, holiday);
@@ -189,11 +189,13 @@ namespace PersistentCity.Core
             int wanted = profile.MinimumItems + (int)(Uniform(seed, personId, profile.Type, "items", day) * (profile.MaximumItems - profile.MinimumItems + 1));
             double ratio = ShoppingMarket.PriceRatio(offers);
             if (ratio < 1) wanted = (int)Math.Floor(wanted * (1 + .5 * profile.PriceAversion * (1 - ratio)) + Uniform(seed, personId, profile.Type, "more", day));
+            if (help > 0 && Uniform(seed, personId, profile.Type, "helped", day) < ShopHelpers.MoreItemChance * help) wanted++;
             var taken = new int[offers.Count];
             var weights = new double[offers.Count];
             int range = 0;
             foreach (var offer in offers) if (offer.Main && !offer.Entry && offer.Units > 0) range++;
             double found = FoundShare(range, profile.FullRange);
+            found += (1 - found) * ShopHelpers.FindsRestShare * help;
             for (int n = lines.Count; n < wanted; n++)
             {
                 if (found < 1 && Uniform(seed, personId, Key(n), "found", day) >= found) continue;
@@ -202,7 +204,7 @@ namespace PersistentCity.Core
                 {
                     var offer = offers[i];
                     weights[i] = offer.Entry || offer.Units <= taken[i] || offer.Price > left || lines.Count == 0 && !offer.Main ? 0
-                        : Appeal(profile, offer, incomeLevel) * WillingShare(offer.Ratio, care) / (1 + 2 * taken[i]);
+                        : Appeal(profile, offer, incomeLevel, help) * WillingShare(offer.Ratio, care) / (1 + 2 * taken[i]);
                     all += weights[i];
                 }
                 if (!(all > 0)) break;
@@ -222,7 +224,7 @@ namespace PersistentCity.Core
                 double all = 0;
                 for (int i = 0; i < offers.Count; i++)
                     all += weights[i] = offers[i].Entry || offers[i].Main || offers[i].Units <= taken[i] || offers[i].Price > left ? 0
-                        : Appeal(profile, offers[i], incomeLevel) * WillingShare(offers[i].Ratio, care);
+                        : Appeal(profile, offers[i], incomeLevel, help) * WillingShare(offers[i].Ratio, care);
                 if (Uniform(seed, personId, profile.Type, "extra", day) >= ExtraItemChance * Math.Min(1, all)) return;
                 double at = Uniform(seed, personId, profile.Type, "extra-pick", day) * all;
                 int chosen = -1;
@@ -233,10 +235,10 @@ namespace PersistentCity.Core
 
         private static double FoundShare(int range, int full) => .4 + .6 * Math.Min(1, range / (double)full);
 
-        private static double Appeal(ShoppingProfile profile, ShopOffer offer, double incomeLevel)
+        private static double Appeal(ShoppingProfile profile, ShopOffer offer, double incomeLevel, double help)
         {
-            double tilt = Math.Pow((double)offer.NormalPrice.Units / Money.FromCents(profile.TypicalItemCents).Units, profile.DearItemTilt + .5 * incomeLevel);
-            return offer.Main ? tilt : offer.Fit * Math.Min(1, tilt);
+            double tilt = Math.Pow((double)offer.NormalPrice.Units / Money.FromCents(profile.TypicalItemCents).Units, profile.DearItemTilt + .5 * incomeLevel + ShopHelpers.DearerTilt * help);
+            return offer.Main ? tilt : offer.Fit * Math.Min(1, tilt) * Math.Min(1, (double)Money.FromCents(profile.TypicalItemCents).Units / offer.NormalPrice.Units);
         }
 
         public static Money TypicalSpend(ShoppingProfile profile, string personId, double incomeLevel, int day, int seed)
@@ -266,6 +268,7 @@ namespace PersistentCity.Core
         public double LuxuryStreet { get; internal set; }
         public bool Department { get; internal set; }
         public double Elegance { get; internal set; }
+        public double Help { get; internal set; }
         public IReadOnlyList<FreeExtra> Extras { get; internal set; } = Array.Empty<FreeExtra>();
         internal double PriceEase => 1 - GrandShops.EleganceEase * Math.Max(0, Elegance);
         internal int StoreMask { get; set; }
@@ -362,6 +365,7 @@ namespace PersistentCity.Core
 
         private static void Furnish(ShopView view, ShopSetting setting)
         {
+            view.Help = setting.Help;
             view.Extras = setting.Extras ?? Array.Empty<FreeExtra>();
             if (view.Luxury) view.Elegance = GrandShops.Elegance(setting);
         }
@@ -424,9 +428,9 @@ namespace PersistentCity.Core
         {
             double value = -metres * (1 - AdReach * view.Ad) * (1 - GrandShops.EleganceReach * Math.Max(0, view.Elegance)) / DistanceScaleMetres + AdPull * view.Ad + .3 * Math.Log(1 + view.Range, 2) + .8 * (view.Service - 50) / 50
                 - Math.Max(0, view.Load - .8) * (view.Place.Id == lastVenue ? 2.5 : 5) + view.LuxuryStreet + ShoppingRules.ShowPull * view.Stars;
-            value += GrandShops.ElegancePull * view.Elegance * (view.Elegance > 0 ? 1 + .5 * level : 1) - (view.Department ? GrandShops.DepartmentPenalty : 0);
+            value += GrandShops.ElegancePull * view.Elegance * (view.Elegance > 0 ? 1 + .5 * level : 1) - (view.Department ? GrandShops.DepartmentPenalty : 0) + ShopHelpers.Pull * view.Help;
             value += view.Ratio > 1 ? -2 * care * view.PriceEase * Math.Pow(view.Ratio - 1, 1.5) : care * (1 - view.Ratio);
-            return view.Place.Id == lastVenue ? value + view.Profile.Loyalty : value;
+            return view.Place.Id == lastVenue ? value + view.Profile.Loyalty + ShopHelpers.Loyalty * view.Help : value;
         }
 
         internal ShopView? Choose(ShoppingProfile profile, Position anchor, double withinMetres, double care, string lastVenue, string personId, int day, int seed,

@@ -5,11 +5,12 @@ namespace PersistentCity.Core
 {
     public readonly struct ShopSetting
     {
-        public ShopSetting(int interior, int fitting, int wanted, IReadOnlyList<FreeExtra> extras) { Interior = interior; Fitting = fitting; Wanted = wanted; Extras = extras; }
+        public ShopSetting(int interior, int fitting, int wanted, IReadOnlyList<FreeExtra> extras, double help = 0) { Help = help; Interior = interior; Fitting = fitting; Wanted = wanted; Extras = extras; }
         public int Interior { get; }
         public int Fitting { get; }
         public int Wanted { get; }
         public IReadOnlyList<FreeExtra> Extras { get; }
+        public double Help { get; }
     }
 
     public interface IGrandShops
@@ -21,7 +22,7 @@ namespace PersistentCity.Core
     public static class GrandShops
     {
         public const int DepartmentRange = 3, MinutesPerDepartment = 5;
-        public const double DepartmentPenalty = .5, OneStopPull = .4, DepartmentShoppers = .3, EarlyPurchaseShare = .1;
+        public const double DepartmentPenalty = .5, OneStopPull = .4, DepartmentShoppers = .3, EarlyPurchaseShare = .02;
         public const double PlainInterior = 60, InteriorWeight = .6, RoomDoublings = 5;
         public const double ElegancePull = .35, EleganceReach = .1, EleganceEase = .1, EleganceDemandGain = .1;
 

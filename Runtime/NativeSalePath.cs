@@ -417,7 +417,7 @@ namespace PersistentCity.Runtime
             Refresh();
             if (!served.TryGetValue(venueId, out var reg) || reg.satisfaction == null) return default;
             var space = NativeBuildingLimit.Space(reg);
-            return new ShopSetting(reg.satisfaction.facility, space?.Fitting ?? 0, space?.Wanted ?? 0, NativeDepartments.Extras(reg));
+            return new ShopSetting(reg.satisfaction.facility, space?.Fitting ?? 0, space?.Wanted ?? 0, NativeDepartments.Extras(reg), NativeShopHelpers.Help(reg));
         }
 
         public int ServicePercent(string venueId)

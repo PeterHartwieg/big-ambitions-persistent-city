@@ -18,6 +18,7 @@ public sealed class Choice
     public double PricePercent { get; set; } = 100;
     public int Registers { get; set; } = 1;
     public int ServicePercent { get; set; } = 50;
+    public int Helpers { get; set; }
     public int? CleanlinessPercent { get; set; }
     public int? InteriorPercent { get; set; }
     public List<string> Campaigns { get; set; } = new();
@@ -124,6 +125,7 @@ public static class BalanceExplorer
         shop.BusinessId = id; shop.PlaceId = job.At.PlaceId; shop.CustomersPerHour = Space(job).CustomersPerHour; shop.Comfort = Space(job).Comfort; shop.Hours = Hours(job.Choice);
         shop.ServicePercent = job.Choice.ServicePercent; shop.CleanlinessPercent = job.Choice.CleanlinessPercent; shop.InteriorPercent = job.Choice.InteriorPercent;
         shop.MarketingPercent = BalanceEconomy.Ads(job.Choice.Campaigns, job.At.SquareMetres).Percent;
+        shop.Help = ShopHelpers.Coverage(job.Choice.Helpers * ShopHelpers.Work(job.Choice.ServicePercent), job.At.SquareMetres);
         shop.Fitting = Space(job).Fitting; shop.Wanted = Space(job).Wanted;
         if (job.Choice.Items.Count > 0) shop.Items = job.Choice.Items.Select(i => new GoodsItem { ItemId = BalanceEconomy.Item(i), NormalPriceCents = BalanceEconomy.NormalCents(i) }).ToList();
         foreach (var department in BalanceEconomy.Departments(job.Type, job.Choice).Skip(1))
@@ -139,9 +141,9 @@ public static class BalanceExplorer
         if (plan.Choices.Count == 0 || plan.Choices.Any(c => c.Name.Length == 0) || plan.Choices.Select(c => c.Name).Distinct(StringComparer.Ordinal).Count() != plan.Choices.Count) throw new HarnessInputException("the plan needs choices with different names; the first is the sensible one that every address is tried with");
         if (plan.Choices[0].Careless) throw new HarnessInputException("the first choice is the sensible one and cannot be careless");
         foreach (var c in plan.Choices)
-            if (!(c.PricePercent > 0) || c.Registers < 1 || c.Open < 0 || c.Close > 24 || c.Open >= c.Close || c.OwnerHours < 0 || c.CleanerHours < 0
+            if (!(c.PricePercent > 0) || c.Registers < 1 || c.Helpers < 0 || c.Open < 0 || c.Close > 24 || c.Open >= c.Close || c.OwnerHours < 0 || c.CleanerHours < 0
                 || new[] { c.ServicePercent, c.CleanlinessPercent ?? 0, c.InteriorPercent ?? 0 }.Any(v => v is < 0 or > 100)) throw new HarnessInputException("the choice " + c.Name + " has an impossible value");
-        if (plan.Choices.Any(c => c.Items.Count + c.Departments.Count + c.FreeExtras.Count > 0) && (plan.ShopTypes.Count == 0 || plan.ShopTypes.Any(t => ShopType.Find(t).Food))) throw new HarnessInputException("items, departments and free extras only work for shops without food; list them in ShopTypes");
+        if (plan.Choices.Any(c => c.Items.Count + c.Departments.Count + c.FreeExtras.Count + c.Helpers > 0) && (plan.ShopTypes.Count == 0 || plan.ShopTypes.Any(t => ShopType.Find(t).Food))) throw new HarnessInputException("items, departments, helpers and free extras only work for shops without food; list them in ShopTypes");
         foreach (var c in plan.Choices) if (c.Departments.Any(d => ShopType.Find(d).Food)) throw new HarnessInputException("the choice " + c.Name + " has a food department");
         if (plan.Seeds.Count == 0 || plan.Seeds.Distinct().Count() != plan.Seeds.Count) throw new HarnessInputException("the plan needs seeds that differ from each other");
         if (plan.Days < 1 || plan.WarmupDays < 0 || plan.AddressLimit < 1 || plan.ChoiceAddresses < 1 || plan.ShopsPerType < 1 || plan.Loan < 0) throw new HarnessInputException("days, addresses and the loan must be positive");
