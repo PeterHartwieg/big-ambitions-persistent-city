@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using BigAmbitions.Items;
+using Buildings;
+using Entities;
+using Helpers;
+using PersistentCity.Core;
+
+namespace PersistentCity.Runtime
+{
+    internal static class NativeDepartments
+    {
+        private static readonly Dictionary<string, Dictionary<string, float>> products = new Dictionary<string, Dictionary<string, float>>(StringComparer.Ordinal);
+
+        internal static void Forget() => products.Clear();
+
+        private static Dictionary<string, float> Products(string type)
+        {
+            if (products.TryGetValue(type, out var known)) return known;
+            var found = new Dictionary<string, float>(StringComparer.Ordinal);
+            var listed = BusinessTypeHelper.GetData(type)?.businessProducts;
+            if (listed != null) foreach (var product in listed) if (product?.itemName != null) found[product.itemName] = product.impact;
+            products.Add(type, found);
+            return found;
+        }
+
+        internal static IReadOnlyList<ShopOffer> Offers(IReadOnlyList<ShopOffer> all, string type)
+        {
+            var known = Products(type);
+            List<ShopOffer>? offers = null;
+            foreach (var offer in all)
+                if (known.TryGetValue(offer.ItemId, out float fit)) (offers ??= new List<ShopOffer>()).Add(new ShopOffer(offer.ItemId, offer.Price, offer.NormalPrice, offer.Units, false, fit));
+            return offers ?? (IReadOnlyList<ShopOffer>)Array.Empty<ShopOffer>();
+        }
+
+        internal static bool Free(string item, BuildingRegistration reg)
+        {
+            if (reg.retailPrices != null)
+                foreach (var price in reg.retailPrices) if (price != null && price.itemName == item) return price.price == 0f && ItemsGetter.GetByName(item)?.HasTag(BigAmbitions.Tags.TagRef.Itemtag.isbag) != true;
+            return false;
+        }
+
+        private static string? Stocked(ItemInstance? instance)
+        {
+            if (instance?.ItemCached == null || (instance.ItemCached.type & ItemType.ShowcaseShelf) == 0 || instance.cargoInstances == null || instance.cargoInstances.Count == 0) return null;
+            var cargo = instance.GetStockInstance();
+            return cargo != null && cargo.amount > 0 && !string.IsNullOrEmpty(cargo.itemName) ? cargo.itemName : null;
+        }
+
+        private static Dictionary<string, ItemInstance> FreeShelves(BuildingRegistration reg)
+        {
+            var shelves = new Dictionary<string, ItemInstance>(StringComparer.Ordinal);
+            bool any = false;
+            if (reg.retailPrices != null) foreach (var price in reg.retailPrices) any |= price != null && price.price == 0f;
+            if (any && reg.itemInstances != null)
+                foreach (var instance in reg.itemInstances.Values)
+                    if (Stocked(instance) is { } item && !shelves.ContainsKey(item) && Free(item, reg)) shelves.Add(item, instance);
+            return shelves;
+        }
+
+        internal static IReadOnlyList<FreeExtra> Extras(BuildingRegistration reg)
+        {
+            List<FreeExtra>? extras = null;
+            foreach (string item in FreeShelves(reg).Keys)
+                if (Money.TryFromNative(ItemHelper.GetDefaultMarketPrice(item), out var worth)) (extras ??= new List<FreeExtra>()).Add(new FreeExtra(item, worth));
+            return extras ?? (IReadOnlyList<FreeExtra>)Array.Empty<FreeExtra>();
+        }
+
+        internal static void HandOut(BuildingRegistration reg)
+        {
+            foreach (var shelf in FreeShelves(reg).Values) shelf.SubtractFromStock();
+        }
+
+        internal static int Capacity(IEnumerable<Item.ItemCapacity> limits, BuildingRegistration reg)
+        {
+            var own = Products(reg.businessTypeName);
+            var stocked = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            foreach (var instance in reg.itemInstances.Values)
+                if (Stocked(instance) is { } item && !own.ContainsKey(item) && !Free(item, reg))
+                    foreach (var profile in ShoppingRules.Profiles)
+                        if (ConnectedShops.Goods(profile.Type) && Products(profile.Type).TryGetValue(item, out float fit) && fit >= 1)
+                        {
+                            if (!stocked.TryGetValue(profile.Type, out var range)) stocked.Add(profile.Type, range = new HashSet<string>(StringComparer.Ordinal));
+                            range.Add(item);
+                        }
+            string? Department(string item)
+            {
+                if ((ItemsGetter.GetByName(item)?.type & (ItemType.RetailProduct | ItemType.ServiceProduct)) is null or 0) return "";
+                if (Free(item, reg)) return null;
+                if (own.ContainsKey(item)) return reg.businessTypeName;
+                foreach (var profile in ShoppingRules.Profiles)
+                    if (stocked.TryGetValue(profile.Type, out var range) && range.Contains(item) && GrandShops.IsDepartment(profile, range.Count)) return profile.Type;
+                return null;
+            }
+            var list = new List<(string, int)>();
+            foreach (var limit in limits) list.Add((limit.itemName, limit.CustomersLimit));
+            return GrandShops.Capacity(list, Department);
+        }
+    }
+}

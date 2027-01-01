@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using AI.Customers.CustomerEntries;
 using Buildings.Retail.Simulation;
@@ -54,7 +55,7 @@ namespace PersistentCity.Runtime
                     finalizer: new HarmonyMethod(typeof(NativeBuildingLimit), nameof(EndLift)));
                 patches.Patch(designer, prefix: new HarmonyMethod(typeof(NativeBuildingLimit), nameof(Lift)),
                     finalizer: new HarmonyMethod(typeof(NativeBuildingLimit), nameof(EndLift)));
-                patches.Patch(designed, prefix: new HarmonyMethod(typeof(NativeBuildingLimit), nameof(ShowDesigned)));
+                patches.Patch(designed, prefix: new HarmonyMethod(typeof(NativeBuildingLimit), nameof(ShowDesigned)), postfix: new HarmonyMethod(typeof(NativeBuildingLimit), nameof(TotalDesigned)));
                 patches.Patch(insight, prefix: new HarmonyMethod(typeof(NativeBuildingLimit), nameof(ShowInsight)),
                     finalizer: new HarmonyMethod(typeof(NativeBuildingLimit), nameof(EndInsight)));
                 patches.Patch(presentation, prefix: new HarmonyMethod(typeof(NativeBuildingLimit), nameof(Hide)),
@@ -96,16 +97,27 @@ namespace PersistentCity.Runtime
             if (Active && manager != null && Measure(manager.buildingRegistration, Unlimited) is { } space) ____buildingLimit = space.Fitting;
         }
 
-        internal static double Comfort(BuildingRegistration reg)
+        private static void TotalDesigned(object ___totalCustomerCapacityText)
         {
-            if (!Active || reg == null) return 1;
+            var manager = InstanceBehavior<BuildingManager>.Instance;
+            if (manager == null || manager.buildingRegistration == null || !Departments(manager.buildingRegistration) || ___totalCustomerCapacityText == null) return;
+            int held = NativeDepartments.Capacity(manager.buildingRegistration.itemInstances.Values.GetItemsSortedByCapacity(manager.buildingRegistration), manager.buildingRegistration);
+            if (held >= Unlimited) return;
+            var text = Traverse.Create(___totalCustomerCapacityText).Property("text");
+            text.SetValue(System.Text.RegularExpressions.Regex.Replace(text.GetValue<string>() ?? "", @">\d+<", ">" + held + "<"));
+        }
+
+        internal static double Comfort(BuildingRegistration reg) => Space(reg)?.Comfort ?? 1;
+        internal static ShopSpace? Space(BuildingRegistration reg)
+        {
+            if (!Active || reg == null) return null;
             if (!spaces.TryGetValue(reg, out _)) BusinessHelper.UpdateCustomerCapacity(reg);
-            return spaces.TryGetValue(reg, out var held) ? held.Value?.Comfort ?? 1 : 1;
+            return spaces.TryGetValue(reg, out var held) ? held.Value : null;
         }
 
         private static bool Active => active != null && active();
 
-        private static ShopSpace? Measure(BuildingRegistration reg, int wanted)
+        private static ShopSpace? Measure(BuildingRegistration? reg, int wanted)
         {
             if (!Active || reg == null || !reg.RentedByPlayer || reg.itemInstances == null || wanted <= 0) return null;
             var building = BuildingHelper.GetBuilding(reg.Address);
@@ -124,13 +136,22 @@ namespace PersistentCity.Runtime
         private static void HoldWhatFits(BuildingRegistration registration)
         {
             if (!Active || registration == null) return;
+            if (Departments(registration)) registration.customerCapacity = NativeDepartments.Capacity(registration.itemInstances.Values.GetItemsSortedByCapacity(registration), registration) is var held && held < Unlimited ? held : registration.customerCapacity;
             var space = registration.customerCapacity < Unlimited ? Measure(registration, registration.customerCapacity) : null;
             spaces.Remove(registration); spaces.Add(registration, new StrongBox<ShopSpace?>(space));
             if (space != null) registration.customerCapacity = space.CustomersPerHour;
         }
 
-        private static void ServeWhatFits(BuildingRegistration ___buildingRegistration, ref int __result)
+        private static bool Departments(BuildingRegistration reg)
+            => Active && reg.RentedByPlayer && reg.itemInstances != null && !string.IsNullOrEmpty(reg.businessTypeName) && ConnectedShops.Goods(reg.businessTypeName);
+
+        private static void ServeWhatFits(BuildingRegistration ___buildingRegistration, List<ItemInstance> ___availableFurniture, ref int __result)
         {
+            if (___buildingRegistration != null && Departments(___buildingRegistration))
+            {
+                int held = NativeDepartments.Capacity(___availableFurniture.GetItemsSortedByCapacity(___buildingRegistration, requireEmployee: true, checkMissingRequirements: false), ___buildingRegistration);
+                if (held < Unlimited) __result = held;
+            }
             if (Measure(___buildingRegistration, __result) is { } space) __result = space.CustomersPerHour;
         }
 

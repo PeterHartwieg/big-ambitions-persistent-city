@@ -193,6 +193,7 @@ namespace PersistentCity.Runtime
                     foreach (var price in reg.retailPrices)
                     {
                         if (price == null || !products.Contains(price.itemName) || !reg.cachedAvailableProducts.Contains(price.itemName)) continue;
+                        if (price.price == 0f) continue;
                         Money exact;
                         try { exact = Money.FromNative(price.price); }
                         catch (ArgumentOutOfRangeException ex) { throw new UnsupportedPriceException(ex); }

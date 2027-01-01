@@ -49,81 +49,129 @@ namespace PersistentCity.Core
             return need != null && need.LastVenue.Length != 0 && need.Deferrals == 0 && need.NextDueDay >= (int)(State.Minute / 1440);
         }
 
+        private sealed class Errand
+        {
+            internal Errand(ShopView view, NeedState? need) { View = view; Need = need; }
+            internal readonly ShopView View;
+            internal readonly NeedState? Need;
+            internal readonly HashSet<string> Items = new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        private List<Errand> Errands(CitizenState live, IReadOnlyList<ShopView> store, double level, int day, Holiday? holiday)
+        {
+            var errands = new List<Errand>(store.Count);
+            foreach (var view in store)
+            {
+                var profile = view.Profile;
+                if (view.Department && !GrandShops.BuysInDepartments(profile, live.Identity.Id, State.Seed)) continue;
+                if (live.IsVisitor)
+                {
+                    if (ShoppingRules.VisitorWants(profile, live, level, NeedPlanningNow()!.Shops!.DemandGain(profile.Type), day, State.Seed, ShoppingRules.PassingVisitorGain, holiday)) errands.Add(new Errand(view, null));
+                    continue;
+                }
+                var need = live.Needs?.Find(profile.Type);
+                if (need != null && (store.Count == 1 || !view.Department ? ShoppingTrips.SoonDue(need, day) : GrandShops.Ready(profile, need, day))) errands.Add(new Errand(view, need));
+                else if (holiday != null && HolidayRules.Wants(holiday, profile, live, level, day, State.Seed)) errands.Add(new Errand(view, null));
+            }
+            return errands;
+        }
+
         private void CommitShopping(CitizenState live, VisitRecord visit)
         {
             var wallet = live.Wallet;
             int day = DayPlanner.PlanDay(State.Minute);
-            var view = NeedPlanningNow()!.Shops!.Find(visit.PlaceId);
-            if (wallet == null || day < 0 || view == null) return;
-            var profile = view.Profile;
+            if (wallet == null || day < 0) return;
             double level = ShoppingTrips.Level(live);
-            var holiday = Holidays?.On(day);
-            NeedState? need = null;
-            if (live.IsVisitor)
-            {
-                if (!ShoppingRules.VisitorWants(profile, live, level, NeedPlanningNow()!.Shops!.DemandGain(profile.Type), day, State.Seed, ShoppingRules.PassingVisitorGain, holiday)) return;
-            }
-            else
-            {
-                need = live.Needs?.Find(profile.Type);
-                if (need == null || !ShoppingTrips.SoonDue(need, day))
-                {
-                    if (holiday == null || !HolidayRules.Wants(holiday, profile, live, level, day, State.Seed)) return;
-                    need = null;
-                }
-            }
-            Money paid; int items; bool bought, full = false;
+            var errands = Errands(live, NeedPlanningNow()!.Shops!.Store(visit.PlaceId), level, day, Holidays?.On(day));
+            if (errands.Count == 0) return;
+            var view = errands[0].View;
+            Money paid; bool bought, full = false;
+            IReadOnlyList<PurchaseLine> sold = Array.Empty<PurchaseLine>();
             var market = purchases;
             bool served = view.Served && market != null && market.Serves(visit.PlaceId);
             if (served)
             {
-                var basket = Fill(live, wallet, view, level, day);
-                if (basket != null && market is IShopFloor floor && floor.Receive(Request(live, view, basket, HouseholdFinance.SpendingLimit(wallet) + Helped(wallet, basket)), () => ShoppingGuest(live, view, basket)) is IFloorVisit body)
-                { floorVisits.Add(new ShopFloorVisit(live, visit, live.ActivityUntilMinute, view, need, basket, body)); return; }
-                bought = Buy(live, wallet, view, basket, null, out paid, out items, out full);
+                var basket = Fill(live, wallet, errands, level, day);
+                if (basket != null && market is IShopFloor floor && floor.Receive(Request(live, basket.View, basket, HouseholdFinance.SpendingLimit(wallet) + Helped(wallet, basket)), () => ShoppingGuest(live, basket.View, basket)) is IFloorVisit body)
+                { floorVisits.Add(new ShopFloorVisit(live, visit, live.ActivityUntilMinute, errands, basket, body)); return; }
+                bought = Buy(live, wallet, view, basket, null, out sold, out full);
+                paid = Money.Sum(sold.Select(l => l.Price));
             }
-            else bought = BuyElsewhere(live, wallet, view, level, day, out paid, out items);
-            CloseShopping(live, visit, live.ActivityUntilMinute, view, need, served, bought, full, items, paid);
+            else bought = BuyElsewhere(live, wallet, view, level, day, out paid);
+            CloseShopping(live, visit, live.ActivityUntilMinute, errands, served, bought, full, sold, paid);
         }
 
-        private void CloseShopping(CitizenState live, VisitRecord visit, double until, ShopView view, NeedState? need, bool served, bool bought, bool full, int items, Money paid)
+        private void CloseShopping(CitizenState live, VisitRecord visit, double until, List<Errand> errands, bool served, bool bought, bool full, IReadOnlyList<PurchaseLine> sold, Money paid)
         {
-            var profile = view.Profile;
             int day = DayPlanner.PlanDay(State.Minute);
-            ShoppingObserver?.Invoke(new ShoppingVisit(live.Identity.Id, visit.PlaceId, profile.Type, (long)State.Minute, served, bought, items, paid));
+            var got = new bool[errands.Count];
+            for (int i = 0; i < errands.Count; i++)
+            {
+                var own = errands.Count == 1 ? sold : sold.Where(l => errands[i].Items.Contains(l.ItemId)).ToArray();
+                got[i] = bought && (errands.Count == 1 || own.Count > 0);
+                ShoppingObserver?.Invoke(new ShoppingVisit(live.Identity.Id, visit.PlaceId, errands[i].View.Profile.Type, (long)State.Minute, served, got[i], served ? own.Count : got[i] ? 1 : 0,
+                    errands.Count == 1 ? paid : Money.Sum(own.Select(l => l.Price))));
+            }
             bool here = live.Phase == CitizenPhase.AtPlace && live.PlaceId == visit.PlaceId && live.ActivityUntilMinute == until;
-            if (full && here && ShoppingTrips.GoElsewhere(live, profile, NeedPlanningNow()!.Shops!, places[visit.PlaceId], need?.LastVenue ?? "", State.Minute + 1, State.Seed))
+            if (full && here && ShoppingTrips.GoElsewhere(live, errands[0].View.Profile, NeedPlanningNow()!.Shops!, places[visit.PlaceId], errands[0].Need?.LastVenue ?? "", State.Minute + 1, State.Seed))
             {
-                if (need != null) need.LastVenue = "";
+                foreach (var errand in errands) if (errand.Need != null) errand.Need.LastVenue = "";
                 return;
             }
-            if (need == null) return;
-            if (bought)
+            bool missed = false;
+            for (int i = 0; i < errands.Count; i++)
             {
-                NeedModel.Satisfy(live, need, profile.Need, visit.PlaceId, day, State.Seed);
-                if (view.DemandGain > 0)
-                    need.NextDueDay = day + Math.Max(1, (int)Math.Round((need.NextDueDay - day) / (1 + view.DemandGain)));
-                return;
+                var need = errands[i].Need; var view = errands[i].View;
+                if (need == null) continue;
+                if (got[i])
+                {
+                    NeedModel.Satisfy(live, need, view.Profile.Need, visit.PlaceId, day, State.Seed);
+                    double gain = view.DemandGain;
+                    if (view.Extras.Count > 0)
+                        gain += FreeExtras.DemandGain * Math.Max(0, FreeExtras.Appeal(view.Extras, view.Luxury, live.Identity, live.Traits, ShoppingTrips.Level(live), State.Seed));
+                    if (gain > 0)
+                        need.NextDueDay = day + Math.Max(1, (int)Math.Round((need.NextDueDay - day) / (1 + gain)));
+                    continue;
+                }
+                need.LastVenue = ""; missed = true;
+                if (errands.Count == 1 || NeedModel.Due(need, day)) NeedModel.Defer(need, view.Profile.Need, day);
             }
-            need.LastVenue = "";
-            NeedModel.Defer(need, profile.Need, day);
-            DayPlanExecutor.Mark(live, visit.Activity, until, PlanItemState.Missed, PlanMissCause.Refused);
+            if (missed && !bought) DayPlanExecutor.Mark(live, visit.Activity, until, PlanItemState.Missed, PlanMissCause.Refused);
         }
 
         private sealed class Basket
         {
-            internal Basket(IReadOnlyList<PurchaseLine> lines, Money others) { Lines = lines; Others = others; Total = Money.Sum(lines.Select(l => l.Price)); }
+            internal Basket(ShopView view, IReadOnlyList<PurchaseLine> lines, Money others) { View = view; Lines = lines; Others = others; Total = Money.Sum(lines.Select(l => l.Price)); }
+            internal readonly ShopView View;
             internal readonly IReadOnlyList<PurchaseLine> Lines;
             internal readonly Money Others, Total;
         }
 
-        private Basket? Fill(CitizenState live, ResidentBudget wallet, ShopView view, double level, int day)
+        private Basket? Fill(CitizenState live, ResidentBudget wallet, List<Errand> errands, double level, int day)
         {
             var limit = HouseholdFinance.SpendingLimit(wallet);
             var holiday = Holidays?.On(day);
-            var savings = limit == Money.Zero ? Money.Zero : Money.FromCents((long)wallet.BaseIncomeCents * Math.Max(view.Profile.SavingDays, holiday?.SavingDays ?? 0));
-            var lines = ShoppingRules.PartyBasket(view.Profile, ((IShopOffers)purchases!).Offers(view.Place.Id), live.Identity.Id, level, CitySpending.Tourist(live), limit + savings, day, State.Seed, out var others, holiday);
-            return lines.Count == 0 ? null : new Basket(lines, others);
+            var lines = new List<PurchaseLine>();
+            Money others = Money.Zero, spent = Money.Zero;
+            ShopView? first = null;
+            foreach (var errand in errands)
+            {
+                var view = errand.View;
+                var savings = limit == Money.Zero ? Money.Zero : Money.FromCents((long)wallet.BaseIncomeCents * Math.Max(view.Profile.SavingDays, holiday?.SavingDays ?? 0));
+                var ceiling = limit + savings;
+                if (ceiling <= spent && errands.Count > 1) continue;
+                var offers = view.Department ? ((IGrandShops)purchases!).Department(view.Place.Id, view.Profile.Type) : ((IShopOffers)purchases!).Offers(view.Place.Id);
+                var basket = ShoppingRules.PartyBasket(view.Profile, offers, live.Identity.Id, level, CitySpending.Tourist(live), ceiling - spent, day, State.Seed, out var company, holiday, view.PriceEase);
+                others += company;
+                var taken = new HashSet<string>(lines.Select(l => l.ItemId), StringComparer.Ordinal);
+                foreach (var line in basket)
+                {
+                    if (taken.Contains(line.ItemId)) continue;
+                    lines.Add(new PurchaseLine(line.ItemId, line.Price, line.Mandatory && (first == null || ReferenceEquals(first, view))));
+                    errand.Items.Add(line.ItemId); spent += line.Price; first ??= view;
+                }
+            }
+            return first == null ? null : new Basket(first, lines, others);
         }
 
         private static Money Helped(ResidentBudget wallet, Basket basket) => basket.Others + Money.Max(Money.Zero, basket.Total - basket.Others - HouseholdFinance.SpendingLimit(wallet));
@@ -141,9 +189,9 @@ namespace PersistentCity.Core
             return guest;
         }
 
-        private bool Buy(CitizenState live, ResidentBudget wallet, ShopView view, Basket? basket, IFloorVisit? body, out Money paid, out int items, out bool full)
+        private bool Buy(CitizenState live, ResidentBudget wallet, ShopView view, Basket? basket, IFloorVisit? body, out IReadOnlyList<PurchaseLine> sold, out bool full)
         {
-            paid = Money.Zero; items = 0; full = false;
+            sold = Array.Empty<PurchaseLine>(); full = false;
             var market = purchases!;
             if (basket == null) { PurchasesRefused++; return false; }
             var total = basket.Total;
@@ -166,19 +214,18 @@ namespace PersistentCity.Core
             if (result == null) return false;
             LastPurchase = result;
             RecordPurchase(live, result, view.Place.Id);
-            if (result.IsBought) { PurchasesBought++; paid = result.Total; items = result.Lines.Count; return true; }
+            if (result.IsBought) { PurchasesBought++; sold = result.Lines; return true; }
             PurchasesRefused++;
             full = result.Refusal == PurchaseRefusal.VenueFull;
             if (result.Refusal == PurchaseRefusal.Uncertain) { PurchaseFault = result.Key + ": " + result.Reason; purchases = null; }
             return false;
         }
 
-        private bool BuyElsewhere(CitizenState live, ResidentBudget wallet, ShopView view, double level, int day, out Money paid, out int items)
+        private bool BuyElsewhere(CitizenState live, ResidentBudget wallet, ShopView view, double level, int day, out Money paid)
         {
-            items = 0;
             paid = Money.Min(ShoppingRules.TypicalSpend(view.Profile, live.Identity.Id, level, day, State.Seed), HouseholdFinance.SpendingLimit(wallet));
             bool bought = OrdinaryExchanges.TryPay(wallet, State.Economy, view.Profile.Kind == PlaceKind.Leisure ? OrdinaryVisitClass.Leisure : OrdinaryVisitClass.Retail, paid, State.Minute);
-            if (!bought) paid = Money.Zero; else items = 1;
+            if (!bought) paid = Money.Zero;
             return bought;
         }
     }

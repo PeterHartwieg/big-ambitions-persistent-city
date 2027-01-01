@@ -32,7 +32,7 @@ public sealed record ShopType(string Name, bool Food, string[] Menu, int SetupDo
 public static class BalanceEconomy
 {
     public const int CashierHourly = 16, CleanerHourly = 12, CustomersPerRegister = 30, FirstLoanDollars = 15500;
-    public const double ExtraRegisterShare = .7, DepositDays = 62.84, BaseInterestPercent = 20, LoanYears = 2, DaysPerYear = 60;
+    public const double ExtraRegisterShare = .7, DecorPerSquareMetre = 40, DepositDays = 62.84, BaseInterestPercent = 20, LoanYears = 2, DaysPerYear = 60;
 
     private static readonly Dictionary<string, (double Cost, double Price)> Products = new(StringComparer.Ordinal)
     {
@@ -40,7 +40,7 @@ public static class BalanceEconomy
         ["energydrink"] = (.9, 3.9), ["cupofcoffee"] = (.9, 3.9), ["cupoftea"] = (.9, 3.9), ["croissant"] = (2.91, 7.2), ["donut"] = (1.52, 3.8), ["cupcake"] = (2.1, 5.2),
         ["freshfood"] = (2.5, 8), ["frozenfood"] = (1.1, 6), ["apple"] = (.32, 2.89), ["banana"] = (.26, 2.35), ["carrot"] = (.28, 2.24), ["lettuce"] = (.28, 2.12), ["pear"] = (.29, 2.62), ["tomato"] = (.29, 2.56),
         ["bottleofwine"] = (5.8, 21), ["beer"] = (2, 12), ["whisky"] = (8, 26), ["cigar"] = (3.6, 12), ["cigarette"] = (3.2, 10),
-        ["classiccheapmaleclothing"] = (24, 55), ["classiccheapfemaleclothing"] = (24, 55), ["classicexpensivemaleclothing"] = (41, 122), ["classicexpensivefemaleclothing"] = (41, 122),
+        ["classiccheapmaleclothing"] = (24, 55), ["classiccheapfemaleclothing"] = (24, 55), ["classicexpensivemaleclothing"] = (41, 122), ["classicexpensivefemaleclothing"] = (41, 122), ["modernexpensivemaleclothing"] = (45, 127), ["modernexpensivefemaleclothing"] = (45, 127),
         ["smartphone1"] = (350, 799), ["smartphone2"] = (450, 999), ["smartwatch1"] = (250, 399), ["smartwatch2"] = (150, 324), ["earbuds01"] = (79, 159), ["headphones01"] = (200, 349),
         ["cheapjewelry"] = (91, 160), ["expensivejewelry"] = (768, 1270), ["cheapgift"] = (5, 18), ["expensivegift"] = (7, 32), ["umbrella"] = (7, 24), ["cheapflower"] = (6, 25), ["expensiveflower"] = (10, 40),
         ["novel"] = (11.5, 28), ["youngnovel"] = (5.5, 14), ["motivationalbook"] = (10, 25), ["technicalmanual"] = (18, 44), ["picturebook"] = (2.5, 6), ["limitededitionbook"] = (45, 90),
@@ -58,7 +58,21 @@ public static class BalanceEconomy
     public static int NormalCents(string item) => (int)Math.Round(Product(item).Price * 100);
 
     public static double Rent(Building at) => Math.Ceiling(ShopRent.Daily(at.Footfall, at.SquareMetres));
-    public static ShopSpace Space(ShopType type, Building at, int registers) => ShopSpace.For(type.Id, at.SquareMetres, registers * type.FurniturePerRegister, registers, registers * CustomersPerRegister)!;
+    public static IReadOnlyList<ShopType> Departments(ShopType type, Choice choice) => choice.Departments.Select(ShopType.Find).Where(d => d != type).Distinct().Prepend(type).ToList();
+    public static ShopSpace Space(ShopType type, Building at, Choice choice)
+    {
+        var departments = Departments(type, choice);
+        double registers = (double)choice.Registers / departments.Count;
+        int shelves = departments.Count == 1 ? choice.Registers * (type.FurniturePerRegister - 1)
+            : departments.Sum(d => (int)Math.Ceiling(Math.Max(GoodsCatalogue.Shop(d.Id, 0, false).Items.Count, registers * (d.FurniturePerRegister - 1))));
+        return ShopSpace.For(type.Id, at.SquareMetres, choice.Registers + shelves + choice.FreeExtras.Count, choice.Registers, choice.Registers * CustomersPerRegister)!;
+    }
+    public static double Setup(ShopType type, Building at, Choice choice)
+    {
+        var departments = Departments(type, choice);
+        double registers = (double)choice.Registers / departments.Count;
+        return departments.Sum(d => d.SetupDollars * (1 + (registers - 1) * ExtraRegisterShare)) + Math.Max(0, (choice.InteriorPercent ?? choice.ServicePercent) - 50) / 50.0 * DecorPerSquareMetre * at.SquareMetres;
+    }
     public static double Deposit(double rent) => Math.Round(rent * DepositDays / 10) * 10;
     public static double Hourly(int atSkillZero, double skill) => atSkillZero * (1 + Math.Pow(1.05, Math.Clamp(skill, 0, 100)) / 100);
 
@@ -86,10 +100,11 @@ public static class BalanceEconomy
 
     public static ProfitResult Profit(ShopType type, Building at, Choice choice, GameDifficulty difficulty, IReadOnlyList<DaySales> days, double loan)
     {
-        double fixedCosts = FixedCosts(at, choice, difficulty);
-        var daily = days.Select(d => d.Revenue - d.Units.Sum(u => u.Value * UnitCost(u.Key)) * difficulty.GoodsCost - fixedCosts).ToArray();
-        double before = daily.Average(), goods = days.Average(d => d.Units.Sum(u => u.Value * UnitCost(u.Key))) * difficulty.GoodsCost;
-        double deposit = Deposit(Rent(at)), setup = type.SetupDollars + (choice.Registers - 1) * ExtraRegisterShare * type.SetupDollars, payment = LoanPayment(loan, difficulty);
+        double fixedCosts = FixedCosts(at, choice, difficulty), treats = choice.FreeExtras.Sum(UnitCost);
+        double Goods(DaySales d) => d.Units.Sum(u => u.Value * UnitCost(u.Key)) + d.Customers * treats;
+        var daily = days.Select(d => d.Revenue - Goods(d) * difficulty.GoodsCost - fixedCosts).ToArray();
+        double before = daily.Average(), goods = days.Average(Goods) * difficulty.GoodsCost;
+        double deposit = Deposit(Rent(at)), setup = Setup(type, at, choice), payment = LoanPayment(loan, difficulty);
         double cash = difficulty.StartingCash + loan - deposit - setup - Math.Ceiling(3 * goods), lowest = cash, earned = 0;
         int? broke = cash < 0 ? 0 : null, paidBack = null;
         for (int day = 1; day <= DaysPerYear; day++)

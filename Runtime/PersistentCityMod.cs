@@ -1211,6 +1211,7 @@ namespace PersistentCity.Runtime
             {
                 if (NativeBuildingLimit.Attach(ResearchAttached, out string missing)) NativeBuildingLimit.Refresh();
                 else log?.Warn("The game's customer limit per building stays in force: " + missing + " not found.");
+                NativeDepartments.Forget();
                 var rent = new ShopRent(state.Places, areas);
                 if (!NativeShopCosts.Attach(ResearchAttached, rent, out string cost)) log?.Warn("Rents and wholesale prices stay as in the game: " + cost + " not found.");
                 else log?.Info("Shop rents follow the people around " + rent.Shops + " addresses. Running leases keep their rent.");
