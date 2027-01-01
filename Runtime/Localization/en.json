@@ -54,5 +54,9 @@
   "persistentcity_holiday_independence_today" : "Independence Day: offices are closed and visitors fill the city. In demand: groceries, drinks, hot dogs, burgers and ice cream.",
   "persistentcity_holiday_blackfriday_week" : "Black Friday is in 7 days. Many visitors will want electronics, clothing, jewelry, gifts and books, above all at good prices. Offices will have hardly any clients that day.",
   "persistentcity_holiday_blackfriday_tomorrow" : "Black Friday is tomorrow. Offices close. Stock up on electronics, clothing, jewelry, gifts and books, above all at good prices.",
-  "persistentcity_holiday_blackfriday_today" : "Black Friday: offices are closed and visitors fill the city. In demand: electronics, clothing, jewelry, gifts and books, above all at good prices."
+  "persistentcity_holiday_blackfriday_today" : "Black Friday: offices are closed and visitors fill the city. In demand: electronics, clothing, jewelry, gifts and books, above all at good prices.",
+  "persistentcity_rival_prices" : "{business} is losing customers to you and has lowered its prices.",
+  "persistentcity_rival_service" : "{business} is losing customers to you and now offers better service.",
+  "persistentcity_rival_both" : "{business} is losing customers to you. It has lowered its prices and improved its service.",
+  "persistentcity_rival_relaxed" : "{business} has won its customers back and returned to its usual prices and service."
 }

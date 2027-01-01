@@ -109,6 +109,7 @@ namespace PersistentCity.Core
             {
                 var own = errands.Count == 1 ? sold : sold.Where(l => errands[i].Items.Contains(l.ItemId)).ToArray();
                 got[i] = bought && (errands.Count == 1 || own.Count > 0);
+                if (got[i] && served) State.RivalMoves.Sold(visit.PlaceId, errands[i].View.Profile.Type); else if (got[i]) State.RivalMoves.Kept(visit.PlaceId);
                 ShoppingObserver?.Invoke(new ShoppingVisit(live.Identity.Id, visit.PlaceId, errands[i].View.Profile.Type, (long)State.Minute, served, got[i], served ? own.Count : got[i] ? 1 : 0,
                     errands.Count == 1 ? paid : Money.Sum(own.Select(l => l.Price))));
             }
@@ -223,7 +224,7 @@ namespace PersistentCity.Core
 
         private bool BuyElsewhere(CitizenState live, ResidentBudget wallet, ShopView view, double level, int day, out Money paid)
         {
-            paid = Money.Min(ShoppingRules.TypicalSpend(view.Profile, live.Identity.Id, level, day, State.Seed), HouseholdFinance.SpendingLimit(wallet));
+            paid = Money.Min(Money.FromCents((long)Math.Round(view.Ratio * ShoppingRules.TypicalSpend(view.Profile, live.Identity.Id, level, day, State.Seed).Units / Money.FromCents(1).Units)), HouseholdFinance.SpendingLimit(wallet));
             bool bought = OrdinaryExchanges.TryPay(wallet, State.Economy, view.Profile.Kind == PlaceKind.Leisure ? OrdinaryVisitClass.Leisure : OrdinaryVisitClass.Retail, paid, State.Minute);
             if (!bought) paid = Money.Zero;
             return bought;

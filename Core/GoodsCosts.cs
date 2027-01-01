@@ -8,8 +8,8 @@ namespace PersistentCity.Core
         private static readonly Dictionary<string, double> dearer = new Dictionary<string, double>(StringComparer.Ordinal)
         {
             ["freshfood"] = 2.2, ["frozenfood"] = 3.5, ["icecream"] = 1.45,
-            ["classiccheapmaleclothing"] = 1.35, ["classiccheapfemaleclothing"] = 1.35, ["moderncheapmaleclothing"] = 1.35, ["moderncheapfemaleclothing"] = 1.35,
-            ["classicexpensivemaleclothing"] = 1.7, ["classicexpensivefemaleclothing"] = 1.7, ["modernexpensivemaleclothing"] = 1.7, ["modernexpensivefemaleclothing"] = 1.7,
+            ["classiccheapmaleclothing"] = 1.05, ["classiccheapfemaleclothing"] = 1.05, ["moderncheapmaleclothing"] = 1.05, ["moderncheapfemaleclothing"] = 1.05,
+            ["classicexpensivemaleclothing"] = 1.3, ["classicexpensivefemaleclothing"] = 1.3, ["modernexpensivemaleclothing"] = 1.3, ["modernexpensivefemaleclothing"] = 1.3,
             ["smartphone1"] = 1.45, ["smartphone2"] = 1.45, ["smartwatch2"] = 1.3, ["earbuds01"] = 1.25,
         };
         private const string Prefix = "ba:itemname_";

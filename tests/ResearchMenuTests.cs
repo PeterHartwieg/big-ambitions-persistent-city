@@ -236,7 +236,7 @@ public sealed class ResearchMenuTests
         var table = Table();
         var research = ResearchText.Keys(ResearchProducts.All).Concat(ResearchNoticeText.Keys()).ToHashSet(StringComparer.Ordinal);
         var used = research.Concat(VenueWords.All.Keys).Append(ThroughTraffic.InspectorKey)
-            .Concat(HolidayRules.All.SelectMany(h => new[] { "_week", "_tomorrow", "_today" }.Select(when => "persistentcity_holiday_" + h.Id + when))).ToHashSet(StringComparer.Ordinal);
+            .Concat(RivalNews.Keys).Concat(HolidayRules.All.SelectMany(h => new[] { "_week", "_tomorrow", "_today" }.Select(when => "persistentcity_holiday_" + h.Id + when))).ToHashSet(StringComparer.Ordinal);
         Assert.Equal(used.OrderBy(k => k, StringComparer.Ordinal), table.Keys.OrderBy(k => k, StringComparer.Ordinal));
     }
 

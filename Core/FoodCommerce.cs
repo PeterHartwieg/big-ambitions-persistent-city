@@ -651,6 +651,7 @@ namespace PersistentCity.Core
         {
             var seller = meal.TargetKind == FoodAlternativeKind.Player ? ReadBusiness(meal.BusinessId, meal.ServiceAt) : null;
             Experience(meal, ShopExperience.Served, meal.ServiceAt, seller?.PlaceId == meal.PlaceId ? seller.CustomerServicePercent : null);
+            if (meal.TargetKind == FoodAlternativeKind.Player) city.State.RivalMoves.Sold(meal.PlaceId, RivalMoves.Meals);
             RecordPurchase(meal, extras); meal.Purchases++; meal.Spent += meal.Price;
             if (meal.ExistingStop) meal.ExistingStopPurchases++;
             meal.Status = MealStatus.Paid; meal.Reason = reason;
