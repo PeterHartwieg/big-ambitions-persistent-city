@@ -327,7 +327,7 @@ namespace PersistentCity.Core
         public RoadSearch BeginSearch(int start, int goal, Func<int, bool> disabled, Func<Position, Position, bool> clear,
             Func<int, int, double, double>? traversalMinutes = null, int expansionLimit = 30000, Action<int[]>? pathFound = null,
             Func<int, int, double>? extraMinutes = null, Action<double>? estimateFound = null,
-            double maximumEstimatedMinutes = double.PositiveInfinity, Func<int, int, string>? edgeTag = null)
+            double maximumEstimatedMinutes = double.PositiveInfinity, Func<int, int, string>? edgeTag = null, RoadLandmarks? landmarks = null)
         {
             if (double.IsNaN(maximumEstimatedMinutes) || maximumEstimatedMinutes < 0)
                 throw new ArgumentOutOfRangeException(nameof(maximumEstimatedMinutes));
@@ -335,8 +335,14 @@ namespace PersistentCity.Core
             if (clear == null) throw new ArgumentNullException(nameof(clear));
             if (!Usable(start) || !Usable(goal) || start == goal || disabled(start) || disabled(goal)) return new RoadSearch(this);
             bool borrowed = Interlocked.CompareExchange(ref slot.InUse, 1, 0) == 0;
+            var workspace = borrowed ? slot.Workspace : new RoadSearchWorkspace();
+            if (landmarks != null && !landmarks.Begin(start, goal, workspace.Guide))
+            {
+                if (borrowed) Volatile.Write(ref slot.InUse, 0);
+                return new RoadSearch(this);
+            }
             return new RoadSearch(this, start, goal, disabled, clear, traversalMinutes, expansionLimit, pathFound, extraMinutes, estimateFound,
-                TransportComposition.RemainingSearchMinutes(maximumEstimatedMinutes, 0), borrowed ? slot.Workspace : new RoadSearchWorkspace(), borrowed, edgeTag);
+                TransportComposition.RemainingSearchMinutes(maximumEstimatedMinutes, 0), workspace, borrowed, edgeTag, landmarks);
         }
         public long RoadLegReuses => slot.Workspace.RoadLegReuses;
         public long RoadLegBuilds => slot.Workspace.RoadLegBuilds;
@@ -359,6 +365,7 @@ namespace PersistentCity.Core
             private readonly double maximumEstimatedMinutes;
             private readonly Func<int, int, string>? edgeTag;
             private readonly RoadSearchWorkspace? search;
+            private readonly RoadLandmarks? landmarks;
             private readonly bool borrowed;
             private readonly Dictionary<(int From, int To), (double Baseline, double Nominal, double Extra)>? costs;
             private int expanded;
@@ -373,8 +380,10 @@ namespace PersistentCity.Core
             }
             internal RoadSearch(TransportRoadGraph graph, int start, int goal, Func<int, bool> disabled, Func<Position, Position, bool> clear,
                 Func<int, int, double, double>? traversalMinutes, int expansionLimit, Action<int[]>? pathFound, Func<int, int, double>? extraMinutes,
-                Action<double>? estimateFound, double maximumEstimatedMinutes, RoadSearchWorkspace search, bool borrowed, Func<int, int, string>? edgeTag)
+                Action<double>? estimateFound, double maximumEstimatedMinutes, RoadSearchWorkspace search, bool borrowed, Func<int, int, string>? edgeTag,
+                RoadLandmarks? landmarks)
             {
+                this.landmarks = landmarks;
                 this.edgeTag = edgeTag;
                 this.graph = graph; this.start = start; this.goal = goal; this.disabled = disabled; this.clear = clear;
                 this.traversalMinutes = traversalMinutes; this.expansionLimit = expansionLimit; this.pathFound = pathFound;
@@ -387,7 +396,11 @@ namespace PersistentCity.Core
                 search.Add((Heuristic(start), 0, start));
             }
 
-            private double Heuristic(int node) => Position.Distance(graph.nodes[node].Position, graph.nodes[goal].Position) / (40.0 / 3.6 / graph.clockRate);
+            private double Heuristic(int node)
+            {
+                double straight = Position.Distance(graph.nodes[node].Position, graph.nodes[goal].Position) / (40.0 / 3.6 / graph.clockRate);
+                return landmarks == null ? straight : Math.Max(straight, landmarks.Remaining(node, search!.Guide) * graph.clockRate);
+            }
 
             public bool Advance(int maximumExpansions)
             {
@@ -530,12 +543,14 @@ namespace PersistentCity.Core
                     }
                     double cost = current.Cost + nominal + extra;
                     if (costs != null && !Position.Finite(cost)) return Finish(null);
+                    double remaining = Heuristic(next);
+                    if (landmarks != null && double.IsInfinity(remaining)) continue;
                     if (search.TryGetDistance(next, out double old))
                     {
                         if (old <= cost) continue;
-                        search.Remove((old + Heuristic(next), old, next));
+                        search.Remove((old + remaining, old, next));
                     }
-                    search.SetDistance(next, cost, current.Node); search.Add((cost + Heuristic(next), cost, next));
+                    search.SetDistance(next, cost, current.Node); search.Add((cost + remaining, cost, next));
                 }
                 return false;
             }
