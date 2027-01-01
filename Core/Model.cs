@@ -103,6 +103,12 @@ namespace PersistentCity.Core
             get => serviceId;
             set { Mutable(); serviceId = value; Tag(RoadTag.Decode(value)); }
         }
+        internal static RouteLeg Road(Position from, Position to, double minutes, string name, int roadFrom, int roadTo)
+        {
+            var leg = new RouteLeg { from = from, to = to, mode = (int)TravelMode.Car, minutes = minutes, serviceId = name };
+            leg.Tag(RoadTag.Named(name, roadFrom, roadTo));
+            return leg;
+        }
         private void Tag(RoadTag tag)
         {
             roadKind = tag.Kind; roadFrom = tag.From; roadTo = tag.To;
@@ -166,6 +172,21 @@ namespace PersistentCity.Core
         {
             int start = kind == RoadTagKind.V1 ? Prefix.Length + 3 : Prefix.Length + 10;
             return new RoadTag(kind, service.IndexOf(':', start) - start, from, to);
+        }
+
+        internal static RoadTag Named(string service, int from, int to)
+        {
+            const string start = Prefix + "v1:";
+            int secondColon = service.Length - Digits(to) - 1, firstColon = secondColon - Digits(from) - 1, length = firstColon - start.Length;
+            return length > 0 && service[secondColon] == ':' && service[firstColon] == ':' && service.StartsWith(start, StringComparison.Ordinal)
+                && service.IndexOf(':', start.Length) == firstColon ? new RoadTag(RoadTagKind.V1, length, from, to) : Decode(service);
+        }
+
+        private static int Digits(int value)
+        {
+            int digits = 1;
+            while (value >= 10) { value /= 10; digits++; }
+            return digits;
         }
 
         internal static RoadTag Decode(string? service)

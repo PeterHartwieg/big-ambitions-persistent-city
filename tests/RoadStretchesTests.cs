@@ -173,4 +173,30 @@ public sealed class RoadStretchesTests
         Assert.Equal(first * 2, trips.Prices.Priced);
         Assert.Same(trips.Network.Stretches, trips.Network.Rerated(2, _ => null).Stretches);
     }
+
+    [Theory]
+    [InlineData("native:road:v1:abc:12:3045", 12, 3045)]
+    [InlineData("native:road:v1:abc:0:9", 0, 9)]
+    [InlineData("native:road:v1:a:b:12:3045", 12, 3045)]
+    [InlineData("native:road:v1::12:3045", 12, 3045)]
+    [InlineData("native:road:fragment1:abc:12:3045", 12, 3045)]
+    [InlineData("ferry", 12, 3045)]
+    [InlineData("", 1, 2)]
+    public void ARoadPieceMadeFromKnownPointsReadsTheSameAsItsName(string name, int from, int to)
+    {
+        var made = RouteLeg.Road(default, new Position(1, 0, 0), 1, name, from, to).RoadTag;
+        var read = new RouteLeg { ServiceId = name }.RoadTag;
+        Assert.Equal((read.Kind, read.TopologyLength, read.From, read.To), (made.Kind, made.TopologyLength, made.From, made.To));
+    }
+
+    [Fact]
+    public void EveryRoadPieceKeepsOneNameAcrossClockRates()
+    {
+        var network = new TrafficNetwork("native", City(new Random(3), 3, 8), 1);
+        network.NameRoads();
+        int from = network.NativeNodes(0)[0], to = network.NativeNodes(0)[1];
+        Assert.Equal($"native:road:v1:native:{from}:{to}", network.RoadName(from, to));
+        Assert.Same(network.RoadName(from, to), network.Rerated(2, _ => null).RoadName(from, to));
+        Assert.Null(network.RoadName(from, from));
+    }
 }

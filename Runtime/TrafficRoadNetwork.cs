@@ -152,7 +152,7 @@ namespace PersistentCity.Runtime
                     case Stage.Nodes:
                         if (nodeCursor < waypoints.Length) { CaptureNode(nodeCursor++); units++; break; }
                         var pureNodes = snapshot; string nativeTopology = topology; double rate = clockRate;
-                        construction = Task.Run(() => new TrafficNetwork(nativeTopology, pureNodes, rate));
+                        construction = Task.Run(() => { var built = new TrafficNetwork(nativeTopology, pureNodes, rate); built.NameRoads(); return built; });
                         stage = Stage.Constructing; return false;
                     case Stage.Constructing:
                         if (!construction!.IsCompleted) return false;

@@ -200,8 +200,8 @@ namespace PersistentCity.Runtime
             if (Adoptable(previous))
             {
                 nodes = previous!.nodes; cells = previous.cells; agentContracts = previous.agentContracts; carContracts = previous.carContracts;
-                nativeContracts = previous.nativeContracts; nullNeighbours = previous.nullNeighbours; edgeTags = previous.edgeTags;
-                edgeTagTopology = previous.edgeTagTopology; copiedNodes = previous.copiedNodes; TopologyId = previous.TopologyId;
+                nativeContracts = previous.nativeContracts; nullNeighbours = previous.nullNeighbours;
+                copiedNodes = previous.copiedNodes; TopologyId = previous.TopologyId;
                 trafficDonor = previous.trafficBuilder; AdoptedSnapshot = true; previousGraph = previous.graph;
                 if (previous.TrafficNetwork != null)
                 { donorGateClear = (bool[])previous.closureGateClear.Clone(); donorGateTopology = previous.TrafficNetwork.TopologyId; donorGateAccess = previous.access; }
@@ -629,20 +629,8 @@ namespace PersistentCity.Runtime
             }
         }
 
-        private readonly Dictionary<long, string> edgeTags = new Dictionary<long, string>();
         private Func<int, int, string>? edgeTagFor;
-        private string edgeTagTopology = "";
-        internal int EdgeTags => edgeTags.Count;
-        internal object EdgeTagCache => edgeTags;
-        private string EdgeTag(int from, int to)
-        {
-            if (!string.Equals(edgeTagTopology, TopologyId, StringComparison.Ordinal)) { edgeTags.Clear(); edgeTagTopology = TopologyId; }
-            long key = (long)from << 32 | (uint)to;
-            if (edgeTags.TryGetValue(key, out var tag)) return tag;
-            tag = string.Concat("native:road:v1:", TopologyId, ":", from.ToString(CultureInfo.InvariantCulture) + ":" + to.ToString(CultureInfo.InvariantCulture));
-            edgeTags.Add(key, tag);
-            return tag;
-        }
+        private string EdgeTag(int from, int to) => TrafficNetwork!.RoadName(from, to) ?? "";
 
         private sealed class PlanScratch
         {

@@ -517,7 +517,7 @@ namespace PersistentCity.Core
                 if (known && cached!.Minutes == minutes && cached.From.Equals(a) && cached.To.Equals(b)
                     && (ReferenceEquals(cached.ServiceId, tag) || string.Equals(cached.ServiceId, tag, StringComparison.Ordinal)))
                 { search.RoadLegReuses++; return cached; }
-                var leg = new RouteLeg { From = a, To = b, Mode = TravelMode.Car, Minutes = minutes, ServiceId = tag };
+                var leg = RouteLeg.Road(a, b, minutes, tag, from, to);
                 leg.Freeze();
                 if (cache != null)
                 {
