@@ -71,13 +71,12 @@ namespace PersistentCity.Core
     {
         private sealed class ShopFloorVisit
         {
-            internal ShopFloorVisit(CitizenState person, VisitRecord record, double until, ShopView view, NeedState? need, Basket basket, IFloorVisit body)
-            { Person = person; Record = record; Until = until; View = view; Need = need; Basket = basket; Body = body; }
+            internal ShopFloorVisit(CitizenState person, VisitRecord record, double until, List<Errand> errands, Basket basket, IFloorVisit body)
+            { Person = person; Record = record; Until = until; Errands = errands; Basket = basket; Body = body; }
             internal readonly CitizenState Person;
             internal readonly VisitRecord Record;
             internal readonly double Until;
-            internal readonly ShopView View;
-            internal readonly NeedState? Need;
+            internal readonly List<Errand> Errands;
             internal readonly Basket Basket;
             internal readonly IFloorVisit Body;
         }
@@ -94,8 +93,8 @@ namespace PersistentCity.Core
                 floorVisits.RemoveAt(i);
                 var wallet = visit.Person.Wallet;
                 if (purchases == null || wallet == null || !ReferenceEquals(FindCitizen(visit.Person.Identity.Id), visit.Person)) continue;
-                bool bought = Buy(visit.Person, wallet, visit.View, visit.Basket, visit.Body, out var paid, out int items, out bool full);
-                CloseShopping(visit.Person, visit.Record, visit.Until, visit.View, visit.Need, true, bought, full, items, paid);
+                bool bought = Buy(visit.Person, wallet, visit.Basket.View, visit.Basket, visit.Body, out var sold, out bool full);
+                CloseShopping(visit.Person, visit.Record, visit.Until, visit.Errands, true, bought, full, sold, Money.Sum(sold.Select(l => l.Price)));
             }
         }
 

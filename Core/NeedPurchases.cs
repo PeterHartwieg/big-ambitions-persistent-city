@@ -37,6 +37,12 @@ namespace PersistentCity.Core
                 var item = plan.Items[i];
                 if (item.Kind != PlanItemKind.Need && item.Kind != PlanItemKind.Leisure || plan.StateOf(i) != PlanItemState.Missed || live.Plan.StateOf(i) == PlanItemState.Missed) continue;
                 if (!places.TryGetValue(item.VenueId, out var venue)) continue;
+                if (ShoppingActive && NeedPlanningNow()?.Shops?.Store(venue.Id) is { Count: > 1 } store)
+                {
+                    foreach (var view in store)
+                        if ((!view.Department || GrandShops.BuysInDepartments(view.Profile, live.Identity.Id, State.Seed)) && needs.Find(view.Profile.Type) is { } other && NeedModel.Due(other, plan.Day)) NeedModel.Defer(other, view.Profile.Need, plan.Day);
+                    continue;
+                }
                 var profile = ShoppingActive ? ShoppingRules.For(venue.BusinessType)?.Need : NeedModel.For(venue.BusinessType);
                 var need = profile == null ? null : needs.Find(profile.Category);
                 if (need != null && NeedModel.Due(need, plan.Day)) NeedModel.Defer(need, profile!, plan.Day);

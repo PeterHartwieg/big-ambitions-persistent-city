@@ -8,6 +8,8 @@ namespace PersistentCity.Core
         private static readonly string[] Rows = { ShoppingRules.Supermarket, ShoppingRules.FruitAndVegetables, ShoppingRules.Liquor,
             ShoppingRules.Clothing, ShoppingRules.Electronics, ShoppingRules.Jewelry, ShoppingRules.Gifts, ShoppingRules.Florist, ShoppingRules.Books };
 
+        internal static bool Goods(string type) => Array.IndexOf(Rows, type) >= 0;
+
         public static bool Connects(string? type, PurchaseFamily family) => type != null && family switch
         {
             PurchaseFamily.SelfService => Array.IndexOf(Rows, type) >= 0,

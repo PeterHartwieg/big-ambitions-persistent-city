@@ -21,6 +21,9 @@ public sealed class Choice
     public int? CleanlinessPercent { get; set; }
     public int? InteriorPercent { get; set; }
     public List<string> Campaigns { get; set; } = new();
+    public List<string> Items { get; set; } = new();
+    public List<string> Departments { get; set; } = new();
+    public List<string> FreeExtras { get; set; } = new();
     public int Open { get; set; } = 8;
     public int Close { get; set; } = 20;
     public double OwnerHours { get; set; } = 8;
@@ -106,7 +109,7 @@ public static class BalanceExplorer
         return runs;
     }
 
-    private static ShopSpace Space(Job job) => BalanceEconomy.Space(job.Type, job.At, job.Choice.Registers);
+    private static ShopSpace Space(Job job) => BalanceEconomy.Space(job.Type, job.At, job.Choice);
     private static List<HoursSpec> Hours(Choice choice) => SyntheticCity.Daily(choice.Open * 60, choice.Close * 60);
     private static ShopSpec Food(Job job, string id) => new()
     {
@@ -121,6 +124,11 @@ public static class BalanceExplorer
         shop.BusinessId = id; shop.PlaceId = job.At.PlaceId; shop.CustomersPerHour = Space(job).CustomersPerHour; shop.Comfort = Space(job).Comfort; shop.Hours = Hours(job.Choice);
         shop.ServicePercent = job.Choice.ServicePercent; shop.CleanlinessPercent = job.Choice.CleanlinessPercent; shop.InteriorPercent = job.Choice.InteriorPercent;
         shop.MarketingPercent = BalanceEconomy.Ads(job.Choice.Campaigns, job.At.SquareMetres).Percent;
+        shop.Fitting = Space(job).Fitting; shop.Wanted = Space(job).Wanted;
+        if (job.Choice.Items.Count > 0) shop.Items = job.Choice.Items.Select(i => new GoodsItem { ItemId = BalanceEconomy.Item(i), NormalPriceCents = BalanceEconomy.NormalCents(i) }).ToList();
+        foreach (var department in BalanceEconomy.Departments(job.Type, job.Choice).Skip(1))
+            foreach (var item in GoodsCatalogue.Shop(department.Id, 0, false).Items) { item.Department = department.Id; shop.Items.Add(item); }
+        shop.Extras = job.Choice.FreeExtras.Select(i => new GoodsItem { ItemId = BalanceEconomy.Item(i), NormalPriceCents = BalanceEconomy.NormalCents(i) }).ToList();
         foreach (var item in shop.Items) item.PriceCents = Price(item.NormalPriceCents, job.Choice);
         return shop;
     }
@@ -133,6 +141,8 @@ public static class BalanceExplorer
         foreach (var c in plan.Choices)
             if (!(c.PricePercent > 0) || c.Registers < 1 || c.Open < 0 || c.Close > 24 || c.Open >= c.Close || c.OwnerHours < 0 || c.CleanerHours < 0
                 || new[] { c.ServicePercent, c.CleanlinessPercent ?? 0, c.InteriorPercent ?? 0 }.Any(v => v is < 0 or > 100)) throw new HarnessInputException("the choice " + c.Name + " has an impossible value");
+        if (plan.Choices.Any(c => c.Items.Count + c.Departments.Count + c.FreeExtras.Count > 0) && (plan.ShopTypes.Count == 0 || plan.ShopTypes.Any(t => ShopType.Find(t).Food))) throw new HarnessInputException("items, departments and free extras only work for shops without food; list them in ShopTypes");
+        foreach (var c in plan.Choices) if (c.Departments.Any(d => ShopType.Find(d).Food)) throw new HarnessInputException("the choice " + c.Name + " has a food department");
         if (plan.Seeds.Count == 0 || plan.Seeds.Distinct().Count() != plan.Seeds.Count) throw new HarnessInputException("the plan needs seeds that differ from each other");
         if (plan.Days < 1 || plan.WarmupDays < 0 || plan.AddressLimit < 1 || plan.ChoiceAddresses < 1 || plan.ShopsPerType < 1 || plan.Loan < 0) throw new HarnessInputException("days, addresses and the loan must be positive");
     }

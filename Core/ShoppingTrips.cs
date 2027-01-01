@@ -7,11 +7,12 @@ namespace PersistentCity.Core
     {
         private readonly struct Want
         {
-            internal Want(ShoppingProfile profile, int urgency, bool due, string lastVenue) { Profile = profile; Urgency = urgency; Due = due; LastVenue = lastVenue; }
+            internal Want(ShoppingProfile profile, int urgency, bool due, string lastVenue, bool inStore) { InStore = inStore; Profile = profile; Urgency = urgency; Due = due; LastVenue = lastVenue; }
             internal readonly ShoppingProfile Profile;
             internal readonly int Urgency;
             internal readonly bool Due;
             internal readonly string LastVenue;
+            internal readonly bool InStore;
         }
 
         internal static bool SoonDue(NeedState need, int day) => need.NextDueDay - day <= (NeedInterval(need) + 2) / 3;
@@ -39,17 +40,18 @@ namespace PersistentCity.Core
             foreach (var profile in ShoppingRules.Profiles)
             {
                 if (profile.Kind != kind || !market.Sells(profile.Type)) continue;
+                bool departments = GrandShops.BuysInDepartments(profile, person.Identity.Id, seed);
                 if (person.IsVisitor)
                 {
                     double gain = market.DemandGain(profile.Type);
                     if (person.Wallet != null && ShoppingRules.VisitorWants(profile, person, level, gain, day, seed, ShoppingRules.PassingVisitorGain, holiday))
-                        wants.Add(new Want(profile, 0, ShoppingRules.VisitorWants(profile, person, level, gain, day, seed, 1, holiday), ""));
+                        wants.Add(new Want(profile, 0, ShoppingRules.VisitorWants(profile, person, level, gain, day, seed, 1, holiday), "", departments));
                     continue;
                 }
                 var need = person.Needs?.Find(profile.Type);
                 bool festive = holiday != null && person.Wallet != null && HolidayRules.Wants(holiday, profile, person, level, day, seed);
-                if (need != null && SoonDue(need, day)) wants.Add(new Want(profile, NeedModel.Urgency(need, day), festive || NeedModel.Due(need, day), need.LastVenue));
-                else if (festive) wants.Add(new Want(profile, 1, true, need?.LastVenue ?? ""));
+                if (need != null && SoonDue(need, day)) wants.Add(new Want(profile, NeedModel.Urgency(need, day), festive || NeedModel.Due(need, day), need.LastVenue, departments && GrandShops.Ready(profile, need, day)));
+                else if (festive) wants.Add(new Want(profile, 1, true, need?.LastVenue ?? "", departments));
             }
             wants.Sort((a, b) => a.Due != b.Due ? b.Due.CompareTo(a.Due) : a.Urgency != b.Urgency ? b.Urgency.CompareTo(a.Urgency) : string.CompareOrdinal(a.Profile.Type, b.Profile.Type));
             return wants;
@@ -84,36 +86,38 @@ namespace PersistentCity.Core
                     double Ends(ShopView view)
                     {
                         if (!travel.TryGetValue(view.Place.Id, out double minutes)) travel.Add(view.Place.Id, minutes = market.TravelMinutes(person, anchor.Position, view.Place.Position));
-                        return minutes > ShoppingMarket.LongestTravelMinutes ? double.PositiveInfinity : start + want.Profile.VisitMinutes + browsing + minutes;
+                        return minutes > ShoppingMarket.LongestTravelMinutes ? double.PositiveInfinity : start + want.Profile.VisitMinutes + GrandShops.MinutesPerDepartment * InStore(wants, view) + browsing + minutes;
                     }
                     var first = market.Choose(want.Profile, anchor.Position, double.PositiveInfinity, care, want.LastVenue, person.Identity.Id, day, seed,
                         view => { double ends = Ends(view); return Clear(planned, start, ends) && OpenFor(view.Place, start, ends); },
-                        maximumStops == 1 ? null : (Func<ShopView, int>)(view => Companions(wants, view)));
+                        view => GrandShops.OneStopPull * InStore(wants, view) + (maximumStops == 1 ? 0 : ShoppingMarket.CompanionPull * Companions(wants, view)), level, person);
                     if (first == null) continue;
                     var stops = new List<PlanItem> { Stop(first, start, Ends(first)) };
-                    if (kind == PlaceKind.Shop) AddNearby(stops, first, want, wants, market, person.Identity.Id, level, tourist, day, seed, planned, maximumStops);
+                    if (kind == PlaceKind.Shop) AddNearby(stops, first, want, wants, market, person, level, tourist, day, seed, planned, maximumStops);
                     return stops;
                 }
             }
             return null;
         }
 
-        private static void AddNearby(List<PlanItem> stops, ShopView first, Want primary, List<Want> wants, ShoppingMarket market, string personId, double level, bool tourist,
+        private static void AddNearby(List<PlanItem> stops, ShopView first, Want primary, List<Want> wants, ShoppingMarket market, CitizenState person, double level, bool tourist,
             int day, int seed, IReadOnlyList<PlanItem> planned, int maximumStops)
         {
             var at = first;
+            var visited = new List<ShopView> { first };
             var holiday = market.Holidays?.On(day);
             double reach = Math.Min(ShoppingRules.NearbyMetres, market.WalkMetresPerMinute * ShoppingRules.NearbyWalkMinutes);
             foreach (var want in wants)
             {
                 if (stops.Count >= maximumStops) return;
-                if (want.Profile.Type == primary.Profile.Type) continue;
+                if (want.Profile.Type == primary.Profile.Type || visited.Exists(view => Covers(view, want))) continue;
                 double start = stops[stops.Count - 1].EndsAt;
                 var from = at.Place.Position;
                 double Ends(ShopView view) => start + want.Profile.VisitMinutes + NearbyWalk(market, from, view.Place.Position);
-                var next = market.Choose(want.Profile, from, reach, ShoppingRules.PriceCare(want.Profile, level, tourist, holiday), want.LastVenue, personId, day, seed,
-                    view => { double ends = Ends(view); return Clear(planned, start, ends) && OpenFor(view.Place, start, ends); });
+                var next = market.Choose(want.Profile, from, reach, ShoppingRules.PriceCare(want.Profile, level, tourist, holiday), want.LastVenue, person.Identity.Id, day, seed,
+                    view => { double ends = Ends(view); return Clear(planned, start, ends) && OpenFor(view.Place, start, ends); }, null, level, person);
                 if (next == null) continue;
+                visited.Add(next);
                 stops.Add(Stop(next, start, Ends(next)));
                 at = next;
             }
@@ -169,7 +173,7 @@ namespace PersistentCity.Core
                 return true;
             }
             var choice = market.Choose(profile, here.Position, double.PositiveInfinity, ShoppingRules.PriceCare(profile, Level(person), CitySpending.Tourist(person), market.Holidays?.On(plan.Day)), lastVenue,
-                person.Identity.Id, plan.Day, seed, Fits);
+                person.Identity.Id, plan.Day, seed, Fits, null, Level(person), person);
             if (choice == null) return false;
             double until = Ends(choice), shift = until - planned, late = shift + Detour(choice);
             var items = new List<PlanItem>(plan.Items.Count + 1);
@@ -195,13 +199,23 @@ namespace PersistentCity.Core
 
         private static int Companions(List<Want> wants, ShopView view)
         {
-            int count = 0, mask = view.NearbyTypesMask, ownBit = 1 << view.Profile.Index;
+            int count = 0, mask = view.NearbyTypesMask, own = 1 << view.Profile.Index;
             for (int i = 0; i < wants.Count; i++)
             {
                 int bit = 1 << wants[i].Profile.Index;
-                if (bit != ownBit && (mask & bit) != 0) count++;
+                if (bit != own && (mask & bit) != 0 && !Covers(view, wants[i])) count++;
             }
             return Math.Min(ShoppingRules.MaximumStops - 1, count);
+        }
+
+        private static bool Covers(ShopView view, Want want) => (view.StoreMask & 1 << want.Profile.Index) != 0 && (want.InStore || view.MainType == want.Profile.Index);
+
+        private static int InStore(List<Want> wants, ShopView view)
+        {
+            if (view.StoreMask == 1 << view.Profile.Index) return 0;
+            int count = 0;
+            for (int i = 0; i < wants.Count; i++) if (wants[i].Profile.Index != view.Profile.Index && Covers(view, wants[i])) count++;
+            return count;
         }
 
         private static readonly int[] EveningStarts = { 1140, 1200, 1080, 1260, 1320 };

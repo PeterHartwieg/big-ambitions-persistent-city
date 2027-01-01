@@ -13,6 +13,7 @@ public sealed class GoodsItem
     public int PriceCents { get; set; }
     public int NormalPriceCents { get; set; }
     public bool Entry { get; set; }
+    public string Department { get; set; } = "";
 }
 
 public sealed class GoodsSpec
@@ -27,6 +28,9 @@ public sealed class GoodsSpec
     public int? CleanlinessPercent { get; set; }
     public int? InteriorPercent { get; set; }
     public double Comfort { get; set; } = 1;
+    public int Fitting { get; set; }
+    public int Wanted { get; set; }
+    public List<GoodsItem> Extras { get; set; } = new();
     public int MarketingPercent { get; set; }
     public List<GoodsItem> Items { get; set; } = new();
     public List<HoursSpec> Hours { get; set; } = new();
@@ -82,7 +86,7 @@ internal static class GoodsCatalogue
         .SelectMany(p => Enumerable.Range(0, own).Select(n => Shop(p.Type, n, false)).Concat(Enumerable.Range(0, rivals).Select(n => Shop(p.Type, n, true)))).ToList();
 }
 
-internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers
+internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers, IGrandShops
 {
     private sealed class Native : IPurchaseNative, IPurchaseQueue
     {
@@ -110,6 +114,7 @@ internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers
         }
     }
 
+    private const double UnrelatedFit = .025;
     private readonly Dictionary<string, (GoodsSpec Spec, ShopOffer[] Offers)> shops = new(StringComparer.Ordinal);
     private Dictionary<string, int> served = new(StringComparer.Ordinal), before = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> receipts = new(StringComparer.Ordinal);
@@ -120,7 +125,7 @@ internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers
     internal GoodsMarket(IEnumerable<GoodsSpec> goods)
     {
         foreach (var shop in goods)
-            if (!shop.Rival) shops.Add(shop.PlaceId, (shop, shop.Items.Select(i => new ShopOffer(i.ItemId, Money.FromCents(i.PriceCents), Money.FromCents(i.NormalPriceCents), int.MaxValue / 2, i.Entry)).ToArray()));
+            if (!shop.Rival) shops.Add(shop.PlaceId, (shop, shop.Items.Select(i => new ShopOffer(i.ItemId, Money.FromCents(i.PriceCents), Money.FromCents(i.NormalPriceCents), int.MaxValue / 2, i.Entry, i.Department.Length == 0 ? 1 : UnrelatedFit)).ToArray()));
         Venues = shops.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray();
     }
 
@@ -137,6 +142,9 @@ internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers
     public bool Serves(string venueId) => shops.ContainsKey(venueId);
     public void Guarded(Action unit) => unit();
     public IReadOnlyList<ShopOffer> Offers(string venueId) => shops[venueId].Offers;
+    public IReadOnlyList<ShopOffer> Department(string venueId, string type) => shops[venueId].Spec.Items.Where(i => i.Department == type)
+        .Select(i => new ShopOffer(i.ItemId, Money.FromCents(i.PriceCents), Money.FromCents(i.NormalPriceCents), int.MaxValue / 2, false, 1)).ToArray();
+    public ShopSetting Setting(string venueId) => shops[venueId].Spec is var s ? new ShopSetting(s.InteriorPercent ?? s.ServicePercent, s.Fitting, s.Wanted, s.Extras.Select(e => new FreeExtra(e.ItemId, Money.FromCents(e.NormalPriceCents))).ToArray()) : default;
     public int Seats(string venueId) => shops[venueId].Spec.CustomersPerHour;
     public int ServicePercent(string venueId) => shops[venueId].Spec is var s ? (int)Math.Round(s.Comfort * ShopQuality.Rating(s.ServicePercent, s.CleanlinessPercent ?? s.ServicePercent, s.InteriorPercent ?? s.ServicePercent)) : 0;
     public double AdStrength(string venueId) => ShopQuality.AdStrength(shops[venueId].Spec.MarketingPercent);

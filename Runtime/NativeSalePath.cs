@@ -318,6 +318,7 @@ namespace PersistentCity.Runtime
                 catch (Exception error) { if (!decided) Evidence["refillFailed"] = (error is TargetInvocationException { InnerException: { } inner } ? inner : error).Message; }
             }
             if (!decided) Evidence["refillsReplayed"] = done;
+            else if (Family == PurchaseFamily.SelfService) NativeDepartments.HandOut(reg);
         }
 
         public void Undo()
@@ -348,7 +349,7 @@ namespace PersistentCity.Runtime
         }
     }
 
-    internal sealed class NativePurchaseMarket : IPurchaseMarket, IShopOffers, IShopFloor
+    internal sealed class NativePurchaseMarket : IPurchaseMarket, IShopOffers, IShopFloor, IGrandShops
     {
         private readonly IDictionary<string, string> receipts;
         private readonly Action<Action> guarded;
@@ -407,6 +408,16 @@ namespace PersistentCity.Runtime
             var read = NativeShelves.Read(reg, NativeSalePath.FamilyOf(BusinessTypeHelper.GetData(reg.businessTypeName)?.simulator));
             cachedOffers[reg] = (open, read);
             return read;
+        }
+
+        public IReadOnlyList<ShopOffer> Department(string venueId, string type) => NativeDepartments.Offers(Offers(venueId), type);
+
+        public ShopSetting Setting(string venueId)
+        {
+            Refresh();
+            if (!served.TryGetValue(venueId, out var reg) || reg.satisfaction == null) return default;
+            var space = NativeBuildingLimit.Space(reg);
+            return new ShopSetting(reg.satisfaction.facility, space?.Fitting ?? 0, space?.Wanted ?? 0, NativeDepartments.Extras(reg));
         }
 
         public int ServicePercent(string venueId)
@@ -519,6 +530,7 @@ namespace PersistentCity.Runtime
                 count =>
                 {
                     cachedOffers.Remove(reg);
+                    if (family == PurchaseFamily.SelfService && count > 0) NativeDepartments.HandOut(reg);
                     long hour = (long)SaveGameManager.Current.Day * 24 + SaveGameManager.Current.Hour;
                     bool counted = hour != soldHour;
                     int before = Sold(building, hour);

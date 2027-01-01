@@ -147,10 +147,10 @@ namespace PersistentCity.Core
         }
 
         public static IReadOnlyList<PurchaseLine> PartyBasket(ShoppingProfile profile, IReadOnlyList<ShopOffer> offers, string personId, double incomeLevel, bool tourist,
-            Money ceiling, int day, int seed, out Money companions, Holiday? holiday = null)
+            Money ceiling, int day, int seed, out Money companions, Holiday? holiday = null, double ease = 1)
         {
             companions = Money.Zero;
-            var own = Basket(profile, offers, personId, incomeLevel, tourist, ceiling, day, seed, holiday);
+            var own = Basket(profile, offers, personId, incomeLevel, tourist, ceiling, day, seed, holiday, ease);
             if (own.Count == 0 || !profile.Show) return own;
             var all = new List<PurchaseLine>(own);
             int party = 1 + (int)(Uniform(seed, personId, profile.Type, "party", day) * profile.LargestParty);
@@ -171,10 +171,10 @@ namespace PersistentCity.Core
         private static double ShowHour(int hour) => hour < 14 ? .5 : hour < 18 ? .75 : 1;
 
         public static IReadOnlyList<PurchaseLine> Basket(ShoppingProfile profile, IReadOnlyList<ShopOffer> offers, string personId, double incomeLevel, bool tourist,
-            Money ceiling, int day, int seed, Holiday? holiday = null)
+            Money ceiling, int day, int seed, Holiday? holiday = null, double ease = 1)
         {
             var lines = new List<PurchaseLine>();
-            double care = PriceCare(profile, incomeLevel, tourist, holiday);
+            double care = ease * PriceCare(profile, incomeLevel, tourist, holiday);
             string Key(int item) => profile.Type + ":" + item.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var left = ceiling;
             bool entry = false;
@@ -264,8 +264,15 @@ namespace PersistentCity.Core
         public bool Luxury { get; }
         public double Stars { get; }
         public double LuxuryStreet { get; internal set; }
+        public bool Department { get; internal set; }
+        public double Elegance { get; internal set; }
+        public IReadOnlyList<FreeExtra> Extras { get; internal set; } = Array.Empty<FreeExtra>();
+        internal double PriceEase => 1 - GrandShops.EleganceEase * Math.Max(0, Elegance);
+        internal int StoreMask { get; set; }
+        internal int MainType { get; set; }
         internal int NearbyTypesMask { get; set; }
-        public double DemandGain => ShoppingRules.LuxuryDemandGain * LuxuryStreet + ShoppingRules.ShowDemandGain * Math.Max(0, Stars);
+        public double DemandGain => ShoppingRules.LuxuryDemandGain * LuxuryStreet + ShoppingRules.ShowDemandGain * Math.Max(0, Stars)
+            + GrandShops.EleganceDemandGain * Math.Max(0, Elegance);
         public double Ad { get; internal set; }
     }
 
@@ -279,6 +286,7 @@ namespace PersistentCity.Core
         private readonly List<Place> portals = new List<Place>();
         private readonly Dictionary<string, List<ShopView>> byType = new Dictionary<string, List<ShopView>>(StringComparer.Ordinal);
         private readonly Dictionary<string, ShopView> byPlace = new Dictionary<string, ShopView>(StringComparer.Ordinal);
+        private readonly Dictionary<string, List<ShopView>> departments = new Dictionary<string, List<ShopView>>(StringComparer.Ordinal);
         private readonly Dictionary<string, double> bestGain = new Dictionary<string, double>(StringComparer.Ordinal);
 
         internal ShoppingMarket(IReadOnlyList<Place> places, IPurchaseMarket? market, double walkMetresPerMinute, double clockRate)
@@ -286,6 +294,7 @@ namespace PersistentCity.Core
             WalkMetresPerMinute = walkMetresPerMinute > 0 ? walkMetresPerMinute : 80; this.clockRate = clockRate;
             foreach (var place in places) if (PortalPlaces.Is(place)) portals.Add(place);
             var offers = market as IShopOffers;
+            var grand = market as IGrandShops;
             var leisure = LeisureVenues.Ids(places);
             foreach (var place in places)
             {
@@ -308,6 +317,11 @@ namespace PersistentCity.Core
                 if (served) view.Ad = offers!.AdStrength(place.Id);
                 if (!byType.TryGetValue(profile.Type, out var row)) byType.Add(profile.Type, row = new List<ShopView>());
                 row.Add(view); byPlace.Add(place.Id, view);
+                view.StoreMask = 1 << profile.Index; view.MainType = profile.Index;
+                if (!served || grand == null || profile.Kind != PlaceKind.Shop) continue;
+                var setting = grand.Setting(place.Id);
+                Furnish(view, setting);
+                if (ConnectedShops.Goods(profile.Type)) AddDepartments(view, grand, setting);
             }
             var grid = new Dictionary<(int X, int Z), List<ShopView>>();
             foreach (var view in byPlace.Values)
@@ -328,16 +342,50 @@ namespace PersistentCity.Core
                         {
                             var other = bucket[i];
                             double distance = Position.Distance(other.Place.Position, view.Place.Position);
-                            if (distance <= ShoppingRules.NearbyMetres) mask |= 1 << other.Profile.Index;
+                            if (distance <= ShoppingRules.NearbyMetres) mask |= other.StoreMask;
                             if (view.Luxury && other.Luxury && !ReferenceEquals(other, view) && distance <= ShoppingRules.LuxuryStreetMetres) neighbours++;
                         }
                     }
                 view.NearbyTypesMask = mask;
                 if (view.Luxury) view.LuxuryStreet = 1 - Math.Pow(2, -neighbours / 2.0);
             }
-            foreach (var view in byPlace.Values)
-                bestGain[view.Profile.Type] = Math.Max(view.DemandGain, DemandGain(view.Profile.Type));
+            foreach (var store in departments.Values)
+                foreach (var view in store)
+                {
+                    var main = byPlace[view.Place.Id];
+                    view.StoreMask = main.StoreMask; view.MainType = main.MainType; view.NearbyTypesMask = main.NearbyTypesMask;
+                    if (view.Luxury) view.LuxuryStreet = main.LuxuryStreet;
+                }
+            foreach (var row in byType.Values)
+                foreach (var view in row) bestGain[view.Profile.Type] = Math.Max(view.DemandGain, DemandGain(view.Profile.Type));
         }
+
+        private static void Furnish(ShopView view, ShopSetting setting)
+        {
+            view.Extras = setting.Extras ?? Array.Empty<FreeExtra>();
+            if (view.Luxury) view.Elegance = GrandShops.Elegance(setting);
+        }
+
+        private void AddDepartments(ShopView main, IGrandShops grand, ShopSetting setting)
+        {
+            var store = new List<ShopView> { main };
+            foreach (var profile in ShoppingRules.Profiles)
+            {
+                if (profile.Type == main.Profile.Type || !ConnectedShops.Goods(profile.Type)) continue;
+                var list = grand.Department(main.Place.Id, profile.Type);
+                int range = 0;
+                foreach (var offer in list) if (offer.Units > 0 && offer.Main) range++;
+                if (!GrandShops.IsDepartment(profile, range)) continue;
+                var view = new ShopView(main.Place, profile, true, range, PriceRatio(list), main.Service, main.Load, profile.Luxury || Dear(list, profile)) { Ad = main.Ad, Department = true };
+                Furnish(view, setting);
+                if (!byType.TryGetValue(profile.Type, out var row)) byType.Add(profile.Type, row = new List<ShopView>());
+                row.Add(view); store.Add(view); main.StoreMask |= 1 << profile.Index;
+            }
+            if (store.Count > 1) departments.Add(main.Place.Id, store);
+        }
+
+        internal IReadOnlyList<ShopView> Store(string placeId) => departments.TryGetValue(placeId, out var store) ? store
+            : byPlace.TryGetValue(placeId, out var view) ? new[] { view } : Array.Empty<ShopView>();
 
         private static (int X, int Z) NearbyCell(Position at)
             => ((int)Math.Floor(at.X / ShoppingRules.NearbyMetres), (int)Math.Floor(at.Z / ShoppingRules.NearbyMetres));
@@ -372,26 +420,30 @@ namespace PersistentCity.Core
         internal double TravelMinutes(CitizenState person, Position from, Position to)
             => Math.Ceiling(TravelMargin * FirstRoutines.FastestMinutes(person.Preferences, from, to, WalkMetresPerMinute, clockRate, portals) + TravelSlackMinutes);
 
-        internal double Utility(ShopView view, double metres, double care, string lastVenue)
+        internal double Utility(ShopView view, double metres, double care, string lastVenue, double level = 0)
         {
-            double value = -metres * (1 - AdReach * view.Ad) / DistanceScaleMetres + AdPull * view.Ad + .3 * Math.Log(1 + view.Range, 2) + .8 * (view.Service - 50) / 50
+            double value = -metres * (1 - AdReach * view.Ad) * (1 - GrandShops.EleganceReach * Math.Max(0, view.Elegance)) / DistanceScaleMetres + AdPull * view.Ad + .3 * Math.Log(1 + view.Range, 2) + .8 * (view.Service - 50) / 50
                 - Math.Max(0, view.Load - .8) * (view.Place.Id == lastVenue ? 2.5 : 5) + view.LuxuryStreet + ShoppingRules.ShowPull * view.Stars;
-            value += view.Ratio > 1 ? -2 * care * Math.Pow(view.Ratio - 1, 1.5) : care * (1 - view.Ratio);
+            value += GrandShops.ElegancePull * view.Elegance * (view.Elegance > 0 ? 1 + .5 * level : 1) - (view.Department ? GrandShops.DepartmentPenalty : 0);
+            value += view.Ratio > 1 ? -2 * care * view.PriceEase * Math.Pow(view.Ratio - 1, 1.5) : care * (1 - view.Ratio);
             return view.Place.Id == lastVenue ? value + view.Profile.Loyalty : value;
         }
 
         internal ShopView? Choose(ShoppingProfile profile, Position anchor, double withinMetres, double care, string lastVenue, string personId, int day, int seed,
-            Func<ShopView, bool> open, Func<ShopView, int>? companions = null)
+            Func<ShopView, bool> open, Func<ShopView, double>? companions = null, double level = 0, CitizenState? person = null)
         {
             if (!byType.TryGetValue(profile.Type, out var row)) return null;
+            bool departments = GrandShops.BuysInDepartments(profile, personId, seed);
             ShopView? best = null; double bestValue = double.NegativeInfinity;
             foreach (var view in row)
             {
                 double metres = Position.Distance(anchor, view.Place.Position);
-                if (metres > withinMetres || !open(view) || view.Served && ShopQuality.Avoids(personId, view.Service, seed)) continue;
-                double value = Utility(view, metres, care, lastVenue);
+                if (metres > withinMetres || view.Department && !departments || !open(view) || view.Served && ShopQuality.Avoids(personId, view.Service, seed)) continue;
+                double value = Utility(view, metres, care, lastVenue, level);
+                if (person != null && view.Extras.Count > 0)
+                    value += FreeExtras.Loyalty * (view.Place.Id == lastVenue ? 1 : FreeExtras.FirstVisitShare) * FreeExtras.Appeal(view.Extras, view.Luxury, person.Identity, person.Traits, level, seed);
                 if (value < OutsideOption) continue;
-                if (companions != null) value += CompanionPull * companions(view);
+                if (companions != null) value += companions(view);
                 value -= ChoiceSpread * Math.Log(-Math.Log(ShoppingRules.Uniform(seed, personId, view.Place.Id, "venue", day)));
                 if (value > bestValue) { best = view; bestValue = value; }
             }
