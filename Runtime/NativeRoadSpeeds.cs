@@ -59,6 +59,7 @@ namespace PersistentCity.Runtime
         public bool WaitsAfterRefresh() { Refresh(); return Waiting != null; }
         private int refreshedFrame = int.MinValue;
         public long Captures { get; private set; }
+        public int Changes { get; private set; }
         public void RefreshForFrame(int frame)
         {
             if (frame == refreshedFrame && Waiting == null && Verified) return;
@@ -80,13 +81,21 @@ namespace PersistentCity.Runtime
                 foreach (var pair in concrete) { if (!Accept(detached, pair.Key, pair.Value)) return; }
             else
                 foreach (var pair in next) { if (!Accept(detached, pair.Key, pair.Value)) return; }
+            if (Changed(detached)) Changes++;
             spare = overrides; overrides = detached; Verified = true; LastRefusal = null;
         }
 
         private void GiveUp(string refusal)
         {
             gaveUp = true; Waiting = null; Verified = false; LastRefusal = refusal;
-            overrides.Clear(); spare.Clear();
+            overrides.Clear(); spare.Clear(); Changes++;
+        }
+
+        private bool Changed(Dictionary<object, (int Original, int Effective)> next)
+        {
+            if (next.Count != overrides.Count) return true;
+            foreach (var pair in next) if (!overrides.TryGetValue(pair.Key, out var old) || old != pair.Value) return true;
+            return false;
         }
 
         private bool Accept(Dictionary<object, (int Original, int Effective)> detached, object key, (int Original, int Effective) value)

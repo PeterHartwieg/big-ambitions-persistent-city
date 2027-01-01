@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -90,6 +91,7 @@ namespace PersistentCity.Core
             internal int[] From, To, Link;
             internal double[] Start, End, Metres;
             internal int Count;
+            internal string?[]? Names;
             internal EdgeTable(int capacity)
             {
                 Index = new Dictionary<(int, int), int>(capacity);
@@ -114,6 +116,7 @@ namespace PersistentCity.Core
         public IReadOnlyList<TrafficLinkDefinition> Links { get; }
         internal bool RatedCopy { get; }
         public RoadLandmarks? Landmarks { get; }
+        public RoadStretches? Stretches { get; }
 
         private sealed class Edge
         {
@@ -213,6 +216,7 @@ namespace PersistentCity.Core
             this.clockRate = clockRate;
             linkSpeeds = speeds.ToArray();
             Landmarks = RoadLandmarks.Build(edges.Count, edges.From, edges.To, i => edges.Metres[i] / linkSpeeds[edges.Link[i]]);
+            Stretches = RoadStretches.Build(edges.Count, edges.From, edges.To, edges.Link, i => edges.End[i] - edges.Start[i]);
             Links = links.AsReadOnly();
             using var buffer = new MemoryStream();
             using (var writer = new BinaryWriter(buffer, System.Text.Encoding.UTF8, true))
@@ -241,7 +245,7 @@ namespace PersistentCity.Core
         private TrafficNetwork(TrafficNetwork source, double clockRate, Func<int, TrafficSignalSchedule?> signalAt)
         {
             NativeTopologyId = source.NativeTopologyId; TopologyId = source.TopologyId;
-            Landmarks = source.Landmarks;
+            Landmarks = source.Landmarks; Stretches = source.Stretches;
             positions = source.positions; sectionNodes = source.sectionNodes;
             edges = source.edges; sectionPoints = source.sectionPoints; sectionDistances = source.sectionDistances; sectionStarts = source.sectionStarts;
             linkSpeeds = source.linkSpeeds; this.clockRate = clockRate; RatedCopy = true;
@@ -281,6 +285,17 @@ namespace PersistentCity.Core
             if (!edges.Index.TryGetValue((from, to), out int index)) { edge = default; return false; }
             edge = new TrafficNetworkEdge(edges.From[index], edges.To[index], edges.Link[index], EdgeMinutes(edges, linkSpeeds[edges.Link[index]], clockRate, index), edges.Start[index], edges.End[index]);
             return true;
+        }
+        public void NameRoads()
+        {
+            for (int index = 0; index < edges.Count; index++) RoadName(index);
+        }
+        public string? RoadName(int from, int to) => edges.Index.TryGetValue((from, to), out int index) ? RoadName(index) : null;
+        private string RoadName(int index)
+        {
+            var names = edges.Names ??= new string?[edges.Count];
+            return names[index] ??= string.Concat("native:road:v1:", NativeTopologyId, ":",
+                edges.From[index].ToString(CultureInfo.InvariantCulture) + ":" + edges.To[index].ToString(CultureInfo.InvariantCulture));
         }
         public Position NodePosition(int nodeId) => positions.TryGetValue(nodeId, out var at) ? at : throw new ArgumentOutOfRangeException(nameof(nodeId));
 

@@ -327,13 +327,15 @@ namespace PersistentCity.Core
         public RoadSearch BeginSearch(int start, int goal, Func<int, bool> disabled, Func<Position, Position, bool> clear,
             Func<int, int, double, double>? traversalMinutes = null, int expansionLimit = 30000, Action<int[]>? pathFound = null,
             Func<int, int, double>? extraMinutes = null, Action<double>? estimateFound = null,
-            double maximumEstimatedMinutes = double.PositiveInfinity, Func<int, int, string>? edgeTag = null, RoadLandmarks? landmarks = null)
+            double maximumEstimatedMinutes = double.PositiveInfinity, Func<int, int, string>? edgeTag = null, RoadLandmarks? landmarks = null,
+            RoadStretchPrices? stretches = null, Func<int, double>? linkDelay = null)
         {
             if (double.IsNaN(maximumEstimatedMinutes) || maximumEstimatedMinutes < 0)
                 throw new ArgumentOutOfRangeException(nameof(maximumEstimatedMinutes));
             if (disabled == null) throw new ArgumentNullException(nameof(disabled));
             if (clear == null) throw new ArgumentNullException(nameof(clear));
             if (!Usable(start) || !Usable(goal) || start == goal || disabled(start) || disabled(goal)) return new RoadSearch(this);
+            if (stretches != null && (!stretches.Stretches.Contains(start) || !stretches.Stretches.Contains(goal))) return new RoadSearch(this);
             bool borrowed = Interlocked.CompareExchange(ref slot.InUse, 1, 0) == 0;
             var workspace = borrowed ? slot.Workspace : new RoadSearchWorkspace();
             if (landmarks != null && !landmarks.Begin(start, goal, workspace.Guide))
@@ -342,7 +344,7 @@ namespace PersistentCity.Core
                 return new RoadSearch(this);
             }
             return new RoadSearch(this, start, goal, disabled, clear, traversalMinutes, expansionLimit, pathFound, extraMinutes, estimateFound,
-                TransportComposition.RemainingSearchMinutes(maximumEstimatedMinutes, 0), workspace, borrowed, edgeTag, landmarks);
+                TransportComposition.RemainingSearchMinutes(maximumEstimatedMinutes, 0), workspace, borrowed, edgeTag, landmarks, stretches, linkDelay);
         }
         public long RoadLegReuses => slot.Workspace.RoadLegReuses;
         public long RoadLegBuilds => slot.Workspace.RoadLegBuilds;
@@ -366,6 +368,11 @@ namespace PersistentCity.Core
             private readonly Func<int, int, string>? edgeTag;
             private readonly RoadSearchWorkspace? search;
             private readonly RoadLandmarks? landmarks;
+            private readonly RoadStretchPrices? prices;
+            private readonly RoadStretches? stretches;
+            private readonly Func<int, double>? linkDelay;
+            private int pricedEdges;
+            public bool Outdated { get; private set; }
             private readonly bool borrowed;
             private readonly Dictionary<(int From, int To), (double Baseline, double Nominal, double Extra)>? costs;
             private int expanded;
@@ -381,8 +388,9 @@ namespace PersistentCity.Core
             internal RoadSearch(TransportRoadGraph graph, int start, int goal, Func<int, bool> disabled, Func<Position, Position, bool> clear,
                 Func<int, int, double, double>? traversalMinutes, int expansionLimit, Action<int[]>? pathFound, Func<int, int, double>? extraMinutes,
                 Action<double>? estimateFound, double maximumEstimatedMinutes, RoadSearchWorkspace search, bool borrowed, Func<int, int, string>? edgeTag,
-                RoadLandmarks? landmarks)
+                RoadLandmarks? landmarks, RoadStretchPrices? prices, Func<int, double>? linkDelay)
             {
+                this.prices = prices; stretches = prices?.Stretches; this.linkDelay = linkDelay;
                 this.landmarks = landmarks;
                 this.edgeTag = edgeTag;
                 this.graph = graph; this.start = start; this.goal = goal; this.disabled = disabled; this.clear = clear;
@@ -390,7 +398,7 @@ namespace PersistentCity.Core
                 this.extraMinutes = extraMinutes; this.estimateFound = estimateFound; this.maximumEstimatedMinutes = maximumEstimatedMinutes;
                 this.search = search; this.borrowed = borrowed;
                 search.Begin(graph.nodes.Count);
-                costs = extraMinutes == null && traversalMinutes == null ? null : search.Costs;
+                costs = stretches != null || extraMinutes == null && traversalMinutes == null ? null : search.Costs;
                 costs?.Clear();
                 search.SetDistance(start, 0, -1);
                 search.Add((Heuristic(start), 0, start));
@@ -410,14 +418,21 @@ namespace PersistentCity.Core
                 if (finishing != 0) return Finalize(remaining);
                 while (search!.Count != 0 && expanded++ < expansionLimit)
                 {
-                    if (ExpandOne()) return true;
-                    if (--remaining == 0) return false;
+                    if (stretches != null)
+                    {
+                        pricedEdges = 0;
+                        if (ExpandStretches()) return true;
+                        remaining -= pricedEdges / PricedEdgesPerExpansion;
+                    }
+                    else if (ExpandOne()) return true;
+                    if (--remaining <= 0) return false;
                     if (finishing != 0) return Finalize(remaining);
                 }
                 return Finish(null);
             }
 
             public const int FinalNodesPerExpansion = 4;
+            private const int PricedEdgesPerExpansion = 4;
             private int finishing, finalCursor, finalIndex;
             private double goalCost;
             private Route? building;
@@ -441,12 +456,19 @@ namespace PersistentCity.Core
                             continue;
                         }
                         if (units-- <= 0) return false;
+                        if (stretches != null)
+                        {
+                            if (!UnpackStretch(path)) return Finish(null);
+                            units -= FinalNodesPerExpansion;
+                            continue;
+                        }
                         if (!search.TryGetPredecessor(finalCursor, out finalCursor) || path.Count >= TransportComposition.MaximumLegs) return Finish(null);
                         path.Add(finalCursor);
                         continue;
                     }
                     if (finalIndex >= path.Count)
                     {
+                        if (stretches != null && goalCost > maximumEstimatedMinutes) { prices!.Expire(); Outdated = true; return Finish(null); }
                         var route = building!; building = null;
                         if (extraMinutes != null) route.WithEstimate(goalCost);
                         pathFound?.Invoke(path.ToArray());
@@ -456,11 +478,21 @@ namespace PersistentCity.Core
                     if (units-- <= 0) return false;
                     int k = finalIndex++;
                     var a = nodes[path[k - 1]]; var b = nodes[path[k]];
-                    if (disabled(path[k - 1]) || disabled(path[k]) || !clear(a.Position, b.Position)) return Finish(null);
+                    if (disabled(path[k - 1]) || disabled(path[k]) || !clear(a.Position, b.Position))
+                    {
+                        prices?.ExpireEdge(path[k - 1], path[k]); Outdated = prices != null;
+                        return Finish(null);
+                    }
                     double baseline = Position.Distance(a.Position, b.Position) / (Math.Min(40, a.KilometresPerHour) / 3.6 / graph.clockRate);
                     double nominal = baseline;
                     if (traversalMinutes != null && (!Position.Finite(baseline) || baseline <= 0)) return Finish(null);
-                    if (costs != null)
+                    if (stretches != null)
+                    {
+                        double price = EdgePrice(path[k - 1], path[k], out nominal);
+                        if (!(price < Impassable)) return Finish(null);
+                        goalCost = k == 1 ? price : goalCost + price;
+                    }
+                    else if (costs != null)
                     {
                         if (!costs.TryGetValue((path[k - 1], path[k]), out var captured) || baseline != captured.Baseline) return Finish(null);
                         nominal = traversalMinutes == null ? baseline : traversalMinutes(path[k - 1], path[k], baseline);
@@ -485,7 +517,7 @@ namespace PersistentCity.Core
                 if (known && cached!.Minutes == minutes && cached.From.Equals(a) && cached.To.Equals(b)
                     && (ReferenceEquals(cached.ServiceId, tag) || string.Equals(cached.ServiceId, tag, StringComparison.Ordinal)))
                 { search.RoadLegReuses++; return cached; }
-                var leg = new RouteLeg { From = a, To = b, Mode = TravelMode.Car, Minutes = minutes, ServiceId = tag };
+                var leg = RouteLeg.Road(a, b, minutes, tag, from, to);
                 leg.Freeze();
                 if (cache != null)
                 {
@@ -553,6 +585,117 @@ namespace PersistentCity.Core
                     search.SetDistance(next, cost, current.Node); search.Add((cost + remaining, cost, next));
                 }
                 return false;
+            }
+
+            private const double Impassable = 1e14;
+
+            private double EdgePrice(int from, int to, out double nominal)
+            {
+                var a = graph.nodes[from]; var b = graph.nodes[to];
+                double baseline = Position.Distance(a.Position, b.Position) / (Math.Min(40, a.KilometresPerHour) / 3.6 / graph.clockRate);
+                nominal = traversalMinutes == null ? baseline : traversalMinutes(from, to, baseline);
+                double extra = extraMinutes == null ? 0 : extraMinutes(from, to);
+                return nominal > 0 && nominal >= baseline && Position.Finite(nominal) && Position.Finite(extra) && extra >= 0
+                    ? nominal + extra : double.PositiveInfinity;
+            }
+
+            private bool Passable(int from, int to) => !disabled(from) && !disabled(to) && clear(graph.nodes[from].Position, graph.nodes[to].Position);
+
+            private double PartPrice(ReadOnlySpan<int> points)
+            {
+                double total = 0;
+                for (int i = 1; i < points.Length; i++)
+                {
+                    pricedEdges++;
+                    if (!Passable(points[i - 1], points[i])) return double.PositiveInfinity;
+                    total += EdgePrice(points[i - 1], points[i], out _);
+                    if (!(total < Impassable)) return double.PositiveInfinity;
+                }
+                return total;
+            }
+
+            private double StretchPrice(int stretch)
+            {
+                if (!prices!.TryGet(stretch, out double total))
+                {
+                    total = 0;
+                    var points = stretches!.Points(stretch);
+                    for (int i = 1; i < points.Length && total < Impassable; i++)
+                    {
+                        pricedEdges++;
+                        int from = points[i - 1], to = points[i];
+                        if (!Passable(from, to)) { total = double.PositiveInfinity; break; }
+                        var a = graph.nodes[from];
+                        double baseline = Position.Distance(a.Position, graph.nodes[to].Position) / (Math.Min(40, a.KilometresPerHour) / 3.6 / graph.clockRate);
+                        double nominal = traversalMinutes == null ? baseline : traversalMinutes(from, to, baseline);
+                        total += nominal >= baseline && nominal > 0 ? nominal : double.PositiveInfinity;
+                    }
+                    prices.Set(stretch, total);
+                }
+                return total;
+            }
+
+            private bool ExpandStretches()
+            {
+                var search = this.search!; var map = stretches!;
+                var current = search.Pop();
+                if (current.Estimate > maximumEstimatedMinutes) return Finish(null);
+                if (current.Node == goal)
+                {
+                    var path = search.Path;
+                    path.Clear(); path.Add(goal);
+                    finalCursor = goal; goalCost = current.Cost; finishing = 1;
+                    return false;
+                }
+                int within = map.StretchOf(current.Node);
+                if (within >= 0) Follow(within, map.PlaceOf(current.Node), current.Cost, true);
+                else
+                    for (int stretch = map.FirstFrom(current.Node); stretch < map.EndFrom(current.Node); stretch++)
+                        Follow(stretch, 0, current.Cost, current.Node == start);
+                return false;
+            }
+
+            private void Follow(int stretch, int place, double cost, bool first)
+            {
+                var map = stretches!; var points = map.Points(stretch);
+                int step = stretch * 2 + (place > 0 ? 1 : 0), stop = points.Length - 1;
+                if (map.StretchOf(goal) == stretch && map.PlaceOf(goal) > place) stop = map.PlaceOf(goal);
+                int reached = points[stop];
+                if (first || stop < points.Length - 1)
+                    Reach(reached, cost + PartPrice(points.Slice(place, stop - place + 1)), step);
+                else
+                {
+                    double soonest = cost + StretchPrice(stretch);
+                    if (!(soonest < Impassable) || soonest + Heuristic(reached) > maximumEstimatedMinutes
+                        || search!.TryGetDistance(reached, out double old) && old <= soonest) return;
+                    Reach(reached, linkDelay == null ? soonest : soonest + map.Delay(stretch, linkDelay), step);
+                }
+            }
+
+            private void Reach(int node, double cost, int step)
+            {
+                if (!(cost < Impassable)) return;
+                double remaining = Heuristic(node);
+                if (double.IsInfinity(remaining)) return;
+                var search = this.search!;
+                if (search.TryGetDistance(node, out double old))
+                {
+                    if (old <= cost) return;
+                    search.Remove((old + remaining, old, node));
+                }
+                search.SetDistance(node, cost, step); search.Add((cost + remaining, cost, node));
+            }
+
+            private bool UnpackStretch(List<int> path)
+            {
+                if (!search!.TryGetPredecessor(finalCursor, out int step)) return false;
+                var map = stretches!; var points = map.Points(step / 2);
+                int from = (step & 1) != 0 ? map.PlaceOf(start) : 0;
+                int to = map.StretchOf(finalCursor) == step / 2 ? map.PlaceOf(finalCursor) : points.Length - 1;
+                if (path.Count + to - from > TransportComposition.MaximumLegs) return false;
+                for (int i = to - 1; i >= from; i--) path.Add(points[i]);
+                finalCursor = points[from];
+                return true;
             }
 
             private void Release()
