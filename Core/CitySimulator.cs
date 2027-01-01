@@ -416,6 +416,7 @@ namespace PersistentCity.Core
                 }
                 if (next > targetMinute) break;
                 State.Minute = next; RollCrowd();
+                AdvanceRivals();
                 if (next == activation) { State.Capabilities.Active = true; count++; continue; }
                 if(food?.NeedsAwarenessPreparation(next)==true)
                 {
@@ -456,7 +457,7 @@ namespace PersistentCity.Core
                 count++;
             }
             bool caughtUp = NoEventsThrough(targetMinute);
-            if (caughtUp) { traffic?.AdvanceTo(targetMinute, 0); State.Minute = targetMinute; }
+            if (caughtUp) { traffic?.AdvanceTo(targetMinute, 0); State.Minute = targetMinute; AdvanceRivals(); }
             if (publishSnapshot) SynchronizeSnapshot();
             return new AdvanceResult(count, caughtUp, trafficCount, foodContinuationEvents: foodContinuationCount, researchUnits: researchCount);
         }
