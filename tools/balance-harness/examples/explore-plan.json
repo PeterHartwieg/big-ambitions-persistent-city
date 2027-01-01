@@ -1,0 +1,22 @@
+{
+  "Buildings": "ba_buildings.json",
+  "Addresses": "all",
+  "AddressLimit": 60,
+  "ShopsPerType": 3,
+  "ChoiceAddresses": 6,
+  "Seeds": [1, 2],
+  "WarmupDays": 2,
+  "Days": 5,
+  "Loan": 15500,
+  "Choices": [
+    { "Name": "sensible" },
+    { "Name": "prices +30%", "PricePercent": 130 },
+    { "Name": "prices -20%", "PricePercent": 80 },
+    { "Name": "never at the register yourself", "OwnerHours": 0 },
+    { "Name": "open 6 to 24", "Open": 6, "Close": 24 },
+    { "Name": "small internet ads", "Campaigns": ["small internet"] },
+    { "Name": "well trained staff, spotless", "ServicePercent": 90, "CleanlinessPercent": 95, "InteriorPercent": 80, "CleanerHours": 4 },
+    { "Name": "dirty and untrained", "Careless": true, "ServicePercent": 5, "CleanlinessPercent": 10, "InteriorPercent": 10, "CleanerHours": 0 },
+    { "Name": "prices doubled", "Careless": true, "PricePercent": 200 }
+  ]
+}

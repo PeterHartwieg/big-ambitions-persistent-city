@@ -47,7 +47,22 @@ dotnet run -c Release -- run --city examples/synthetic-city.json --plan examples
 - **Holidays:** `"Holidays": { "9": "blackfriday" }` in a plan makes day 9 of the city a holiday; the others are `valentines` and `independence`. Without it a run has none.
 - **Trust check:** `compare --city city.json --later later-save.json` replays the days between two saves of one city and reports the difference in items sold and revenue per shop.
 
-Not simulated: traffic jams, rain, street-life stops, offices, food vehicles and wholesale costs. A shop can set `ServicePercent`, `CleanlinessPercent`, `InteriorPercent` and `MarketingPercent` (the game's own scores, 0 to 100). It gives sales and wallets, not profit. Seed 0 is the saved city as it is; other seeds redraw tastes and choices.
+- **New city:** `"Fresh": true` next to `"Save"` takes only the buildings, stations and names from the save and starts a new city on day 1, as the game does. Food rivals come from the save's fast food and coffee shops.
+
+### Which decisions pay
+
+`explore` opens the same shop at every address, then tries the other choices at a few of them, and reports profit per day for the game's Hard, Normal and Easy presets. Hard is the reference.
+
+```sh
+dotnet run -c Release -- explore --city examples/fresh-city.json --plan examples/explore-plan.json --out /tmp/explore.json
+```
+
+- **Plan:** `Choices` lists price, registers, service, cleanliness, interior, ads, opening hours and hours at the register yourself. The first is the sensible one. `"Careless": true` marks a mistake that should cost money. `Addresses` is `vacant` (what a player can rent on day 1) or `all`. `ShopTypes`, `Districts`, `MaximumSquareMetres` and `AddressLimit` narrow it down.
+- **Local files:** `Save` is an exported city state and `Buildings` is `ba_buildings.json` from big-copilot. Neither belongs in this repository.
+- **Warnings:** cheap, quiet addresses that win; busy, dear ones that lose; the poorest quarter still making a profit on Hard; customers that do not follow rent; choices that always win; mistakes that still pay.
+- **Costs:** rent, deposit, wages, goods, tax, ads and the first loan follow the game. The price of fitting out a shop is an estimate. Staff training, interior costs, deliveries, theft and time spent by the player are not counted.
+
+Not simulated: traffic jams, rain, street-life stops, offices and food vehicles. A shop can set `ServicePercent`, `CleanlinessPercent`, `InteriorPercent` and `MarketingPercent` (the game's own scores, 0 to 100). `run` gives sales and wallets, not profit. Seed 0 is the saved city as it is; other seeds redraw tastes and choices.
 
 ## Status
 

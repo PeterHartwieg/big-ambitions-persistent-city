@@ -317,7 +317,7 @@ namespace PersistentCity.Runtime
         {
             var token = JToken.Load(reader);
             return (token.Type == JTokenType.Integer || token.Type == JTokenType.Float || token.Type == JTokenType.String)
-                && double.TryParse(token.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : double.NaN;
+                && double.TryParse(token.Type == JTokenType.String ? token.ToString() : token.ToString(Formatting.None), NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : double.NaN;
         }
         public override double ReadJson(JsonReader reader, Type type, double existing, bool hasExisting, JsonSerializer serializer) => Number(reader);
         public override void WriteJson(JsonWriter writer, double value, JsonSerializer serializer) => writer.WriteValue(value);
