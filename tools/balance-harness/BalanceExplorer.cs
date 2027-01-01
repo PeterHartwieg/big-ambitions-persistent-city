@@ -110,6 +110,9 @@ public static class BalanceExplorer
         return runs;
     }
 
+    private static List<Job> Turn(List<Job> run, int turn, Choice choice)
+        => run.Select((job, i) => run.Take(i).Count(other => other.Type == job.Type) == turn ? job with { Choice = choice } : job).ToList();
+
     private static ShopSpace Space(Job job) => BalanceEconomy.Space(job.Type, job.At, job.Choice);
     private static List<HoursSpec> Hours(Choice choice) => SyntheticCity.Daily(choice.Open * 60, choice.Close * 60);
     private static ShopSpec Food(Job job, string id) => new()
@@ -166,7 +169,8 @@ public static class BalanceExplorer
         {
             var places = types.SelectMany(type => Spread(rows.Where(r => r.ShopType == type.Name).OrderByDescending(r => r.Hard).ToList(), plan.ChoiceAddresses).Select(r => new Job(type, r.At, fair))).ToList();
             var groups = Pack(places, plan.ShopsPerType);
-            trials = Measure(plan.Choices.SelectMany(choice => groups.Select(g => g.Select(job => job with { Choice = choice }).ToList())).ToList(), "choices");
+            var changed = plan.Choices.Skip(1).SelectMany(choice => groups.SelectMany(g => Enumerable.Range(0, plan.ShopsPerType).Select(turn => Turn(g, turn, choice)))).Where(run => run.Any(job => job.Choice != fair)).ToList();
+            trials = Measure(groups.Concat(changed).ToList(), "choices").Where((row, i) => i < places.Count || row.Choice != fair.Name).ToList();
         }
         return new ExploreReport { Notes = notes, Plan = plan, Rows = rows, Trials = trials, Warnings = Judge(rows, trials, fair.Name) };
 

@@ -40,6 +40,17 @@ namespace PersistentCity.Runtime
             return false;
         }
 
+        private static readonly Dictionary<string, ItemInstance> NoShelves = new Dictionary<string, ItemInstance>(StringComparer.Ordinal);
+        private static readonly HashSet<string> NothingFree = new HashSet<string>(StringComparer.Ordinal);
+
+        private static HashSet<string> FreeItems(BuildingRegistration reg)
+        {
+            HashSet<string>? free = null;
+            if (reg.retailPrices != null)
+                foreach (var price in reg.retailPrices) if (price != null && price.price == 0f && !string.IsNullOrEmpty(price.itemName) && Free(price.itemName, reg)) (free ??= new HashSet<string>(StringComparer.Ordinal)).Add(price.itemName);
+            return free ?? NothingFree;
+        }
+
         private static string? Stocked(ItemInstance? instance)
         {
             if (instance?.ItemCached == null || (instance.ItemCached.type & ItemType.ShowcaseShelf) == 0 || instance.cargoInstances == null || instance.cargoInstances.Count == 0) return null;
@@ -49,12 +60,11 @@ namespace PersistentCity.Runtime
 
         private static Dictionary<string, ItemInstance> FreeShelves(BuildingRegistration reg)
         {
+            var free = FreeItems(reg);
+            if (free.Count == 0 || reg.itemInstances == null) return NoShelves;
             var shelves = new Dictionary<string, ItemInstance>(StringComparer.Ordinal);
-            bool any = false;
-            if (reg.retailPrices != null) foreach (var price in reg.retailPrices) any |= price != null && price.price == 0f;
-            if (any && reg.itemInstances != null)
-                foreach (var instance in reg.itemInstances.Values)
-                    if (Stocked(instance) is { } item && !shelves.ContainsKey(item) && Free(item, reg)) shelves.Add(item, instance);
+            foreach (var instance in reg.itemInstances.Values)
+                if (Stocked(instance) is { } item && free.Contains(item) && !shelves.ContainsKey(item)) shelves.Add(item, instance);
             return shelves;
         }
 
@@ -66,17 +76,23 @@ namespace PersistentCity.Runtime
             return extras ?? (IReadOnlyList<FreeExtra>)Array.Empty<FreeExtra>();
         }
 
-        internal static void HandOut(BuildingRegistration reg)
+        internal static IReadOnlyList<FreeExtra> HandOut(BuildingRegistration reg, bool adult)
         {
-            foreach (var shelf in FreeShelves(reg).Values) shelf.SubtractFromStock();
+            var given = new List<FreeExtra>();
+            if (ShoppingRules.For(reg.businessTypeName)?.Kind != PlaceKind.Shop) return given;
+            foreach (var shelf in FreeShelves(reg))
+                if (FreeExtras.Allowed(shelf.Key, adult) && shelf.Value.SubtractFromStock() && Money.TryFromNative(ItemHelper.GetDefaultMarketPrice(shelf.Key), out var worth)) given.Add(new FreeExtra(shelf.Key, worth));
+            return given;
         }
 
         internal static int Capacity(IEnumerable<Item.ItemCapacity> limits, BuildingRegistration reg)
         {
             var own = Products(reg.businessTypeName);
+            var free = FreeItems(reg);
             var stocked = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            var foreign = new HashSet<string>(StringComparer.Ordinal);
             foreach (var instance in reg.itemInstances.Values)
-                if (Stocked(instance) is { } item && !own.ContainsKey(item) && !Free(item, reg))
+                if (Stocked(instance) is { } item && !own.ContainsKey(item) && !free.Contains(item) && foreign.Add(item))
                     foreach (var profile in ShoppingRules.Profiles)
                         if (ConnectedShops.Goods(profile.Type) && Products(profile.Type).TryGetValue(item, out float fit) && fit >= 1)
                         {
@@ -86,7 +102,7 @@ namespace PersistentCity.Runtime
             string? Department(string item)
             {
                 if ((ItemsGetter.GetByName(item)?.type & (ItemType.RetailProduct | ItemType.ServiceProduct)) is null or 0) return "";
-                if (Free(item, reg)) return null;
+                if (free.Contains(item)) return null;
                 if (own.ContainsKey(item)) return reg.businessTypeName;
                 foreach (var profile in ShoppingRules.Profiles)
                     if (stocked.TryGetValue(profile.Type, out var range) && range.Contains(item) && GrandShops.IsDepartment(profile, range.Count)) return profile.Type;

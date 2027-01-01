@@ -7,14 +7,13 @@ namespace PersistentCity.Core
     {
         private static readonly Dictionary<string, double> dearer = new Dictionary<string, double>(StringComparer.Ordinal)
         {
-            ["freshfood"] = 2.2, ["frozenfood"] = 3.5, ["icecream"] = 1.45,
-            ["classiccheapmaleclothing"] = 1.05, ["classiccheapfemaleclothing"] = 1.05, ["moderncheapmaleclothing"] = 1.05, ["moderncheapfemaleclothing"] = 1.05,
-            ["classicexpensivemaleclothing"] = 1.3, ["classicexpensivefemaleclothing"] = 1.3, ["modernexpensivemaleclothing"] = 1.3, ["modernexpensivefemaleclothing"] = 1.3,
-            ["smartphone1"] = 1.45, ["smartphone2"] = 1.45, ["smartwatch2"] = 1.3, ["earbuds01"] = 1.25,
+            ["ba:itemname_freshfood"] = 2.2, ["ba:itemname_frozenfood"] = 3.5, ["ba:itemname_icecream"] = 1.45,
+            ["ba:itemname_classiccheapmaleclothing"] = 1.05, ["ba:itemname_classiccheapfemaleclothing"] = 1.05, ["ba:itemname_moderncheapmaleclothing"] = 1.05, ["ba:itemname_moderncheapfemaleclothing"] = 1.05,
+            ["ba:itemname_classicexpensivemaleclothing"] = 1.3, ["ba:itemname_classicexpensivefemaleclothing"] = 1.3, ["ba:itemname_modernexpensivemaleclothing"] = 1.3, ["ba:itemname_modernexpensivefemaleclothing"] = 1.3,
+            ["ba:itemname_smartphone1"] = 1.45, ["ba:itemname_smartphone2"] = 1.45, ["ba:itemname_smartwatch2"] = 1.3, ["ba:itemname_earbuds01"] = 1.25,
         };
-        private const string Prefix = "ba:itemname_";
 
         public static double Multiplier(string? itemId)
-            => itemId != null && itemId.StartsWith(Prefix, StringComparison.Ordinal) && dearer.TryGetValue(itemId.Substring(Prefix.Length), out double factor) ? factor : 1;
+            => itemId != null && dearer.TryGetValue(itemId, out double factor) ? factor : 1;
     }
 }

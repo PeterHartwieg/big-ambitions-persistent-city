@@ -42,12 +42,12 @@ namespace PersistentCity.Core
         private readonly Dictionary<string, FoodActivitySpan> last = new Dictionary<string, FoodActivitySpan>(StringComparer.Ordinal);
         private bool disposed, truncated;
         private double observedUntil;
-        public const int MaximumSpans = 200000;
+        public const int MaximumSpans = 2000000;
 
         public FoodRoutineRecorder(CitySimulator simulation, IReadOnlyList<FoodDistrictBudgetMix>? homeDistrictMixes = null)
         {
             this.simulation = simulation ?? throw new ArgumentNullException(nameof(simulation));
-            if (simulation.State.Citizens.Count > 5000) throw new ArgumentException("Food observation is limited to 5,000 residents.");
+            if (simulation.State.Citizens.Count > HousingPolicy.MaximumResidents) throw new ArgumentException("Food observation is limited to " + HousingPolicy.MaximumResidents + " residents.");
             capture = new FoodRoutineCapture { CityKey = simulation.State.PopulationKey, Seed = simulation.State.Seed,
                 StartedAt = simulation.State.Minute, EndsAt = simulation.State.Minute };
             var mixes = homeDistrictMixes ?? Array.Empty<FoodDistrictBudgetMix>();
@@ -145,7 +145,7 @@ namespace PersistentCity.Core
                 || !Position.Finite(capture.StartedAt) || !Position.Finite(capture.EndsAt)
                 || capture.StartedAt > firstDay * 1440.0 || capture.EndsAt < (firstDay + days) * 1440.0)
                 throw new ArgumentException("A complete bounded observation is required for every requested day.");
-            if (capture.Residents.Count < 1 || capture.Residents.Count > 5000 || capture.Spans.Count > FoodRoutineRecorder.MaximumSpans
+            if (capture.Residents.Count < 1 || capture.Residents.Count > HousingPolicy.MaximumResidents || capture.Spans.Count > FoodRoutineRecorder.MaximumSpans
                 || capture.Residents.Select(p => p.Identity.Id).Distinct(StringComparer.Ordinal).Count() != capture.Residents.Count)
                 throw new ArgumentException("Invalid observed cohort.");
             var result = new FoodRoutinePlan();

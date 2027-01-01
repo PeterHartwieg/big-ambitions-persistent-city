@@ -74,7 +74,7 @@ namespace PersistentCity.Core
         private const double QualitySwing=3.6;
         public const double CravingWeight=3, CommuterPackedMeal=.17, TouristPackedMeal=.05;
         private const double ChoiceGrowth=.25, HomePull=.105, PriceLevelEffect=.5, HomeIncomeSlope=.5, AlreadyAteOut=6, DiscountCap=16, DearerThanOthers=1.5;
-        [ThreadStatic] private static double[]? weights;
+        [ThreadStatic] private static double[]? weights, priceLevels;
         public static double HomeCooking(int? dailyIncomeCents,int boughtToday=0) => HomePull*Math.Pow(2,-HomeIncomeSlope*IncomeLevel(dailyIncomeCents))*Math.Pow(AlreadyAteOut,boughtToday);
         private static uint DayHash(int seed,string domain,string consumer,int day,string product)
         {
@@ -235,12 +235,13 @@ namespace PersistentCity.Core
             int selected=-1;
             double best=double.PositiveInfinity,appeal=0,squares=0,priceLevel=0;
             var scratch=weights??=new double[MaximumShortlist*MaximumOffersPerShop];
+            var levels=priceLevels??=new double[MaximumShortlist*MaximumOffersPerShop];
             for(int i=0;i<offers.Count;i++)
             {
                 var o=offers[i];scratch[i]=0;
                 if(o.AlternativeWeight<=0 || o.Price<=Money.Zero || o.Price>allowance) continue;
                 double weight=o.Metadata.HasValue ? Weight(o,traits,allowance,settings,o.Metadata.Value,weatherTravelMultiplier) : Weight(o,traits,allowance,settings,weatherTravelMultiplier);
-                weight*=o.AlternativeWeight;appeal+=weight;squares+=weight*weight;priceLevel+=weight*PriceLevel(o);
+                weight*=o.AlternativeWeight;appeal+=weight;squares+=weight*weight;priceLevel+=weight*(levels[i]=PriceLevel(o));
                 scratch[i]=weight;
             }
             double all=appeal,level=priceLevel,own=0,ownLevel=0;string? shop=null;appeal=squares=0;
@@ -251,10 +252,10 @@ namespace PersistentCity.Core
                 if(o.BusinessId!=shop)
                 {
                     shop=o.BusinessId;own=ownLevel=0;
-                    for(int j=0;j<offers.Count;j++) if(scratch[j]>0 && offers[j].BusinessId==shop) {own+=scratch[j];ownLevel+=scratch[j]*PriceLevel(offers[j]);}
+                    for(int j=0;j<offers.Count;j++) if(scratch[j]>0 && offers[j].BusinessId==shop) {own+=scratch[j];ownLevel+=scratch[j]*levels[j];}
                 }
                 double weight=scratch[i],others=all-own;
-                if(others>all*1e-6) weight*=Math.Exp(-DearerThanOthers*Math.Max(0,PriceLevel(o)-(level-ownLevel)/others));
+                if(others>all*1e-6) weight*=Math.Exp(-DearerThanOthers*Math.Max(0,levels[i]-(level-ownLevel)/others));
                 appeal+=weight;squares+=weight*weight;
                 double rank=FoodDrawContext.Rank(draw.OfferHash(o.BusinessId,o.ProductId),weight);
                 int tie=selected<0 ? 1 : StringComparer.Ordinal.Compare(o.BusinessId,offers[selected].BusinessId);

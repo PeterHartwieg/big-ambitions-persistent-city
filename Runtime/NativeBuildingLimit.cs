@@ -122,6 +122,19 @@ namespace PersistentCity.Runtime
             if (!Active || reg == null || !reg.RentedByPlayer || reg.itemInstances == null || wanted <= 0) return null;
             var building = BuildingHelper.GetBuilding(reg.Address);
             if (building == null || building.BuildingType != "ba:buildingtype_retail") return null;
+            var (furniture, registers) = Furniture(reg);
+            return ShopSpace.For(reg.businessTypeName, BuildingSizeHelper.GetData(building.BuildingSize)?.squareMeters ?? 0, furniture, registers, wanted);
+        }
+
+        private sealed class Counted { internal object? Items; internal int Count, Version, Furniture, Registers; }
+        private static readonly ConditionalWeakTable<BuildingRegistration, Counted> counts = new ConditionalWeakTable<BuildingRegistration, Counted>();
+
+        private static (int Furniture, int Registers) Furniture(BuildingRegistration reg)
+        {
+            var reader = NativeSalePath.FurnitureVersion();
+            var known = counts.GetOrCreateValue(reg);
+            int version = reader?.Read(reg.itemInstances) ?? 0;
+            if (reader != null && ReferenceEquals(known.Items, reg.itemInstances) && known.Count == reg.itemInstances.Count && known.Version == version) return (known.Furniture, known.Registers);
             int furniture = 0, registers = 0;
             foreach (var instance in reg.itemInstances.Values)
             {
@@ -130,7 +143,8 @@ namespace PersistentCity.Runtime
                 furniture++;
                 if ((item.type & ItemType.PointOfSale) != 0) registers++;
             }
-            return ShopSpace.For(reg.businessTypeName, BuildingSizeHelper.GetData(building.BuildingSize)?.squareMeters ?? 0, furniture, registers, wanted);
+            known.Items = reg.itemInstances; known.Count = reg.itemInstances.Count; known.Version = version; known.Furniture = furniture; known.Registers = registers;
+            return (furniture, registers);
         }
 
         private static void HoldWhatFits(BuildingRegistration registration)

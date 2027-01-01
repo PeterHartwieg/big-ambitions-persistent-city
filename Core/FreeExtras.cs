@@ -20,11 +20,12 @@ namespace PersistentCity.Core
         { "ba:itemname_beer", "ba:itemname_bottleofwine", "ba:itemname_whisky", "ba:itemname_martini", "ba:itemname_margarita" };
         private static readonly HashSet<string> Tobacco = new HashSet<string>(StringComparer.Ordinal) { "ba:itemname_cigar", "ba:itemname_cigarette" };
 
+        public static bool Allowed(string item, bool adult) => adult || !Alcohol.Contains(item) && !Tobacco.Contains(item);
+
         public static double Appeal(FreeExtra extra, CitizenIdentity person, ResidentTraits? traits, double level, int seed)
         {
             if (extra.Worth <= Money.Zero) return 0;
-            bool adults = Alcohol.Contains(extra.Item) || Tobacco.Contains(extra.Item);
-            if (adults && person.Age < AdultAge) return 0;
+            if (!Allowed(extra.Item, person.Age >= AdultAge)) return 0;
             double liking = ShoppingRules.Uniform(seed, person.Id, extra.Item, "extra", 0);
             if (Tobacco.Contains(extra.Item))
             {

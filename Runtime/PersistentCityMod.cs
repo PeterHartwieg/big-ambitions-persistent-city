@@ -776,7 +776,7 @@ namespace PersistentCity.Runtime
         private int upcomingTrip;
         private CitySimulator? upcomingCity;
 
-        private const double EstimatedTripMilliseconds = 10;
+        private const double EstimatedTripFrameMilliseconds = 10, EstimatedTripLeastMilliseconds = 2;
         private readonly EstimatedTripRefit estimatedTrips = new EstimatedTripRefit();
 
         private void FinishEstimatedTrips()
@@ -784,7 +784,8 @@ namespace PersistentCity.Runtime
             if (NativeCityClock.ProcessingEconomySkip) { estimatedTrips.Request(); return; }
             if (simulation == null || routes == null || !routes.ReadyForPopulation) return;
             routes.EstimatesUntil = null;
-            estimatedTrips.Continue(simulation, routes, routes.RealWalk, NativeTravelPace.Focus, EstimatedTripMilliseconds);
+            estimatedTrips.Continue(simulation, routes, routes.RealWalk, NativeTravelPace.Focus,
+                Math.Max(EstimatedTripLeastMilliseconds, EstimatedTripFrameMilliseconds - UpdateCityClock.Elapsed()));
         }
 
         private void WarmUpcomingPaths(double target)
@@ -1195,10 +1196,10 @@ namespace PersistentCity.Runtime
                 goods = new NativePurchaseMarket(save.modData, RunSaveEpochUnit, () => ResearchAttached() && ReferenceEquals(simulation!.Purchases, goods));
                 simulation.AttachPurchases(goods);
                 simulation.AttachShoppingRules();
-                simulation.RivalsRespond = settings.RivalsRespondEnabled;
-                NativeRivalNews.Attach(simulation, message => log?.Warn(message));
                 log?.Info("Shopping rules attached: owned shops, leisure venues and hairdressers sell to the city's people from the next full hour. Office clients mind the fee. Abandoned pending receipts=" + abandoned + ".");
             }
+            simulation.RivalsRespond = settings.RivalsRespondEnabled;
+            NativeRivalNews.Attach(simulation, message => log?.Warn(message));
             simulation.AttachSpending(settings.Spending());
             var areas = settings.Areas();
             if (areas != null) simulation.AttachVisitorAreas(areas, save.modData);
@@ -1220,7 +1221,7 @@ namespace PersistentCity.Runtime
                 else log?.Info("Shop rents follow the people around " + rent.Shops + " addresses. Running leases keep their rent.");
                 if (!NativeShopFloor.Attach(id => simulation?.FindCitizen(id)?.Identity, message => log?.Warn(message), out string floor))
                     log?.Warn("While you stand in your shop its customers stay out of sight: " + floor + " not found. The city still buys there.");
-                if (NativeOfficeClients.Attach(ResearchAttached, area => OfficeClients.Workers(simulation!.State, area))) NativeOfficeClients.Refresh();
+                if (NativeOfficeClients.Attach(ResearchAttached, () => OfficeClients.Workers(simulation!.State))) NativeOfficeClients.Refresh();
                 else log?.Warn("Office clients keep following the building's size and ignoring the fee: CustomerEntriesCalculatorOffice.GetCustomersByHour() not found.");
             }
             AttachResearch(state);

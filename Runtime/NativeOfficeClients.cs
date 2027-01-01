@@ -15,11 +15,11 @@ namespace PersistentCity.Runtime
         private static readonly Harmony patches = new Harmony(PatchId);
         private static Func<bool>? active;
         private static bool patched;
-        private static Func<string, int>? workersIn;
-        private static readonly Dictionary<string, int> workers = new Dictionary<string, int>(StringComparer.Ordinal);
+        private static Func<Dictionary<string, int>>? countWorkers;
+        private static Dictionary<string, int> workers = new Dictionary<string, int>(StringComparer.Ordinal);
         private static int countedDay = -1;
 
-        internal static bool Attach(Func<bool> whileActive, Func<string, int> workersInArea)
+        internal static bool Attach(Func<bool> whileActive, Func<Dictionary<string, int>> workersByArea)
         {
             if (!patched)
             {
@@ -28,7 +28,7 @@ namespace PersistentCity.Runtime
                 patches.Patch(clients, prefix: new HarmonyMethod(typeof(NativeOfficeClients), nameof(WillingClients)));
                 patched = true;
             }
-            active = whileActive; workersIn = workersInArea; countedDay = -1;
+            active = whileActive; countWorkers = workersByArea; countedDay = -1;
             return true;
         }
 
@@ -40,7 +40,7 @@ namespace PersistentCity.Runtime
 
         internal static void Detach()
         {
-            active = null; workersIn = null;
+            active = null; countWorkers = null;
             if (!patched) return;
             patched = false;
             patches.UnpatchAll(PatchId);
@@ -64,9 +64,8 @@ namespace PersistentCity.Runtime
         private static int Workers(string area)
         {
             int day = SaveGameManager.Current.Day;
-            if (day != countedDay) { countedDay = day; workers.Clear(); }
-            if (!workers.TryGetValue(area, out int count)) workers.Add(area, count = workersIn!(area));
-            return count;
+            if (day != countedDay) { countedDay = day; workers = countWorkers!(); }
+            return workers.TryGetValue(area, out int count) ? count : 0;
         }
 
         private static int SameOffices(BuildingRegistration office, string fee)

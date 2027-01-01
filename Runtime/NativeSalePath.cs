@@ -64,6 +64,7 @@ namespace PersistentCity.Runtime
             patched = false;
             patches.UnpatchAll(PatchId);
         }
+        internal static void Forget() { stock.Clear(); stocked.Clear(); captured = null; }
         internal static bool IsSelling(BuildingRegistration reg) => ReferenceEquals(selling, reg);
 
         private readonly object save;
@@ -74,12 +75,11 @@ namespace PersistentCity.Runtime
         private readonly int hour;
         private readonly bool decided;
         internal readonly Dictionary<string, object?> Evidence = new Dictionary<string, object?>(StringComparer.Ordinal);
-        private readonly List<(List<CargoInstance> list, CargoInstance[] cargo, int[] amounts, float[] prices)> stock = new List<(List<CargoInstance>, CargoInstance[], int[], float[])>();
+        private static readonly List<(List<CargoInstance> List, int Count)> stock = new List<(List<CargoInstance>, int)>();
+        private static readonly List<(CargoInstance Cargo, int Amount, float Price)> stocked = new List<(CargoInstance, int, float)>();
+        private static NativeSalePath? captured;
         private static CollectionVersionReader<Dictionary<string, ItemInstance>>? furnitureVersion;
         private static bool furnitureVersionBound;
-        private static readonly CargoInstance[] EmptyCargo = Array.Empty<CargoInstance>();
-        private static readonly int[] EmptyAmounts = Array.Empty<int>();
-        private static readonly float[] EmptyPrices = Array.Empty<float>();
         private Dictionary<string, ItemInstance>? itemMap;
         private int itemCount = -1, itemVersion;
         private string[]? itemIds;
@@ -176,6 +176,8 @@ namespace PersistentCity.Runtime
         }
 
         internal bool Claimed => claimed != null;
+        internal bool Adult { get; set; } = true;
+        internal IReadOnlyList<FreeExtra> Given { get; private set; } = Array.Empty<FreeExtra>();
         internal string SimulatorName => type.simulator.GetType().Name;
 
         public PurchaseNativeOutcome Sell(IReadOnlyList<PurchaseLine> lines)
@@ -209,7 +211,7 @@ namespace PersistentCity.Runtime
                 int staffed = Convert.ToInt32(capacity.Invoke(simulator, null));
                 StaffedCapacity = staffed;
                 if (!decided) Evidence["staffedCapacityThisHour"] = staffed;
-                if (Family == PurchaseFamily.CinemaTheater ? ServedThisHour >= staffed : staffed <= 0)
+                if (Family == PurchaseFamily.CinemaTheater ? ServedThisHour + PurchaseContract.Guests(Basket) > staffed : staffed <= 0)
                     return PurchaseNativeOutcome.Refused(PurchaseRefusal.VenueFull, "Venue served its staffed capacity this hour (" + staffed + ")");
                 if (!EnsurePatched()) return PurchaseNativeOutcome.Interrupted("ReStockingHelper.RefillSingleItemWithLimit(ItemInstance) not found");
                 Capture();
@@ -260,7 +262,7 @@ namespace PersistentCity.Runtime
             return PurchaseNativeOutcome.Processed(paid, skipped.Count);
         }
 
-        private static CollectionVersionReader<Dictionary<string, ItemInstance>>? FurnitureVersion()
+        internal static CollectionVersionReader<Dictionary<string, ItemInstance>>? FurnitureVersion()
         {
             if (!furnitureVersionBound)
             {
@@ -272,29 +274,14 @@ namespace PersistentCity.Runtime
 
         private void Capture()
         {
-            stock.Clear(); ordersBefore = reg.unprocessedCompletedOrders.Count;
+            stock.Clear(); stocked.Clear(); captured = this; ordersBefore = reg.unprocessedCompletedOrders.Count;
             if (reg.itemInstances == null || reg.itemInstances.Count > 2000) throw new InvalidOperationException("Unsupported native item list.");
             foreach (var instance in reg.itemInstances.Values)
             {
                 var list = instance?.cargoInstances;
                 if (list == null) continue;
-                int count = list.Count;
-                if (count == 0)
-                {
-                    stock.Add((list, EmptyCargo, EmptyAmounts, EmptyPrices));
-                    continue;
-                }
-                var cargo = new CargoInstance[count];
-                var amounts = new int[count];
-                var prices = new float[count];
-                for (int i = 0; i < count; i++)
-                {
-                    var c = list[i];
-                    cargo[i] = c;
-                    amounts[i] = c?.amount ?? 0;
-                    prices[i] = c?.pricePerUnit ?? 0f;
-                }
-                stock.Add((list, cargo, amounts, prices));
+                stock.Add((list, list.Count));
+                for (int i = 0; i < list.Count; i++) stocked.Add((list[i], list[i]?.amount ?? 0, list[i]?.pricePerUnit ?? 0f));
             }
             var versionReader = FurnitureVersion();
             itemMap = reg.itemInstances;
@@ -318,23 +305,30 @@ namespace PersistentCity.Runtime
                 catch (Exception error) { if (!decided) Evidence["refillFailed"] = (error is TargetInvocationException { InnerException: { } inner } ? inner : error).Message; }
             }
             if (!decided) Evidence["refillsReplayed"] = done;
-            else if (Family == PurchaseFamily.SelfService) NativeDepartments.HandOut(reg);
+            else Given = NativeDepartments.HandOut(reg, Adult);
         }
 
         public void Undo()
         {
             refills.Clear();
             if (ordersBefore < 0) return;
+            if (!ReferenceEquals(captured, this)) throw new InvalidOperationException("Another sale started; restore refused.");
             var versionReader = FurnitureVersion();
             bool sameItems = itemIds == null && versionReader != null
                 ? ReferenceEquals(reg.itemInstances, itemMap) && reg.itemInstances.Count == itemCount && versionReader.Read(reg.itemInstances) == itemVersion
                 : itemIds != null && ReferenceEquals(reg.itemInstances, itemMap) && reg.itemInstances.Keys.OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(itemIds, StringComparer.Ordinal);
             if (!sameItems)
                 throw new InvalidOperationException("Building items changed during the sale; restore refused.");
-            foreach (var (list, cargo, amounts, prices) in stock)
+            int next = 0;
+            foreach (var (list, count) in stock)
             {
-                list.Clear(); list.AddRange(cargo);
-                for (int i = 0; i < cargo.Length; i++) if (cargo[i] != null) { cargo[i].amount = amounts[i]; cargo[i].pricePerUnit = prices[i]; }
+                list.Clear();
+                for (int end = next + count; next < end; next++)
+                {
+                    var (cargo, amount, price) = stocked[next];
+                    list.Add(cargo);
+                    if (cargo != null) { cargo.amount = amount; cargo.pricePerUnit = price; }
+                }
             }
             int added = reg.unprocessedCompletedOrders.Count - ordersBefore;
             if (added < 0) throw new InvalidOperationException("Native orders were removed during the sale; restore refused.");
@@ -377,7 +371,7 @@ namespace PersistentCity.Runtime
             this.guarded = guarded ?? throw new ArgumentNullException(nameof(guarded));
         }
 
-        internal static void Release() => taking = null;
+        internal static void Release() { taking = null; NativeSalePath.Forget(); }
 
         internal static bool TakesBatch(BuildingRegistration reg, long hour)
         {
@@ -398,8 +392,6 @@ namespace PersistentCity.Runtime
         {
             Refresh();
             if (!served.TryGetValue(venueId, out var reg) || !Connected(reg)) return Array.Empty<ShopOffer>();
-            if (NativeSalePath.PlayerInside(reg))
-                return NativeShelves.Read(reg, NativeSalePath.FamilyOf(BusinessTypeHelper.GetData(reg.businessTypeName)?.simulator));
             int frame = UnityEngine.Time.frameCount;
             if (frame != cachedOffersFrame) { cachedOffers.Clear(); cachedOffersFrame = frame; }
             bool open = BusinessHelper.IsBusinessOpen(reg);
@@ -417,8 +409,10 @@ namespace PersistentCity.Runtime
             Refresh();
             if (!served.TryGetValue(venueId, out var reg) || reg.satisfaction == null) return default;
             var space = NativeBuildingLimit.Space(reg);
-            return new ShopSetting(reg.satisfaction.facility, space?.Fitting ?? 0, space?.Wanted ?? 0, NativeDepartments.Extras(reg), NativeShopHelpers.Help(reg));
+            return new ShopSetting(reg.satisfaction.facility, space?.Fitting ?? 0, space?.Wanted ?? 0, NativeDepartments.Extras(reg), NativeShopHelpers.Help(reg), NativeShopHelpers.Help(reg, SaveGameManager.Current.Hour));
         }
+
+        public IReadOnlyList<FreeExtra> GivenOut { get; private set; } = Array.Empty<FreeExtra>();
 
         public int ServicePercent(string venueId)
         {
@@ -486,7 +480,8 @@ namespace PersistentCity.Runtime
             if (native == null) { refusal = PurchaseRefusal.VenueNotReady; reason = why; return null; }
             string building = PurchaseContract.Building(NativeFoodMarket.PlaceId(reg));
             int sold = Sold(building, request.Minute / 60);
-            native.ServedThisHour = sold;
+            native.ServedThisHour = sold + (native.Family == PurchaseFamily.CinemaTheater ? NativeShopFloor.Waiting(reg) : 0);
+            native.Adult = request.Adult;
             native.CapacityThisHour = Math.Max(0, reg.customerCapacity);
             native.NativeHourlyCount = NativeSalePath.NativeEntriesThisHour(reg);
             if (!queuesRestored) { queuesRestored = true; queues.Restore(receipts, shop => served.TryGetValue(shop, out var known) ? hours.Capacity(shop, known.customerCapacity) : 0); }
@@ -498,7 +493,7 @@ namespace PersistentCity.Runtime
                 soldThisHour.TryGetValue(building, out int now); soldThisHour[building] = Math.Max(0, now + delta);
                 if (!line) return;
                 if (delta > 0) queues.Join(building, request.Minute, delta, perHour); else queues.Leave(building, -delta, perHour);
-            }) { WaitMinutes = line ? queues.Wait(building, request.Minute) : (double?)null };
+            }) { WaitMinutes = line ? queues.Wait(building, request.Minute) : (double?)null, Given = extras => GivenOut = extras };
         }
 
         private int Sold(string building, long hour)
@@ -523,14 +518,14 @@ namespace PersistentCity.Runtime
             var type = BusinessTypeHelper.GetData(reg.businessTypeName);
             var family = NativeSalePath.FamilyOf(type?.simulator);
             string place = NativeFoodMarket.PlaceId(reg), building = PurchaseContract.Building(place);
-            if (family == PurchaseFamily.CinemaTheater && Sold(building, request.Minute / 60) + PurchaseContract.Guests(request.Basket) > hours.Capacity(place, reg.customerCapacity)) return null;
+            if (family == PurchaseFamily.CinemaTheater && Sold(building, request.Minute / 60) + NativeShopFloor.Waiting(reg) + PurchaseContract.Guests(request.Basket) > hours.Capacity(place, reg.customerCapacity)) return null;
             string? entry = NativeShelves.Entry(reg, type!, family);
             cachedOffers.Remove(reg);
             return NativeShopFloor.Welcome(reg, family, request.Basket, entry, guest,
                 count =>
                 {
                     cachedOffers.Remove(reg);
-                    if (family == PurchaseFamily.SelfService && count > 0) NativeDepartments.HandOut(reg);
+                    GivenOut = count > 0 ? NativeDepartments.HandOut(reg, request.Adult) : Array.Empty<FreeExtra>();
                     long hour = (long)SaveGameManager.Current.Day * 24 + SaveGameManager.Current.Hour;
                     bool counted = hour != soldHour;
                     int before = Sold(building, hour);
@@ -543,6 +538,7 @@ namespace PersistentCity.Runtime
             private readonly NativeSalePath inner; private readonly Action<int> count, staffed;
             private int counted;
             public double? WaitMinutes { get; internal set; }
+            internal Action<IReadOnlyList<FreeExtra>>? Given;
             public Counted(NativeSalePath inner, Action<int> staffed, Action<int> count) { this.inner = inner; this.staffed = staffed; this.count = count; }
             public PurchaseFamily Family => inner.Family;
             public IReadOnlyList<PurchaseLine> Basket => inner.Basket;
@@ -561,7 +557,7 @@ namespace PersistentCity.Runtime
                 inner.Undo();
                 if (counted > 0) { count(-counted); counted = 0; }
             }
-            public void Commit() => inner.Commit();
+            public void Commit() { inner.Commit(); Given?.Invoke(inner.Given); }
         }
     }
 }

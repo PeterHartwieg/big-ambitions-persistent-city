@@ -57,6 +57,12 @@ public sealed class ShopQueuesTests
         Assert.Equal(20, OfficeClients.Local(2000, 1));
         Assert.Equal(OfficeClients.Local(2000, 1), 2 * OfficeClients.Local(2000, 2));
         Assert.Equal(0, OfficeClients.Local(0, 1));
+        var city = new CityState();
+        city.Places.Add(new Place { Id = "a", Kind = PlaceKind.Work, District = "north" });
+        city.Places.Add(new Place { Id = "b", Kind = PlaceKind.Work, District = "south" });
+        foreach (string work in new[] { "a", "b", "a", "" }) city.Citizens.Add(new CitizenState { DayPlaceId = work });
+        var workers = OfficeClients.Workers(city);
+        Assert.Equal((2, 1, 2), (workers["north"], workers["south"], workers.Count));
     }
 
     private static Place ShopAt(string id, double x, string type = ShoppingRules.Gifts) => new()

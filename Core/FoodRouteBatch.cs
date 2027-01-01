@@ -30,7 +30,7 @@ namespace PersistentCity.Core
         {
             if (capture == null || plan == null || businesses == null || places == null || routes == null
                 || string.IsNullOrWhiteSpace(evidence) || evidence.Length > 700 || maximumCandidates < 1 || maximumCandidates > 8
-                || businesses.Count > 8 || plan.Opportunities.Count > 35000)
+                || businesses.Count > 8 || plan.Opportunities.Count > 7 * HousingPolicy.MaximumResidents)
                 throw new ArgumentException("Use a bounded observed market and explicit route evidence.");
             this.routes = routes; this.evidence = evidence;
             var byPlace = places.ToDictionary(p => p.Id, StringComparer.Ordinal);

@@ -47,6 +47,8 @@ namespace PersistentCity.Core
 
         private readonly SortedDictionary<string, Row> rows = new SortedDictionary<string, Row>(StringComparer.Ordinal);
         private readonly SortedDictionary<string, int> sold = new SortedDictionary<string, int>(StringComparer.Ordinal), kept = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        private readonly Dictionary<string, (FoodAlternativeObservation Seen, int Level, int Seed, FoodAlternativeObservation Shown)> applied
+            = new Dictionary<string, (FoodAlternativeObservation, int, int, FoodAlternativeObservation)>(StringComparer.Ordinal);
         private int through = -1;
 
         public int Count => rows.Count;
@@ -79,24 +81,29 @@ namespace PersistentCity.Core
 
         internal FoodAlternativeObservation? Apply(FoodAlternativeObservation? rival, int seed)
         {
-            if (rival == null || Level(rival.PlaceId) == 0) return rival;
+            if (rival == null) return null;
+            int level = Level(rival.PlaceId);
+            if (level == 0) return rival;
+            if (applied.TryGetValue(rival.PlaceId, out var known) && ReferenceEquals(known.Seen, rival) && known.Level == level && known.Seed == seed) return known.Shown;
             double factor = PriceFactor(rival.PlaceId, seed);
             var offers = new List<FoodAdvertisedOffer>(rival.Offers.Count);
             foreach (var offer in rival.Offers)
                 offers.Add(factor == 1 ? offer : new FoodAdvertisedOffer(offer.ProductId, Money.FromCents(Math.Max(1, (long)Math.Round(factor * offer.Price.Units / Money.FromCents(1).Units)))));
             int? service = rival.CustomerServicePercent.HasValue ? (int)Math.Min(100, rival.CustomerServicePercent.Value + ExtraService(rival.PlaceId, seed)) : (int?)null;
-            return new FoodAlternativeObservation(rival.Id, rival.PlaceId, rival.StreetName, rival.StreetNumber, rival.CreationDay, rival.BusinessType, rival.OwnerId, rival.Kind, rival.Accessible,
+            var shown = new FoodAlternativeObservation(rival.Id, rival.PlaceId, rival.StreetName, rival.StreetNumber, rival.CreationDay, rival.BusinessType, rival.OwnerId, rival.Kind, rival.Accessible,
                 rival.HasReadableDoor, rival.TemporarilyClosed, service, rival.UnsupportedProductCount, offers, rival.Hours);
+            applied[rival.PlaceId] = (rival, level, seed, shown);
+            return shown;
         }
 
-        internal void Reset() { if (through < 0) return; through = -1; rows.Clear(); sold.Clear(); kept.Clear(); }
+        internal void Reset() { if (through < 0) return; through = -1; rows.Clear(); sold.Clear(); kept.Clear(); applied.Clear(); }
         internal bool Due(int day) => day > through;
 
         internal List<RivalMove> Advance(int day, int seed, IReadOnlyList<RivalShop> rivals, Func<string, Position?> where)
         {
             var moves = new List<RivalMove>();
             if (day <= through) return moves;
-            through = day;
+            through = day; applied.Clear();
             if (Records == 0) return moves;
             var sellers = new List<(Position At, string Type, int Count)>(sold.Count);
             foreach (var pair in sold)
@@ -195,7 +202,7 @@ namespace PersistentCity.Core
 
     public sealed partial class CitySimulator
     {
-        public bool RivalsRespond { get; set; } = true;
+        public bool RivalsRespond { get; set; }
         public Action<RivalMove>? RivalObserver { get; set; }
 
         private void AdvanceRivals()
@@ -204,12 +211,14 @@ namespace PersistentCity.Core
             if (!RivalsRespond) { State.RivalMoves.Reset(); return; }
             if (day < 0 || !State.RivalMoves.Due(day)) return;
             var rivals = new List<RivalShop>();
+            var leisure = LeisureVenues.Ids(State.Places);
             var meal = food?.Market as IRivalFoodMarket;
             foreach (var place in State.Places)
             {
                 if (place.Kind != PlaceKind.Shop && place.Kind != PlaceKind.Leisure) continue;
                 bool meals = meal != null && meal.RivalAtPlace(place.Id);
-                bool shop = ShoppingRules.For(place.BusinessType) != null && purchases is IShopOffers offers && !purchases.Serves(place.Id) && !offers.LeftToGame(place.Id);
+                var profile = ShoppingActive ? ShoppingRules.For(place.BusinessType) : null;
+                bool shop = profile != null && LeisureVenues.Sells(place, profile, leisure) && purchases is IShopOffers offers && !purchases.Serves(place.Id) && !offers.LeftToGame(place.Id);
                 if (meals || shop) rivals.Add(new RivalShop(place.Id, shop ? place.BusinessType : "", meals, place.Position));
             }
             foreach (var move in State.RivalMoves.Advance(day, State.Seed, rivals, id => places.TryGetValue(id, out var at) ? at.Position : (Position?)null)) RivalObserver?.Invoke(move);

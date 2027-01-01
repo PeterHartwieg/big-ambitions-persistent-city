@@ -514,6 +514,7 @@ namespace PersistentCity.Core
         public List<VisitorRoutine> VisitorRoutines { get; set; } = new List<VisitorRoutine>();
         public ResearchLedger Research { get; set; } = new ResearchLedger();
         public VendorTable Vendors { get; set; } = new VendorTable();
+        public List<string> FloorShoppers { get; set; } = new List<string>();
         public RivalMoves RivalMoves { get; set; } = new RivalMoves();
         public long PlayerHoldSequence { get; set; }
     }

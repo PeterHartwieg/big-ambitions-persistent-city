@@ -67,7 +67,8 @@ internal static class BalanceRun
                 state.Food!.Shops.ToDictionary(s => s.BusinessId, s => s.PlaceId, StringComparer.Ordinal));
         }
         var goodsMarket = settings.ShoppingRulesEnabled ? new GoodsMarket(goods) : null;
-        if (goodsMarket != null) { city.AttachPurchases(goodsMarket); city.AttachShoppingRules(); city.RivalsRespond = settings.RivalsRespondEnabled; }
+        if (goodsMarket != null) { city.AttachPurchases(goodsMarket); city.AttachShoppingRules(); }
+        city.RivalsRespond = settings.RivalsRespondEnabled;
         city.AttachSpending(settings.Spending());
         if (settings.Areas() is { } areas) city.AttachVisitorAreas(areas, new Dictionary<string, string>(StringComparer.Ordinal));
         if (holidays is { Count: > 0 }) city.AttachHolidays(new HolidayCalendar(holidays, settings.TouristWeekendPercent));
