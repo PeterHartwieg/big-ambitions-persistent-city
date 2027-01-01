@@ -11,7 +11,8 @@ public sealed partial class TrafficClosureRefreshTests
 {
     private class Planner : IRoutePlanner, ITrafficRoutePlanner
     {
-        public TrafficNetwork? TrafficNetwork { get; } = new(new string('a', 64), Enumerable.Range(0, 5).Select(i =>
+        public TrafficNetwork? TrafficNetwork { get; set; } = Network('a');
+        public static TrafficNetwork Network(char id) => new(new string(id, 64), Enumerable.Range(0, 5).Select(i =>
             new TrafficNetworkNode { Id = i, Position = new Position(i * 12, 0, 0), KilometresPerHour = 36,
                 AllowsCar = true, Boundary = true, Successors = i < 4 ? new[] { i + 1 } : Array.Empty<int>() }).ToArray(), 1);
         public HashSet<int> Closed = new();
@@ -63,6 +64,17 @@ public sealed partial class TrafficClosureRefreshTests
         kernel.SetLinkClosed(17, false);
         Assert.Equal(new[] { 2, 5, 9, 17 }, detached);
         Assert.Equal(new[] { 2, 5, 9 }, kernel.RelevantLinkIds);
+    }
+
+    [Fact]
+    public void NewRoadMapIsUnsettledUntilTheCityTakesItOver()
+    {
+        var planner = new Planner(); var engine = Engine(planner);
+        Assert.True(engine.TrafficNetworkSettled);
+        planner.TrafficNetwork = Planner.Network('b');
+        Assert.False(engine.TrafficNetworkSettled);
+        engine.RefreshTrafficClosures();
+        Assert.True(engine.TrafficNetworkSettled);
     }
 
     [Fact]

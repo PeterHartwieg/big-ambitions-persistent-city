@@ -47,6 +47,7 @@ namespace PersistentCity.Core
         public long NetworkPublications { get; private set; }
         public bool NetworkPublished { get; private set; }
 
+        public bool TrafficNetworkSettled => !SwapPending();
         private bool SwapPending() => routes is ITrafficRoutePlanner planner && planner.TrafficNetwork != null && !ReferenceEquals(planner.TrafficNetwork, trafficNetwork);
 
         private void ForgetPreparedNetwork()

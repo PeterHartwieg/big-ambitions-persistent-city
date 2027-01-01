@@ -334,7 +334,8 @@ namespace PersistentCity.Runtime
         public long JobUnits { get; private set; }
         internal const int MaximumJobUnitsPerSlice = 8;
         internal const int MaximumJobPathsPerFrame = 16, BehindJobPathsPerFrame = 1024;
-        internal double? EstimatesUntil { get; set; }
+        private double? estimatesUntil;
+        internal double? EstimatesUntil { get => estimatesUntil; set { estimatesUntil = value; walking.TrustKnownPaths = value.HasValue; } }
         internal Route? RealWalk(Position from, Position to)
         {
             realFrom.Position = from; realTo.Position = to;

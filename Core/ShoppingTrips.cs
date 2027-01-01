@@ -86,7 +86,7 @@ namespace PersistentCity.Core
                 foreach (var want in wants)
                 {
                     if (!want.Due) break;
-                    if (start < day * 1440.0 + want.Profile.EarliestMinute) continue;
+                    if (start < day * 1440.0 + want.Profile.EarliestMinute || !Clear(planned, start, start + want.Profile.VisitMinutes + browsing)) continue;
                     double care = ShoppingRules.PriceCare(want.Profile, level, tourist, holiday);
                     double Ends(ShopView view)
                     {

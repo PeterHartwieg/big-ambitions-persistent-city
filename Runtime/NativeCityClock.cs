@@ -126,7 +126,10 @@ namespace PersistentCity.Runtime
         }
 
         private static void PatchAccounting(Harmony installing, System.Reflection.MethodInfo tick)
-            => installing.Patch(tick, prefix: new HarmonyMethod(typeof(NativeCityClock), nameof(AccountingPrefix)) { priority = Priority.Last });
+        {
+            installing.Patch(tick, prefix: new HarmonyMethod(typeof(NativeCityClock), nameof(AccountingPrefix)) { priority = Priority.Last });
+            NativeMidnightWork.Install(installing);
+        }
 
         private static void TickPrefix(ref float deltaTimeWithMultiplier)
         {
