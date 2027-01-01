@@ -53,6 +53,22 @@ namespace PersistentCity.Runtime
             Action<BuildingRegistration, CatalogueRefusalException>? refused = null)
             => ReadSelectedCore(shopPlaceIds, null, controllers, identity, menu, refused);
 
+        private static readonly Dictionary<(string Item, string District), (int Demand, bool Duplicate)> cachedDemand
+            = new Dictionary<(string, string), (int, bool)>();
+        private static WeakReference<object>? cachedDemandSave;
+        private static int cachedDemandFrame = int.MinValue;
+        private static int cachedDemandCount = -1;
+        private static int singleReadFrame = int.MinValue;
+
+        internal static void ClearDemandCache()
+        {
+            cachedDemand.Clear();
+            cachedDemandSave = null;
+            cachedDemandFrame = int.MinValue;
+            cachedDemandCount = -1;
+            singleReadFrame = int.MinValue;
+        }
+
         private static FoodCatalogueObservation ReadSelectedCore(IReadOnlyCollection<string> shopPlaceIds,
             IReadOnlyCollection<string>? foodProductIds, IEnumerable<CityBuildingController> controllers,
             Func<BuildingRegistration, string>? identity, Func<BuildingRegistration, IReadOnlyCollection<string>?>? menu,
@@ -70,6 +86,69 @@ namespace PersistentCity.Runtime
             var selectedProducts = foodProductIds == null ? null : new HashSet<string>(foodProductIds, StringComparer.Ordinal);
             var found = new HashSet<string>(StringComparer.Ordinal);
             var result = new FoodCatalogueObservation { AtMinute = save.Day * 1440.0 + save.Hour * 60.0 + save.Minute };
+            Dictionary<(string Item, string District), (int Demand, bool Duplicate)>? marketDemand = null;
+            var entries = save.productMarketEntries;
+            if (entries != null && entries.Count > 0)
+            {
+                int frame = UnityEngine.Time.frameCount;
+                bool sameSave = cachedDemandSave != null && cachedDemandSave.TryGetTarget(out var prev) && ReferenceEquals(prev, save);
+                if (sameSave && cachedDemandFrame == frame && cachedDemandCount == entries.Count)
+                    marketDemand = cachedDemand;
+                else if (selected.Count == 1 && singleReadFrame != frame)
+                {
+                    if (!sameSave && cachedDemand.Count > 0) ClearDemandCache();
+                    singleReadFrame = frame;
+                }
+                else
+                {
+                    cachedDemand.Clear();
+                    for (int i = 0; i < entries.Count; i++)
+                    {
+                        var entry = entries[i];
+                        if (entry == null || string.IsNullOrEmpty(entry.itemName) || entry.demandValues == null) continue;
+                        var values = entry.demandValues;
+                        for (int j = 0; j < values.Count; j++)
+                        {
+                            var demand = values[j];
+                            if (demand == null || string.IsNullOrEmpty(demand.neighborhood)) continue;
+                            var key = (entry.itemName, demand.neighborhood);
+                            if (cachedDemand.ContainsKey(key)) cachedDemand[key] = (0, true);
+                            else cachedDemand.Add(key, (demand.demand, false));
+                        }
+                    }
+                    if (cachedDemandSave == null) cachedDemandSave = new WeakReference<object>(save);
+                    else cachedDemandSave.SetTarget(save);
+                    cachedDemandFrame = frame;
+                    cachedDemandCount = entries.Count;
+                    marketDemand = cachedDemand;
+                }
+            }
+            bool TryReadDistrictDemand(string itemName, string districtId, out int demand, out bool duplicate)
+            {
+                demand = 0; duplicate = false;
+                if (districtId.Length == 0) return false;
+                if (marketDemand != null)
+                {
+                    if (!marketDemand.TryGetValue((itemName, districtId), out var info)) return false;
+                    demand = info.Demand; duplicate = info.Duplicate; return true;
+                }
+                if (entries == null) return false;
+                bool seen = false;
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    var entry = entries[i];
+                    if (entry == null || entry.itemName != itemName || entry.demandValues == null) continue;
+                    var values = entry.demandValues;
+                    for (int j = 0; j < values.Count; j++)
+                    {
+                        var d = values[j];
+                        if (d == null || d.neighborhood != districtId) continue;
+                        if (seen) { duplicate = true; return true; }
+                        seen = true; demand = d.demand;
+                    }
+                }
+                return seen;
+            }
             foreach (var controller in controllers)
             {
                 if (controller == null || controller.building == null || !GamePlaces.BuildingAccessible(controller)) continue;
@@ -120,19 +199,13 @@ namespace PersistentCity.Runtime
                         if (exact == Money.Zero || business.Offers.Any(o => o.ProductId == price.itemName))
                             throw new CatalogueRefusalException("Ambiguous food price; observation refused.");
                         var offer = new FoodOffer { ProductId = price.itemName, Price = exact, Units = null };
-                        if (business.DistrictId.Length > 0 && save.productMarketEntries != null)
-                            foreach (var entry in save.productMarketEntries)
-                            {
-                                if (entry == null || entry.itemName != price.itemName || entry.demandValues == null) continue;
-                                foreach (var demand in entry.demandValues)
-                                {
-                                    if (demand == null || demand.neighborhood != business.DistrictId) continue;
-                                    if (offer.DistrictDemandPercent.HasValue) throw new CatalogueRefusalException("Duplicate saved product/district demand; observation refused.");
-                                    offer.DistrictDemandPercent = Math.Max(0, Math.Min(100, demand.demand));
-                                    offer.DistrictDemandEvidence = "Native saved product/district demand " + demand.demand.ToString(CultureInfo.InvariantCulture)
-                                        + "; normalized to 0–100; includes provider saturation and market events, not a resident count";
-                                }
-                            }
+                        if (TryReadDistrictDemand(price.itemName, business.DistrictId, out int demandValue, out bool duplicateDemand))
+                        {
+                            if (duplicateDemand) throw new CatalogueRefusalException("Duplicate saved product/district demand; observation refused.");
+                            offer.DistrictDemandPercent = Math.Max(0, Math.Min(100, demandValue));
+                            offer.DistrictDemandEvidence = "Native saved product/district demand " + demandValue.ToString(CultureInfo.InvariantCulture)
+                                + "; normalized to 0–100; includes provider saturation and market events, not a resident count";
+                        }
                         business.Offers.Add(offer);
                     }
                 if (menu != null && business.Offers.Count != products.Count)

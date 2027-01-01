@@ -25,11 +25,14 @@ namespace PersistentCity.Core
             && sample.ServiceId.StartsWith(RoadServicePrefix, StringComparison.Ordinal);
         public const string RoadServicePrefix = "native:road:v1:";
 
+        private static readonly Func<RouteLeg, bool> IsRoadLeg = IsRoad;
+        private static readonly Func<RouteLeg, bool> IsCarLeg = leg => leg.Mode == TravelMode.Car;
+
         public static double CarLegsEnd(Route route, double fromMinutes)
-            => RunEnd(route, fromMinutes, IsRoad);
+            => RunEnd(route, fromMinutes, IsRoadLeg);
 
         public static bool SameCarRun(Route route, double bodyMinutes, double logicalMinutes)
-            => Position.Finite(logicalMinutes) && logicalMinutes <= RunEnd(route, bodyMinutes, leg => leg.Mode == TravelMode.Car)
+            => Position.Finite(logicalMinutes) && logicalMinutes <= RunEnd(route, bodyMinutes, IsCarLeg)
             && WalkerFollow.Sample(route, Math.Max(0, Math.Min(route.Minutes, logicalMinutes))).Mode == TravelMode.Car;
 
         private static double RunEnd(Route route, double fromMinutes, Func<RouteLeg, bool> member)

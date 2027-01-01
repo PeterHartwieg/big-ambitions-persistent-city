@@ -59,6 +59,9 @@ namespace PersistentCity.Core
 
     public static class BusinessTypeRefresh
     {
+        private static long revision;
+        internal static long Revision => System.Threading.Volatile.Read(ref revision);
+
         public static BusinessTypeChanges Apply(IReadOnlyList<Place> places, IReadOnlyDictionary<string, string> live, AddressKeyCache? keys = null)
         {
             if (places == null || live == null) throw new ArgumentNullException(places == null ? nameof(places) : nameof(live));
@@ -75,6 +78,7 @@ namespace PersistentCity.Core
                 if (before.Length == 0) opened++; else if (now.Length == 0) closed++; else changed++;
                 place.BusinessType = now;
             }
+            if (opened + closed + changed > 0) System.Threading.Interlocked.Increment(ref revision);
             return new BusinessTypeChanges(opened, closed, changed);
         }
     }

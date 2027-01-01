@@ -27,12 +27,34 @@ namespace PersistentCity.Core
 
         private static bool RealMeal(ResidentMeal meal, string product) => !CoffeeRuns.Is(meal.Kind) && FoodChoicePolicy.Filling(product, meal.Kind) == 1;
 
-        private static bool HasCompetition(FoodDecisionState decision, FoodDecisionShop shop, string product)
+        private readonly Dictionary<string, (int Player, int Rival)> competitionScratch = new Dictionary<string, (int, int)>(StringComparer.Ordinal);
+        private FoodDecisionState? competitionDecision;
+
+        private void PrepareCompetition(FoodDecisionState decision)
         {
-            foreach (var other in decision.Shops)
-                if (other != shop && !(other.AlternativeKind == FoodAlternativeKind.Player && shop.AlternativeKind == FoodAlternativeKind.Player))
-                    foreach (var offer in other.Offers) if (offer.ProductId == product) return true;
-            return false;
+            if (ReferenceEquals(competitionDecision, decision)) return;
+            competitionScratch.Clear();
+            var shops = decision.Shops;
+            for (int i = 0; i < shops.Count; i++)
+            {
+                var shop = shops[i];
+                bool player = shop.AlternativeKind == FoodAlternativeKind.Player;
+                var offers = shop.Offers;
+                for (int j = 0; j < offers.Count; j++)
+                {
+                    string product = offers[j].ProductId;
+                    competitionScratch.TryGetValue(product, out var counts);
+                    competitionScratch[product] = player ? (counts.Player + 1, counts.Rival) : (counts.Player, counts.Rival + 1);
+                }
+            }
+            competitionDecision = decision;
+        }
+
+        private bool HasCompetition(FoodDecisionState decision, FoodDecisionShop shop, string product)
+        {
+            PrepareCompetition(decision);
+            if (!competitionScratch.TryGetValue(product, out var counts)) return false;
+            return shop.AlternativeKind == FoodAlternativeKind.Player ? counts.Rival > 0 : counts.Player > 0 || counts.Rival > 1;
         }
 
         private FoodMealTicket PlanTicket(ResidentMeal meal, CitizenState person, string businessId, string product, Money price,
@@ -46,7 +68,7 @@ namespace PersistentCity.Core
             var person = Owner(meal);
             var business = person == null ? null : ReadBusiness(meal.BusinessId, now);
             if (business == null || business.Id != meal.BusinessId || business.PlaceId != meal.PlaceId) return null;
-            var scope = state.Shops.FirstOrDefault(s => s.PlaceId == meal.PlaceId && s.BusinessId == meal.BusinessId);
+            var scope = FindScope(meal.PlaceId, meal.BusinessId);
             if (scope == null) return null;
             var menu = new List<FoodExtraOffer>(business.Offers.Count);
             var policy = ProductPolicy();
@@ -136,14 +158,18 @@ namespace PersistentCity.Core
             bool rival = shop.AlternativeKind == FoodAlternativeKind.Rival;
             if (!rival && !(market is IFoodTicketMarket t && t.SellsExtras(shop.BusinessId))) return false;
             var offers = shop.Offers;
+            bool realMeal = RealMeal(meal, main);
+            var traits = Traits(meal, person);
             for (int i = 0; i < offers.Count; i++)
             {
                 var o = offers[i];
+                bool known = FoodProducts.Known(o.ProductId);
                 bool dynamic = o.Metadata != null && o.Metadata.Revision == 2 && o.Metadata.MealClass == FoodMealClass.Food;
-                if ((FoodProducts.Known(o.ProductId) || dynamic) && (rival || o.Units >= 0) && AcceptsPrice(meal, person, o.ProductId, o.Price, HeldTaste(meal, person, shop, o.ProductId), shop.PlaceId, RealMeal(meal, main)))
+                if (!known && !dynamic || !rival && o.Units < 0) continue;
+                int taste = known ? ExtraTaste(meal, person, o.ProductId) : o.Metadata!.TasteBand;
+                if (AcceptsPrice(meal, person, o.ProductId, o.Price, taste, shop.PlaceId, realMeal))
                     menu.Add(new FoodExtraOffer(o.ProductId, o.Price, rival ? (int?)null : o.Units,
-                        FoodChoicePolicy.ExtraLiking(o.ProductId, Traits(meal, person),
-                            dynamic && !FoodProducts.Known(o.ProductId) ? o.Metadata!.TasteBand : ExtraTaste(meal, person, o.ProductId))));
+                        FoodChoicePolicy.ExtraLiking(o.ProductId, traits, taste)));
             }
             return true;
         }

@@ -42,6 +42,7 @@ namespace PersistentCity.Core
         }
         public string Type { get; }
         public PlaceKind Kind { get; }
+        internal int Index { get; set; }
         public int SharePercent { get; }
         public int MinimumItems { get; }
         public int MaximumItems { get; }
@@ -96,6 +97,11 @@ namespace PersistentCity.Core
             new ShoppingProfile(Gym, PlaceKind.Leisure, 35, 2, 1, 1, 1, 2000, 1.4) { Loyalty = 3, MinimumAge = 16, VisitMinutes = 60 },
             new ShoppingProfile(Nightclub, PlaceKind.Leisure, 50, 14, 3, 1, 3, 1500, 1.4) { TouristBasisPoints = 400, LargestParty = 4, MinimumAge = 21, MaximumAge = 45, VisitMinutes = 120, EarliestMinute = 1320 },
         };
+
+        static ShoppingRules()
+        {
+            for (int i = 0; i < Rows.Length; i++) Rows[i].Index = i;
+        }
 
         public static IReadOnlyList<ShoppingProfile> Profiles => Rows;
 
@@ -258,6 +264,7 @@ namespace PersistentCity.Core
         public bool Luxury { get; }
         public double Stars { get; }
         public double LuxuryStreet { get; internal set; }
+        internal int NearbyTypesMask { get; set; }
         public double DemandGain => ShoppingRules.LuxuryDemandGain * LuxuryStreet + ShoppingRules.ShowDemandGain * Math.Max(0, Stars);
         public double Ad { get; internal set; }
     }
@@ -279,7 +286,6 @@ namespace PersistentCity.Core
             WalkMetresPerMinute = walkMetresPerMinute > 0 ? walkMetresPerMinute : 80; this.clockRate = clockRate;
             foreach (var place in places) if (PortalPlaces.Is(place)) portals.Add(place);
             var offers = market as IShopOffers;
-            var luxury = new List<ShopView>();
             var leisure = LeisureVenues.Ids(places);
             foreach (var place in places)
             {
@@ -302,18 +308,39 @@ namespace PersistentCity.Core
                 if (served) view.Ad = offers!.AdStrength(place.Id);
                 if (!byType.TryGetValue(profile.Type, out var row)) byType.Add(profile.Type, row = new List<ShopView>());
                 row.Add(view); byPlace.Add(place.Id, view);
-                if (view.Luxury) luxury.Add(view);
             }
-            foreach (var view in luxury)
+            var grid = new Dictionary<(int X, int Z), List<ShopView>>();
+            foreach (var view in byPlace.Values)
             {
-                int neighbours = 0;
-                foreach (var other in luxury)
-                    if (!ReferenceEquals(other, view) && Position.Distance(other.Place.Position, view.Place.Position) <= ShoppingRules.LuxuryStreetMetres) neighbours++;
-                view.LuxuryStreet = 1 - Math.Pow(2, -neighbours / 2.0);
+                var cell = NearbyCell(view.Place.Position);
+                if (!grid.TryGetValue(cell, out var bucket)) grid.Add(cell, bucket = new List<ShopView>(4));
+                bucket.Add(view);
+            }
+            foreach (var view in byPlace.Values)
+            {
+                var cell = NearbyCell(view.Place.Position);
+                int mask = 0, neighbours = 0;
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int dz = -1; dz <= 1; dz++)
+                    {
+                        if (!grid.TryGetValue((cell.X + dx, cell.Z + dz), out var bucket)) continue;
+                        for (int i = 0; i < bucket.Count; i++)
+                        {
+                            var other = bucket[i];
+                            double distance = Position.Distance(other.Place.Position, view.Place.Position);
+                            if (distance <= ShoppingRules.NearbyMetres) mask |= 1 << other.Profile.Index;
+                            if (view.Luxury && other.Luxury && !ReferenceEquals(other, view) && distance <= ShoppingRules.LuxuryStreetMetres) neighbours++;
+                        }
+                    }
+                view.NearbyTypesMask = mask;
+                if (view.Luxury) view.LuxuryStreet = 1 - Math.Pow(2, -neighbours / 2.0);
             }
             foreach (var view in byPlace.Values)
                 bestGain[view.Profile.Type] = Math.Max(view.DemandGain, DemandGain(view.Profile.Type));
         }
+
+        private static (int X, int Z) NearbyCell(Position at)
+            => ((int)Math.Floor(at.X / ShoppingRules.NearbyMetres), (int)Math.Floor(at.Z / ShoppingRules.NearbyMetres));
 
         public double WalkMetresPerMinute { get; }
         internal HolidayCalendar? Holidays { get; set; }

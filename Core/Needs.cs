@@ -268,10 +268,13 @@ namespace PersistentCity.Core
         {
             if (planning?.Shops != null) { ShoppingTrips.EnsureNeeds(person, planning.Shops, day, seed); return; }
             if (person.IsVisitor || person.Wallet == null || planning == null) return;
+            bool copied = false;
             foreach (var place in planning.Venues)
             {
                 var profile = For(place.BusinessType);
-                if (profile != null) Ensure(person, profile, day, seed);
+                if (profile == null || person.Needs?.Find(profile.Category) != null) continue;
+                if (!copied && person.Needs != null) { person.Needs = person.Needs.Copy(); copied = true; }
+                Ensure(person, profile, day, seed);
             }
         }
 

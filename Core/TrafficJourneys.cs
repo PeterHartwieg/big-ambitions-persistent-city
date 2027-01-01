@@ -410,7 +410,7 @@ namespace PersistentCity.Core
         private void CaptureTraffic()
         {
             SynchronizeSnapshot();
-            State.Traffic = traffic == null ? null : ThroughCarCount > 0 ? traffic.Capture(ThroughTraffic.IsThroughVehicle) : traffic.CaptureShared();
+            State.Traffic = traffic == null ? null : ThroughCarCount > 0 ? traffic.CaptureShared(ThroughTraffic.IsThroughVehicle) : traffic.CaptureShared();
             NoteTrafficSource(ThroughCarCount == 0);
         }
 

@@ -41,6 +41,8 @@ namespace PersistentCity.Core
         {
             if (!counts.TryGetValue(businessId, out int cached)) return 0;
             if (built) return cached;
+            built = true;
+            if (ownReferences.Count == 0) return 0;
             var seen = new HashSet<string>(food.Residents.Count, StringComparer.Ordinal);
             foreach (var consumer in food.Residents)
             {
@@ -50,7 +52,6 @@ namespace PersistentCity.Core
                         && ownReferences.TryGetValue(entry.BusinessRef, out var id)
                         && effectiveAffinity(consumer, entry, day) > 0) counts[id]++;
             }
-            built = true;
             return counts[businessId];
         }
 

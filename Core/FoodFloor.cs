@@ -15,7 +15,7 @@ namespace PersistentCity.Core
             bool regular = WaitShare(meal, person, meal.BusinessId) == ShopQueues.Regular;
             var normal = NormalPrice(meal.ProductId);
             var guest = city.FoodGuest(person, here, regular, meal.ProductId, meal.Price, normal > Money.Zero ? meal.Price.Units / (double)normal.Value.Units : 1,
-                city.CompetitorsNear(here, place => state.Shops.Exists(s => s.PlaceId == place.Id)));
+                city.CompetitorsNear(here, place => FindScopeAtPlace(place.Id) != null));
             guest.Traits = Traits(meal, person);
             int taste = FoodProducts.Known(meal.ProductId) ? ExtraTaste(meal, person, meal.ProductId)
                 : ProductPolicy().TasteBand(meal.ProductId, guest.Traits, city.State.Seed, meal.ResidentId);

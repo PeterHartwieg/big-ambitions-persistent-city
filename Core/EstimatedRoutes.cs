@@ -138,13 +138,18 @@ namespace PersistentCity.Core
         internal void EstimatedTrips(Position focus, List<CitizenState> trips)
         {
             var far = new List<(double Metres, CitizenState Person)>();
-            foreach (var item in citizenEvents.Values)
+            var candidates = activeJourneys.BodyCandidates;
+            for (int i = 0; i < candidates.Count; i++)
             {
-                var person = item.Citizen;
+                var person = candidates[i];
                 if (person.Phase != CitizenPhase.Travelling || person.Journey == null || person.MealOuting != null) continue;
                 if (EstimatedRoutes.Has(person.Journey)) far.Add((Position.Distance(PositionOf(person), focus), person));
             }
-            far.Sort((a, b) => b.Metres.CompareTo(a.Metres));
+            far.Sort((a, b) =>
+            {
+                int order = b.Metres.CompareTo(a.Metres);
+                return order != 0 ? order : StringComparer.Ordinal.Compare(a.Person.Identity.Id, b.Person.Identity.Id);
+            });
             foreach (var trip in far) trips.Add(trip.Person);
         }
 
@@ -169,7 +174,6 @@ namespace PersistentCity.Core
             person.NextEventMinute = person.DepartureMinute + route.Minutes;
             item.Minute = ScheduledMinute(person); due.Add(item);
             activeJourneys.File(person);
-            SynchronizeSnapshot();
             return true;
         }
     }

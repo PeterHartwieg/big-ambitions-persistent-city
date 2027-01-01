@@ -19,6 +19,8 @@ namespace PersistentCity.Runtime
         private readonly AudienceGeometryCache audiences = new AudienceGeometryCache();
         private readonly Dictionary<string, CityBuildingController?> buildings = new Dictionary<string, CityBuildingController?>(StringComparer.Ordinal);
         private readonly Dictionary<string, OptionalStopSpot> validatedSpots = new Dictionary<string, OptionalStopSpot>(StringComparer.Ordinal);
+        private const float NavMeshCacheSeconds = 1f;
+        private readonly Dictionary<string, (Position At, float ExpiresAt)> navMeshCache = new Dictionary<string, (Position, float)>(StringComparer.Ordinal);
         private readonly Dictionary<string, OptionalStopSpot[]> cached = new Dictionary<string, OptionalStopSpot[]>(StringComparer.Ordinal);
         private readonly Dictionary<string, Transform> targets = new Dictionary<string, Transform>(StringComparer.Ordinal);
         private readonly Dictionary<string, Place> places;
@@ -99,7 +101,7 @@ namespace PersistentCity.Runtime
             int frame = Time.frameCount;
             if (frame == observedFrame) return;
             observedFrame = frame;
-            if (!SameScenes(observedScenes)) scans.SceneSetChanged();
+            if (!SameScenes(observedScenes)) { scans.SceneSetChanged(); navMeshCache.Clear(); }
         }
         private bool ScanDue(DwellKind kind) => kind == DwellKind.Audience || kind == DwellKind.Resting ? scans.Due(kind) : rebindDue;
         public long SeamCalls { get; private set; }
@@ -209,7 +211,7 @@ namespace PersistentCity.Runtime
         private void InvalidateFrontage(Place place, DwellKind kind)
         {
             string key = SpotKey(place, kind);
-            if (cached.TryGetValue(key, out var old)) foreach (var spot in old) validatedSpots.Remove(spot.Id);
+            if (cached.TryGetValue(key, out var old)) foreach (var spot in old) { validatedSpots.Remove(spot.Id); navMeshCache.Remove(spot.Id); }
             cached.Remove(key);
         }
         private readonly struct Frontage
@@ -268,7 +270,7 @@ namespace PersistentCity.Runtime
             }
             if (rebind)
             {
-                doors.ForgetDoors(); doorIndexWarm = false;
+                doors.ForgetDoors(); doorIndexWarm = false; navMeshCache.Clear();
                 double elapsed = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 FrontageRebindCount++;
                 FrontageRebindLastMilliseconds = elapsed;
@@ -589,9 +591,15 @@ namespace PersistentCity.Runtime
             if (ScanDue(stop.Kind)) return OptionalStopAvailability.Deferred;
             if (stop.Kind == DwellKind.Resting && (!targets.TryGetValue(stop.TargetId, out var target) || target == null
                 || !parkActivity.Admit(stop.TargetId, target.gameObject.activeInHierarchy, false))) return OptionalStopAvailability.Unavailable;
-            return NavMesh.SamplePosition(PhysicalPedestrianBody.Vector(stop.Position), out var hit, 0.15f, WalkingRoutes.DryFilter)
-                && Position.Distance(PhysicalPedestrianBody.Point(hit.position), stop.Position) < 0.15
-                ? OptionalStopAvailability.Ready : OptionalStopAvailability.Unavailable;
+            float now = Time.unscaledTime;
+            if (navMeshCache.TryGetValue(stop.SpotId, out var navCached) && navCached.At.Equals(stop.Position) && now < navCached.ExpiresAt)
+                return OptionalStopAvailability.Ready;
+            bool onNavMesh = NavMesh.SamplePosition(PhysicalPedestrianBody.Vector(stop.Position), out var hit, 0.15f, WalkingRoutes.DryFilter)
+                && Position.Distance(PhysicalPedestrianBody.Point(hit.position), stop.Position) < 0.15;
+            if (!onNavMesh) { navMeshCache.Remove(stop.SpotId); return OptionalStopAvailability.Unavailable; }
+            if (navMeshCache.Count > 16384) navMeshCache.Clear();
+            navMeshCache[stop.SpotId] = (stop.Position, now + NavMeshCacheSeconds);
+            return OptionalStopAvailability.Ready;
         }
         private OptionalStopAvailability GeometryStatus(Place place, OptionalStopState stop)
         {

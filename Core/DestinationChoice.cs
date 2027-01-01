@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace PersistentCity.Core
 {
@@ -52,8 +51,9 @@ namespace PersistentCity.Core
             uint key = KeyState(choiceKey, seed);
             string best = "";
             double bestScore = double.PositiveInfinity;
-            foreach (var place in places.Where(p => p.Kind == kind && p.Capacity > 0))
+            foreach (var place in places)
             {
+                if (place.Kind != kind || place.Capacity <= 0) continue;
                 if (eligible != null && !eligible(place)) continue;
                 Consider(place, origin, key, ref best, ref bestScore);
             }

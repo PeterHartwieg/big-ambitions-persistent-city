@@ -399,9 +399,23 @@ namespace PersistentCity.Runtime
         public void CompleteForSave()
         {
             while (Prepare((long)EarliestMinute)) { }
-            Coordinator.Compact(row => receipts.Any(p => FoodSaleReceipts.IsReceiptKey(p.Key)
-                && !p.Value.StartsWith("paid|", StringComparison.Ordinal)
-                && p.Value.Contains(Uri.EscapeDataString(row.Signature + ":generation:"))));
+            List<string>? unpaid = null;
+            bool scanned = false;
+            Coordinator.Compact(row =>
+            {
+                if (!scanned)
+                {
+                    scanned = true;
+                    foreach (var p in receipts)
+                        if (FoodSaleReceipts.IsReceiptKey(p.Key) && !p.Value.StartsWith("paid|", StringComparison.Ordinal))
+                            (unpaid ??= new List<string>()).Add(p.Value);
+                }
+                if (unpaid == null) return false;
+                string token = Uri.EscapeDataString(row.Signature + ":generation:");
+                for (int i = 0; i < unpaid.Count; i++)
+                    if (unpaid[i].Contains(token)) return true;
+                return false;
+            });
         }
         public void Dispose()
         {

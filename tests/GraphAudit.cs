@@ -49,7 +49,7 @@ internal sealed class GraphAudit
             foreach (var field in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
             {
                 string name = field.Name.StartsWith("<", StringComparison.Ordinal) ? field.Name.Substring(1, field.Name.IndexOf('>') - 1) : field.Name;
-                if (Transient.Contains(name)) continue;
+                if (Transient.Contains(name) || t == typeof(VendorTable) && name == "byPlace") continue;
                 Walk(field.GetValue(a), field.GetValue(b), path + "." + name);
             }
     }

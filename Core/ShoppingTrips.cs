@@ -23,9 +23,13 @@ namespace PersistentCity.Core
         {
             if (person.IsVisitor || person.Wallet == null) return;
             double level = Level(person);
+            bool copied = false;
             foreach (var profile in ShoppingRules.Profiles)
                 if (market.Sells(profile.Type) && person.Needs?.Find(profile.Type) == null && ShoppingRules.Takes(profile, person, level, seed))
+                {
+                    if (!copied && person.Needs != null) { person.Needs = person.Needs.Copy(); copied = true; }
                     NeedModel.Ensure(person, profile.Need, day, seed);
+                }
         }
 
         private static List<Want> Wants(CitizenState person, ShoppingMarket market, PlaceKind kind, int day, int seed, double level)
@@ -83,8 +87,8 @@ namespace PersistentCity.Core
                         return minutes > ShoppingMarket.LongestTravelMinutes ? double.PositiveInfinity : start + want.Profile.VisitMinutes + browsing + minutes;
                     }
                     var first = market.Choose(want.Profile, anchor.Position, double.PositiveInfinity, care, want.LastVenue, person.Identity.Id, day, seed,
-                        view => Clear(planned, start, Ends(view)) && OpenFor(view.Place, start, Ends(view)),
-                        maximumStops == 1 ? null : (Func<ShopView, int>)(view => Companions(market, wants, view)));
+                        view => { double ends = Ends(view); return Clear(planned, start, ends) && OpenFor(view.Place, start, ends); },
+                        maximumStops == 1 ? null : (Func<ShopView, int>)(view => Companions(wants, view)));
                     if (first == null) continue;
                     var stops = new List<PlanItem> { Stop(first, start, Ends(first)) };
                     if (kind == PlaceKind.Shop) AddNearby(stops, first, want, wants, market, person.Identity.Id, level, tourist, day, seed, planned, maximumStops);
@@ -108,7 +112,7 @@ namespace PersistentCity.Core
                 var from = at.Place.Position;
                 double Ends(ShopView view) => start + want.Profile.VisitMinutes + NearbyWalk(market, from, view.Place.Position);
                 var next = market.Choose(want.Profile, from, reach, ShoppingRules.PriceCare(want.Profile, level, tourist, holiday), want.LastVenue, personId, day, seed,
-                    view => Clear(planned, start, Ends(view)) && OpenFor(view.Place, start, Ends(view)));
+                    view => { double ends = Ends(view); return Clear(planned, start, ends) && OpenFor(view.Place, start, ends); });
                 if (next == null) continue;
                 stops.Add(Stop(next, start, Ends(next)));
                 at = next;
@@ -189,13 +193,18 @@ namespace PersistentCity.Core
             return true;
         }
 
-        private static int Companions(ShoppingMarket market, List<Want> wants, ShopView view)
+        private static int Companions(List<Want> wants, ShopView view)
         {
-            int count = 0;
-            foreach (var want in wants)
-                if (want.Profile.Type != view.Profile.Type && market.AnyNear(want.Profile.Type, view.Place.Position, ShoppingRules.NearbyMetres)) count++;
+            int count = 0, mask = view.NearbyTypesMask, ownBit = 1 << view.Profile.Index;
+            for (int i = 0; i < wants.Count; i++)
+            {
+                int bit = 1 << wants[i].Profile.Index;
+                if (bit != ownBit && (mask & bit) != 0) count++;
+            }
             return Math.Min(ShoppingRules.MaximumStops - 1, count);
         }
+
+        private static readonly int[] EveningStarts = { 1140, 1200, 1080, 1260, 1320 };
 
         private static PlanItem Stop(ShopView view, double start, double ends) => view.Place.Kind == PlaceKind.Leisure
             ? new PlanItem(PlanItemKind.Leisure, Activity.Leisure, view.Place.Id, start, ends, ends, PlanPriority.Optional)
@@ -210,7 +219,7 @@ namespace PersistentCity.Core
             if (tourist && kind == PlaceKind.Shop) yield return midnight + 660 + Math.Floor(ShoppingRules.Uniform(seed, person.Identity.Id, "start", "tourist", day) * 300);
             else if (routineFrom > 0) yield return routineFrom;
             if (kind == PlaceKind.Leisure)
-                foreach (int evening in new[] { 1140, 1200, 1080, 1260, 1320 }) yield return midnight + evening + own;
+                foreach (int evening in EveningStarts) yield return midnight + evening + own;
             for (double start = midnight + 600 + own; start <= midnight + 1200; start += 30) yield return start;
         }
 

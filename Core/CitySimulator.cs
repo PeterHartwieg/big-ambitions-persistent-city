@@ -616,10 +616,15 @@ namespace PersistentCity.Core
 
         internal bool PoolEventShells { get; set; } = true;
         private CitizenState? spareShell;
+        private CarState? spareCar;
+        private MealOuting? spareOuting;
         private CitizenState EventCopy(CitizenState live)
         {
             var shell = spareShell; spareShell = null;
-            return shell == null || !PoolEventShells ? CloneForEvent(live) : CopyForEvent(live, shell);
+            if (shell == null || !PoolEventShells) return CloneForEvent(live);
+            if (shell.Car != null) spareCar = shell.Car;
+            if (shell.MealOuting != null) spareOuting = shell.MealOuting;
+            return CopyForEvent(live, shell, ref spareCar, ref spareOuting);
         }
 
         private void ReleaseEventInputs(PendingEvent evt)
@@ -654,6 +659,13 @@ namespace PersistentCity.Core
         };
         internal static CitizenState CopyForEvent(CitizenState live, CitizenState into)
         {
+            CarState? car = into.Car;
+            MealOuting? outing = into.MealOuting;
+            return CopyForEvent(live, into, ref car, ref outing);
+        }
+
+        private static CitizenState CopyForEvent(CitizenState live, CitizenState into, ref CarState? spareCar, ref MealOuting? spareOuting)
+        {
             into.Identity = live.Identity; into.HomeId = live.HomeId; into.DayPlaceId = live.DayPlaceId; into.ShopId = live.ShopId; into.LeisureId = live.LeisureId;
             var preferences = into.Preferences ??= new TravelPreferences();
             preferences.OwnsCar = live.Preferences.OwnsCar; preferences.AllowTransit = live.Preferences.AllowTransit;
@@ -662,13 +674,28 @@ namespace PersistentCity.Core
             var source = live.CommutePreparation;
             preparation.PlaceId = source.PlaceId; preparation.WorkStartsAt = source.WorkStartsAt; preparation.WorkEndsAt = source.WorkEndsAt;
             preparation.PreparedAt = source.PreparedAt; preparation.TravelMinutes = source.TravelMinutes;
-            into.MealOuting = live.MealOuting == null ? null : CopyOuting(live.MealOuting);
+            if (live.MealOuting == null) into.MealOuting = null;
+            else
+            {
+                var dest = spareOuting ?? new MealOuting(); spareOuting = null;
+                var src = live.MealOuting;
+                dest.OriginId = src.OriginId; dest.OriginActivity = src.OriginActivity;
+                dest.ResumeUntil = src.ResumeUntil; dest.ResumeEvent = src.ResumeEvent; dest.Returning = src.Returning;
+                into.MealOuting = dest;
+            }
             into.OptionalStop = live.OptionalStop?.Copy();
             into.W = live.W;
             into.OptionalStopChoice = live.OptionalStopChoice;
-            into.Car = live.Car == null ? null : CopyCar(live.Car);
+            if (live.Car == null) into.Car = null;
+            else
+            {
+                var dest = spareCar ?? new CarState(); spareCar = null;
+                var src = live.Car;
+                dest.Id = src.Id; dest.ModelId = src.ModelId; dest.PaintSeed = src.PaintSeed; dest.ParkedPosition = src.ParkedPosition;
+                into.Car = dest;
+            }
             into.JoinedMinute = live.JoinedMinute; into.LastEmploymentCheckDay = live.LastEmploymentCheckDay; into.JobChanges = live.JobChanges;
-            into.EmploymentStartDay = live.EmploymentStartDay; into.Accrual = live.Accrual; into.Wallet = live.Wallet; into.Plan = live.Plan?.Copy(); into.Needs = live.Needs?.Copy();
+            into.EmploymentStartDay = live.EmploymentStartDay; into.Accrual = live.Accrual; into.Wallet = live.Wallet; into.Plan = live.Plan?.Copy(); into.Needs = live.Needs;
             into.Phase = live.Phase; into.Activity = live.Activity; into.PlaceId = live.PlaceId; into.DestinationId = live.DestinationId;
             into.DestinationActivity = live.DestinationActivity; into.Journey = live.Journey; into.DepartureMinute = live.DepartureMinute;
             into.NextEventMinute = live.NextEventMinute; into.ActivityUntilMinute = live.ActivityUntilMinute;
@@ -800,7 +827,7 @@ namespace PersistentCity.Core
             var person = s.Person; double now = s.Now;
             var planBefore = person.Plan;
             var needPlanning = NeedPlanningNow();
-            DayPlanExecutor.Ensure(person, State.Seed, now, State.Places, places, State.Food != null, needPlanning, HouseholdLookup);
+            DayPlanExecutor.Ensure(person, State.Seed, now, leisurePlaces, places, State.Food != null, needPlanning, HouseholdLookup);
             if (needPlanning != null && !ReferenceEquals(planBefore, person.Plan)) WakeForNewPlan(person, now);
             DayPlanExecutor.Settle(person, now);
             person.OptionalStopChoice = null;
@@ -897,7 +924,7 @@ namespace PersistentCity.Core
         private bool StepAfterEmployment(EventSteps s)
         {
             var person = s.Person; double now = s.Now;
-            DayPlanExecutor.Ensure(person, State.Seed, now, State.Places, places, State.Food != null, NeedPlanningNow(), HouseholdLookup);
+            DayPlanExecutor.Ensure(person, State.Seed, now, leisurePlaces, places, State.Food != null, NeedPlanningNow(), HouseholdLookup);
             if (s.Arrived && person.Activity == Activity.Home && now < person.ActivityUntilMinute)
             {
                 person.NextEventMinute = HomeEvent(person, person.ActivityUntilMinute, now);
