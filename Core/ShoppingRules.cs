@@ -82,11 +82,11 @@ namespace PersistentCity.Core
 
         private static readonly ShoppingProfile[] Rows =
         {
-            new ShoppingProfile(Supermarket, PlaceKind.Shop, 100, 7, 2, 7, 11, 600, 2) { TouristBasisPoints = 600 },
+            new ShoppingProfile(Supermarket, PlaceKind.Shop, 100, 2, 1, 4, 8, 600, 3) { TouristBasisPoints = 1200, DearItemTilt = .5, FullRange = 5 },
             new ShoppingProfile(FruitAndVegetables, PlaceKind.Shop, 75, 6, 2, 5, 8, 250, 2) { TouristBasisPoints = 800 },
             new ShoppingProfile(Liquor, PlaceKind.Shop, 75, 10, 3, 1, 3, 1500, 1.4) { TouristBasisPoints = 500, MinimumAge = 21 },
-            new ShoppingProfile(Clothing, PlaceKind.Shop, 100, 70, 20, 1, 3, 7500, 1.3) { TouristBasisPoints = 600, VisitMinutes = 25, LuxuryWhenDear = true },
-            new ShoppingProfile(Electronics, PlaceKind.Shop, 100, 180, 40, 1, 1, 45000, 1.4) { TouristBasisPoints = 130, SavingDays = 5, FullRange = 6 },
+            new ShoppingProfile(Clothing, PlaceKind.Shop, 100, 80, 20, 1, 3, 7500, 2) { TouristBasisPoints = 600, VisitMinutes = 25, LuxuryWhenDear = true },
+            new ShoppingProfile(Electronics, PlaceKind.Shop, 75, 330, 70, 1, 1, 45000, 5) { TouristBasisPoints = 100, SavingDays = 5, FullRange = 6 },
             new ShoppingProfile(Jewelry, PlaceKind.Shop, 60, 300, 75, 1, 1, 16000, 1.5) { TouristBasisPoints = 120, IncomeLean = 1, DearItemTilt = -1, SavingDays = 7, FullRange = 2, Luxury = true },
             new ShoppingProfile(Gifts, PlaceKind.Shop, 100, 30, 10, 1, 2, 2200, 1.2) { TouristBasisPoints = 3000 },
             new ShoppingProfile(Florist, PlaceKind.Shop, 100, 30, 10, 1, 3, 3000, 1) { TouristBasisPoints = 50, FullRange = 2 },

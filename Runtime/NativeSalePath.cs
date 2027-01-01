@@ -413,7 +413,7 @@ namespace PersistentCity.Runtime
         {
             Refresh();
             var rating = served.TryGetValue(venueId, out var reg) ? reg.satisfaction : null;
-            return rating == null ? 50 : ShopQuality.Rating(rating.customerService, rating.cleanliness, rating.facility);
+            return rating == null ? 50 : (int)Math.Round(NativeBuildingLimit.Comfort(reg!) * ShopQuality.Rating(rating.customerService, rating.cleanliness, rating.facility));
         }
 
         public double AdStrength(string venueId)

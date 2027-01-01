@@ -26,6 +26,7 @@ public sealed class GoodsSpec
     public int ServicePercent { get; set; } = 50;
     public int? CleanlinessPercent { get; set; }
     public int? InteriorPercent { get; set; }
+    public double Comfort { get; set; } = 1;
     public int MarketingPercent { get; set; }
     public List<GoodsItem> Items { get; set; } = new();
     public List<HoursSpec> Hours { get; set; } = new();
@@ -137,7 +138,7 @@ internal sealed class GoodsMarket : IPurchaseMarket, IShopOffers
     public void Guarded(Action unit) => unit();
     public IReadOnlyList<ShopOffer> Offers(string venueId) => shops[venueId].Offers;
     public int Seats(string venueId) => shops[venueId].Spec.CustomersPerHour;
-    public int ServicePercent(string venueId) => shops[venueId].Spec is var s ? ShopQuality.Rating(s.ServicePercent, s.CleanlinessPercent ?? s.ServicePercent, s.InteriorPercent ?? s.ServicePercent) : 0;
+    public int ServicePercent(string venueId) => shops[venueId].Spec is var s ? (int)Math.Round(s.Comfort * ShopQuality.Rating(s.ServicePercent, s.CleanlinessPercent ?? s.ServicePercent, s.InteriorPercent ?? s.ServicePercent)) : 0;
     public double AdStrength(string venueId) => ShopQuality.AdStrength(shops[venueId].Spec.MarketingPercent);
     public bool LeftToGame(string venueId) => false;
     public double Load(string venueId) => before.TryGetValue(venueId, out int count) ? (double)count / Math.Max(1, shops[venueId].Spec.CustomersPerHour) : 0;

@@ -406,7 +406,7 @@ namespace PersistentCity.Runtime
         }
 
         private static ShopImpression Impression(BuildingRegistration reg)
-            => reg.satisfaction == null ? new ShopImpression(50, 50, 50) : new ShopImpression(reg.satisfaction.customerService, reg.satisfaction.cleanliness, reg.satisfaction.facility,
+            => reg.satisfaction == null ? new ShopImpression(50, 50, 50) : new ShopImpression(reg.satisfaction.customerService, reg.satisfaction.cleanliness, (int)(NativeBuildingLimit.Comfort(reg) * reg.satisfaction.facility),
                 reg.dirtSpots?.Exists(spot => spot.dirtiness >= BuildingCleanliness.DirtinessNeededToShowVisualDirt) == true);
 
         private static void Say(Body body, CustomerRemark remark, float delay)

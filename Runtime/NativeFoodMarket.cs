@@ -156,8 +156,9 @@ namespace PersistentCity.Runtime
             var settledNow = CheckoutSettledOnce; CheckoutSettledOnce = null;
             settledNow?.Invoke();
         }
-        public static string PlaceId(BuildingRegistration r) => "address:" + Uri.EscapeDataString(r.StreetName) + ":"
-            + r.StreetNumber.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":shop";
+        public static string PlaceId(BuildingRegistration r) => PlaceId(r.StreetName, r.StreetNumber);
+        internal static string PlaceId(string street, int number) => "address:" + Uri.EscapeDataString(street) + ":"
+            + number.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":shop";
         private void CacheBagPolicy(BuildingRegistration registration)
         {
             if (!registration.RentedByPlayer || !registration.HasEstablishedBusiness || registration.AvailableForRent
