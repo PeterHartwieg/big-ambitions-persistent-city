@@ -65,7 +65,7 @@ public static class BalanceEconomy
         double registers = (double)choice.Registers / departments.Count;
         int shelves = departments.Count == 1 ? choice.Registers * (type.FurniturePerRegister - 1)
             : departments.Sum(d => (int)Math.Ceiling(Math.Max(GoodsCatalogue.Shop(d.Id, 0, false).Items.Count, registers * (d.FurniturePerRegister - 1))));
-        return ShopSpace.For(type.Id, at.SquareMetres, choice.Registers + shelves + choice.FreeExtras.Count, choice.Registers, choice.Registers * CustomersPerRegister)!;
+        return ShopSpace.For(type.Id, at.SquareMetres, choice.Registers + shelves + choice.FreeExtras.Count + choice.Helpers, choice.Registers, choice.Registers * CustomersPerRegister)!;
     }
     public static double Setup(ShopType type, Building at, Choice choice)
     {
@@ -93,7 +93,7 @@ public static class BalanceEconomy
     public static double FixedCosts(Building at, Choice choice, GameDifficulty difficulty)
     {
         int open = choice.Close - choice.Open;
-        double staffed = Math.Max(0, open * choice.Registers - Math.Min(choice.OwnerHours, open));
+        double staffed = Math.Max(0, open * choice.Registers - Math.Min(choice.OwnerHours, open)) + open * choice.Helpers;
         return Rent(at) + Ads(choice.Campaigns, at.SquareMetres).Dollars
             + difficulty.Wages * (staffed * Hourly(CashierHourly, choice.ServicePercent) + choice.CleanerHours * Hourly(CleanerHourly, 50));
     }

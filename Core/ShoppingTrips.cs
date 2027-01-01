@@ -45,7 +45,10 @@ namespace PersistentCity.Core
                 {
                     double gain = market.DemandGain(profile.Type);
                     if (person.Wallet != null && ShoppingRules.VisitorWants(profile, person, level, gain, day, seed, ShoppingRules.PassingVisitorGain, holiday))
-                        wants.Add(new Want(profile, 0, ShoppingRules.VisitorWants(profile, person, level, gain, day, seed, 1, holiday), "", departments));
+                    {
+                        bool due = ShoppingRules.VisitorWants(profile, person, level, gain, day, seed, 1, holiday);
+                        wants.Add(new Want(profile, 0, due, "", departments && due));
+                    }
                     continue;
                 }
                 var need = person.Needs?.Find(profile.Type);

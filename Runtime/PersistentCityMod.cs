@@ -1211,6 +1211,7 @@ namespace PersistentCity.Runtime
             {
                 if (NativeBuildingLimit.Attach(ResearchAttached, out string missing)) NativeBuildingLimit.Refresh();
                 else log?.Warn("The game's customer limit per building stays in force: " + missing + " not found.");
+                if (!NativeShopHelpers.Attach(out string helper)) log?.Warn("Shops have no helpers on the floor: " + helper + " not found.");
                 NativeDepartments.Forget();
                 var rent = new ShopRent(state.Places, areas);
                 if (!NativeShopCosts.Attach(ResearchAttached, rent, out string cost)) log?.Warn("Rents and wholesale prices stay as in the game: " + cost + " not found.");
@@ -1377,6 +1378,7 @@ namespace PersistentCity.Runtime
             FoodBusinessCatalogue.ClearDemandCache();
             NativePurchaseMarket.Release();
             try { NativeShopFloor.Detach(); } catch (Exception error) { log?.Warn("Shop floor unpatch failed: " + error.Message); }
+            try { NativeShopHelpers.Detach(); } catch (Exception error) { log?.Warn("Shop helpers detach failed: " + error.Message); }
             try { NativeBuildingLimit.Detach(); } catch (Exception error) { log?.Warn("Building limit unpatch failed: " + error.Message); }
             try { NativeShopCosts.Detach(); } catch (Exception error) { log?.Warn("Shop cost unpatch failed: " + error.Message); }
             NativeHolidays.Detach();
