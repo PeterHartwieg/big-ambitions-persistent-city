@@ -31,6 +31,7 @@ public sealed class ShopSpec
     public int ServicePercent { get; set; } = 50;
     public int? CleanlinessPercent { get; set; }
     public int? InteriorPercent { get; set; }
+    public double Comfort { get; set; } = 1;
     public int MarketingPercent { get; set; }
     public List<HoursSpec> Hours { get; set; } = new();
     public ShopSpec Copy() => JsonConvert.DeserializeObject<ShopSpec>(JsonConvert.SerializeObject(this), CityFile.Strict)!;

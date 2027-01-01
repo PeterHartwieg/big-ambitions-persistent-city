@@ -33,6 +33,7 @@ public sealed class ExplorePlan
     public List<string> ShopTypes { get; set; } = new();
     public string Addresses { get; set; } = "vacant";
     public List<string> Districts { get; set; } = new();
+    public int MinimumSquareMetres { get; set; }
     public int MaximumSquareMetres { get; set; } = 1000;
     public int AddressLimit { get; set; } = 60;
     public int ShopsPerType { get; set; } = 3;
@@ -47,7 +48,7 @@ public sealed class ExplorePlan
 public sealed class ExploreRow
 {
     public string ShopType { get; set; } = "";
-    public Building At { get; set; } = new("", "", "", 0, 0);
+    public Building At { get; set; } = new("", "", "", 0, 0, 0);
     public string Choice { get; set; } = "";
     public bool Careless { get; set; }
     public double LocationValue { get; set; }
@@ -66,12 +67,13 @@ public static class BalanceExplorer
     private sealed record Job(ShopType Type, Building At, Choice Choice);
     private sealed class BuildingRow { public string s { get; set; } = ""; public string h { get; set; } = ""; public int n { get; set; } public int m { get; set; } public int x { get; set; } }
 
-    internal static List<Building> Addresses(IEnumerable<Place> places, string buildings, ExplorePlan plan, List<string> notes)
+    internal static List<Building> Addresses(IReadOnlyList<Place> places, VisitorAreas? areas, string buildings, ExplorePlan plan, List<string> notes)
     {
         List<BuildingRow> rows;
         if (!File.Exists(buildings)) throw new HarnessInputException("file not found: " + buildings + "; Buildings needs big-copilot's ba_buildings.json");
         try { rows = JsonConvert.DeserializeObject<List<BuildingRow>>(File.ReadAllText(buildings)) ?? new(); }
         catch (JsonException error) { throw new HarnessInputException(buildings + ": " + error.Message); }
+        var rents = new ShopRent(places, areas);
         var known = rows.ToDictionary(b => (b.s, b.n));
         if (plan.Addresses is not ("vacant" or "all")) throw new HarnessInputException("Addresses is either vacant or all");
         var found = new List<Building>(); int unknown = 0;
@@ -80,15 +82,15 @@ public static class BalanceExplorer
             var parts = place.Id.Split(':');
             string street = parts.Length == 4 ? Uri.UnescapeDataString(parts[1]) : "";
             if (street.Length == 0 || !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out int number) || !known.TryGetValue((street, number), out var building)) { unknown++; continue; }
-            if (building.m > plan.MaximumSquareMetres || plan.Districts.Count > 0 && !plan.Districts.Contains(building.h)) continue;
-            found.Add(new Building(place.Id, number.ToString(CultureInfo.InvariantCulture) + " " + street.Replace("ba:street_", ""), building.h, building.m, building.x));
+            if (building.m < plan.MinimumSquareMetres || building.m > plan.MaximumSquareMetres || plan.Districts.Count > 0 && !plan.Districts.Contains(building.h)) continue;
+            found.Add(new Building(place.Id, number.ToString(CultureInfo.InvariantCulture) + " " + street.Replace("ba:street_", ""), building.h, building.m, building.x, Math.Round(rents.Footfall(place.Id) ?? 0, 3)));
         }
         if (unknown > 0) notes.Add(unknown + " addresses are left out because their size and rent are not known (Real Life Overhaul's own districts).");
         if (found.Count == 0) throw new HarnessInputException("no address matches the plan");
         found = found.OrderBy(Value).ThenBy(b => b.PlaceId, StringComparer.Ordinal).ToList();
         return found.Count <= plan.AddressLimit ? found : Spread(found, plan.AddressLimit);
     }
-    internal static double Value(Building at) => BalanceEconomy.LocationValue(at.District, at.Traffic);
+    internal static double Value(Building at) => at.Footfall;
     internal static List<T> Spread<T>(IReadOnlyList<T> ordered, int count) => count >= ordered.Count ? ordered.ToList() : count == 1 ? new List<T> { ordered[0] }
         : Enumerable.Range(0, count).Select(i => ordered[(int)Math.Round((double)i * (ordered.Count - 1) / (count - 1))]).ToList();
 
@@ -104,10 +106,11 @@ public static class BalanceExplorer
         return runs;
     }
 
+    private static ShopSpace Space(Job job) => BalanceEconomy.Space(job.Type, job.At, job.Choice.Registers);
     private static List<HoursSpec> Hours(Choice choice) => SyntheticCity.Daily(choice.Open * 60, choice.Close * 60);
     private static ShopSpec Food(Job job, string id) => new()
     {
-        BusinessId = id, PlaceId = job.At.PlaceId, BusinessType = job.Type.Id, MealsPerHour = job.Choice.Registers * BalanceEconomy.CustomersPerRegister, Hours = Hours(job.Choice),
+        BusinessId = id, PlaceId = job.At.PlaceId, BusinessType = job.Type.Id, MealsPerHour = Space(job).CustomersPerHour, Comfort = Space(job).Comfort, Hours = Hours(job.Choice),
         ServicePercent = job.Choice.ServicePercent, CleanlinessPercent = job.Choice.CleanlinessPercent, InteriorPercent = job.Choice.InteriorPercent,
         MarketingPercent = BalanceEconomy.Ads(job.Choice.Campaigns, job.At.SquareMetres).Percent,
         PricesCents = new(job.Type.Menu.ToDictionary(BalanceEconomy.Item, m => Price(BalanceEconomy.NormalCents(m), job.Choice)), StringComparer.Ordinal),
@@ -115,7 +118,7 @@ public static class BalanceExplorer
     private static GoodsSpec Goods(Job job, string id)
     {
         var shop = GoodsCatalogue.Shop(job.Type.Id, 0, false);
-        shop.BusinessId = id; shop.PlaceId = job.At.PlaceId; shop.CustomersPerHour = job.Choice.Registers * BalanceEconomy.CustomersPerRegister; shop.Hours = Hours(job.Choice);
+        shop.BusinessId = id; shop.PlaceId = job.At.PlaceId; shop.CustomersPerHour = Space(job).CustomersPerHour; shop.Comfort = Space(job).Comfort; shop.Hours = Hours(job.Choice);
         shop.ServicePercent = job.Choice.ServicePercent; shop.CleanlinessPercent = job.Choice.CleanlinessPercent; shop.InteriorPercent = job.Choice.InteriorPercent;
         shop.MarketingPercent = BalanceEconomy.Ads(job.Choice.Campaigns, job.At.SquareMetres).Percent;
         foreach (var item in shop.Items) item.PriceCents = Price(item.NormalPriceCents, job.Choice);
@@ -141,7 +144,7 @@ public static class BalanceExplorer
         if (!settings.ShoppingRulesEnabled) throw new HarnessInputException("exploring shops needs ShoppingRulesEnabled");
         var types = plan.ShopTypes.Count == 0 ? ShopType.All.ToList() : plan.ShopTypes.Select(ShopType.Find).Distinct().ToList();
         var notes = city.Notes.ToList();
-        var addresses = Addresses(city.FreshPlaces, Path.Combine(folder, plan.Buildings), plan, notes);
+        var addresses = Addresses(city.FreshPlaces, settings.Areas(), Path.Combine(folder, plan.Buildings), plan, notes);
         var fair = plan.Choices[0];
         int step = Enumerable.Range(Math.Max(1, addresses.Count / 3), addresses.Count).First(n => System.Numerics.BigInteger.GreatestCommonDivisor(n, addresses.Count) == 1);
         var first = Enumerable.Range(0, addresses.Count).SelectMany(shift => types.Select((type, i) => new Job(type, addresses[(shift * step + i * 7) % addresses.Count], fair)));
@@ -178,7 +181,7 @@ public static class BalanceExplorer
         var row = new ExploreRow
         {
             ShopType = job.Type.Name, At = job.At, Choice = job.Choice.Name, Careless = job.Choice.Careless, LocationValue = Math.Round(Value(job.At), 3), Rent = BalanceEconomy.Rent(job.At),
-            CustomersPerDay = all.Average(d => d.Customers), BusiestHourPercent = 100 * all.Average(d => d.BusiestHour) / (job.Choice.Registers * BalanceEconomy.CustomersPerRegister),
+            CustomersPerDay = all.Average(d => d.Customers), BusiestHourPercent = 100 * all.Average(d => d.BusiestHour) / Space(job).CustomersPerHour,
         };
         foreach (var difficulty in GameDifficulty.All) row.Results[difficulty.Name] = BalanceEconomy.Profit(job.Type, job.At, job.Choice, difficulty, all, loan);
         var each = seeds.Select(s => BalanceEconomy.Profit(job.Type, job.At, job.Choice, GameDifficulty.Find("hard"), s, loan).ProfitBeforeTax).ToList();
@@ -198,7 +201,7 @@ public static class BalanceExplorer
     {
         var warnings = new List<Warning>();
         string M(double dollars) => (dollars < 0 ? "-$" : "$") + Math.Abs(dollars).ToString("0", CultureInfo.InvariantCulture);
-        string At(ExploreRow r) => r.At.Address + " (" + r.At.District + ", traffic " + r.At.Traffic + ", " + r.At.SquareMetres + " m², rent " + M(r.Rent) + ")";
+        string At(ExploreRow r) => r.At.Address + " (" + r.At.District + ", footfall " + r.At.Footfall.ToString("0.0", CultureInfo.InvariantCulture) + ", " + r.At.SquareMetres + " m², rent " + M(r.Rent) + ")";
         foreach (var type in rows.GroupBy(r => r.ShopType))
         {
             void Add(string kind, string text) => warnings.Add(new Warning(kind, type.Key, text));
@@ -216,7 +219,7 @@ public static class BalanceExplorer
                 int alive = poorest.Count(r => r.Hard > 0);
                 if (alive * 2 > poorest.Count) Add("bad locations pay", alive + " of the " + poorest.Count + " poorest addresses still make a profit on Hard");
                 double link = RankCorrelation(sensible.Select(r => r.LocationValue).ToList(), sensible.Select(r => r.CustomersPerDay).ToList());
-                if (link < .3) Add("rent does not follow customers", "the rank link between rent per m² and customers is " + link.ToString("0.00", CultureInfo.InvariantCulture) + " (1 is perfect, 0 is none)");
+                if (link < .3) Add("rent does not follow customers", "the rank link between footfall, which sets the rent, and customers is " + link.ToString("0.00", CultureInfo.InvariantCulture) + " (1 is perfect, 0 is none)");
             }
             int paying = sensible.Count(r => r.Hard > 0), normal = sensible.Count(r => r.Results["normal"].Profit > 0);
             if (paying == sensible.Count && sensible.Count > 1) Add("cannot fail", "every address makes a profit on Hard");
@@ -262,7 +265,7 @@ public sealed class ExploreReport
         {
             yield return "All shop types by " + title + ":";
             foreach (var group in Rows.GroupBy(key).OrderByDescending(g => Median(g.Select(r => r.Hard))))
-                yield return string.Format("  {0,-18} {1,3} addresses, median profit on Hard {2,6}, on Normal {3,6}, customers {4,4}, rent {5,5} ({6} per m²)", group.Key, group.Select(r => r.At.PlaceId).Distinct().Count(), F(Median(group.Select(r => r.Hard))),
+                yield return string.Format("  {0,-18} {1,3} addresses, median profit on Hard {2,6}, on Normal {3,6}, customers {4,4}, rent {5,5}, footfall {6}", group.Key, group.Select(r => r.At.PlaceId).Distinct().Count(), F(Median(group.Select(r => r.Hard))),
                     F(Median(group.Select(r => r.Results["normal"].Profit))), F(Median(group.Select(r => r.CustomersPerDay))), F(Median(group.Select(r => r.Rent))), Median(group.Select(r => r.LocationValue)).ToString("0.00", CultureInfo.InvariantCulture));
         }
         var others = Trials.Where(r => r.Choice != fair).GroupBy(r => r.Choice).ToList();

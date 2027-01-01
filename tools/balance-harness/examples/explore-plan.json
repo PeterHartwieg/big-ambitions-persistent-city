@@ -10,6 +10,9 @@
   "Loan": 15500,
   "Choices": [
     { "Name": "sensible" },
+    { "Name": "2 registers", "Registers": 2 },
+    { "Name": "3 registers", "Registers": 3 },
+    { "Name": "6 registers", "Registers": 6 },
     { "Name": "prices +30%", "PricePercent": 130 },
     { "Name": "prices -20%", "PricePercent": 80 },
     { "Name": "never at the register yourself", "OwnerHours": 0 },

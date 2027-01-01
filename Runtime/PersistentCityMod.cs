@@ -1211,6 +1211,9 @@ namespace PersistentCity.Runtime
             {
                 if (NativeBuildingLimit.Attach(ResearchAttached, out string missing)) NativeBuildingLimit.Refresh();
                 else log?.Warn("The game's customer limit per building stays in force: " + missing + " not found.");
+                var rent = new ShopRent(state.Places, areas);
+                if (!NativeShopCosts.Attach(ResearchAttached, rent, out string cost)) log?.Warn("Rents and wholesale prices stay as in the game: " + cost + " not found.");
+                else log?.Info("Shop rents follow the people around " + rent.Shops + " addresses. Running leases keep their rent.");
                 if (!NativeShopFloor.Attach(id => simulation?.FindCitizen(id)?.Identity, message => log?.Warn(message), out string floor))
                     log?.Warn("While you stand in your shop its customers stay out of sight: " + floor + " not found. The city still buys there.");
                 if (NativeOfficeClients.Attach(ResearchAttached, area => OfficeClients.Workers(simulation!.State, area))) NativeOfficeClients.Refresh();
@@ -1374,6 +1377,7 @@ namespace PersistentCity.Runtime
             NativePurchaseMarket.Release();
             try { NativeShopFloor.Detach(); } catch (Exception error) { log?.Warn("Shop floor unpatch failed: " + error.Message); }
             try { NativeBuildingLimit.Detach(); } catch (Exception error) { log?.Warn("Building limit unpatch failed: " + error.Message); }
+            try { NativeShopCosts.Detach(); } catch (Exception error) { log?.Warn("Shop cost unpatch failed: " + error.Message); }
             NativeHolidays.Detach();
             try { NativeOfficeClients.Detach(); } catch (Exception error) { log?.Warn("Office clients unpatch failed: " + error.Message); }
             try { NativeSalePath.Unpatch(); } catch (Exception error) { log?.Warn("Sale path unpatch failed: " + error.Message); }

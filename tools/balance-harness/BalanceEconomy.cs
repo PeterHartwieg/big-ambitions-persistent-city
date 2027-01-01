@@ -15,15 +15,15 @@ public sealed record GameDifficulty(string Name, int StartingCash, int TaxPercen
         ?? throw new HarnessInputException("unknown difficulty " + name + "; use one of " + string.Join(", ", All.Select(d => d.Name)));
 }
 
-public sealed record ShopType(string Name, bool Food, string[] Menu, int SetupDollars)
+public sealed record ShopType(string Name, bool Food, string[] Menu, int SetupDollars, int FurniturePerRegister)
 {
     public string Id => "ba:businesstype_" + Name;
     public static readonly IReadOnlyList<ShopType> All = new[]
     {
-        new ShopType("fastfoodrestaurant", true, new[] { "burger", "hotdog", "sodacan" }, 6900), new ShopType("coffeeshop", true, new[] { "cupofcoffee", "cupoftea", "croissant", "donut", "cupcake" }, 3700),
-        new ShopType("giftshop", false, Array.Empty<string>(), 2900), new ShopType("florist", false, Array.Empty<string>(), 2800), new ShopType("clothingstore", false, Array.Empty<string>(), 3500),
-        new ShopType("electronicsstore", false, Array.Empty<string>(), 4800), new ShopType("jewelrystore", false, Array.Empty<string>(), 10500), new ShopType("bookstore", false, Array.Empty<string>(), 3100),
-        new ShopType("liquorstore", false, Array.Empty<string>(), 5100), new ShopType("supermarket", false, Array.Empty<string>(), 9000), new ShopType("fruitandvegetablestore", false, Array.Empty<string>(), 3000),
+        new ShopType("fastfoodrestaurant", true, new[] { "burger", "hotdog", "sodacan" }, 6900, 6), new ShopType("coffeeshop", true, new[] { "cupofcoffee", "cupoftea", "croissant", "donut", "cupcake" }, 3700, 7),
+        new ShopType("giftshop", false, Array.Empty<string>(), 2900, 8), new ShopType("florist", false, Array.Empty<string>(), 2800, 6), new ShopType("clothingstore", false, Array.Empty<string>(), 3500, 15),
+        new ShopType("electronicsstore", false, Array.Empty<string>(), 4800, 20), new ShopType("jewelrystore", false, Array.Empty<string>(), 10500, 6), new ShopType("bookstore", false, Array.Empty<string>(), 3100, 9),
+        new ShopType("liquorstore", false, Array.Empty<string>(), 5100, 13), new ShopType("supermarket", false, Array.Empty<string>(), 9000, 9), new ShopType("fruitandvegetablestore", false, Array.Empty<string>(), 3000, 15),
     };
     public static ShopType Find(string name) => All.FirstOrDefault(t => t.Name == name)
         ?? throw new HarnessInputException("no full costs are known for the shop type " + name + "; use one of " + string.Join(", ", All.Select(t => t.Name)));
@@ -31,8 +31,8 @@ public sealed record ShopType(string Name, bool Food, string[] Menu, int SetupDo
 
 public static class BalanceEconomy
 {
-    public const int CashierHourly = 16, CleanerHourly = 12, ExtraRegisterDollars = 1400, CustomersPerRegister = 30, FirstLoanDollars = 15500;
-    public const double DepositDays = 62.84, BaseInterestPercent = 20, LoanYears = 2, DaysPerYear = 60;
+    public const int CashierHourly = 16, CleanerHourly = 12, CustomersPerRegister = 30, FirstLoanDollars = 15500;
+    public const double ExtraRegisterShare = .7, DepositDays = 62.84, BaseInterestPercent = 20, LoanYears = 2, DaysPerYear = 60;
 
     private static readonly Dictionary<string, (double Cost, double Price)> Products = new(StringComparer.Ordinal)
     {
@@ -45,10 +45,6 @@ public static class BalanceEconomy
         ["cheapjewelry"] = (91, 160), ["expensivejewelry"] = (768, 1270), ["cheapgift"] = (5, 18), ["expensivegift"] = (7, 32), ["umbrella"] = (7, 24), ["cheapflower"] = (6, 25), ["expensiveflower"] = (10, 40),
         ["novel"] = (11.5, 28), ["youngnovel"] = (5.5, 14), ["motivationalbook"] = (10, 25), ["technicalmanual"] = (18, 44), ["picturebook"] = (2.5, 6), ["limitededitionbook"] = (45, 90),
     };
-    private static readonly Dictionary<string, double> RentRates = new(StringComparer.Ordinal)
-    {
-        ["midtown"] = .02482, ["hellskitchen"] = .01468, ["murrayhill"] = .0102, ["garmentdistrict"] = .00734, ["lowermanhattan"] = .00621, ["thehamptons"] = .00568, ["industrycity"] = .00566,
-    };
     private static readonly Dictionary<string, (int Dollars, int Metres)> Campaigns = new(StringComparer.Ordinal)
     {
         ["small internet"] = (100, 20), ["medium internet"] = (250, 40), ["large internet"] = (500, 60), ["small billboard"] = (500, 100), ["medium billboard"] = (2500, 250), ["large billboard"] = (6000, 600),
@@ -58,11 +54,11 @@ public static class BalanceEconomy
     public static readonly IReadOnlyDictionary<string, int> NormalPricesCents = Products.ToDictionary(p => Item(p.Key), p => (int)Math.Round(p.Value.Price * 100), StringComparer.Ordinal);
     private static (double Cost, double Price) Product(string item) => Products.TryGetValue(item.StartsWith("ba:itemname_", StringComparison.Ordinal) ? item["ba:itemname_".Length..] : item, out var found) ? found
         : throw new HarnessInputException("no goods cost is known for " + item);
-    public static double UnitCost(string item) => Product(item).Cost;
+    public static double UnitCost(string item) => Product(item).Cost * GoodsCosts.Multiplier(Item(item.StartsWith("ba:itemname_", StringComparison.Ordinal) ? item["ba:itemname_".Length..] : item));
     public static int NormalCents(string item) => (int)Math.Round(Product(item).Price * 100);
 
-    public static double LocationValue(string district, int traffic) => RentRates.TryGetValue(district, out double rate) ? (30 + traffic) * rate : throw new HarnessInputException("no rent is known for the district " + district);
-    public static double Rent(Building at) => Math.Round(at.SquareMetres * LocationValue(at.District, at.Traffic));
+    public static double Rent(Building at) => Math.Ceiling(ShopRent.Daily(at.Footfall, at.SquareMetres));
+    public static ShopSpace Space(ShopType type, Building at, int registers) => ShopSpace.For(type.Id, at.SquareMetres, registers * type.FurniturePerRegister, registers, registers * CustomersPerRegister)!;
     public static double Deposit(double rent) => Math.Round(rent * DepositDays / 10) * 10;
     public static double Hourly(int atSkillZero, double skill) => atSkillZero * (1 + Math.Pow(1.05, Math.Clamp(skill, 0, 100)) / 100);
 
@@ -93,7 +89,7 @@ public static class BalanceEconomy
         double fixedCosts = FixedCosts(at, choice, difficulty);
         var daily = days.Select(d => d.Revenue - d.Units.Sum(u => u.Value * UnitCost(u.Key)) * difficulty.GoodsCost - fixedCosts).ToArray();
         double before = daily.Average(), goods = days.Average(d => d.Units.Sum(u => u.Value * UnitCost(u.Key))) * difficulty.GoodsCost;
-        double deposit = Deposit(Rent(at)), setup = type.SetupDollars + (choice.Registers - 1) * ExtraRegisterDollars, payment = LoanPayment(loan, difficulty);
+        double deposit = Deposit(Rent(at)), setup = type.SetupDollars + (choice.Registers - 1) * ExtraRegisterShare * type.SetupDollars, payment = LoanPayment(loan, difficulty);
         double cash = difficulty.StartingCash + loan - deposit - setup - Math.Ceiling(3 * goods), lowest = cash, earned = 0;
         int? broke = cash < 0 ? 0 : null, paidBack = null;
         for (int day = 1; day <= DaysPerYear; day++)
@@ -108,7 +104,7 @@ public static class BalanceEconomy
     }
 }
 
-public sealed record Building(string PlaceId, string Address, string District, int SquareMetres, int Traffic);
+public sealed record Building(string PlaceId, string Address, string District, int SquareMetres, int Traffic, double Footfall);
 public sealed record DaySales(long Customers, long BusiestHour, double Revenue, IReadOnlyDictionary<string, long> Units)
 {
     public static readonly DaySales None = new(0, 0, 0, new Dictionary<string, long>());

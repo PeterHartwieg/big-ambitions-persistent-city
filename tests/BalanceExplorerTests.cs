@@ -11,7 +11,7 @@ namespace PersistentCity.Tests;
 
 public sealed class BalanceExplorerTests
 {
-    private static readonly Building Corner = new("p", "1 test", "midtown", 75, 70);
+    private static readonly Building Corner = new("p", "1 test", "midtown", 75, 70, 1);
     private static readonly GameDifficulty Hard = GameDifficulty.Find("hard"), Normal = GameDifficulty.Find("normal");
     private static DaySales Burgers(long sold) => new(sold, sold, sold * 12.5, new Dictionary<string, long> { ["ba:itemname_burger"] = sold });
     private static JObject Config()
@@ -36,14 +36,14 @@ public sealed class BalanceExplorerTests
     [Fact]
     public void RentWagesAndLoanFollowTheGame()
     {
-        Assert.Equal(186, BalanceEconomy.Rent(Corner));
-        Assert.Equal(11690, BalanceEconomy.Deposit(186));
+        Assert.Equal(100, BalanceEconomy.Rent(Corner));
+        Assert.Equal(6280, BalanceEconomy.Deposit(100));
         Assert.Equal(16.16, BalanceEconomy.Hourly(16, 0), 2);
         Assert.Equal((100, 27), BalanceEconomy.Ads(new[] { "small internet" }, 75));
         Assert.Equal(67 + 129, BalanceEconomy.LoanPayment(15500, Hard));
         double staff = 4 * BalanceEconomy.Hourly(16, 50) + 2 * BalanceEconomy.Hourly(12, 50);
-        Assert.Equal(186 + staff, BalanceEconomy.FixedCosts(Corner, new Choice(), Hard), 6);
-        Assert.Equal(186 + .7 * staff, BalanceEconomy.FixedCosts(Corner, new Choice(), Normal), 6);
+        Assert.Equal(100 + staff, BalanceEconomy.FixedCosts(Corner, new Choice(), Hard), 6);
+        Assert.Equal(100 + .7 * staff, BalanceEconomy.FixedCosts(Corner, new Choice(), Normal), 6);
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public sealed class BalanceExplorerTests
 
     private static ExploreRow Row(int number, double hard, double customers, string choice = "sensible", bool careless = false) => new()
     {
-        ShopType = "giftshop", At = new("p" + number, number + " test", "midtown", 75, number * 10), Choice = choice, Careless = careless, LocationValue = number, CustomersPerDay = customers,
+        ShopType = "giftshop", At = new("p" + number, number + " test", "midtown", 75, number * 10, number), Choice = choice, Careless = careless, LocationValue = number, CustomersPerDay = customers,
         Results = new() { ["hard"] = Result("hard", hard), ["normal"] = Result("normal", hard + 50) },
     };
     private static ProfitResult Result(string name, double profit) => new(name, 0, 0, 0, profit, profit, 0, 0, null, null);
