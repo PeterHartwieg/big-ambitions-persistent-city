@@ -292,7 +292,7 @@ namespace PersistentCity.Core
         private readonly Dictionary<string, List<ShopView>> departments = new Dictionary<string, List<ShopView>>(StringComparer.Ordinal);
         private readonly Dictionary<string, double> bestGain = new Dictionary<string, double>(StringComparer.Ordinal);
 
-        internal ShoppingMarket(IReadOnlyList<Place> places, IPurchaseMarket? market, double walkMetresPerMinute, double clockRate)
+        internal ShoppingMarket(IReadOnlyList<Place> places, IPurchaseMarket? market, double walkMetresPerMinute, double clockRate, RivalMoves? rivals = null, int seed = 0)
         {
             WalkMetresPerMinute = walkMetresPerMinute > 0 ? walkMetresPerMinute : 80; this.clockRate = clockRate;
             foreach (var place in places) if (PortalPlaces.Is(place)) portals.Add(place);
@@ -316,7 +316,7 @@ namespace PersistentCity.Core
                     view = new ShopView(place, profile, true, range, ratio, service, offers.Load(place.Id), profile.Luxury || Dear(list, profile),
                         ShoppingRules.Stars(profile, service, ratio, profile.Show ? offers.Seats(place.Id) : 0));
                 }
-                else view = new ShopView(place, profile, false, OutsideRange, 1, 50, 0, profile.Luxury);
+                else view = new ShopView(place, profile, false, OutsideRange, rivals?.PriceFactor(place.Id, seed) ?? 1, 50 + (rivals?.ExtraService(place.Id, seed) ?? 0), 0, profile.Luxury);
                 if (served) view.Ad = offers!.AdStrength(place.Id);
                 if (!byType.TryGetValue(profile.Type, out var row)) byType.Add(profile.Type, row = new List<ShopView>());
                 row.Add(view); byPlace.Add(place.Id, view);

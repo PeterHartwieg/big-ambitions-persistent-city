@@ -77,6 +77,7 @@ namespace PersistentCity.Persistence
                         wire.NextVisitorSequence = live.NextVisitorSequence; wire.IdentityPolicyVersion = live.IdentityPolicyVersion;
                         wire.Portals = Values(live.Portals)!;
                         wire.PlayerHoldSequence = live.PlayerHoldSequence;
+                        wire.RivalMoves = RivalMoves.FromWire(live.RivalMoves.ToWire());
                         return;
                     case SnapshotSection.Places: wire.Places = List(live.Places, Place)!; return;
                     case SnapshotSection.Residents:

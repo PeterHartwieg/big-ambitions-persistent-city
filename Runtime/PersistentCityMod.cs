@@ -1195,6 +1195,8 @@ namespace PersistentCity.Runtime
                 goods = new NativePurchaseMarket(save.modData, RunSaveEpochUnit, () => ResearchAttached() && ReferenceEquals(simulation!.Purchases, goods));
                 simulation.AttachPurchases(goods);
                 simulation.AttachShoppingRules();
+                simulation.RivalsRespond = settings.RivalsRespondEnabled;
+                NativeRivalNews.Attach(simulation, message => log?.Warn(message));
                 log?.Info("Shopping rules attached: owned shops, leisure venues and hairdressers sell to the city's people from the next full hour. Office clients mind the fee. Abandoned pending receipts=" + abandoned + ".");
             }
             simulation.AttachSpending(settings.Spending());

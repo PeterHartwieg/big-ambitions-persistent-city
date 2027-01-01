@@ -189,7 +189,7 @@ namespace PersistentCity.Core
         private bool RivalCandidate(FoodScope scope) => market is IRivalFoodMarket rival && rival.IsRivalCandidate(scope);
         private FoodAlternativeObservation? ObserveRival(string id)
         {
-            try { return (market as IRivalFoodMarket)?.ReadRival(id); }
+            try { return city.State.RivalMoves.Apply((market as IRivalFoodMarket)?.ReadRival(id), city.State.Seed); }
             catch (Exception) { return null; }
         }
         private FoodAlternativeObservation? CaptureRival(string id, double minute, double deadline)
@@ -273,7 +273,7 @@ namespace PersistentCity.Core
             if (!ExternalFoodSettlement.TryPay(meal, state.Outflow, now))
             { meal.Price = mainPrice; Finish(meal, MealStatus.Missed, "Household funds no longer available at checkout"); return; }
             if (meal.Price > mainPrice) meal.Allowance = Money.Max(meal.Allowance, limit);
-            RivalSettlements++; meal.ServiceAt = now; rivalLoad.Paid(meal);
+            RivalSettlements++; city.State.RivalMoves.Kept(meal.PlaceId); meal.ServiceAt = now; rivalLoad.Paid(meal);
             RivalExperience(meal, ShopExperience.Served, now);
             Finish(meal, MealStatus.Paid, "Modeled rival food purchase; availability estimated");
             RecordOutcome(meal, now, true);

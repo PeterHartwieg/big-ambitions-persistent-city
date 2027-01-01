@@ -321,6 +321,13 @@ namespace PersistentCity.Persistence
                 for (int i = 0; i < outflow.RecordCount; i++) Charge(ref records);
                 return;
             }
+            if (type == typeof(RivalMoves))
+            {
+                Require(token == JsonToken.String, "Invalid rival moves.");
+                var moves = RivalMovesConverter.Read((string)reader.Value!);
+                for (int i = 0; i < moves.Records; i++) Charge(ref records);
+                return;
+            }
             if (type == typeof(FoodProductSales) && token == JsonToken.StartArray)
             { CheckProductCell25(reader, text, fieldNames.Product25Count); return; }
             Type? nullable = Nullable.GetUnderlyingType(type);
@@ -503,7 +510,7 @@ namespace PersistentCity.Persistence
                 if (bounded25) fieldStart25 = text.End((IJsonLineInfo)reader);
             }
             Require(reader.TokenType == JsonToken.EndObject && names.Count == properties.Count - (type == typeof(FoodDecisionState) && !names.Contains("Tuning") ? 1 : 0)
-                - (type == typeof(FoodDecisionShop) && !names.Contains("MemoryContribution") ? 1 : 0), "Missing object fields.");
+                - (type == typeof(FoodDecisionShop) && !names.Contains("MemoryContribution") ? 1 : 0) - (type == typeof(CityState) && !names.Contains("RivalMoves") ? 1 : 0), "Missing object fields.");
         }
 
         internal static int CollectionLimit(Type item) => item == typeof(OutsideSpendingDay) ? EconomicLedger.Days : item == typeof(ShopObservation) ? EconomicLedger.MaximumShops : item == typeof(ShopChange) ? EconomicLedger.ChangesPerShop : item == typeof(FoodCampaignImage) ? 1024 : item == typeof(FoodAwarenessCandidate) ? 32 : item == typeof(BusinessReference) ? MaxPlaces : item == typeof(MealOutcomeRecord) ? MaxMealOutcomes : item == typeof(FoodDecisionShop) ? FoodChoicePolicy.MaximumShortlist
@@ -534,6 +541,7 @@ namespace PersistentCity.Persistence
             };
             settings.Converters.Add(new Metadata25Converter());
             settings.Converters.Add(new OutflowConverter24());
+            settings.Converters.Add(new RivalMovesConverter());
             settings.Converters.Add(new CampaignImageConverter22());
             settings.Converters.Add(new WeatherConverter()); settings.Converters.Add(new PositionConverter()); settings.Converters.Add(new MoneyJsonConverter());
             settings.Converters.Add(new TuningConverter()); settings.Converters.Add(new MealOutcomeConverter()); settings.Converters.Add(new TupleConverter());
@@ -666,7 +674,7 @@ namespace PersistentCity.Persistence
             cost?.ValidateSection(SaveCostSection.Food);
             int vendorRecords = 0;
             var vendors = ValidateVendors30(state, ref vendorRecords);
-            int embeddedRecords = 1 + vendorRecords + ValidateFood(state, vendors);
+            int embeddedRecords = 1 + vendorRecords + ValidateFood(state, vendors) + (state.RivalMoves?.Records ?? 0);
             ValidatePlans(state); ValidateNeeds(state);
             embeddedRecords += ValidateNames25(state);
             cost?.ValidateSection(SaveCostSection.Places);
@@ -1491,6 +1499,8 @@ namespace PersistentCity.Persistence
                     if (type == typeof(FoodDecisionState) && property.PropertyName == "Tuning"
                         || type == typeof(FoodDecisionShop) && property.PropertyName == "MemoryContribution")
                     { property.Required = Required.Default; return property; }
+                    if (property.PropertyType == typeof(RivalMoves))
+                    { property.Required = Required.Default; property.ShouldSerialize = state => ((CityState)state).RivalMoves?.Records > 0; return property; }
                     property.Required = NullableRecord(property.PropertyType!) || Nullable.GetUnderlyingType(property.PropertyType!) != null ? Required.AllowNull : Required.Always;
                     return property;
                 }).ToList();

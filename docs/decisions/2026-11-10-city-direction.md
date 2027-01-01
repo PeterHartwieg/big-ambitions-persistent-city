@@ -163,6 +163,11 @@ Peter decided that Persistent City stays independent of RLO, stays compatible wi
   - Customer service staff can be scheduled at a security guard locker. They walk around the shop like guards, and are hired, paid and trained like cashiers. Guards work as before; only guard skill protects against theft.
   - One well trained helper covers 250 m² for the hours they work. Helped customers find more of what they came for, sometimes buy one thing more, choose dearer products and return more often.
   - An unrelated product that costs much more than what a shop usually sells is rarely bought on impulse, so phones between the groceries sell only through an electronics department.
+- **Rival companies respond, 1 January 2027:** Peter: "Yes, they should respond with a few days of delay."
+  - Each day, each rival shop compares its own customers with those the player's shops of the same kind took nearby. When it loses more than half of them, it responds after 3 to 5 such days, and again in up to three steps while it keeps losing.
+  - A rival lowers its prices (3% a step), improves its service (5 points a step) or does half of both. Each shop always chooses the same way. When its customers come back, it returns to normal one step at a time.
+  - A game notification tells the player when a rival starts to respond and when it stops. Only residents see the changed prices and service; a player who walks into the rival's shop sees the game's own prices.
+- **Clothing margins, 1 January 2027:** Peter: "clothing seems too unprofitable now". Goods for a clothing shop now cost about 60% of its sales on Hard instead of 75%.
 - **Food trips, 29 December 2026:** Peter: "we dont actually need people "on shift" for the full working time, lets balance around meal time on arrival instead of a break dictating how far they can go".
   - A trip counts if the person arrives at the shop during that meal's time. The way back may run up to 150 minutes past it.
   - The usual break only limits the time spent at the shop: queue, service and eating.

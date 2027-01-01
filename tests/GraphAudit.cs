@@ -38,6 +38,8 @@ internal sealed class GraphAudit
             if (!visited.Add((a, b))) return;
         }
         if (a is Delegate) { Differences.Add(path + ": delegate in a saved graph"); return; }
+        if (a is RivalMoves moves)
+        { if (moves.ToWire() != ((RivalMoves)b).ToWire()) Differences.Add(path + ": rival moves differ"); return; }
         if (a is IList left)
         {
             var right = (IList)b;
