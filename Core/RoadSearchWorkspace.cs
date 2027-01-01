@@ -6,6 +6,7 @@ namespace PersistentCity.Core
     internal sealed class RoadSearchWorkspace
     {
         internal readonly List<int> Path = new List<int>();
+        internal readonly RoadLandmarks.Guide Guide = new RoadLandmarks.Guide();
         private struct NodeState
         {
             public double Distance;

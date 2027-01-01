@@ -496,7 +496,8 @@ namespace PersistentCity.Runtime
                 network = owner.TrafficNetwork;
                 scratch.Begin(speeds, waypoints, network, owner.trafficForecast, owner.trafficEntryForecast, from.Node, to.Node, departureMinute + begin.Minutes);
                 search = owner.graph.BeginSearch(from.Node, to.Node, owner.disabledSearch ??= owner.SearchDisabled, owner.ClearSegment(), scratch.Traversal,
-                    pathFound: scratch.PathFound, extraMinutes: scratch.Extra, maximumEstimatedMinutes: roadCeiling, edgeTag: owner.edgeTagFor ??= owner.EdgeTag);
+                    pathFound: scratch.PathFound, extraMinutes: scratch.Extra, maximumEstimatedMinutes: roadCeiling, edgeTag: owner.edgeTagFor ??= owner.EdgeTag,
+                    landmarks: network.Landmarks);
             }
 
             public bool Continue(long deadlineTimestamp)
@@ -832,7 +833,7 @@ namespace PersistentCity.Runtime
             if (index < 0 || index >= waypoints.Length) return true;
             if (searchedAt[index] != searchGeneration)
             {
-                searchDisabled[index] = Disabled(index);
+                searchDisabled[index] = ClosedByFlags(index);
                 searchedAt[index] = searchGeneration;
             }
             return searchDisabled[index];
