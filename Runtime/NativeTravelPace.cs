@@ -109,6 +109,8 @@ namespace PersistentCity.Runtime
             }
         }
         public static bool FastForward => NativeInteriorCityView.Configured ? NativeGameSpeed.CurrentFastForward : NativeGameSpeed.LegacyFastForward;
+        public static bool Paused => Time.timeScale <= 0f
+            || (InstanceBehavior<UIs>.Instance != null && InstanceBehavior<UIs>.Instance.gameSpeed != null && InstanceBehavior<UIs>.Instance.gameSpeed.Paused);
         public static bool HiddenTravel => FastForward || Time.timeScale > 1 || LoadScene.isLoading
             || (BuildingManager.IsInsideBuilding && !NativeInteriorCityView.Active) || UndergroundParkingManager.IsInsideParking
             || (InstanceBehavior<UIs>.Instance != null && InstanceBehavior<UIs>.Instance.timeMachine.isRunning);

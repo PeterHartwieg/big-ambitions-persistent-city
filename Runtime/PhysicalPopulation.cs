@@ -90,7 +90,9 @@ namespace PersistentCity.Runtime
         private readonly int pedestrianLimit, vehicleLimit;
         private readonly double radius;
         private float nextSelection;
-        private bool active, disposed;
+        private bool active, disposed, wasPaused;
+        private float pauseStarted, pauseClockOffset;
+        private float ActiveTime => (wasPaused ? pauseStarted : Time.unscaledTime) - pauseClockOffset;
         private long acquired, released, blockedSamples, failedAcquisitions, queued;
         internal static readonly WalkerMovementTelemetry Telemetry = new WalkerMovementTelemetry();
         internal static readonly WalkerTrace Trace = new WalkerTrace { Write = Debug.Log };
@@ -249,7 +251,7 @@ namespace PersistentCity.Runtime
             {
                 Unbind(binding.Citizen.Identity.Id);
                 if (binding.Handoff) attempted.Remove(binding.Citizen.Identity.Id);
-                else attempted[binding.Citizen.Identity.Id] = Time.unscaledTime;
+                else attempted[binding.Citizen.Identity.Id] = ActiveTime;
                 released++;
             }
         }

@@ -482,7 +482,7 @@ namespace PersistentCity.Runtime
                     log?.Info("The city's roads differ from the saved ones: " + (roadChangeArrivals - loggedRoadChangeArrivals) + " travellers whose roads are gone arrived at once.");
                 loggedRoadChangeArrivals = roadChangeArrivals;
                 if (publishedNetwork) UpdateCityClock.Reserve();
-                bool setupWanted = !publishedNetwork && settings.PhysicalEnabled && !physicalFailed && physical == null && !BuildingManager.IsInsideBuilding && !NativeTravelPace.HiddenTravel;
+                bool setupWanted = !publishedNetwork && settings.PhysicalEnabled && !physicalFailed && physical == null && !BuildingManager.IsInsideBuilding && !NativeTravelPace.HiddenTravel && !NativeTravelPace.Paused;
                 if (!publishedNetwork && !physicalSetupGate.Reserve(setupWanted))
                 {
                     CheckCollectionHeadroom();

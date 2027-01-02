@@ -209,6 +209,8 @@ namespace PersistentCity.Core
 
         public bool Spent(double frameMilliseconds) => !(frameMilliseconds < frameLimit);
 
+        public void ResetWait() => firstDeferred = double.NaN;
+
         public bool Allows(double frameMilliseconds, double seconds)
         {
             if (Spent(frameMilliseconds))
