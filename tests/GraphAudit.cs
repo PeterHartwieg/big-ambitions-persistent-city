@@ -124,6 +124,8 @@ internal sealed class GraphFill
             labour.RecordPlayerHire("r" + n, "CustomerService", 50.0, n, "shop-" + n);
             labour.RecordHouseholdSentiment("h" + n, 0.5, n);
             labour.MarkPendingCandidate("r" + (n + 1), n + 7);
+            labour.SetStandbyEmployee("emp-" + n, true);
+            labour.RecordAutoTrainingDay("emp-" + n, n);
             return labour;
         }
         if (type == typeof(PersonNeeds))
