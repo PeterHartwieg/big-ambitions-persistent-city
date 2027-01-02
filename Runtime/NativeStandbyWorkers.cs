@@ -334,9 +334,9 @@ namespace PersistentCity.Runtime
             try
             {
                 if (!current.TryGetPayrollOverride(__instance.id, out double overridePay)) return true;
-                if (overridePay <= 0.0) return false;
                 if (__instance.workedHoursToday > 0 && __instance.workedHoursToday * (double)__instance.hourlyWage > overridePay)
                     return true;
+                if (overridePay <= 0.0) return false;
 
                 __state = new PayWageRestore(
                     active: true,
@@ -479,7 +479,7 @@ namespace PersistentCity.Runtime
                 }
 
                 if (startedAnyTraining)
-                    ResolveCurrentStandby(sim, current, notify: true);
+                    ResolveCurrentStandby(sim, current, notify: false);
 
                 return false;
             }
