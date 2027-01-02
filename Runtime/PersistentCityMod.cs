@@ -691,7 +691,7 @@ namespace PersistentCity.Runtime
                         if (routes != null && !routes.ReadyForPopulation) { pendingAtEnd = active.PlanningPending; break; }
                         if (active.PlanningPending)
                         {
-                            if (!advanceAdmission.AdmitsPlanning(elapsed, timeBudget)) { pendingAtEnd = true; break; }
+                            if (!(hiddenSkip ? elapsed < timeBudget : advanceAdmission.AdmitsPlanning(elapsed, timeBudget))) { pendingAtEnd = true; break; }
                             int sliceCollections = GC.CollectionCount(0);
                             long sliceCpu = forecastCpu ? ThreadCpuClock.Nanoseconds() : -1;
                             long sliceStarted = Stopwatch.GetTimestamp();
@@ -720,7 +720,7 @@ namespace PersistentCity.Runtime
                             Unit("route-planning");
                             if (!finished) { if (elapsed >= timeBudget || routes?.JobAdmissionExhaustedForFrame == true) { pendingAtEnd = active.PlanningPending; break; } continue; }
                             events++; citizenEvents++; planningEvents++;
-                            if (citizenEvents >= citizenLimit || !advanceAdmission.AdmitsEvent(elapsed, timeBudget)) break;
+                            if (citizenEvents >= citizenLimit || !(hiddenSkip ? elapsed < timeBudget : advanceAdmission.AdmitsEvent(elapsed, timeBudget))) break;
                             continue;
                         }
                         int eventCollections = GC.CollectionCount(0);
@@ -740,7 +740,7 @@ namespace PersistentCity.Runtime
                         Unit(result.PlanningPending ? "citizen-route-begin" : result.TrafficEvents > 0 ? "traffic"
                             : result.FoodContinuationEvents > 0 ? "food-continuation" : result.CitizenEvents > 0 ? "citizen" : "other");
                         if (result.PlanningPending) { pendingAtEnd = elapsed >= timeBudget; if (pendingAtEnd) break; continue; }
-                        if (result.CaughtUp || result.ThroughRoutePending || citizenEvents >= citizenLimit || !advanceAdmission.AdmitsEvent(elapsed, timeBudget)) break;
+                        if (result.CaughtUp || result.ThroughRoutePending || citizenEvents >= citizenLimit || !(hiddenSkip ? elapsed < timeBudget : advanceAdmission.AdmitsEvent(elapsed, timeBudget))) break;
                     }
                 }
                 finally { advanceAdmission.EndFrame(); if (hiddenSkip) snapshotDue = true; else active.SynchronizeSnapshot(); NativeCityClock.ObserveSimulationLag(target, active.State.Minute); }
