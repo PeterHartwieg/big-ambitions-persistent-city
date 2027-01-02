@@ -237,7 +237,7 @@ namespace PersistentCity.Tests
             Assert.Contains("5 replaced customer calculator(s) overruled at owned shops", text);
             Assert.Contains("owned checkout sells private orders only", text);
             Assert.Contains("books no native rent, wage or tax", text);
-            Assert.Contains("4 of them RLO's; RLO's own scene people kept", text);
+            Assert.Contains("ordinary standers and homeless off in every native zone, 4 of them RLO's; RLO's own scene people kept", text);
             Assert.Contains("RLO staged accidents and reckless drivers stood down; cars loaded into held groups past the shares retired off screen; cars RLO holds are never retired", text);
             Assert.Equal("Persistent City RLO overrule: RLO not loaded\nnothing to overrule\n",
                 RloOverrule.Describe(new RloLivingReading(RloLivingState.Absent), 0, 0, null, false, 0, false));

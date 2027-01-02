@@ -69,6 +69,7 @@ namespace PerfUnionProbe
             P(Ambient, ScopeKind.Prefix, R + "AmbientPedestrians", "EndCyclePrefix", "Pedestrian.OnEndCycle", "Runtime/AmbientPedestrians.cs"),
             P(Ambient, ScopeKind.Prefix, R + "AmbientPedestrians", "ChangeStatePrefix", "Pedestrian.ChangeState", "Runtime/AmbientPedestrians.cs"),
             P(Crowds, ScopeKind.Prefix, R + "StationaryCrowds", "SpawnPrefix", "StationaryAiSpawner.Spawn", "Runtime/StationaryCrowds.cs"),
+            P(Crowds, ScopeKind.Prefix, R + "StationaryCrowds", "SpawnHomelessPrefix", "StationaryAiSpawner.SpawnHomeless", "Runtime/StationaryCrowds.cs"),
             P(Inspector, ScopeKind.Prefix, R + "ResidentInspector", "MouseRunPrefix", "MouseController.Run", "Runtime/ResidentInspector.cs"),
             P(Inspector, ScopeKind.Prefix, R + "ResidentInspector", "CameraInputPrefix", "PedestrianCam.UpdateInput", "Runtime/ResidentInspector.cs"),
             P(Inspector, ScopeKind.Postfix, R + "ResidentInspector", "CameraInputPostfix", "PedestrianCam.UpdateInput", "Runtime/ResidentInspector.cs"),

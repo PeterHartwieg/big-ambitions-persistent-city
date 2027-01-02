@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using HarmonyLib;
 using PersistentCity.Compatibility;
+using PersistentCity.Core;
 using UnityEngine;
 
 namespace PersistentCity.Runtime
@@ -12,6 +13,7 @@ namespace PersistentCity.Runtime
         private static readonly Harmony harmony = new Harmony(Owner);
         private static bool hooked;
         private readonly MethodInfo? spawn = AccessTools.Method(typeof(StationaryAiSpawner), "Spawn", new[] { typeof(Vector3) });
+        private readonly MethodInfo? spawnHomeless = AccessTools.Method(typeof(StationaryAiSpawner), "SpawnHomeless", new[] { typeof(Vector3) });
         private readonly FieldInfo? visible = AccessTools.Field(typeof(StationaryAiSpawner), "isVisible");
         private bool active;
         public string LastError { get; private set; } = "";
@@ -30,22 +32,29 @@ namespace PersistentCity.Runtime
             if (active) return;
             try
             {
-                if (spawn == null || spawn.ReturnType != typeof(void) || visible == null || visible.FieldType != typeof(bool))
+                if (spawn == null || spawn.ReturnType != typeof(void)
+                    || spawnHomeless == null || spawnHomeless.ReturnType != typeof(void)
+                    || visible == null || visible.FieldType != typeof(bool))
                     throw new InvalidOperationException("Unexpected native stationary spawner contract.");
                 if (Overruling || !hooked && Harmony.HasAnyPatches(Owner)) throw new InvalidOperationException("Another stationary crowd hook owner is already registered.");
-                if (!hooked) { harmony.Patch(spawn, prefix: new HarmonyMethod(typeof(StationaryCrowds), nameof(SpawnPrefix))); hooked = true; }
-                active = Overruling = true;
-                int cleared = 0;
-                foreach (var zone in StationaryAiSpawner.AllPedestrianSpawners)
+                if (!hooked)
                 {
-                    if (zone == null || !(bool)visible.GetValue(zone)!) continue;
-                    zone.ClearPedestrians();
-                    visible.SetValue(zone, false);
-                    cleared++;
+                    harmony.Patch(spawn, prefix: new HarmonyMethod(typeof(StationaryCrowds), nameof(SpawnPrefix)));
+                    harmony.Patch(spawnHomeless, prefix: new HarmonyMethod(typeof(StationaryCrowds), nameof(SpawnHomelessPrefix)));
+                    hooked = true;
                 }
-                UnityEngine.Debug.Log("[Persistent City] Stationary crowds: the game's anonymous standers are off ("
-                    + StationaryAiSpawner.AllPedestrianSpawners.Count + " zones, " + RloZones() + " of them RLO's, " + cleared
-                    + " in view cleared); street performers and the homeless kept; RLO's own scene people untouched.");
+                active = Overruling = true;
+                var result = StationaryCrowdPolicy.ClearAll<StationaryAiSpawner>(
+                    StationaryAiSpawner.AllPedestrianSpawners,
+                    UnityEngine.Object.FindObjectsOfType<StationaryAiSpawner>(false),
+                    zone => zone != null,
+                    zone => (bool)visible.GetValue(zone)!,
+                    zone => zone.ClearPedestrians(),
+                    zone => visible.SetValue(zone, false));
+                UnityEngine.Debug.Log("[Persistent City] Stationary crowds: the game's anonymous standers and homeless are off ("
+                    + result.Cleared + " zones cleared, " + result.InView + " were in view"
+                    + (result.ExtraZones > 0 ? ", " + result.ExtraZones + " outside AllPedestrianSpawners" : "")
+                    + ", " + RloZones() + " of them RLO's); street performers kept; RLO's own scene people untouched.");
             }
             catch (Exception error)
             {
@@ -56,7 +65,9 @@ namespace PersistentCity.Runtime
             }
         }
 
-        private static bool SpawnPrefix() => !Overruling;
+        private static bool SpawnPrefix() => StationaryCrowdPolicy.AllowsSpawn(StationarySpawnKind.Ordinary, Overruling);
+
+        private static bool SpawnHomelessPrefix() => StationaryCrowdPolicy.AllowsSpawn(StationarySpawnKind.Homeless, Overruling);
 
         public void Dispose()
         {
