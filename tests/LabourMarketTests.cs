@@ -630,9 +630,17 @@ public sealed class LabourMarketTests
 
         foreach (var person in initialUnemployed)
         {
+            int beforeDay = person.LastEmploymentCheckDay;
             city.Labour.RecordPlayerHire(person.Identity.Id, "Sales", 45.0, 1, "player-shop");
-            Assert.Null(ResidentLifecycle.BeginEmploymentCheck(city, person, 10000));
+            Assert.Null(ResidentLifecycle.BeginEmploymentCheck(city, person, 2880));
+            Assert.Equal(beforeDay + 1, person.LastEmploymentCheckDay);
+            double nextWake = ResidentLifecycle.NextHomeEvent(person, 100000, 1500);
+            Assert.True(nextWake >= (person.LastEmploymentCheckDay + 1) * 1440.0);
         }
+
+        var skillRec = new ResidentSkillRecord { ResidentId = "r1", SkillName = "Sales", PermanentMastery = 40.0 };
+        Assert.Throws<ArgumentOutOfRangeException>(() => LabourSkills.ApplyTraining(skillRec, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LabourSkills.ApplyTenureDay(skillRec, -1));
 
         int refilled = HiringPool.EnsureUnemployedBaseline(city, 0.10);
         Assert.Equal(initial, refilled);

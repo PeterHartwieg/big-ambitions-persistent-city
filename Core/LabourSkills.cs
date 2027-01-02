@@ -67,6 +67,7 @@ namespace PersistentCity.Core
         public static void ApplyTraining(ResidentSkillRecord record, int day, double intensity = 1.0)
         {
             if (record == null) throw new ArgumentNullException(nameof(record));
+            if (day < 0) throw new ArgumentOutOfRangeException(nameof(day), "Day must be non-negative.");
             if (!Position.Finite(intensity) || intensity <= 0.0)
                 throw new ArgumentOutOfRangeException(nameof(intensity), "Training intensity must be finite and positive.");
             double clampedIntensity = Math.Min(3.0, intensity);
@@ -83,6 +84,7 @@ namespace PersistentCity.Core
         public static void ApplyTenureDay(ResidentSkillRecord record, int day)
         {
             if (record == null) throw new ArgumentNullException(nameof(record));
+            if (day < 0) throw new ArgumentOutOfRangeException(nameof(day), "Day must be non-negative.");
             if (record.TenureDaysWorked < MaxTenureDaysWorked)
                 record.TenureDaysWorked++;
             double permanent = Clamp(record.PermanentMastery, 0.0, MaxPermanentMastery);
