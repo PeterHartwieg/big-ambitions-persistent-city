@@ -315,6 +315,8 @@ namespace PersistentCity.Runtime
         }
         internal void Stop(bool value) { Agent.isStopped = value; }
         internal bool HeldAtCrossing { get; set; }
+        internal bool AllowStartJog { get; set; } = true;
+        internal bool Jogging { get; set; }
         internal bool HasPath => Valid && Agent.hasPath && !Agent.isPathStale;
         internal double Speed;
         internal int Warps;

@@ -122,7 +122,10 @@ namespace PersistentCity.Core
         public const double CatchUpMetres = 3;
         public const double CorrectionMetres = 8;
         public const double MaximumPaceFactor = 1.5;
-        public const double FullPaceMetres = 4.5;
+        public const double BriskPaceFactor = 1.25;
+        public const double FullPaceMetres = 12;
+        public const double DoorWalkMetres = 10;
+        public const double DoorEaseMetres = 18;
         public const double StopMetres = 0.025;
         public const double CushionMetres = 2;
         public const double HurrySeconds = 10;
@@ -132,6 +135,17 @@ namespace PersistentCity.Core
         public const double FadeOutSeconds = 1;
         private const int MaximumCorners = 16;
 
+        public static bool AllowsJogStart(double remainingMetres)
+            => !Position.Finite(remainingMetres) || remainingMetres > DoorEaseMetres;
+
+        public static double ApproachPaceCeiling(double remainingMetres, bool jogging = true)
+        {
+            if (!Position.Finite(remainingMetres) || remainingMetres > DoorEaseMetres) return MaximumPaceFactor;
+            double ceiling = remainingMetres <= DoorWalkMetres ? 1
+                : 1 + (MaximumPaceFactor - 1) * ((remainingMetres - DoorWalkMetres) / (DoorEaseMetres - DoorWalkMetres));
+            return jogging ? ceiling : Math.Min(ceiling, BriskPaceFactor);
+        }
+
         public static double PaceFactor(double lagMetres)
         {
             if (!Position.Finite(lagMetres) || lagMetres <= StopMetres) return 0;
@@ -140,6 +154,9 @@ namespace PersistentCity.Core
             double rise = (lagMetres - CatchUpMetres) / (FullPaceMetres - CatchUpMetres);
             return Math.Min(MaximumPaceFactor, 1 + (MaximumPaceFactor - 1) * rise);
         }
+
+        public static double PaceFactor(double lagMetres, double remainingMetres, bool jogging = true)
+            => Math.Min(PaceFactor(lagMetres), ApproachPaceCeiling(remainingMetres, jogging));
 
         public const int SourceAlphaBlend = 5, OneMinusSourceAlphaBlend = 10;
 
@@ -225,6 +242,30 @@ namespace PersistentCity.Core
                 if (end <= fromMinutes || leg.Minutes <= 0) continue;
                 if (start >= toMinutes) break;
                 double share = (Math.Min(end, toMinutes) - Math.Max(start, fromMinutes)) / leg.Minutes;
+                metres += share * Position.Distance(leg.From, leg.To);
+            }
+            return metres;
+        }
+
+        public static double RemainingWalkMetres(Route route, double fromMinutes)
+        {
+            if (route == null) throw new ArgumentNullException(nameof(route));
+            double total = route.Minutes;
+            double from = Position.Finite(fromMinutes) ? Math.Max(0, Math.Min(total, fromMinutes)) : 0;
+            double offset = 0, metres = 0;
+            bool started = false;
+            foreach (var leg in route.Legs)
+            {
+                double start = offset, end = offset + leg.Minutes;
+                offset = end;
+                if (end <= from || leg.Minutes <= 0) continue;
+                if (leg.Mode != TravelMode.Walk)
+                {
+                    if (started) break;
+                    return 0;
+                }
+                started = true;
+                double share = (end - Math.Max(start, from)) / leg.Minutes;
                 metres += share * Position.Distance(leg.From, leg.To);
             }
             return metres;

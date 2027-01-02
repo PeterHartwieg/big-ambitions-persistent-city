@@ -632,6 +632,58 @@ public sealed class PhysicalWalkerFollowTests
     }
 
     [Fact]
+    public void LateWalkerDoesNotSprintNearTheDestinationDoor()
+    {
+        using var f = new Fixture();
+        f.Tick();
+        f.Body.OnScreen = true;
+        f.Advance(Now + 29);
+        f.Place(new Position(93, 0, 0));
+        f.Tick();
+        Assert.False(f.Body.AllowStartJog);
+        Assert.Equal(NativeTravelPace.WalkingMetresPerSecond, f.Body.Speed, 9);
+
+        f.Advance(Now + 30);
+        f.Tick();
+        Assert.True(f.Bound);
+        Assert.False(f.Body.AllowStartJog);
+        Assert.Equal(NativeTravelPace.WalkingMetresPerSecond, f.Body.Speed, 9);
+
+        using var walkingApproach = new Fixture();
+        walkingApproach.Tick();
+        walkingApproach.Body.OnScreen = true;
+        walkingApproach.Advance(Now + 29);
+        walkingApproach.Place(new Position(84, 0, 0));
+        walkingApproach.Tick();
+        Assert.False(walkingApproach.Body.AllowStartJog);
+        Assert.Equal(NativeTravelPace.WalkingMetresPerSecond * WalkerFollow.BriskPaceFactor, walkingApproach.Body.Speed, 9);
+
+        using var joggingApproach = new Fixture();
+        joggingApproach.Tick();
+        joggingApproach.Body.OnScreen = true;
+        joggingApproach.Body.Jogging = true;
+        joggingApproach.Advance(Now + 29);
+        joggingApproach.Place(new Position(84, 0, 0));
+        joggingApproach.Tick();
+        Assert.False(joggingApproach.Body.AllowStartJog);
+        Assert.Equal(NativeTravelPace.WalkingMetresPerSecond * WalkerFollow.ApproachPaceCeiling(16, true), joggingApproach.Body.Speed, 9);
+    }
+
+    [Fact]
+    public void SlightlyLateWalkerKeepsBelowJogSpeed()
+    {
+        using var f = new Fixture();
+        f.Tick();
+        f.Body.OnScreen = true;
+        f.Advance(Now + 10);
+        f.Place(new Position(54, 0, 0));
+        f.Tick();
+        double scaled = f.Body.Speed * (2.0 / NativeTravelPace.WalkingMetresPerSecond);
+        Assert.True(f.Body.Speed > NativeTravelPace.WalkingMetresPerSecond);
+        Assert.True(scaled < WalkerGait.StartJogMetresPerSecond);
+    }
+
+    [Fact]
     public void FaultedAcquisitionsAreCountedAndChangeNothing()
     {
         StreetFoodHooks.Reset(); NavMesh.Reset(); AmbientPedestrians.Reserved.Clear();
