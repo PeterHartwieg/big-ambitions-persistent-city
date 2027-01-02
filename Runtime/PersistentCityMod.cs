@@ -194,6 +194,7 @@ namespace PersistentCity.Runtime
         public void Initialize(ModContext context)
         {
             log = context.Logger;
+            modRootPath = context.ModRootPath ?? "";
             RegisterVendorDiagnostics();
             RegisterResearchDiagnostics();
             try

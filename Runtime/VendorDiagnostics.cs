@@ -19,8 +19,9 @@ namespace PersistentCity.Runtime
         {
             try
             {
-                CommandHelper.AddCommand<string, string>("pc", "pc population census | pc gate status | pc gc start|report|stop|frames | pc vendor status | pc vendor sales | pc food decisions | pc food contract | pc probe status | pc probe businesses | pc gc retained | pc parking status", RoutePcCommand);
-                CommandHelper.AddCommand<string, string, string>("pc", "pc population person <id> | pc gate status <collider|renderer|footprint|fallback|all> | pc gc population <persons|off> (FT cities only, measurement) | pc gc frames <start|report|stop> | pc food decisions <start|stop> | pc vendor withdraw <vehicle> | pc food contract <status|capabilities|hints|stamps|catalogue> (FT cities only)", RoutePcDetail);
+                CommandHelper.AddCommand<string>("pc", "pc bugreport", RoutePcSingle);
+                CommandHelper.AddCommand<string, string>("pc", "pc bugreport open|save | pc population census | pc gate status | pc gc start|report|stop|frames | pc vendor status | pc vendor sales | pc food decisions | pc food contract | pc probe status | pc probe businesses | pc gc retained | pc parking status", RoutePcCommand);
+                CommandHelper.AddCommand<string, string, string>("pc", "pc bugreport save <note> | pc population person <id> | pc gate status <collider|renderer|footprint|fallback|all> | pc gc population <persons|off> (FT cities only, measurement) | pc gc frames <start|report|stop> | pc food decisions <start|stop> | pc vendor withdraw <vehicle> | pc food contract <status|capabilities|hints|stamps|catalogue> (FT cities only)", RoutePcDetail);
                 CommandHelper.AddCommand<string, string, string, string>("pc", "pc movement corrections since <seq> | pc gate status near <x>,<z>,<radius> | " + FoodDecisionQuery.Usage + " | pc probe <resident> <place> <ceiling cents> (FT cities only)", RoutePcMovement);
                 vendorCommands = true;
             }
@@ -30,6 +31,8 @@ namespace PersistentCity.Runtime
         {
             if (!vendorCommands) return;
             vendorCommands = false;
+            try { CommandHelper.RemoveCommand<string>(RoutePcSingle); }
+            catch (Exception e) { log?.Warn("Vendor diagnostics single command removal failed: " + e.Message); }
             try { CommandHelper.RemoveCommand<string, string>(RoutePcCommand); }
             catch (Exception e) { log?.Warn("Vendor diagnostics command removal failed: " + e.Message); }
             try { CommandHelper.RemoveCommand<string, string, string>(RoutePcDetail); }
@@ -80,6 +83,12 @@ namespace PersistentCity.Runtime
                 + "ChoiceCosts.Sources lists the awareness sources (routine, discovery, memory, home, origin, campaign) or null without an awareness image.\n"
                 + string.Join("\n", lines));
         }
+        private void RoutePcSingle(string area)
+        {
+            DiagnosticFrames.Mark("pc " + area);
+            if (area == "bugreport") { BugReportCommand("open", ""); return; }
+            Debug.LogWarning("[Persistent City] Unknown command. Use: pc bugreport | pc bugreport save [note]");
+        }
         private void RoutePcCommand(string area, string action) => RoutePcDetail(area, action, "");
         private void RoutePcMovement(string area, string action, string detail, string value)
         {
@@ -97,6 +106,7 @@ namespace PersistentCity.Runtime
         }
         private void RouteDetail(string area, string action, string detail, string value)
         {
+            if (area == "bugreport") { BugReportCommand(action, detail); return; }
             if (area == "movement") { MovementCommand(action, detail, ""); return; }
             if (area == "gc") { GcCommand(action, detail); return; }
             if (area == "workplace") { WorkplaceCommand(action, detail); return; }
