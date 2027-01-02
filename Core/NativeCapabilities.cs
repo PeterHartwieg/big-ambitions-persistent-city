@@ -405,7 +405,7 @@ namespace PersistentCity.Core
             new NativeHookOwner(ResearchBilling, "Runtime/ResearchBilling.cs", 1),
             new NativeHookOwner(ResearchDialog, "Runtime/ResearchAgencyDialog.cs", 1),
             new NativeHookOwner(AmbientPedestrians, "Runtime/AmbientPedestrians.cs", 3),
-            new NativeHookOwner(StationaryCrowds, "Runtime/StationaryCrowds.cs", 1),
+            new NativeHookOwner(StationaryCrowds, "Runtime/StationaryCrowds.cs", 2),
             new NativeHookOwner(InspectorInput, "Runtime/ResidentInspector.cs", 3),
         });
 
@@ -457,6 +457,7 @@ namespace PersistentCity.Core
             T(AmbientPedestrians, "Pedestrian", "OnEndCycle", None, Pre, CapabilityId.PhysicalPedestrians),
             T(AmbientPedestrians, "Pedestrian", "ChangeState", new[] { "Boolean" }, Pre, CapabilityId.PhysicalPedestrians),
             T(StationaryCrowds, "StationaryAiSpawner", "Spawn", new[] { "Vector3" }, Pre, CapabilityId.PhysicalPedestrians),
+            T(StationaryCrowds, "StationaryAiSpawner", "SpawnHomeless", new[] { "Vector3" }, Pre, CapabilityId.PhysicalPedestrians),
             T(InspectorInput, "MouseController", "Run", None, Pre, CapabilityId.InspectorClick),
             T(InspectorInput, "PedestrianCam", "UpdateInput", new[] { "Single" }, Pre | Post, CapabilityId.InspectorScroll),
             T(InspectorInput, "GraphicRaycaster", "Raycast", new[] { "PointerEventData", "List`1" }, Pre, CapabilityId.InspectorUiBlock),

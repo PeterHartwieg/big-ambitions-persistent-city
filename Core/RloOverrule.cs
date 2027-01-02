@@ -60,7 +60,7 @@ namespace PersistentCity.Core
                 .Append("baskets: RLO loyalty and interiors lines stay on native entries; owned checkout sells private orders only\n")
                 .Append("charges: Persistent City books no native rent, wage or tax; RLO household books stay RLO's\n")
                 .Append("crowds: ").Append(crowdsOverruled
-                    ? "ordinary standers off in every native zone" + (rloCrowdZones > 0 ? ", " + rloCrowdZones + " of them RLO's" : "") + "; RLO's own scene people kept"
+                    ? "ordinary standers and homeless off in every native zone" + (rloCrowdZones > 0 ? ", " + rloCrowdZones + " of them RLO's" : "") + "; RLO's own scene people kept"
                     : "not overruled (stationary crowds inactive)").Append('\n')
                 .Append("traffic: ").Append(trafficHeld
                     ? "ordinary native groups held for Persistent City cars; " + (sceneSwitchesHeld > 0

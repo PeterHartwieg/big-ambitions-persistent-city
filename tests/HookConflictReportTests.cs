@@ -205,7 +205,7 @@ namespace PersistentCity.Tests
         public void InventoryCountsAndCapabilityMapping()
         {
             Assert.Equal(10, NativeHookInventory.Owners.Count);
-            Assert.Equal(42, NativeHookInventory.Targets.Count);
+            Assert.Equal(43, NativeHookInventory.Targets.Count);
             Assert.Equal(NativeHookInventory.Owners.Count, NativeHookInventory.Owners.Select(o => o.Id).Distinct().Count());
             Assert.All(NativeHookInventory.Targets, t => Assert.NotNull(NativeHookInventory.Owner(t.Owner)));
             Assert.All(NativeHookInventory.Owners, o => Assert.Contains(NativeHookInventory.Targets, t => t.Owner == o.Id));
@@ -225,6 +225,8 @@ namespace PersistentCity.Tests
             Assert.DoesNotContain(NativeHookInventory.Targets, t => t.Capability == CapabilityId.PhysicalVehicles);
             Assert.Equal("physical.pedestrians", Map(NativeHookInventory.AmbientPedestrians));
             Assert.Equal("physical.pedestrians", Map(NativeHookInventory.StationaryCrowds));
+            Assert.Equal(new[] { "StationaryAiSpawner.Spawn(Vector3)", "StationaryAiSpawner.SpawnHomeless(Vector3)" },
+                NativeHookInventory.Targets.Where(t => t.Owner == NativeHookInventory.StationaryCrowds).Select(t => t.Signature));
             Assert.Equal("inspector.click,inspector.scroll,inspector.uiblock", Map(NativeHookInventory.InspectorInput));
 
             Assert.Equal(new[] { NativeHookInventory.FoodAuthority, NativeHookInventory.CityClock, NativeHookInventory.ClockObserver },

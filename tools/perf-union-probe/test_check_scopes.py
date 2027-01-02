@@ -28,7 +28,8 @@ SECTION_2 = {
 LATER_PATCHES = {('BodyMerge', 'MergePrefix'), ('NativeSalePath', 'DeferRefillWhileSelling'), ('NativeSalePath', 'DecidedPrice'), ('NativeSalePath', 'BoothAlreadyDirty'), ('NativeOfficeClients', 'WillingClients'),
                  ('NativeBuildingLimit', 'Lift'), ('NativeBuildingLimit', 'EndLift'), ('NativeBuildingLimit', 'Hide'), ('NativeBuildingLimit', 'EndHide'),
                  ('NativeBuildingLimit', 'Limit'), ('NativeBuildingLimit', 'FixturesDraw'),
-                 ('NativeSaveHandOff', 'CompressPrefix'), ('NativeSaveHandOff', 'SavePrefix'), ('NativeSaveHandOff', 'SavePostfix')}
+                 ('NativeSaveHandOff', 'CompressPrefix'), ('NativeSaveHandOff', 'SavePrefix'), ('NativeSaveHandOff', 'SavePostfix'),
+                 ('StationaryCrowds', 'SpawnHomelessPrefix')}
 LATER_MESSAGES = {('PopulationRuntime', 'OnDestroy'), ('PopulationRuntime', 'LateUpdate'), ('PopulationRuntime', 'OnApplicationQuit')}
 SECTION_2_MESSAGES = {('PopulationRuntime', 'Update'), ('PopulationRuntime', 'OnGUI'),
                       ('PhysicalPedestrianCrosswalk', 'OnTriggerEnter'), ('PhysicalPedestrianCrosswalk', 'OnTriggerExit')}
