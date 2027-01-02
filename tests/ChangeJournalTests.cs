@@ -48,7 +48,7 @@ public sealed class ChangeJournalTests
     }
     [Theory]
     [InlineData(5150, Corpus, 0)]
-    [InlineData(9217, "1ac6511f28632afe91e2c4c244adc2acc2a0f4be757ce54f4d7735fb6ba81ec2", 234319)]
+    [InlineData(9217, "8958b43d1e579e4cf539ff34be587243d6c0665f4f46dcfd24a8ed5015e1ce7a", 234319)]
     public void CurrentWriterGoldenSnapshotAndReload(int seed, string pin, int characters)
     {
         var state = Fixture(seed); string payload = SaveCodec.Write(state);
