@@ -131,6 +131,9 @@ namespace PersistentCity.Core
         public const double HurrySeconds = 10;
         public const double RetargetMetres = 0.5;
         public const double AheadToleranceMetres = 0.01;
+        public const double BehindToleranceMetres = 0.15;
+        public const double CrowdCornerCrossMetres = 1.5;
+        public const double CrowdCornerOvershootMetres = 2.0;
         public const double ArrivalTailSeconds = 10;
         public const double FadeOutSeconds = 1;
         private const int MaximumCorners = 16;
@@ -185,6 +188,37 @@ namespace PersistentCity.Core
             double alongProjected = ((projected.X - from.X) * dx + (projected.Z - from.Z) * dz) / square;
             return (alongProjected - alongPose) * Math.Sqrt(square) <= ProjectionAheadMetres;
         }
+
+        public static bool IsBehindOnLeg(Position from, Position to, Position actual, Position target)
+        {
+            if (!from.IsFinite || !to.IsFinite || !actual.IsFinite || !target.IsFinite) return false;
+            double dx = to.X - from.X, dz = to.Z - from.Z, square = dx * dx + dz * dz;
+            if (!Position.Finite(square) || square <= 1e-12) return false;
+            double length = Math.Sqrt(square);
+            double forward = ((target.X - actual.X) * dx + (target.Z - actual.Z) * dz) / length;
+            return Position.Finite(forward) && forward < -BehindToleranceMetres;
+        }
+
+        public static bool HasNextWalkLeg(Route route, int legIndex)
+            => route != null && legIndex >= 0 && legIndex + 1 < route.Legs.Count && route.Legs[legIndex + 1].Mode == TravelMode.Walk;
+
+        internal static bool PassedDeflectedCorner(PhysicalJourneySample sample, Position actual)
+        {
+            if (sample.Mode != TravelMode.Walk || sample.Stationary || !actual.IsFinite) return false;
+            if (Math.Abs(actual.Y - sample.To.Y) > 2) return false;
+            double dx = sample.To.X - sample.From.X, dz = sample.To.Z - sample.From.Z, square = dx * dx + dz * dz;
+            if (!Position.Finite(square) || square <= 1e-12) return false;
+            double length = Math.Sqrt(square);
+            double along = ((actual.X - sample.From.X) * dx + (actual.Z - sample.From.Z) * dz) / length;
+            double cross = Math.Abs((actual.X - sample.From.X) * dz - (actual.Z - sample.From.Z) * dx) / length;
+            return Position.Finite(along) && Position.Finite(cross)
+                && along >= length && along <= length + CrowdCornerOvershootMetres
+                && cross <= CrowdCornerCrossMetres;
+        }
+
+        public static bool ShouldHoldPastIntermediateCorner(Route route, PhysicalJourneySample own, Position actual)
+            => HasNextWalkLeg(route, own.LegIndex) && PassedDeflectedCorner(own, actual)
+                && IsBehindOnLeg(own.From, own.To, actual, own.To);
 
         public static double CommandSpeed(double paceMetresPerSecond, double lagMetres, double deltaSeconds)
         {
@@ -332,7 +366,12 @@ namespace PersistentCity.Core
                 double legEnd = Math.Min(total, sample.ElapsedMinutes + sample.RemainingLegMinutes);
                 double next;
                 if (sample.Stationary) next = Math.Min(logical, legEnd);
-                else if (!PhysicalProgress.TryProject(sample, actual, false, out next)) break;
+                else if (!PhysicalProgress.TryProject(sample, actual, false, out next))
+                {
+                    if (logical >= legEnd && HasNextWalkLeg(route, sample.LegIndex) && PassedDeflectedCorner(sample, actual))
+                        next = legEnd;
+                    else break;
+                }
                 next = Math.Min(next, logical);
                 if (!(next > progress)) break;
                 progress = next;

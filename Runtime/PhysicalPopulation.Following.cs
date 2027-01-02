@@ -65,6 +65,39 @@ namespace PersistentCity.Runtime
             return --at >= 0 && serviceId[at] == ':';
         }
 
+        private void PrepareCrowdWalkers(List<Binding> snapshot)
+        {
+            crowdWalkers.Clear();
+            crowdWalkerIndex.Clear();
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                var b = snapshot[i];
+                if (b.Person == null || !b.Person.Valid) continue;
+                Position dir = default;
+                bool moving = false;
+                if (b.Journey != null && b.Queue == null && b.VendorOpening == 0 && b.Optional == null && float.IsNaN(b.FadeOutSince))
+                {
+                    var sample = WalkerFollow.Sample(b.Journey, b.BodyMinutes);
+                    dir = sample.Direction;
+                    moving = !sample.Stationary && !sample.AtEnd && !b.Person.HeldAtCrossing && !b.CrowdYield.Active && b.BoundPace > 0;
+                }
+                crowdWalkerIndex[b.Citizen.Identity.Id] = crowdWalkers.Count;
+                crowdWalkers.Add(new CrowdWalker(b.Citizen.Identity.Id, b.Person.Position, dir, moving, b.CrowdYield.Active));
+            }
+        }
+
+        private void UpdateCrowdWalker(string id, Position position, Position direction, bool moving, bool yielding)
+        {
+            if (!crowdWalkerIndex.TryGetValue(id, out int index)) return;
+            crowdWalkers[index] = new CrowdWalker(id, position, direction, moving, yielding);
+        }
+
+        private void RemoveCrowdWalker(string id)
+        {
+            if (!crowdWalkerIndex.TryGetValue(id, out int index)) return;
+            crowdWalkers[index] = new CrowdWalker("", new Position(double.NaN, double.NaN, double.NaN), default, false, false);
+        }
+
         private bool Observe(Binding binding)
         {
             binding.BoundPace = 0;
@@ -90,7 +123,7 @@ namespace PersistentCity.Runtime
             double lag = WalkerFollow.RouteMetres(route, binding.BodyMinutes, binding.BoundMinutes);
             touching ??= Touching;
             Trace.Observe(binding.Citizen.Identity.Id, new WalkerStep(position, followDelta > 0, Commanded(binding),
-                own.Stationary || own.AtEnd, body.HeldAtCrossing, body.HasPath, Position.Distance(position, player.Position), lag), traceSeconds, Time.unscaledTime, touching);
+                own.Stationary || own.AtEnd, body.HeldAtCrossing, body.HasPath, Position.Distance(position, player.Position), lag, binding.CrowdYield.Active), traceSeconds, Time.unscaledTime, touching);
         }
         private bool Touching(string id, Position at)
         {
@@ -163,6 +196,8 @@ namespace PersistentCity.Runtime
                     Telemetry.Record(Time.frameCount, id, WalkerCorrectionKind.Move, before, body.Position, false);
                     Trace.Jump(id, before, body.Position, "moved off screen");
                     binding.BodyMinutes = logical.ElapsedMinutes; binding.TargetLeg = -1;
+                    binding.CrowdYield.Reset();
+                    UpdateCrowdWalker(id, body.Position, default, false, false);
                     binding.HurrySince = float.NaN; binding.Fading = false; binding.ClearingRoad = false;
                     return true;
                 }
@@ -199,6 +234,14 @@ namespace PersistentCity.Runtime
             return false;
         }
 
+        private void HoldWalker(Binding binding, Position direction, bool resetYield = false)
+        {
+            if (resetYield) binding.CrowdYield.Reset();
+            else binding.CrowdYield.Active = false;
+            UpdateCrowdWalker(binding.Citizen.Identity.Id, binding.Person!.Position, direction, false, false);
+            binding.Person.Pace(0);
+        }
+
         private bool WalkLeg(Binding binding, PhysicalJourneySample own, double lag, PhysicalJourneySample logical, PhysicalJourneySample? fallback = null)
         {
             var body = binding.Person!;
@@ -206,37 +249,70 @@ namespace PersistentCity.Runtime
             body.AllowStartJog = WalkerFollow.AllowsJogStart(remaining);
             double pace = float.IsNaN(binding.HurrySince) ? WalkerFollow.PaceFactor(lag, remaining, body.Jogging)
                 : lag > WalkerFollow.StopMetres ? WalkerFollow.ApproachPaceCeiling(remaining, body.Jogging) : 0;
-            if (own.Stationary || own.AtEnd) { body.Pace(0); return true; }
+            if (own.Stationary || own.AtEnd) { HoldWalker(binding, own.Direction, resetYield: true); return true; }
+            if (WalkerFollow.ShouldHoldPastIntermediateCorner(binding.Journey!, own, body.Position))
+            {
+                HoldWalker(binding, own.Direction);
+                return true;
+            }
             var poseSample = WalkerFollow.PoseOnLeg(own, logical) ? logical : fallback.HasValue && WalkerFollow.PoseOnLeg(own, fallback.Value) ? fallback.Value : logical;
             bool retarget = WalkerFollow.NeedsPath(own, poseSample, lag, binding.TargetLeg, binding.TargetIsPose, binding.TargetPoint,
                 body.HasPath, out bool atPose);
+            if (atPose && WalkerFollow.IsBehindOnLeg(own.From, own.To, body.Position, poseSample.Position))
+            {
+                HoldWalker(binding, own.Direction);
+                return true;
+            }
+            if (atPose && !retarget && lag > WalkerFollow.StopMetres
+                && WalkerFollow.IsBehindOnLeg(own.From, own.To, body.Position, binding.AimedPoint))
+                retarget = true;
             if (retarget)
             {
-                bool previous = binding.TargetLeg >= 0 && binding.TargetLeg <= own.LegIndex;
-                if (ActiveTime < binding.NextTargetAttempt) { if (!previous) { body.Pace(0); return true; } }
+                bool previous = binding.TargetLeg == own.LegIndex
+                    && !WalkerFollow.IsBehindOnLeg(own.From, own.To, body.Position, binding.AimedPoint);
+                if (ActiveTime < binding.NextTargetAttempt) { if (!previous) { HoldWalker(binding, own.Direction); return true; } }
                 else
                 {
                     bool aimed = false, poseAim = atPose;
                     var cause = binding.TargetLeg < 0 ? WalkerPathCause.NewJourney : binding.TargetLeg != own.LegIndex ? WalkerPathCause.NextCorner
                         : atPose ? WalkerPathCause.MovedTarget : WalkerPathCause.LostPath;
-                    Position goal = atPose ? poseSample.Position : own.To;
+                    Position goal = atPose ? poseSample.Position : own.To, aimedPoint = goal;
                     if (!atPose) { Telemetry.PathRequests++; aimed = body.SetTarget(goal, NativeTravelPace.WalkingMetresPerSecond); }
                     if (!aimed && WalkerFollow.PoseOnLeg(own, poseSample) && lag > WalkerFollow.StopMetres
-                        && Position.Distance(poseSample.Position, own.To) > 1e-6)
+                        && Position.Distance(poseSample.Position, own.To) > 1e-6
+                        && !WalkerFollow.IsBehindOnLeg(own.From, own.To, body.Position, poseSample.Position))
                     {
-                        poseAim = true; goal = poseSample.Position;
-                        if (body.TryProjectPose(goal, out var projected) && WalkerFollow.NotAheadOnLeg(poseSample.From, poseSample.To, goal, projected))
-                        { Telemetry.PathRequests++; aimed = body.SetTarget(projected, NativeTravelPace.WalkingMetresPerSecond); }
+                        poseAim = true; goal = poseSample.Position; aimedPoint = goal;
+                        if (body.TryProjectPose(goal, out var projected)
+                            && WalkerFollow.NotAheadOnLeg(poseSample.From, poseSample.To, goal, projected)
+                            && !WalkerFollow.IsBehindOnLeg(own.From, own.To, body.Position, projected))
+                        {
+                            Telemetry.PathRequests++;
+                            aimed = body.SetTarget(projected, NativeTravelPace.WalkingMetresPerSecond);
+                            if (aimed) aimedPoint = projected;
+                        }
                         if (!aimed) { Telemetry.PathRequests++; aimed = body.SetTarget(goal, NativeTravelPace.WalkingMetresPerSecond); }
                     }
                     Trace.Path(binding.Citizen.Identity.Id, body.Position, cause, aimed, Time.unscaledTime);
-                    if (aimed) { binding.TargetLeg = own.LegIndex; binding.TargetIsPose = poseAim; binding.TargetPoint = goal; binding.NextTargetAttempt = 0; }
+                    if (aimed) { binding.TargetLeg = own.LegIndex; binding.TargetIsPose = poseAim; binding.TargetPoint = goal; binding.AimedPoint = aimedPoint; binding.NextTargetAttempt = 0; }
                     else
                     {
                         binding.NextTargetAttempt = ActiveTime + 1; blockedSamples++;
-                        if (!previous) { body.Stop(true); return true; }
+                        if (!previous) { HoldWalker(binding, own.Direction); body.Stop(true); return true; }
                     }
                 }
+            }
+            if (pace > 0 && !body.HeldAtCrossing)
+            {
+                bool yielding = WalkerCrowdYield.Evaluate(ref binding.CrowdYield, binding.Citizen.Identity.Id,
+                    body.Position, own.Direction, body.Velocity, crowdWalkers, followClock);
+                UpdateCrowdWalker(binding.Citizen.Identity.Id, body.Position, own.Direction, !yielding, yielding);
+                if (yielding) { body.Pace(0); return true; }
+            }
+            else
+            {
+                binding.CrowdYield.Active = false;
+                UpdateCrowdWalker(binding.Citizen.Identity.Id, body.Position, own.Direction, false, false);
             }
             body.Pace(WalkerFollow.CommandSpeed(NativeTravelPace.WalkingMetresPerSecond * pace, lag, Time.deltaTime));
             binding.BoundPace = NativeTravelPace.WalkingMetresPerSecond * pace; binding.BoundMinutes = logical.ElapsedMinutes;

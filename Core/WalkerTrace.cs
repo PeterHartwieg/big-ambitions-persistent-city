@@ -11,10 +11,10 @@ namespace PersistentCity.Core
 
     public readonly struct WalkerStep
     {
-        public WalkerStep(Position position, bool minuteMoved, double commandedSpeed, bool waiting, bool redLight, bool hasPath, double playerMetres, double lagMetres)
+        public WalkerStep(Position position, bool minuteMoved, double commandedSpeed, bool waiting, bool redLight, bool hasPath, double playerMetres, double lagMetres, bool yielding = false)
         {
             Position = position; MinuteMoved = minuteMoved; CommandedSpeed = commandedSpeed; Waiting = waiting; RedLight = redLight;
-            HasPath = hasPath; PlayerMetres = playerMetres; LagMetres = lagMetres;
+            HasPath = hasPath; PlayerMetres = playerMetres; LagMetres = lagMetres; Yielding = yielding;
         }
         public Position Position { get; }
         public bool MinuteMoved { get; }
@@ -24,6 +24,7 @@ namespace PersistentCity.Core
         public bool HasPath { get; }
         public double PlayerMetres { get; }
         public double LagMetres { get; }
+        public bool Yielding { get; }
     }
 
     public sealed class WalkerTrace
@@ -140,6 +141,7 @@ namespace PersistentCity.Core
         {
             if (before.Waiting) return WalkerStopCause.Waiting;
             if (before.RedLight) return WalkerStopCause.RedLight;
+            if (before.Yielding) return WalkerStopCause.OtherPerson;
             if (!(before.CommandedSpeed > StoppedMetresPerSecond)) return before.MinuteMoved ? WalkerStopCause.CaughtUp : WalkerStopCause.ClockHeld;
             if (!before.HasPath) return WalkerStopCause.NoPath;
             if (before.PlayerMetres <= TouchMetres) return WalkerStopCause.Player;

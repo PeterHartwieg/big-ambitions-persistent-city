@@ -209,6 +209,7 @@ namespace PersistentCity.Runtime
                 character.navmeshAgent.updatePosition = true;
                 character.navmeshAgent.updateRotation = true;
                 character.navmeshAgent.stoppingDistance = 0.02f;
+                character.navmeshAgent.avoidancePriority = WalkerCrowdYield.AvoidancePriority(identity.Id);
                 character.capsuleCollider.enabled = true;
                 if (character.characterRigidbody != null) character.characterRigidbody.isKinematic = true;
                 if (!dressed) character.gameObject.name = "PersistentCity " + identity.Id;
@@ -553,6 +554,7 @@ namespace PersistentCity.Runtime
         public NavMeshAgent Agent => Character.navmeshAgent;
         public bool Valid => valid && Character != null && Character.gameObject.activeInHierarchy && Agent.enabled && Agent.isOnNavMesh && Position.IsFinite;
         public Position Position => Character == null ? new Position(double.NaN, double.NaN, double.NaN) : Point(Character.transform.position);
+        public Position Velocity => Valid ? Point(Agent.velocity) : default;
         public bool SetTarget(Position corner, double metresPerScaledSecond)
         {
             if (!Valid || !Fits(corner) || !PersistentCity.Core.Position.Finite(metresPerScaledSecond) || metresPerScaledSecond <= 0 || metresPerScaledSecond > 12) return false;

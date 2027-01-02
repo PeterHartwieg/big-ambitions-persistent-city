@@ -37,9 +37,10 @@ namespace PersistentCity.Runtime
             public PhysicalPedestrianBody? Person;
             public PhysicalVehicleBody? Car;
             public int TargetLeg = -1;
-            public Position TargetPoint;
+            public Position TargetPoint, AimedPoint;
             public bool TargetIsPose;
             public double BoundPace, BoundMinutes;
+            public WalkerYieldState CrowdYield;
             public int ReachedCarLeg = -1;
             public Position ReachedCarMarker;
             public readonly PhysicalCornerHandoff CornerHandoff = new PhysicalCornerHandoff();
@@ -107,6 +108,8 @@ namespace PersistentCity.Runtime
             = new Dictionary<string, (CitizenState Citizen, Route? Journey, string? ArrivedAt)>(StringComparer.Ordinal);
         private int personBindings, carBindings, queueBindings;
         private List<Binding>? bindingSnapshot = new List<Binding>();
+        private readonly List<CrowdWalker> crowdWalkers = new List<CrowdWalker>();
+        private readonly Dictionary<string, int> crowdWalkerIndex = new Dictionary<string, int>(StringComparer.Ordinal);
         private const float JourneyIndexCheckSeconds = 30f;
         private float nextJourneyIndexCheck;
         private bool journeyIndexFallback;
@@ -250,6 +253,7 @@ namespace PersistentCity.Runtime
             try { ReleaseBodies(binding); }
             finally
             {
+                RemoveCrowdWalker(binding.Citizen.Identity.Id);
                 Unbind(binding.Citizen.Identity.Id);
                 if (binding.Handoff) attempted.Remove(binding.Citizen.Identity.Id);
                 else attempted[binding.Citizen.Identity.Id] = ActiveTime;
