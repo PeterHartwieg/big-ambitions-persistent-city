@@ -184,8 +184,10 @@ namespace PersistentCity.Runtime
         private bool WalkLeg(Binding binding, PhysicalJourneySample own, double lag, PhysicalJourneySample logical)
         {
             var body = binding.Person!;
-            double pace = float.IsNaN(binding.HurrySince) ? WalkerFollow.PaceFactor(lag)
-                : lag > WalkerFollow.StopMetres ? WalkerFollow.MaximumPaceFactor : 0;
+            double remaining = WalkerFollow.RemainingWalkMetres(binding.Journey!, binding.BodyMinutes);
+            body.AllowStartJog = WalkerFollow.AllowsJogStart(remaining);
+            double pace = float.IsNaN(binding.HurrySince) ? WalkerFollow.PaceFactor(lag, remaining, body.Jogging)
+                : lag > WalkerFollow.StopMetres ? WalkerFollow.ApproachPaceCeiling(remaining, body.Jogging) : 0;
             if (own.Stationary || own.AtEnd) { body.Pace(0); return true; }
             bool retarget = WalkerFollow.NeedsPath(own, logical, lag, binding.TargetLeg, binding.TargetIsPose, binding.TargetPoint,
                 body.HasPath, out bool atPose);

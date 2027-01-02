@@ -544,7 +544,7 @@ namespace PersistentCity.Runtime
             IdentityId = identityId; Generation = generation; Dressing = dressing;
             valid = true; stopped = true; crossings.Clear(); departedCrossings.Clear();
             if (!sameLook) canFade = null;
-            gait.Rest(); ownGait = WalkerClips.Match(Character.animator);
+            gait.Rest(); AllowStartJog = true; ownGait = WalkerClips.Match(Character.animator);
         }
         public string IdentityId { get; private set; } = "";
         public long Generation { get; private set; }
@@ -594,10 +594,12 @@ namespace PersistentCity.Runtime
         public void Stop(bool stop) { stopped = stop; Tick(); }
         private readonly WalkerGait gait = new WalkerGait();
         private bool ownGait;
+        public bool AllowStartJog { get; set; } = true;
+        public bool Jogging => gait.Jogging;
         internal void Animate(float seconds)
         {
             if (!ownGait || !Valid || seconds <= 0) return;
-            gait.Advance(Character.CurrentVelocity, seconds);
+            gait.Advance(Character.CurrentVelocity, seconds, AllowStartJog);
             if (Character.CurrentVelocity <= WalkerGait.MovingMetresPerSecond) return;
             Character.animator.SetFloat(WalkerClips.Forward, (float)gait.Blend);
             Character.animator.SetFloat(WalkerClips.MotionTime, (float)gait.MotionTime);

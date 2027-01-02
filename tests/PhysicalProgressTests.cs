@@ -179,9 +179,28 @@ public sealed class PhysicalProgressTests
 
     [Theory]
     [InlineData(-1, 0)] [InlineData(0, 0)] [InlineData(WalkerFollow.StopMetres, 0)] [InlineData(0.5, 0.5)] [InlineData(WalkerFollow.CushionMetres, 1)] [InlineData(WalkerFollow.CatchUpMetres, 1)]
-    [InlineData(3.75, 1.25)] [InlineData(4.5, 1.5)] [InlineData(40, 1.5)] [InlineData(double.NaN, 0)]
+    [InlineData(7.5, 1.25)] [InlineData(WalkerFollow.FullPaceMetres, 1.5)] [InlineData(40, 1.5)] [InlineData(double.NaN, 0)]
     public void FollowPaceIsNativeUpToCatchUpAndNeverAboveOneAndAHalf(double lag, double factor)
         => Assert.Equal(factor, WalkerFollow.PaceFactor(lag), 12);
+
+    [Theory]
+    [InlineData(10, 0, true, 1)] [InlineData(10, 5, true, 1)] [InlineData(10, WalkerFollow.DoorWalkMetres, true, 1)]
+    [InlineData(15, 14, true, 1.25)] [InlineData(15, 16, true, 1.375)] [InlineData(15, 16, false, WalkerFollow.BriskPaceFactor)]
+    [InlineData(15, WalkerFollow.DoorEaseMetres, true, 1.5)] [InlineData(15, WalkerFollow.DoorEaseMetres, false, WalkerFollow.BriskPaceFactor)]
+    [InlineData(15, 30, false, 1.5)] [InlineData(0.5, 5, true, 0.5)] [InlineData(0, 5, true, 0)] [InlineData(15, double.NaN, false, 1.5)]
+    public void DestinationApproachCapsHurryingWithoutSlowingNormalWalk(double lag, double remaining, bool jogging, double expected)
+        => Assert.Equal(expected, WalkerFollow.PaceFactor(lag, remaining, jogging), 12);
+
+    [Fact]
+    public void JogStartIsDisallowedThroughoutTheDestinationApproach()
+    {
+        Assert.False(WalkerFollow.AllowsJogStart(0));
+        Assert.False(WalkerFollow.AllowsJogStart(WalkerFollow.DoorWalkMetres));
+        Assert.False(WalkerFollow.AllowsJogStart(16));
+        Assert.False(WalkerFollow.AllowsJogStart(WalkerFollow.DoorEaseMetres));
+        Assert.True(WalkerFollow.AllowsJogStart(WalkerFollow.DoorEaseMetres + 0.01));
+        Assert.True(WalkerFollow.AllowsJogStart(double.NaN));
+    }
 
     private const string UrpLit = "Universal Render Pipeline/Lit";
     [Theory]
@@ -244,6 +263,20 @@ public sealed class PhysicalProgressTests
         Assert.Equal(70, WalkerFollow.RouteMetres(route, 0, 26), 12);
         Assert.Equal(0, WalkerFollow.RouteMetres(route, 7, 7));
         Assert.Equal(0, WalkerFollow.RouteMetres(route, 9, 3));
+    }
+
+    [Fact]
+    public void RemainingWalkMetresStopsAtModeBoundariesAndDestination()
+    {
+        var route = FollowRoute();
+        Assert.Equal(30, WalkerFollow.RemainingWalkMetres(route, 0), 12);
+        Assert.Equal(25, WalkerFollow.RemainingWalkMetres(route, 5), 12);
+        Assert.Equal(20, WalkerFollow.RemainingWalkMetres(route, 12), 12);
+        Assert.Equal(0, WalkerFollow.RemainingWalkMetres(route, 22), 12);
+        Assert.Equal(0, WalkerFollow.RemainingWalkMetres(route, 24), 12);
+        Assert.Equal(2, WalkerFollow.RemainingWalkMetres(route, 26), 12);
+        Assert.Equal(1, WalkerFollow.RemainingWalkMetres(route, 27), 12);
+        Assert.Equal(0, WalkerFollow.RemainingWalkMetres(route, 28), 12);
     }
 
     [Fact]
