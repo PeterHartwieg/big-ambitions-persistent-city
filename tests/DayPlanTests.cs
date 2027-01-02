@@ -613,4 +613,54 @@ public sealed class DayPlanTests
         string current = Corpus(Path.Combine("schema-01", "full.json"));
         Assert.Null(SaveCodec.DevelopmentSchemaOf(current));
     }
+
+    [Fact]
+    public void RetireesGoOutDuringDaytimeOnWeekdaysAndWeekends()
+    {
+        var city = City(Persona.Retiree, shop: true, leisure: true);
+        var retiree = city.Citizens[0];
+        var index = Index(city);
+        int shopDays = 0;
+        for (int day = 1; day <= 7; day++)
+        {
+            var plan = DayPlanner.Generate(retiree, Seed, day, city.Places, index, meals: false);
+            Assert.DoesNotContain(plan.Items, i => i.Kind == PlanItemKind.Work);
+            double midnight = day * 1440.0;
+            var shop = plan.Items.SingleOrDefault(i => i.Kind == PlanItemKind.Need);
+            if (shop != null)
+            {
+                shopDays++;
+                Assert.Equal(midnight + 660 + Shift, shop.EarliestStart);
+                Assert.Equal(midnight + 705 + Shift, shop.EndsAt);
+            }
+            var leisure = Item(plan, PlanItemKind.Leisure).Item;
+            Assert.Equal(midnight + 840 + Shift, leisure.EarliestStart);
+            Assert.Equal(midnight + 960 + Shift, leisure.EndsAt);
+        }
+        Assert.True(shopDays > 0);
+
+        var workerCity = City(Persona.Foodie, work: true, shop: true, leisure: true);
+        var workerPlan = DayPlanner.Generate(workerCity.Citizens[0], Seed, 1, workerCity.Places, Index(workerCity), meals: false);
+        Assert.Equal(Monday + 1050 + Shift, Item(workerPlan, PlanItemKind.Need).Item.EarliestStart);
+
+        var visitorCity = City(Persona.Retiree, shop: true, leisure: true);
+        var visitorRetiree = visitorCity.Citizens[0];
+        visitorRetiree.Visitor = new VisitorPerson { Id = visitorRetiree.Identity.Id, Stay = new VisitorStay { Pattern = VisitorPattern.DayVisit } };
+        var visitorIndex = Index(visitorCity);
+        int presentDays = 0, absentDays = 0;
+        for (int day = 1; day <= 21; day++)
+        {
+            var keys = RoutineKeys.For(visitorRetiree, Seed);
+            var quiet = new DailyRhythm.Lookup(visitorRetiree, keys);
+            var routine = DayPlanner.Draw(visitorRetiree, keys, day, visitorIndex, ref quiet);
+            bool expectedPresent = VisitorSchedules.PresentOn(visitorRetiree, keys, day);
+            Assert.Equal(expectedPresent, routine.Present);
+            if (!expectedPresent) { absentDays++; continue; }
+            presentDays++;
+            double midnight = day * 1440.0;
+            Assert.Equal(midnight + 660 + Shift, routine.ShopFrom);
+            Assert.Equal(midnight + 840 + Shift, routine.LeisureFrom);
+        }
+        Assert.True(presentDays > 0 && absentDays > 0);
+    }
 }

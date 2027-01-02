@@ -144,12 +144,14 @@ public sealed class ShopFloorTests
         Attach();
         double at = Math.Ceiling(state.Minute);
         while (city.FloorVisits == 0 && at < 6 * 1440) while (!city.AdvanceTo(at += 1, 128).CaughtUp) { }
-        string person = Assert.Single(city.State.FloorShoppers);
+        int before = city.State.FloorShoppers.Count;
+        Assert.True(before >= 1);
+        string person = city.State.FloorShoppers[0];
         city = new CitySimulator(PersistentCity.Persistence.SaveCodec.Read(PersistentCity.Persistence.SaveCodec.Write(city.State)).State!, new FreshCityTraceTests.Walk());
         Attach();
         var visits = new List<ShoppingVisit>(); city.ShoppingObserver = visits.Add;
         while (!city.AdvanceTo(at += 1, 128).CaughtUp) { }
-        Assert.Equal(1, city.FloorVisits);
+        Assert.Equal(before, city.FloorVisits);
         for (int i = 0; i < 15; i++) while (!city.AdvanceTo(at += 1, 128).CaughtUp) { }
         Assert.True(Assert.Single(visits, v => v.PersonId == person).Bought);
         Assert.DoesNotContain(person, city.State.FloorShoppers);

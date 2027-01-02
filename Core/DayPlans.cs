@@ -367,8 +367,10 @@ namespace PersistentCity.Core
             int shift = keys.HourShift;
             result.Work = WorkOn(person, day, shift, places);
             bool dayVisit = person.Visitor?.Stay.Pattern == VisitorPattern.DayVisit;
-            bool leisurely = dayVisit ? RoutineKeys.Draw(keys.LeisureDay, day) % 2 == 0 : DayOff(person, day, places);
-            if (person.IsVisitor && (dayVisit ? !VisitorSchedules.PresentOn(person, keys, day) : leisurely && !HolidayTrip(person, keys, day, places))) return result;
+            bool dayOff = !dayVisit && DayOff(person, day, places);
+            bool leisurely = person.Identity.Persona == Persona.Retiree
+                || (dayVisit ? RoutineKeys.Draw(keys.LeisureDay, day) % 2 == 0 : dayOff);
+            if (person.IsVisitor && (dayVisit ? !VisitorSchedules.PresentOn(person, keys, day) : dayOff && !HolidayTrip(person, keys, day, places))) return result;
             result.Present = true;
             double midnight = day * 1440.0;
             bool late = person.Identity.Persona == Persona.NightOwl;

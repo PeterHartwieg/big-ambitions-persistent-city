@@ -57,7 +57,7 @@ internal static class CoreIdentityReference
             var futureWork = WorkOnDay(person, currentDay, shift);
             if (futureWork.HasValue && futureWork.Value.StartsAt > minute && futureWork.Value.StartsAt < next)
                 next = futureWork.Value.StartsAt;
-            bool weekend = Weekend(currentDay);
+            bool weekend = Weekend(currentDay) || person.Identity.Persona == Persona.Retiree;
             double shopFrom = midnight + (late ? 1230 : weekend ? 660 : 1050) + shift;
             double shopUntil = Math.Min(MaxMinute, shopFrom + 45);
             if (person.ShopId.Length > 0 && shopUntil > minute && shopUntil > shopFrom && shopFrom < next
