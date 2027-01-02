@@ -78,6 +78,12 @@ namespace PersistentCity.Core
 
         private void CommitShopping(CitizenState live, VisitRecord visit)
         {
+            if (IsStoreManager(live) && StoreManagers.ActiveErrandKind(live, State.Seed, places, State.Minute) != StoreManagerErrandKind.None)
+            {
+                string type = places.TryGetValue(visit.PlaceId, out var place) ? place.BusinessType : "";
+                ShoppingObserver?.Invoke(new ShoppingVisit(live.Identity.Id, visit.PlaceId, type, (long)State.Minute, false, true, 1, Money.Zero));
+                return;
+            }
             var wallet = live.Wallet;
             int day = DayPlanner.PlanDay(State.Minute);
             if (wallet == null || day < 0) return;

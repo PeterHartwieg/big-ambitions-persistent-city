@@ -84,6 +84,7 @@ internal static class GoodsCatalogue
     }
 
     internal static List<GoodsSpec> Create(int own, int rivals) => ShoppingRules.Profiles
+        .Where(p => Items.ContainsKey(p.Type))
         .SelectMany(p => Enumerable.Range(0, own).Select(n => Shop(p.Type, n, false)).Concat(Enumerable.Range(0, rivals).Select(n => Shop(p.Type, n, true)))).ToList();
 }
 

@@ -152,7 +152,8 @@ namespace PersistentCity.Core
             => shift == ShiftType.Early ? 465 : shift == ShiftType.Late ? 720 : shift == ShiftType.Night ? 1320 : 510;
 
         public static DayPlan Generate(CitizenState person, int citySeed, int day, IReadOnlyList<Place>? catalogue,
-            IReadOnlyDictionary<string, Place>? places, bool meals, NeedPlanning? needs = null, Household? household = null)
+            IReadOnlyDictionary<string, Place>? places, bool meals, NeedPlanning? needs = null, Household? household = null,
+            bool isStoreManager = false, int householdSize = 1)
         {
             if (person == null) throw new ArgumentNullException(nameof(person));
             if (day < 0) throw new ArgumentOutOfRangeException(nameof(day));
@@ -180,7 +181,12 @@ namespace PersistentCity.Core
                     if (desired >= 0 && expires >= desired && Position.Finite(expires))
                         items.Add(new PlanItem(PlanItemKind.Meal, Activity.Home, "", desired, expires, expires, PlanPriority.Wanted, kind));
                 }
-            if (needs != null) NeedModel.EnsureCatalogue(person, needs, day, citySeed);
+            if (needs != null) NeedModel.EnsureCatalogue(person, needs, day, citySeed, householdSize);
+            if (isStoreManager && needs?.Shops != null && places != null && routine.Work.HasValue && items.Count < DayPlan.MaximumItems)
+            {
+                var errand = StoreManagers.PlanErrand(person, day, citySeed, needs.Shops, places, routine.Work.Value);
+                if (errand != null) items.Add(errand);
+            }
             if (needs?.Shops != null && planHome != null) PlanShopping(person, citySeed, day, needs.Shops, planHome, places!, items, ref routine);
             bool planNeeds = needs != null && needs.Shops == null && planHome != null;
             PlanItem? shopFallback = null, leisureFallback = null;
@@ -328,8 +334,9 @@ namespace PersistentCity.Core
                         if (!replan) result.Work = new WorkWindow(item.VenueId, item.Activity, item.EarliestStart, item.EndsAt);
                         break;
                     case PlanItemKind.Need:
-                        if (result.HasShop && item.EarliestStart == result.LastShopUntil) { (result.NextShops ??= new List<PlanItem>(2)).Add(item); break; }
-                        result.ShopFrom = item.EarliestStart; result.ShopUntil = item.EndsAt; result.ShopVenue = item.VenueId; result.NextShops = null; break;
+                        if (!result.HasShop) { result.ShopFrom = item.EarliestStart; result.ShopUntil = item.EndsAt; result.ShopVenue = item.VenueId; }
+                        else (result.NextShops ??= new List<PlanItem>(2)).Add(item);
+                        break;
                     case PlanItemKind.Leisure:
                         result.LeisureFrom = item.EarliestStart; result.LeisureUntil = item.EndsAt; result.LeisureVenue = item.VenueId; break;
                     case PlanItemKind.Outing:
@@ -554,7 +561,8 @@ namespace PersistentCity.Core
     internal static class DayPlanExecutor
     {
         internal static void Ensure(CitizenState person, int seed, double now, IReadOnlyList<Place> catalogue,
-            IReadOnlyDictionary<string, Place> places, bool meals, NeedPlanning? needs = null, Func<CitizenState, Household?>? households = null)
+            IReadOnlyDictionary<string, Place> places, bool meals, NeedPlanning? needs = null, Func<CitizenState, Household?>? households = null,
+            Func<CitizenState, bool>? isStoreManager = null, Func<CitizenState, int>? householdSize = null)
         {
             int day = DayPlanner.PlanDay(now);
             var plan = person.Plan;
@@ -567,7 +575,8 @@ namespace PersistentCity.Core
             if (plan != null)
                 for (int i = 0; i < plan.Items.Count; i++)
                     if (!DayPlan.Terminal(plan.StateOf(i)) && plan.Items[i].EndsAt > now && plan.Items[i].Kind != PlanItemKind.Meal) return;
-            person.Plan = DayPlanner.Generate(person, seed, day, catalogue, places, meals, needs, households?.Invoke(person));
+            person.Plan = DayPlanner.Generate(person, seed, day, catalogue, places, meals, needs, households?.Invoke(person),
+                isStoreManager?.Invoke(person) ?? false, householdSize?.Invoke(person) ?? 1);
             Adopt(person);
         }
 
@@ -684,7 +693,11 @@ namespace PersistentCity.Core
             for (int i = 0; i < plan.Items.Count; i++)
             {
                 var item = plan.Items[i];
-                if (item.Kind == PlanItemKind.Meal || item.Activity != activity || item.EndsAt != endsAt) continue;
+                if (item.Kind == PlanItemKind.Meal || item.Activity != activity) continue;
+                bool matched = item.EndsAt == endsAt
+                    || item.Kind == PlanItemKind.Work && endsAt > item.EarliestStart && endsAt <= item.EndsAt
+                        && (placeId == null || string.Equals(placeId, item.VenueId, StringComparison.Ordinal));
+                if (!matched) continue;
                 if (plan.StateOf(i) == PlanItemState.Cancelled) continue;
                 if (item.Kind == PlanItemKind.Outing && placeId != null && !string.Equals(placeId, item.VenueId, StringComparison.Ordinal)
                     && (state == PlanItemState.Travelling || state == PlanItemState.Active))

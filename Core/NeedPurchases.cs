@@ -36,6 +36,7 @@ namespace PersistentCity.Core
             {
                 var item = plan.Items[i];
                 if (item.Kind != PlanItemKind.Need && item.Kind != PlanItemKind.Leisure || plan.StateOf(i) != PlanItemState.Missed || live.Plan.StateOf(i) == PlanItemState.Missed) continue;
+                if (IsStoreManager(live) && StoreManagers.IsErrandItem(plan, i, places)) continue;
                 if (!places.TryGetValue(item.VenueId, out var venue)) continue;
                 if (ShoppingActive && NeedPlanningNow()?.Shops?.Store(venue.Id) is { Count: > 1 } store)
                 {

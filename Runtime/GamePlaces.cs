@@ -14,7 +14,7 @@ namespace PersistentCity.Runtime
         private const int BusinessAllocation = 16;
         private static readonly HashSet<string> LeisureTypes = new HashSet<string>(StringComparer.Ordinal)
         {
-            "ba:businesstype_gym", "ba:businesstype_nightclub", "ba:businesstype_cinema", "ba:businesstype_theater"
+            "ba:businesstype_gym", "ba:businesstype_nightclub", "ba:businesstype_cinema", "ba:businesstype_theater", "ba:businesstype_casino"
         };
 
         private const string WorkplaceEvidence = "native-building-traffic;policy:destination-weight;" + WorkplaceCapacityPolicy.Evidence;
@@ -97,7 +97,15 @@ namespace PersistentCity.Runtime
                 if (!registration.HasEstablishedBusiness || string.IsNullOrEmpty(registration.businessTypeName)
                     || registration.businessTypeName == "ba:businesstype_empty" || registration.AvailableForRent)
                 {
-                    if (CanBecomeShop(building.BuildingType)) Add(PlaceKind.Shop, addressName, BusinessAllocation, 0, 0);
+                    string special = SpecialServiceType(building);
+                    if (special.Length > 0 && IsSpecialShopOrLeisure(special))
+                    {
+                        var specialKind = IsLeisureActivity(special) ? PlaceKind.Leisure : PlaceKind.Shop;
+                        SpecialServiceHours(special, out int open, out int close);
+                        Add(specialKind, registration?.BusinessName ?? addressName, BusinessAllocation, open, close,
+                            copyWeeklyHours: false, businessTypeOverride: special);
+                    }
+                    else if (CanBecomeShop(building.BuildingType)) Add(PlaceKind.Shop, addressName, BusinessAllocation, 0, 0);
                     continue;
                 }
 
@@ -143,7 +151,7 @@ namespace PersistentCity.Runtime
                     evidence: WorkplaceEvidence);
                 if (school) Add(PlaceKind.Study, registration.BusinessName, WorkplaceCapacityPolicy.Study(businessArea), 0, 0, evidence: WorkplaceEvidence);
                 else if (LeisureTypes.Contains(registration.businessTypeName)) Add(PlaceKind.Leisure, registration.BusinessName, BusinessAllocation, 0, 0);
-                if (CanBecomeShop(building.BuildingType))
+                if (CanBecomeShop(building.BuildingType) || IsSpecialShopType(registration.businessTypeName))
                     Add(PlaceKind.Shop, registration.BusinessName, BusinessAllocation, 0, 0,
                         copyWeeklyHours: IsRetailShopActivity(registration.businessTypeName));
 
@@ -156,7 +164,7 @@ namespace PersistentCity.Runtime
                         Capacity = capacity, OpenMinute = opening, CloseMinute = closing,
                         ResidentialAreaSquareMetres = residentialArea,
                         NativeTrafficIndex = building.trafficIndex >= 0 && building.trafficIndex <= 100 ? building.trafficIndex : -1,
-                        AttractionWeight = Attraction(kind, registration?.businessTypeName),
+                        AttractionWeight = Attraction(kind, businessTypeOverride ?? registration?.businessTypeName),
                         BusinessType = kind == PlaceKind.Home ? BusinessTypes.None : businessTypeOverride ?? EstablishedType(registration),
                         EvidenceSource = evidence ?? "native-building-traffic;policy:destination-weight" };
                     if (copyWeeklyHours)
@@ -183,6 +191,28 @@ namespace PersistentCity.Runtime
             return type.Length <= BusinessTypes.MaximumNameLength ? type : BusinessTypes.None;
         }
 
+        private static string SpecialServiceType(Building building)
+        {
+            var service = building.SpecialService;
+            if (service == null) return BusinessTypes.None;
+            string type = BusinessTypes.Normalize(service.businessTypeName);
+            return type.Length <= BusinessTypes.MaximumNameLength ? type : BusinessTypes.None;
+        }
+
+        internal static bool IsSpecialShopType(string? businessType)
+            => !string.IsNullOrEmpty(businessType)
+                && (ShoppingRules.For(businessType)?.Kind == PlaceKind.Shop || StoreManagers.IsErrandDestinationType(businessType));
+
+        private static bool IsSpecialShopOrLeisure(string businessType)
+            => ShoppingRules.For(businessType) != null || StoreManagers.IsErrandDestinationType(businessType);
+
+        private static void SpecialServiceHours(string businessType, out int open, out int close)
+        {
+            if (businessType == ShoppingRules.Casino) { open = 1080; close = 1440; return; }
+            if (StoreManagers.IsFixtureType(businessType)) { open = 480; close = 1320; return; }
+            open = 480; close = 1200;
+        }
+
         public static Dictionary<string, string> ReadBusinessTypes(Dictionary<string, string>? reuse = null, AddressKeyCache? keys = null)
         {
             var types = reuse ?? new Dictionary<string, string>(StringComparer.Ordinal);
@@ -195,27 +225,25 @@ namespace PersistentCity.Runtime
                 var building = controller.building;
                 if (building.BuildingType == "ba:buildingtype_residential") continue;
                 var registration = controller.buildingRegistration;
-                string type;
-                string street;
-                int number;
-                if (registration == null)
+                string type = EstablishedType(registration);
+                if (type.Length == 0) type = SpecialServiceType(building);
+                bool unrentableWorkforce = false;
+                if (type.Length == 0 && registration == null)
                 {
                     var kind = WorkplaceCapacityPolicy.BuildingWorkforceKind(building.BuildingType);
-                    if (kind == WorkforceKind.None) continue;
-                    type = WorkplaceCapacityPolicy.UnrentableBusinessType(kind);
-                    street = building.StreetName;
-                    number = building.StreetNumber;
+                    if (kind != WorkforceKind.None)
+                    {
+                        type = WorkplaceCapacityPolicy.UnrentableBusinessType(kind);
+                        unrentableWorkforce = true;
+                    }
                 }
-                else
-                {
-                    type = EstablishedType(registration);
-                    street = registration.StreetName;
-                    number = registration.StreetNumber;
-                }
-                if (type.Length == 0 || string.IsNullOrWhiteSpace(street)) continue;
+                if (type.Length == 0) continue;
+                string street = registration != null ? registration.StreetName : building.StreetName;
+                int number = registration != null ? registration.StreetNumber : building.StreetNumber;
+                if (string.IsNullOrWhiteSpace(street)) continue;
                 string key = keys != null ? keys.BuildingKey(controller, street, number)
                     : AddressKeyCache.BuildingKey(street, number);
-                if (registration == null && types.ContainsKey(key)) continue;
+                if (unrentableWorkforce && types.ContainsKey(key)) continue;
                 types[key] = type;
             }
             return types;

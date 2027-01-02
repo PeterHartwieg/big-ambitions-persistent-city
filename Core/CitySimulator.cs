@@ -598,7 +598,9 @@ namespace PersistentCity.Core
             DeferMissedNeeds(live, working);
             RecordVisitFeedback(live, working);
             CommitOrdinaryArrival(live, working);
+            string previousWork = live.DayPlaceId;
             CommitEvent(live, working);
+            UpdateStoreManagers(previousWork, live.DayPlaceId, live);
             rainTally.Count(rainOutcome);
             if (needVisit != null) CommitNeedPurchase(live, needVisit);
             if (departed) ImpulseOnDeparture(live);
@@ -830,7 +832,7 @@ namespace PersistentCity.Core
             var person = s.Person; double now = s.Now;
             var planBefore = person.Plan;
             var needPlanning = NeedPlanningNow();
-            DayPlanExecutor.Ensure(person, State.Seed, now, leisurePlaces, places, State.Food != null, needPlanning, HouseholdLookup);
+            DayPlanExecutor.Ensure(person, State.Seed, now, leisurePlaces, places, State.Food != null, needPlanning, HouseholdLookup, IsStoreManager, HouseholdSizeOf);
             if (needPlanning != null && !ReferenceEquals(planBefore, person.Plan)) WakeForNewPlan(person, now);
             DayPlanExecutor.Settle(person, now);
             person.OptionalStopChoice = null;
@@ -927,7 +929,7 @@ namespace PersistentCity.Core
         private bool StepAfterEmployment(EventSteps s)
         {
             var person = s.Person; double now = s.Now;
-            DayPlanExecutor.Ensure(person, State.Seed, now, leisurePlaces, places, State.Food != null, NeedPlanningNow(), HouseholdLookup);
+            DayPlanExecutor.Ensure(person, State.Seed, now, leisurePlaces, places, State.Food != null, NeedPlanningNow(), HouseholdLookup, IsStoreManager, HouseholdSizeOf);
             if (s.Arrived && person.Activity == Activity.Home && now < person.ActivityUntilMinute)
             {
                 person.NextEventMinute = HomeEvent(person, person.ActivityUntilMinute, now);
@@ -948,7 +950,10 @@ namespace PersistentCity.Core
             double? currentClose = attending ? DailyRoutine.NextClose(places[person.PlaceId], now) : null;
             if (attending && currentClose.HasValue)
             {
-                person.NextEventMinute = Math.Min(person.ActivityUntilMinute, currentClose.Value);
+                double until = Math.Min(person.ActivityUntilMinute, currentClose.Value);
+                if (person.Activity == Activity.Work && DailyRoutine.NextMidShiftShop(person, State.Seed, now, places) is { } errandStart && errandStart < until)
+                    person.ActivityUntilMinute = until = errandStart;
+                person.NextEventMinute = until;
                 return false;
             }
             bool committedWait = (person.Phase == CitizenPhase.WaitingForRoute || person.Phase == CitizenPhase.WaitingForOpening)

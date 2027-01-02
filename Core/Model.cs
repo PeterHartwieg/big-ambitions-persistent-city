@@ -517,6 +517,7 @@ namespace PersistentCity.Core
         {
             foreach (var visitor in Visitors) if (visitor.Routine != null) VisitorSchedules.Sync(visitor);
             Food?.Outflow?.Advance((int)(Minute / 1440));
+            OrdinaryExchanges.Prune(Economy, (int)(Minute / 1440));
         }
         public string RloVersion { get; set; } = "";
         public string PopulationKey { get; set; } = "";

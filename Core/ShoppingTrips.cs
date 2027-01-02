@@ -15,18 +15,23 @@ namespace PersistentCity.Core
             internal readonly bool InStore;
         }
 
-        internal static bool SoonDue(NeedState need, int day) => need.NextDueDay - day <= (NeedInterval(need) + 2) / 3;
-        private static int NeedInterval(NeedState need) => ShoppingRules.For(need.Category)?.Need.IntervalDays ?? 0;
+        internal static bool SoonDue(NeedState need, int day)
+        {
+            var profile = ShoppingRules.For(need.Category);
+            if (profile == null) return need.NextDueDay <= day;
+            int lead = profile.PreferEveningOrWeekend ? 2 : (profile.Need.IntervalDays + 2) / 3;
+            return need.NextDueDay - day <= lead;
+        }
 
         internal static double Level(CitizenState person) => person.Wallet == null ? 0 : ShoppingRules.IncomeLevel(person.Wallet.BaseIncomeCents);
 
-        internal static void EnsureNeeds(CitizenState person, ShoppingMarket market, int day, int seed)
+        internal static void EnsureNeeds(CitizenState person, ShoppingMarket market, int day, int seed, int householdSize = 1)
         {
             if (person.IsVisitor || person.Wallet == null) return;
             double level = Level(person);
             bool copied = false;
             foreach (var profile in ShoppingRules.Profiles)
-                if (market.Sells(profile.Type) && person.Needs?.Find(profile.Type) == null && ShoppingRules.Takes(profile, person, level, seed))
+                if (market.Sells(profile.Type) && person.Needs?.Find(profile.Type) == null && ShoppingRules.Takes(profile, person, level, seed, householdSize))
                 {
                     if (!copied && person.Needs != null) { person.Needs = person.Needs.Copy(); copied = true; }
                     NeedModel.Ensure(person, profile.Need, day, seed);
@@ -234,6 +239,15 @@ namespace PersistentCity.Core
             double midnight = day * 1440.0;
             int own = DayPlanner.OwnMinutes(person, seed, day);
             if (first.Show) yield return midnight + ShoppingRules.ShowStart(first, person.Identity.Id, day, seed);
+            if (first.PreferEveningOrWeekend && !DayPlanner.Weekend(day) && !tourist)
+            {
+                if (work.HasValue && leavesWork >= midnight + 1020) yield return leavesWork;
+                for (double start = midnight + 1020 + own; start <= midnight + 1200; start += 30) yield return start;
+                if (work.HasValue && leavesWork < midnight + 1020) yield return leavesWork;
+                if (routineFrom >= midnight + 1020) yield return routineFrom;
+                for (double start = midnight + 600 + own; start < midnight + 1020; start += 30) yield return start;
+                yield break;
+            }
             if (work.HasValue) yield return leavesWork;
             if (tourist && kind == PlaceKind.Shop) yield return midnight + 660 + Math.Floor(ShoppingRules.Uniform(seed, person.Identity.Id, "start", "tourist", day) * 300);
             else if (routineFrom > 0) yield return routineFrom;

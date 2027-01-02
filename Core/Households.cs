@@ -126,31 +126,41 @@ namespace PersistentCity.Core
 
         private Func<CitizenState, Household?>? HouseholdLookup => HouseholdOutingsEnabled ? householdLookup ??= HouseholdOf : null;
 
+        private void EnsureHouseholds()
+        {
+            int day = DayPlanner.PlanDay(State.Minute);
+            if (day == householdDay && State.Citizens.Count == householdCitizens) return;
+            householdMembers.Clear();
+            var buildings = new Dictionary<string, List<CitizenState>>(StringComparer.Ordinal);
+            foreach (var citizen in State.Citizens)
+            {
+                if (citizen.IsVisitor || citizen.HomeId.Length == 0) continue;
+                if (!buildings.TryGetValue(citizen.HomeId, out var list)) buildings.Add(citizen.HomeId, list = new List<CitizenState>(2));
+                list.Add(citizen);
+            }
+            foreach (var building in buildings)
+            {
+                int apartment = 0;
+                foreach (var household in Neighbours.Split(places.TryGetValue(building.Key, out var home) ? home : null, building.Value))
+                {
+                    string key = Neighbours.Key(building.Key, apartment++);
+                    foreach (var member in household) householdMembers[member.Identity.Id] = (key, household);
+                }
+            }
+            householdDay = day; householdCitizens = State.Citizens.Count;
+        }
+
+        internal int HouseholdSizeOf(CitizenState person)
+        {
+            if (person == null || person.IsVisitor || person.HomeId.Length == 0) return 1;
+            EnsureHouseholds();
+            return householdMembers.TryGetValue(person.Identity.Id, out var entry) ? Math.Max(1, entry.Members.Count) : 1;
+        }
+
         public Household? HouseholdOf(CitizenState person)
         {
             if (person == null || person.IsVisitor || person.HomeId.Length == 0) return null;
-            int day = DayPlanner.PlanDay(State.Minute);
-            if (day != householdDay || State.Citizens.Count != householdCitizens)
-            {
-                householdMembers.Clear();
-                var buildings = new Dictionary<string, List<CitizenState>>(StringComparer.Ordinal);
-                foreach (var citizen in State.Citizens)
-                {
-                    if (citizen.IsVisitor || citizen.HomeId.Length == 0) continue;
-                    if (!buildings.TryGetValue(citizen.HomeId, out var list)) buildings.Add(citizen.HomeId, list = new List<CitizenState>(2));
-                    list.Add(citizen);
-                }
-                foreach (var building in buildings)
-                {
-                    int apartment = 0;
-                    foreach (var household in Neighbours.Split(places.TryGetValue(building.Key, out var home) ? home : null, building.Value))
-                    {
-                        string key = Neighbours.Key(building.Key, apartment++);
-                        foreach (var member in household) householdMembers[member.Identity.Id] = (key, household);
-                    }
-                }
-                householdDay = day; householdCitizens = State.Citizens.Count;
-            }
+            EnsureHouseholds();
             if (!householdMembers.TryGetValue(person.Identity.Id, out var entry) || entry.Members.Count < 2) return null;
             var members = entry.Members;
             var current = new List<CitizenState>(members.Count);

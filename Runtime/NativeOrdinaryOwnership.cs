@@ -55,14 +55,19 @@ namespace PersistentCity.Runtime
                 switch (type)
                 {
                     case "ba:businesstype_gym": case "ba:businesstype_nightclub":
-                    case "ba:businesstype_cinema": case "ba:businesstype_theater": return OrdinaryVisitClass.Leisure;
+                    case "ba:businesstype_cinema": case "ba:businesstype_theater":
+                    case "ba:businesstype_casino": return OrdinaryVisitClass.Leisure;
                 }
             if (place == PlaceKind.Shop)
                 switch (type)
                 {
                     case "ba:businesstype_giftshop": case "ba:businesstype_clothingstore":
                     case "ba:businesstype_jewelrystore": case "ba:businesstype_florist":
-                    case "ba:businesstype_electronicsstore": return OrdinaryVisitClass.Retail;
+                    case "ba:businesstype_electronicsstore": case "ba:businesstype_furniturestore":
+                    case "ba:businesstype_appliancestore": case "ba:businesstype_toys":
+                    case "ba:businesstype_bookstore": case "ba:businesstype_supermarket":
+                    case "ba:businesstype_fruitandvegetablestore": case "ba:businesstype_liquorstore":
+                    case "ba:businesstype_hairdresser": return OrdinaryVisitClass.Retail;
                 }
             return OrdinaryVisitClass.ActivityOnly;
         }
