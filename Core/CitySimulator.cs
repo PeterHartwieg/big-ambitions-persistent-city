@@ -832,7 +832,7 @@ namespace PersistentCity.Core
             var person = s.Person; double now = s.Now;
             var planBefore = person.Plan;
             var needPlanning = NeedPlanningNow();
-            DayPlanExecutor.Ensure(person, State.Seed, now, leisurePlaces, places, State.Food != null, needPlanning, HouseholdLookup, IsStoreManager, HouseholdSizeOf);
+            DayPlanExecutor.Ensure(person, State.Seed, now, leisurePlaces, places, State.Food != null, needPlanning, HouseholdLookup, StoreManagerLookup(needPlanning), HouseholdSizeLookup(needPlanning));
             if (needPlanning != null && !ReferenceEquals(planBefore, person.Plan)) WakeForNewPlan(person, now);
             DayPlanExecutor.Settle(person, now);
             person.OptionalStopChoice = null;
@@ -929,7 +929,8 @@ namespace PersistentCity.Core
         private bool StepAfterEmployment(EventSteps s)
         {
             var person = s.Person; double now = s.Now;
-            DayPlanExecutor.Ensure(person, State.Seed, now, leisurePlaces, places, State.Food != null, NeedPlanningNow(), HouseholdLookup, IsStoreManager, HouseholdSizeOf);
+            var needPlanning = NeedPlanningNow();
+            DayPlanExecutor.Ensure(person, State.Seed, now, leisurePlaces, places, State.Food != null, needPlanning, HouseholdLookup, StoreManagerLookup(needPlanning), HouseholdSizeLookup(needPlanning));
             if (s.Arrived && person.Activity == Activity.Home && now < person.ActivityUntilMinute)
             {
                 person.NextEventMinute = HomeEvent(person, person.ActivityUntilMinute, now);

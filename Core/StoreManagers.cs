@@ -333,6 +333,8 @@ namespace PersistentCity.Core
         private int storeManagerCitizens = -1, storeManagerVisitors = -1;
         private long storeManagerBusinessRevision = long.MinValue;
         private bool storeManagersBuilt;
+        private Func<CitizenState, bool>? storeManagerLookup;
+        private Func<CitizenState, bool>? StoreManagerLookup(NeedPlanning? needs) => needs?.Shops != null ? storeManagerLookup ??= IsStoreManager : null;
 
         private void EnsureStoreManagers()
         {

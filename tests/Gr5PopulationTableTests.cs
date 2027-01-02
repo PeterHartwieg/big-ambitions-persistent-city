@@ -24,7 +24,7 @@ public sealed class Gr5PopulationTableTests
             new Place { Id = "work-a", Kind = PlaceKind.Work, Capacity = 100000, Position = new(100, 0, 0) },
             new Place { Id = "shop-a", Kind = PlaceKind.Shop, Capacity = 16, Position = new(50, 0, 0), BusinessType = "ba:businesstype_clothingstore" },
             new Place { Id = "shop-b", Kind = PlaceKind.Shop, Capacity = 16, Position = new(60, 0, 0), BusinessType = "ba:businesstype_coffeeshop" },
-            new Place { Id = "shop-c", Kind = PlaceKind.Shop, Capacity = 16, Position = new(70, 0, 0), BusinessType = "ba:businesstype_furniturestore" },
+            new Place { Id = "shop-c", Kind = PlaceKind.Shop, Capacity = 16, Position = new(70, 0, 0), BusinessType = "ba:businesstype_electronicsstore" },
         };
         for (int i = 0; i < unrentableBlocks; i++)
         {

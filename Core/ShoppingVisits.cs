@@ -78,7 +78,7 @@ namespace PersistentCity.Core
 
         private void CommitShopping(CitizenState live, VisitRecord visit)
         {
-            if (IsStoreManager(live) && StoreManagers.ActiveErrandKind(live, State.Seed, places, State.Minute) != StoreManagerErrandKind.None)
+            if (StoreManagers.ActiveErrandKind(live, State.Seed, places, State.Minute) != StoreManagerErrandKind.None && IsStoreManager(live))
             {
                 string type = places.TryGetValue(visit.PlaceId, out var place) ? place.BusinessType : "";
                 ShoppingObserver?.Invoke(new ShoppingVisit(live.Identity.Id, visit.PlaceId, type, (long)State.Minute, false, true, 1, Money.Zero));

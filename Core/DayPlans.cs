@@ -576,7 +576,8 @@ namespace PersistentCity.Core
                 for (int i = 0; i < plan.Items.Count; i++)
                     if (!DayPlan.Terminal(plan.StateOf(i)) && plan.Items[i].EndsAt > now && plan.Items[i].Kind != PlanItemKind.Meal) return;
             person.Plan = DayPlanner.Generate(person, seed, day, catalogue, places, meals, needs, households?.Invoke(person),
-                isStoreManager?.Invoke(person) ?? false, householdSize?.Invoke(person) ?? 1);
+                needs?.Shops != null && (isStoreManager?.Invoke(person) ?? false),
+                needs?.Shops != null ? (householdSize?.Invoke(person) ?? 1) : 1);
             Adopt(person);
         }
 

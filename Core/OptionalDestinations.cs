@@ -48,7 +48,7 @@ namespace PersistentCity.Core
             choice.Slot = proposed; choice.Route = null; choice.Selected = false;
             var origin = places[person.PlaceId];
             var kind = proposed.Activity == Activity.Shop ? PlaceKind.Shop : PlaceKind.Leisure;
-            bool managerErrand = IsStoreManager(person) && StoreManagers.IsErrandSlot(person, proposed, State.Seed, places, now);
+            bool managerErrand = StoreManagers.IsErrandSlot(person, proposed, State.Seed, places, now) && IsStoreManager(person);
             RoutineSlot FallbackSlot() => managerErrand && person.DayPlaceId.Length > 0 && places.ContainsKey(person.DayPlaceId)
                 ? new RoutineSlot(person.DayPlaceId, Activity.Work, proposed.EndsAt)
                 : new RoutineSlot(person.HomeId, Activity.Home, proposed.EndsAt);
