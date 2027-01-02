@@ -121,10 +121,12 @@ namespace PersistentCity.Core
         private readonly Dictionary<string, (string Key, List<CitizenState> Members)> householdMembers = new Dictionary<string, (string Key, List<CitizenState> Members)>(StringComparer.Ordinal);
         private int householdDay = int.MinValue, householdCitizens = -1;
         private Func<CitizenState, Household?>? householdLookup;
+        private Func<CitizenState, int>? householdSizeLookup;
 
         public bool HouseholdOutingsEnabled { get; set; }
 
         private Func<CitizenState, Household?>? HouseholdLookup => HouseholdOutingsEnabled ? householdLookup ??= HouseholdOf : null;
+        private Func<CitizenState, int>? HouseholdSizeLookup(NeedPlanning? needs) => needs?.Shops != null ? householdSizeLookup ??= HouseholdSizeOf : null;
 
         private void EnsureHouseholds()
         {

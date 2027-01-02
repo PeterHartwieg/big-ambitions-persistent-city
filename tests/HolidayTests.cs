@@ -34,11 +34,12 @@ public sealed class HolidayTests
         var results = new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
         System.Threading.Tasks.Parallel.ForEach(HolidayRules.All.Select(h => h.Id).Append(""), id =>
         {
-            var plan = new Plan { Days = 1, WarmupDays = HolidayDay - 2, Seeds = new() { 0 }, Variants = { new Variant { Name = "on", Config = on } } };
+            var plan = new Plan { Days = 1, WarmupDays = HolidayDay - 2, Seeds = new() { 0, 1, 2 }, Variants = { new Variant { Name = "on", Config = on } } };
             if (id.Length > 0) plan.Holidays.Add(HolidayDay, id);
-            var run = BalanceSweep.Run(BalanceCity.Create(spec), config, plan, 1).Single(r => r.Name == "on").Runs[0];
-            var numbers = run.NonFood.ToDictionary(t => t.Key, t => t.Value.RevenuePerDay + t.Value.RivalRevenuePerDay);
-            foreach (string metric in new[] { "TouristsPerDay", "CommutersPerDay", "MealsOutPerResidentWeek" }) numbers.Add(metric, run.Metrics[metric]);
+            var runs = BalanceSweep.Run(BalanceCity.Create(spec), config, plan, 3).Single(r => r.Name == "on").Runs;
+            var numbers = runs.SelectMany(r => r.NonFood.Keys).Distinct(StringComparer.Ordinal)
+                .ToDictionary(t => t, t => runs.Average(r => r.NonFood.TryGetValue(t, out var g) ? g.RevenuePerDay + g.RivalRevenuePerDay : 0), StringComparer.Ordinal);
+            foreach (string metric in new[] { "TouristsPerDay", "CommutersPerDay", "MealsOutPerResidentWeek" }) numbers.Add(metric, runs.Average(r => r.Metrics[metric]));
             lock (results) results.Add(id, numbers);
         });
         return results;

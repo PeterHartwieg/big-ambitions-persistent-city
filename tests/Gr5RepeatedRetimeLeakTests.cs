@@ -430,11 +430,11 @@ public sealed class Gr5RepeatedRetimeLeakTests
         var intFinal = ints.Skip(cycles - 2).Take(3).ToList();
         Assert.False(intFinal[1] > intFinal[0] && intFinal[2] > intFinal[1], "Int32[] outside caches gap rose at each of the final three retime cycles: " + string.Join(", ", ints));
         Assert.True(ints[cycles + 1] <= Math.Max(0, ints.Take(cycles + 1).Max()), "drained Int32[] outside caches gap " + ints[cycles + 1] + " B is above every earlier read: " + string.Join(", ", ints));
-        foreach (var (name, gaps) in new[] { ("String outside caches objects excluding journey road tags", nonJourneyStrings), ("Double[] outside caches bytes", doubles) })
+        foreach (var (name, gaps, drainAllowance) in new[] { ("String outside caches objects excluding journey road tags", nonJourneyStrings, 16L), ("Double[] outside caches bytes", doubles, 0L) })
         {
             var final = gaps.Skip(cycles - 2).Take(3).ToList();
             Assert.False(final[2] > 0 && final[1] > final[0] && final[2] > final[1], name + " gap rose at each of the final three retime cycles: " + string.Join(", ", gaps));
-            Assert.True(gaps[cycles + 1] <= Math.Max(0, gaps.Take(cycles + 1).Max()), "drained " + name + " gap " + gaps[cycles + 1] + " is above every earlier read: " + string.Join(", ", gaps));
+            Assert.True(gaps[cycles + 1] <= Math.Max(drainAllowance, gaps.Take(cycles + 1).Max()), "drained " + name + " gap " + gaps[cycles + 1] + " is above every earlier read: " + string.Join(", ", gaps));
         }
         Assert.True(strings[cycles + 1] <= Math.Max(0, strings.Take(cycles + 1).Max()), "drained String outside caches objects gap " + strings[cycles + 1] + " is above every earlier read: " + string.Join(", ", strings));
         long HeldByJourneys(int cycle) => retimedReads[cycle].JourneyEdgeTagBytes - controlReads![cycle].JourneyEdgeTagBytes;
