@@ -19,7 +19,7 @@ parser.add_argument("--provenance", type=Path, help="Write the game-assembly fin
 parser.add_argument("--fingerprints", type=Path, default=root / "tools/acceptance/supported-game.json", help=argparse.SUPPRESS)
 args = parser.parse_args()
 managed = args.game_managed.resolve()
-references = ["mscorlib", "System", "System.Core", "System.Numerics", "System.Runtime.Serialization", "netstandard", "BigAmbitions",
+references = ["mscorlib", "System", "System.Core", "System.IO.Compression", "System.Numerics", "System.Runtime.Serialization", "netstandard", "BigAmbitions",
               "BigAmbitions.ModAPI", "BigAmbitions.AI", "BigAmbitions.Items", "BigAmbitions.Seasons", "BigAmbitions.Characters", "BigAmbitions.Neighborhoods", "BigAmbitions.InteriorDesigner", "HGExtensions", "HGPlugins",
               "UnityEngine.CoreModule", "UnityEngine.IMGUIModule", "UnityEngine.UI", "UnityEngine.UIModule", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.HighDefinition.Runtime", "UnityEngine.InputLegacyModule", "BigAmbitions.PlacementSystem", "UnityEngine.TextRenderingModule", "UnityEngine.AIModule", "UnityEngine.PhysicsModule", "UnityEngine.AnimationModule", "ExternalPlugins", "DayNightCycle"]
 for name in references:

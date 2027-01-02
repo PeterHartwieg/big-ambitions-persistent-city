@@ -61,31 +61,39 @@ namespace PersistentCity.Runtime
         private float measuredWidth, measuredHeight;
         private void OnGUI()
         {
+            var input = Event.current;
+            if (input.type == EventType.KeyDown && input.control && input.keyCode == KeyCode.F9)
+            { bugReportWindow.Toggle(); input.Use(); }
             bool preparing = HudPreparing();
             double waiting = NativeCityClock.WaitingSeconds;
             var hud = HudStatusNow(preparing, waiting);
             if (failed || preparing)
             {
-                if (hud == HudStatus.Held) { DrawStatusLine(HeldLine(waiting)); return; }
+                if (hud == HudStatus.Held) { DrawStatusLine(HeldLine(waiting)); DrawBugReportWindow(); return; }
                 if (failed && !ReferenceEquals(pausedFor, status)) { pausedFor = status; pausedText = "Persistent City is paused. " + status; }
                 string message = failed ? pausedText!
                     : HudCityOurs() || NativeCityClock.Active ? PreparingAccountingText
                     : "Persistent City: " + (status.Length == 0 ? "Preparing the city." : status);
                 DrawStatusBox(message);
+                DrawBugReportWindow();
                 return;
             }
-            if (!HudCityOurs()) return;
+            if (!HudCityOurs()) { DrawBugReportWindow(); return; }
             GUI.depth = -10000;
             if (hud == HudStatus.Refused) DrawStatusBox(RefusedAccountingText);
             else if (hud == HudStatus.Held) DrawStatusLine(HeldLine(waiting));
-            var input = Event.current;
             if (input.type == EventType.MouseUp && input.button == 0) inspector.GuiReleased();
             if (input.type == EventType.KeyDown && input.control && input.keyCode == KeyCode.F8)
             { showEconomy = !showEconomy; economyRefresh.Invalidate(); input.Use(); }
             if (showEconomy) DrawEconomy(); else economyRect = default;
             inspector.PanelDrawn(economyRect);
             if (researchWindow.Open) researchWindow.Draw(ResearchLedgerNow, researchNames ??= ResearchBusinessName);
+            DrawBugReportWindow();
             if (!inspectorFailed) inspector.Draw();
+        }
+        private void DrawBugReportWindow()
+        {
+            if (bugReportWindow.Open) bugReportWindow.Draw(CreateBugReport, BugReportDirectory);
         }
         private static Rect ToRect(HudRect r) => new Rect(r.X, r.Y, r.Width, r.Height);
         private void DrawStatusBox(string message)
@@ -156,6 +164,10 @@ namespace PersistentCity.Runtime
             float header = heading.Height;
             GUILayout.BeginArea(new Rect(panel.x, panel.y + header, panel.width, panel.height - header), GUI.skin.box);
             economyLabel ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
+            GUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("Report bug · Ctrl+F9", GUILayout.Width(170))) bugReportWindow.Toggle();
+            GUILayout.EndHorizontal();
             var food = simulation!.View.Food;
             if (food == null)
             {
@@ -189,7 +201,7 @@ namespace PersistentCity.Runtime
         }
         private void ConsumePanelPointer(Event input, Rect panel)
         {
-            if (!researchWindow.Open && (input.type == EventType.MouseDown || input.type == EventType.MouseUp || input.type == EventType.MouseDrag
+            if (!researchWindow.Open && !bugReportWindow.Open && (input.type == EventType.MouseDown || input.type == EventType.MouseUp || input.type == EventType.MouseDrag
                 || input.type == EventType.ScrollWheel) && panel.Contains(input.mousePosition)) input.Use();
         }
         private string ShopName(string placeId, IPlaceView? place)
