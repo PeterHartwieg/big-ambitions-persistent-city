@@ -37,7 +37,7 @@ public sealed class StandbyRuntimeBridgeTests
     }
 
     [Fact]
-    public void ResolveDailyStandby_ExplicitAndZeroShiftStandbyCoverAbsencesAndOverridePayroll()
+    public void ResolveDailyStandby_ExplicitAndZeroWeeklyHoursStandbyCoverAbsencesAndOverridePayroll()
     {
         var city = CreateCity();
         city.Labour.SetStandbyEmployee("emp-standby-explicit", true);
@@ -45,10 +45,10 @@ public sealed class StandbyRuntimeBridgeTests
 
         var snapshots = new List<StandbyEmployeeSnapshot>
         {
-            new StandbyEmployeeSnapshot("emp-sick", "res-1", "Alice", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 60.0, 20.0, 8.0, isAbsentToday: true, isTrainingDay: false),
-            new StandbyEmployeeSnapshot("emp-standby-explicit", "res-2", "Bob", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 68.0, 22.0, 8.0, isAbsentToday: false, isTrainingDay: false),
-            new StandbyEmployeeSnapshot("emp-zero-shift-idle", "res-3", "Cara", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", Cleaning, 50.0, 16.0, 0.0, isAbsentToday: false, isTrainingDay: false),
-            new StandbyEmployeeSnapshot("emp-regular", "res-4", "Dan", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 55.0, 18.0, 8.0, isAbsentToday: false, isTrainingDay: false)
+            new StandbyEmployeeSnapshot("emp-sick", "res-1", "Alice", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 60.0, 20.0, assignedWeeklyHours: 40, scheduledHoursToday: 8.0, isAbsentToday: true, isTrainingDay: false),
+            new StandbyEmployeeSnapshot("emp-standby-explicit", "res-2", "Bob", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 68.0, 22.0, assignedWeeklyHours: 16, scheduledHoursToday: 0.0, isAbsentToday: false, isTrainingDay: false),
+            new StandbyEmployeeSnapshot("emp-zero-weekly-idle", "res-3", "Cara", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", Cleaning, 50.0, 16.0, assignedWeeklyHours: 0, scheduledHoursToday: 0.0, isAbsentToday: false, isTrainingDay: false),
+            new StandbyEmployeeSnapshot("emp-regular", "res-4", "Dan", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 55.0, 18.0, assignedWeeklyHours: 40, scheduledHoursToday: 8.0, isAbsentToday: false, isTrainingDay: false)
         };
 
         var resolution = logic.ResolveDailyStandby(city, snapshots, day: 12);
@@ -67,12 +67,40 @@ public sealed class StandbyRuntimeBridgeTests
         Assert.Equal(176.0, assignment.CalledInPay);
         Assert.Equal(176.0, logic.CalculateDailyPayrollOverride("emp-standby-explicit", vanillaWage: 0.0));
 
-        Assert.True(logic.TryGetIdleRetainer("emp-zero-shift-idle", out var retainer));
+        Assert.True(logic.TryGetIdleRetainer("emp-zero-weekly-idle", out var retainer));
         Assert.Equal(32.0, retainer.RetainerPay);
-        Assert.Equal(32.0, logic.CalculateDailyPayrollOverride("emp-zero-shift-idle", vanillaWage: 0.0));
+        Assert.Equal(32.0, logic.CalculateDailyPayrollOverride("emp-zero-weekly-idle", vanillaWage: 0.0));
 
         Assert.Null(logic.CalculateDailyPayrollOverride("emp-regular", vanillaWage: 144.0));
         Assert.False(logic.TryGetPayrollOverride("emp-regular", out _));
+    }
+
+    [Fact]
+    public void ResolveDailyStandby_RegularDayOffAndScheduledExplicitStandbyAndUnassignedAreExcluded()
+    {
+        var city = CreateCity();
+        city.Labour.SetStandbyEmployee("emp-explicit-working", true);
+        var logic = new StandbyBridgeLogic();
+
+        var snapshots = new List<StandbyEmployeeSnapshot>
+        {
+            new StandbyEmployeeSnapshot("emp-day-off", "res-1", "Alice", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 60.0, 20.0, assignedWeeklyHours: 32, scheduledHoursToday: 0.0, isAbsentToday: false, isTrainingDay: false),
+            new StandbyEmployeeSnapshot("emp-explicit-working", "res-2", "Bob", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 70.0, 22.0, assignedWeeklyHours: 16, scheduledHoursToday: 8.0, isAbsentToday: false, isTrainingDay: false),
+            new StandbyEmployeeSnapshot("emp-unassigned", "res-3", "Cara", "", "Your business", "", CustomerService, 55.0, 18.0, assignedWeeklyHours: 0, scheduledHoursToday: 0.0, isAbsentToday: false, isTrainingDay: false),
+            new StandbyEmployeeSnapshot("emp-sick", "res-4", "Dan", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 50.0, 18.0, assignedWeeklyHours: 40, scheduledHoursToday: 8.0, isAbsentToday: true, isTrainingDay: false)
+        };
+
+        var resolution = logic.ResolveDailyStandby(city, snapshots, day: 14);
+
+        Assert.Equal(0, logic.LastStandbyBenchCount);
+        Assert.Empty(resolution.Assignments);
+        Assert.Empty(resolution.Retainers);
+        Assert.Single(resolution.UncoveredAlerts);
+        Assert.Equal("emp-sick", resolution.UncoveredAlerts[0].AbsentEmployeeId);
+
+        Assert.Null(logic.CalculateDailyPayrollOverride("emp-day-off", vanillaWage: 0.0));
+        Assert.Null(logic.CalculateDailyPayrollOverride("emp-explicit-working", vanillaWage: 176.0));
+        Assert.Null(logic.CalculateDailyPayrollOverride("emp-unassigned", vanillaWage: 0.0));
     }
 
     [Fact]
@@ -83,8 +111,8 @@ public sealed class StandbyRuntimeBridgeTests
 
         var snapshots = new List<StandbyEmployeeSnapshot>
         {
-            new StandbyEmployeeSnapshot("emp-train", "res-1", "Elena", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 45.0, 18.0, 8.0, isAbsentToday: false, isTrainingDay: true),
-            new StandbyEmployeeSnapshot("emp-other-skill", "res-2", "Frank", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", Cleaning, 55.0, 16.0, 0.0, isAbsentToday: false, isTrainingDay: false)
+            new StandbyEmployeeSnapshot("emp-train", "res-1", "Elena", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 45.0, 18.0, assignedWeeklyHours: 40, scheduledHoursToday: 8.0, isAbsentToday: false, isTrainingDay: true),
+            new StandbyEmployeeSnapshot("emp-other-skill", "res-2", "Frank", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", Cleaning, 55.0, 16.0, assignedWeeklyHours: 0, scheduledHoursToday: 0.0, isAbsentToday: false, isTrainingDay: false)
         };
 
         var resolution = logic.ResolveDailyStandby(city, snapshots, day: 15);
@@ -107,8 +135,8 @@ public sealed class StandbyRuntimeBridgeTests
 
         var snapshots = new List<StandbyEmployeeSnapshot>
         {
-            new StandbyEmployeeSnapshot("emp-sb-sick", "res-1", "Grace", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 60.0, 20.0, 8.0, isAbsentToday: true, isTrainingDay: false),
-            new StandbyEmployeeSnapshot("emp-cand", "", "Candidate", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 50.0, 15.0, 0.0, isAbsentToday: false, isTrainingDay: false, isCandidate: true)
+            new StandbyEmployeeSnapshot("emp-sb-sick", "res-1", "Grace", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 60.0, 20.0, assignedWeeklyHours: 0, scheduledHoursToday: 0.0, isAbsentToday: true, isTrainingDay: false),
+            new StandbyEmployeeSnapshot("emp-cand", "", "Candidate", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 50.0, 15.0, assignedWeeklyHours: 0, scheduledHoursToday: 0.0, isAbsentToday: false, isTrainingDay: false, isCandidate: true)
         };
 
         var resolution = logic.ResolveDailyStandby(city, snapshots, day: 20);
@@ -120,7 +148,7 @@ public sealed class StandbyRuntimeBridgeTests
     }
 
     [Fact]
-    public void SelectHrAutoTrainees_PersistsLastAutoTrainingDayAndRespectsInterval()
+    public void SelectHrAutoTrainees_DoesNotPersistUntilRecordAutoTrainingCompleted()
     {
         var city = CreateCity();
         var logic = new StandbyBridgeLogic();
@@ -159,6 +187,9 @@ public sealed class StandbyRuntimeBridgeTests
         var day10 = logic.SelectHrAutoTrainees(city, plan, employees, day: 10);
         Assert.Single(day10);
         Assert.Equal("emp-low", day10[0].EmployeeId);
+        Assert.Equal(-1, city.Labour.GetLastAutoTrainingDay("emp-low"));
+
+        logic.RecordAutoTrainingCompleted(city, "emp-low", day: 10);
         Assert.Equal(10, city.Labour.GetLastAutoTrainingDay("emp-low"));
         Assert.Equal(-1, city.Labour.GetLastAutoTrainingDay("emp-high"));
 
@@ -166,11 +197,31 @@ public sealed class StandbyRuntimeBridgeTests
         var day20 = logic.SelectHrAutoTrainees(city, plan, employees, day: 20);
         Assert.Single(day20);
         Assert.Equal("emp-high", day20[0].EmployeeId);
+        logic.RecordAutoTrainingCompleted(city, "emp-high", day: 20);
         Assert.Equal(20, city.Labour.GetLastAutoTrainingDay("emp-high"));
     }
 
     [Fact]
-    public void ToggleStandby_FlipsPersistentFlag()
+    public void EmployeeRemovalAndResignation_ClearPersistedStandbyFlag()
+    {
+        var city = CreateCity();
+        var labourBridge = new LabourBridgeLogic(city);
+
+        city.Labour.SetStandbyEmployee("emp-fired", true);
+        city.Labour.SetStandbyEmployee("emp-resigned", true);
+        Assert.True(city.Labour.IsStandbyEmployee("emp-fired"));
+        Assert.True(city.Labour.IsStandbyEmployee("emp-resigned"));
+
+        labourBridge.OnEmployeeRemoved("emp-fired", isPlayerFiring: true, day: 5);
+        labourBridge.OnEmployeeResigned("emp-resigned", CustomerService, poachedByRival: false);
+
+        Assert.False(city.Labour.IsStandbyEmployee("emp-fired"));
+        Assert.False(city.Labour.IsStandbyEmployee("emp-resigned"));
+        Assert.Equal(0, city.Labour.StandbyEmployeeCount);
+    }
+
+    [Fact]
+    public void ToggleStandby_FlipsPersistentFlagAndPreformatsEntryLabels()
     {
         var city = CreateCity();
         var logic = new StandbyBridgeLogic();
@@ -178,8 +229,16 @@ public sealed class StandbyRuntimeBridgeTests
         Assert.False(city.Labour.IsStandbyEmployee("emp-toggle"));
         Assert.True(logic.ToggleStandby(city, "emp-toggle"));
         Assert.True(city.Labour.IsStandbyEmployee("emp-toggle"));
+
+        var onEntry = new StandbyToggleEntry("emp-toggle", "Bob", "Customer Service", "Broadway Cafe", isStandby: true);
+        Assert.Equal("Standby: ON", onEntry.ButtonLabel);
+        Assert.Equal("Bob (Customer Service) — Broadway Cafe", onEntry.RowLabel);
+
         Assert.False(logic.ToggleStandby(city, "emp-toggle"));
         Assert.False(city.Labour.IsStandbyEmployee("emp-toggle"));
+
+        var offEntry = new StandbyToggleEntry("emp-toggle", "Bob", "Customer Service", "Broadway Cafe", isStandby: false);
+        Assert.Equal("Standby: OFF", offEntry.ButtonLabel);
     }
 
     [Fact]
@@ -192,9 +251,9 @@ public sealed class StandbyRuntimeBridgeTests
 
         var snapshots = new List<StandbyEmployeeSnapshot>
         {
-            new StandbyEmployeeSnapshot("emp-sick", "res-1", "Alice", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 60.0, 20.0, 8.0, isAbsentToday: true, isTrainingDay: false),
-            new StandbyEmployeeSnapshot("emp-sb", "res-2", "Bob", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 65.0, 20.0, 8.0, isAbsentToday: false, isTrainingDay: false),
-            new StandbyEmployeeSnapshot("emp-uncovered", "res-3", "Cara", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", Cleaning, 50.0, 16.0, 6.0, isAbsentToday: true, isTrainingDay: false)
+            new StandbyEmployeeSnapshot("emp-sick", "res-1", "Alice", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 60.0, 20.0, assignedWeeklyHours: 40, scheduledHoursToday: 8.0, isAbsentToday: true, isTrainingDay: false),
+            new StandbyEmployeeSnapshot("emp-sb", "res-2", "Bob", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", CustomerService, 65.0, 20.0, assignedWeeklyHours: 0, scheduledHoursToday: 0.0, isAbsentToday: false, isTrainingDay: false),
+            new StandbyEmployeeSnapshot("emp-uncovered", "res-3", "Cara", "address:Broadway:10:shop", "Broadway Cafe", "hr-1", Cleaning, 50.0, 16.0, assignedWeeklyHours: 32, scheduledHoursToday: 6.0, isAbsentToday: true, isTrainingDay: false)
         };
         logic.ResolveDailyStandby(city, snapshots, day: 8);
 

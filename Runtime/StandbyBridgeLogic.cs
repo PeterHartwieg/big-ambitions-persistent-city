@@ -17,6 +17,7 @@ namespace PersistentCity.Runtime
             string skillName,
             double effectiveSkill,
             double hourlyWage,
+            int assignedWeeklyHours,
             double scheduledHoursToday,
             bool isAbsentToday,
             bool isTrainingDay,
@@ -31,6 +32,7 @@ namespace PersistentCity.Runtime
             SkillName = skillName;
             EffectiveSkill = effectiveSkill;
             HourlyWage = hourlyWage;
+            AssignedWeeklyHours = assignedWeeklyHours;
             ScheduledHoursToday = scheduledHoursToday;
             IsAbsentToday = isAbsentToday;
             IsTrainingDay = isTrainingDay;
@@ -46,6 +48,7 @@ namespace PersistentCity.Runtime
         public string SkillName { get; }
         public double EffectiveSkill { get; }
         public double HourlyWage { get; }
+        public int AssignedWeeklyHours { get; }
         public double ScheduledHoursToday { get; }
         public bool IsAbsentToday { get; }
         public bool IsTrainingDay { get; }
@@ -61,6 +64,8 @@ namespace PersistentCity.Runtime
             SkillName = skillName;
             BusinessName = businessName;
             IsStandby = isStandby;
+            ButtonLabel = isStandby ? "Standby: ON" : "Standby: OFF";
+            RowLabel = employeeName + " (" + skillName + ") — " + businessName;
         }
 
         public string EmployeeId { get; }
@@ -68,6 +73,8 @@ namespace PersistentCity.Runtime
         public string SkillName { get; }
         public string BusinessName { get; }
         public bool IsStandby { get; }
+        public string ButtonLabel { get; }
+        public string RowLabel { get; }
     }
 
     internal sealed class StandbyBridgeLogic
@@ -97,6 +104,14 @@ namespace PersistentCity.Runtime
             LastResolution = new DailyStandbyResolution();
             LastResolvedDay = -1;
             LastStandbyBenchCount = 0;
+        }
+
+        public static bool IsEligibleForStandbyBench(bool hasBusiness, bool explicitStandby, int assignedWeeklyHours, double scheduledHoursToday, bool isUnavailable)
+        {
+            if (!hasBusiness || isUnavailable) return false;
+            double scheduled = Position.Finite(scheduledHoursToday) && scheduledHoursToday > 0.0 ? scheduledHoursToday : 0.0;
+            if (scheduled > 0.0) return false;
+            return explicitStandby || assignedWeeklyHours <= 0;
         }
 
         public DailyStandbyResolution ResolveDailyStandby(CityState state, IReadOnlyList<StandbyEmployeeSnapshot> employees, int day)
@@ -131,6 +146,7 @@ namespace PersistentCity.Runtime
                 if (!string.IsNullOrWhiteSpace(emp.BusinessPlaceId) && !string.IsNullOrWhiteSpace(emp.BusinessName))
                     businessNamesByPlaceId[emp.BusinessPlaceId] = emp.BusinessName;
 
+                bool hasBusiness = !string.IsNullOrWhiteSpace(emp.BusinessPlaceId);
                 bool explicitStandby = state.Labour.IsStandbyEmployee(emp.EmployeeId);
                 bool unavailable = emp.IsAbsentToday || emp.IsTrainingDay;
                 double scheduledHours = Position.Finite(emp.ScheduledHoursToday) && emp.ScheduledHoursToday > 0.0
@@ -145,11 +161,11 @@ namespace PersistentCity.Runtime
                         BusinessPlaceId = emp.BusinessPlaceId ?? "",
                         HrPlanId = emp.HrPlanId ?? "",
                         SkillName = emp.SkillName ?? "",
-                        ShiftHours = explicitStandby ? 0.0 : scheduledHours,
+                        ShiftHours = scheduledHours,
                         Reason = emp.IsTrainingDay ? AbsenceReason.Training : AbsenceReason.Sick
                     });
                 }
-                else if (explicitStandby || scheduledHours <= 0.0)
+                else if (IsEligibleForStandbyBench(hasBusiness, explicitStandby, emp.AssignedWeeklyHours, scheduledHours, isUnavailable: false))
                 {
                     bench.Add(new StandbyWorkerRecord
                     {
@@ -199,10 +215,13 @@ namespace PersistentCity.Runtime
             if (employees == null) throw new ArgumentNullException(nameof(employees));
             int safeDay = Math.Max(0, day);
 
-            var selected = HrAutoTraining.SelectDailyTrainees(plan, employees, safeDay);
-            for (int i = 0; i < selected.Count; i++)
-                state.Labour.RecordAutoTrainingDay(selected[i].EmployeeId, safeDay);
-            return selected;
+            return HrAutoTraining.SelectDailyTrainees(plan, employees, safeDay);
+        }
+
+        public void RecordAutoTrainingCompleted(CityState state, string employeeId, int day)
+        {
+            if (state == null) throw new ArgumentNullException(nameof(state));
+            state.Labour.RecordAutoTrainingDay(employeeId, Math.Max(0, day));
         }
 
         public bool ToggleStandby(CityState state, string employeeId)

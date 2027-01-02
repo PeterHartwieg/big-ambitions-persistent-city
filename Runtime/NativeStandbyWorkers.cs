@@ -34,9 +34,14 @@ namespace PersistentCity.Runtime
 
         private const string PatchId = "persistentcity.standby-workers";
         private static readonly Harmony patches = new Harmony(PatchId);
+        private static readonly HashSet<string> notifiedKeys = new HashSet<string>(StringComparer.Ordinal);
+        private static int notifiedDay = -1;
         private static CitySimulator? activeSimulation;
         private static StandbyBridgeLogic? logic;
         private static Action<string>? warning;
+        private static FieldInfo? trainingSessionField;
+        private static FieldInfo? trainingSkillField;
+        private static FieldInfo? trainingStartDayField;
         private static bool patched;
 
         internal static bool Active => activeSimulation != null && logic != null;
@@ -52,11 +57,17 @@ namespace PersistentCity.Runtime
                 var runDaily = AccessTools.Method(typeof(EmployeeHelper), "RunDaily", Type.EmptyTypes);
                 var payWage = AccessTools.Method(typeof(EmployeeInstance), "PayWage", new[] { typeof(BuildingRegistration) });
                 var trainEmployees = AccessTools.Method(typeof(HrManagerPlan), "TrainEmployees", Type.EmptyTypes);
+                var sessionField = AccessTools.Field(typeof(EmployeeInstance), "trainingSession");
+                var skillField = sessionField != null ? AccessTools.Field(sessionField.FieldType, "skill") : null;
+                var startDayField = sessionField != null ? AccessTools.Field(sessionField.FieldType, "startDay") : null;
 
                 missing = MissingMember(
                     ("EmployeeHelper.RunDaily", runDaily),
                     ("EmployeeInstance.PayWage", payWage),
-                    ("HrManagerPlan.TrainEmployees", trainEmployees));
+                    ("HrManagerPlan.TrainEmployees", trainEmployees),
+                    ("EmployeeInstance.trainingSession", sessionField),
+                    ("TrainingSession.skill", skillField),
+                    ("TrainingSession.startDay", startDayField));
                 if (missing.Length > 0) return false;
 
                 try
@@ -66,12 +77,18 @@ namespace PersistentCity.Runtime
                         prefix: new HarmonyMethod(typeof(NativeStandbyWorkers), nameof(BeforePayWage)),
                         finalizer: new HarmonyMethod(typeof(NativeStandbyWorkers), nameof(FinallyPayWage)));
                     patches.Patch(trainEmployees, prefix: new HarmonyMethod(typeof(NativeStandbyWorkers), nameof(BeforeTrainEmployees)));
+                    trainingSessionField = sessionField;
+                    trainingSkillField = skillField;
+                    trainingStartDayField = startDayField;
                     patched = true;
                 }
                 catch (Exception error)
                 {
                     patches.UnpatchAll(PatchId);
                     patched = false;
+                    trainingSessionField = null;
+                    trainingSkillField = null;
+                    trainingStartDayField = null;
                     missing = error.Message;
                     warning?.Invoke("Standby workers patching failed: " + error.Message);
                     return false;
@@ -79,14 +96,33 @@ namespace PersistentCity.Runtime
             }
 
             activeSimulation = simulation;
-            logic = new StandbyBridgeLogic();
+            var created = new StandbyBridgeLogic();
+            logic = created;
+            notifiedKeys.Clear();
+            notifiedDay = -1;
+            try
+            {
+                ResolveCurrentStandby(simulation, created, notify: false);
+            }
+            catch (Exception error)
+            {
+                warning?.Invoke("Standby workers initial sync warning: " + error.Message);
+            }
             return true;
         }
 
         internal static void Rebind(CitySimulator simulation)
         {
-            if (simulation == null || activeSimulation == null) return;
+            if (simulation == null || activeSimulation == null || logic == null) return;
             activeSimulation = simulation;
+            try
+            {
+                ResolveCurrentStandby(simulation, logic, notify: false);
+            }
+            catch (Exception error)
+            {
+                warning?.Invoke("Standby workers rebind warning: " + error.Message);
+            }
         }
 
         internal static void Detach()
@@ -95,6 +131,11 @@ namespace PersistentCity.Runtime
             logic?.Reset();
             logic = null;
             warning = null;
+            notifiedKeys.Clear();
+            notifiedDay = -1;
+            trainingSessionField = null;
+            trainingSkillField = null;
+            trainingStartDayField = null;
             if (!patched) return;
             patched = false;
             patches.UnpatchAll(PatchId);
@@ -150,10 +191,10 @@ namespace PersistentCity.Runtime
             }
         }
 
-        private static string MissingMember(params (string Name, MethodInfo? Method)[] checks)
+        private static string MissingMember(params (string Name, MemberInfo? Member)[] checks)
         {
             for (int i = 0; i < checks.Length; i++)
-                if (checks[i].Method == null) return checks[i].Name;
+                if (checks[i].Member == null) return checks[i].Name;
             return "";
         }
 
@@ -181,96 +222,107 @@ namespace PersistentCity.Runtime
             if (sim == null || current == null) return;
             try
             {
-                var list = EmployeeHelper.GetEmployeeInstances();
-                if (list == null || list.Count == 0)
-                {
-                    current.ResolveDailyStandby(sim.State, Array.Empty<StandbyEmployeeSnapshot>(), CurrentDay(sim.State));
-                    return;
-                }
-
-                var byId = new Dictionary<string, EmployeeInstance>(list.Count, StringComparer.Ordinal);
-                var snapshots = new List<StandbyEmployeeSnapshot>(list.Count);
-
-                for (int i = 0; i < list.Count; i++)
-                {
-                    var emp = list[i];
-                    if (emp == null) continue;
-                    emp.isReplaced = false;
-                    if (emp.IsCandidate || string.IsNullOrEmpty(emp.id)) continue;
-
-                    byId[emp.id] = emp;
-                    var primary = FindPrimarySkill(emp);
-                    string skillName = primary?.name ?? emp.GetPrimarySkill() ?? "";
-                    double effectiveSkill = primary?.value ?? 0.0;
-                    string residentId = NativeLabourMarket.TryGetResidentId(emp.id) ?? "";
-                    var reg = emp.assignedAddress != null ? BuildingHelper.GetBuildingRegistration(emp.assignedAddress) : null;
-                    string placeId = ResolveAddressPlaceId(sim.State, emp.assignedAddress);
-                    string businessName = ResolveBusinessName(reg, emp.assignedAddress);
-                    string employeeName = !string.IsNullOrWhiteSpace(emp.characterData?.name) ? emp.characterData!.name : emp.id;
-                    double scheduledHours = ComputeScheduledHoursToday(emp, reg);
-
-                    snapshots.Add(new StandbyEmployeeSnapshot(
-                        emp.id,
-                        residentId,
-                        employeeName,
-                        placeId,
-                        businessName,
-                        emp.assignedHrManagerPlanId ?? "",
-                        skillName,
-                        effectiveSkill,
-                        emp.hourlyWage,
-                        scheduledHours,
-                        emp.isAbsent,
-                        emp.isTrainingDay,
-                        emp.IsCandidate));
-                }
-
-                int day = CurrentDay(sim.State);
-                var resolution = current.ResolveDailyStandby(sim.State, snapshots, day);
-
-                for (int i = 0; i < resolution.Assignments.Count; i++)
-                {
-                    var assignment = resolution.Assignments[i];
-                    if (byId.TryGetValue(assignment.AbsentEmployeeId, out var absentEmp))
-                        absentEmp.isReplaced = true;
-
-                    var data = new Dictionary<string, string>(StringComparer.Ordinal)
-                    {
-                        ["business"] = current.GetBusinessDisplayName(assignment.BusinessPlaceId),
-                        ["standby"] = current.GetEmployeeDisplayName(assignment.StandbyEmployeeId),
-                        ["employee"] = current.GetEmployeeDisplayName(assignment.AbsentEmployeeId),
-                        ["skill"] = FormatSkillLabel(assignment.SkillName)
-                    };
-                    Notifications.Show(
-                        NotificationType.Info,
-                        "persistentcity_standby_called_in",
-                        data,
-                        10f,
-                        "pc:calledin:" + day.ToString(CultureInfo.InvariantCulture) + ":" + assignment.AbsentEmployeeId);
-                }
-
-                for (int i = 0; i < resolution.UncoveredAlerts.Count; i++)
-                {
-                    var alert = resolution.UncoveredAlerts[i];
-                    string absentName = !string.IsNullOrWhiteSpace(alert.AbsentEmployeeName)
-                        ? alert.AbsentEmployeeName : current.GetEmployeeDisplayName(alert.AbsentEmployeeId);
-                    var data = new Dictionary<string, string>(StringComparer.Ordinal)
-                    {
-                        ["business"] = current.GetBusinessDisplayName(alert.BusinessPlaceId),
-                        ["employee"] = absentName,
-                        ["skill"] = FormatSkillLabel(alert.SkillName)
-                    };
-                    Notifications.Show(
-                        NotificationType.Warning,
-                        "persistentcity_standby_uncovered",
-                        data,
-                        12f,
-                        "pc:uncovered:" + day.ToString(CultureInfo.InvariantCulture) + ":" + alert.AbsentEmployeeId);
-                }
+                ResolveCurrentStandby(sim, current, notify: true);
             }
             catch (Exception error)
             {
                 warning?.Invoke("Standby daily hook failed: " + error.Message);
+            }
+        }
+
+        private static void ResolveCurrentStandby(CitySimulator sim, StandbyBridgeLogic current, bool notify)
+        {
+            var list = EmployeeHelper.GetEmployeeInstances();
+            int day = CurrentDay(sim.State);
+            if (day != notifiedDay)
+            {
+                notifiedDay = day;
+                notifiedKeys.Clear();
+            }
+
+            if (list == null || list.Count == 0)
+            {
+                current.ResolveDailyStandby(sim.State, Array.Empty<StandbyEmployeeSnapshot>(), day);
+                return;
+            }
+
+            var byId = new Dictionary<string, EmployeeInstance>(list.Count, StringComparer.Ordinal);
+            var snapshots = new List<StandbyEmployeeSnapshot>(list.Count);
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                var emp = list[i];
+                if (emp == null) continue;
+                emp.isReplaced = false;
+                if (emp.IsCandidate || string.IsNullOrEmpty(emp.id)) continue;
+
+                byId[emp.id] = emp;
+                var primary = FindPrimarySkill(emp);
+                string skillName = primary?.name ?? emp.GetPrimarySkill() ?? "";
+                double effectiveSkill = primary?.value ?? 0.0;
+                string residentId = NativeLabourMarket.TryGetResidentId(emp.id) ?? "";
+                var reg = emp.assignedAddress != null ? BuildingHelper.GetBuildingRegistration(emp.assignedAddress) : null;
+                string placeId = ResolveAddressPlaceId(sim.State, emp.assignedAddress);
+                string businessName = ResolveBusinessName(reg, emp.assignedAddress);
+                string employeeName = !string.IsNullOrWhiteSpace(emp.characterData?.name) ? emp.characterData!.name : emp.id;
+                double scheduledHours = ComputeScheduledHoursToday(emp, reg);
+
+                snapshots.Add(new StandbyEmployeeSnapshot(
+                    emp.id,
+                    residentId,
+                    employeeName,
+                    placeId,
+                    businessName,
+                    emp.assignedHrManagerPlanId ?? "",
+                    skillName,
+                    effectiveSkill,
+                    emp.hourlyWage,
+                    emp.assignedWeeklyHours,
+                    scheduledHours,
+                    emp.isAbsent,
+                    emp.isTrainingDay,
+                    emp.IsCandidate));
+            }
+
+            var resolution = current.ResolveDailyStandby(sim.State, snapshots, day);
+
+            for (int i = 0; i < resolution.Assignments.Count; i++)
+            {
+                var assignment = resolution.Assignments[i];
+                if (byId.TryGetValue(assignment.AbsentEmployeeId, out var absentEmp))
+                    absentEmp.isReplaced = true;
+
+                if (!notify) continue;
+                string duplicateId = "pc:calledin:" + day.ToString(CultureInfo.InvariantCulture) + ":" + assignment.AbsentEmployeeId;
+                if (!notifiedKeys.Add(duplicateId)) continue;
+
+                var data = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["business"] = current.GetBusinessDisplayName(assignment.BusinessPlaceId),
+                    ["standby"] = current.GetEmployeeDisplayName(assignment.StandbyEmployeeId),
+                    ["employee"] = current.GetEmployeeDisplayName(assignment.AbsentEmployeeId),
+                    ["skill"] = FormatSkillLabel(assignment.SkillName)
+                };
+                Notifications.Show(NotificationType.Info, "persistentcity_standby_called_in", data, 10f, duplicateId);
+            }
+
+            if (!notify) return;
+
+            for (int i = 0; i < resolution.UncoveredAlerts.Count; i++)
+            {
+                var alert = resolution.UncoveredAlerts[i];
+                string duplicateId = "pc:uncovered:" + day.ToString(CultureInfo.InvariantCulture) + ":" + alert.AbsentEmployeeId;
+                if (!notifiedKeys.Add(duplicateId)) continue;
+
+                string absentName = !string.IsNullOrWhiteSpace(alert.AbsentEmployeeName)
+                    ? alert.AbsentEmployeeName : current.GetEmployeeDisplayName(alert.AbsentEmployeeId);
+                var data = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["business"] = current.GetBusinessDisplayName(alert.BusinessPlaceId),
+                    ["employee"] = absentName,
+                    ["skill"] = FormatSkillLabel(alert.SkillName)
+                };
+                Notifications.Show(NotificationType.Warning, "persistentcity_standby_uncovered", data, 12f, duplicateId);
             }
         }
 
@@ -283,6 +335,8 @@ namespace PersistentCity.Runtime
             {
                 if (!current.TryGetPayrollOverride(__instance.id, out double overridePay)) return true;
                 if (overridePay <= 0.0) return false;
+                if (__instance.workedHoursToday > 0 && __instance.workedHoursToday * (double)__instance.hourlyWage > overridePay)
+                    return true;
 
                 __state = new PayWageRestore(
                     active: true,
@@ -313,7 +367,12 @@ namespace PersistentCity.Runtime
         {
             var sim = activeSimulation;
             var current = logic;
-            if (sim == null || current == null || __instance == null) return true;
+            var sessionField = trainingSessionField;
+            var skillField = trainingSkillField;
+            var startDayField = trainingStartDayField;
+            if (sim == null || current == null || __instance == null
+                || sessionField == null || skillField == null || startDayField == null)
+                return true;
             try
             {
                 if (__instance.trainingTarget <= 0 || __instance.assignedEmployees == null || __instance.assignedEmployees.Count == 0)
@@ -322,7 +381,6 @@ namespace PersistentCity.Runtime
                 int day = CurrentDay(sim.State);
                 var trainables = new List<HrTrainableEmployee>(__instance.assignedEmployees.Count);
                 var empById = new Dictionary<string, EmployeeInstance>(__instance.assignedEmployees.Count, StringComparer.Ordinal);
-                var previousTrainingDays = new Dictionary<string, int>(__instance.assignedEmployees.Count, StringComparer.Ordinal);
                 int availableStandbyCount = 0;
 
                 for (int i = 0; i < __instance.assignedEmployees.Count; i++)
@@ -337,12 +395,14 @@ namespace PersistentCity.Runtime
                     string skillName = primary?.name ?? emp.GetPrimarySkill() ?? "";
                     string residentId = NativeLabourMarket.TryGetResidentId(emp.id) ?? "";
                     string placeId = ResolveAddressPlaceId(sim.State, emp.assignedAddress);
+                    bool hasBusiness = !string.IsNullOrWhiteSpace(placeId);
                     var reg = emp.assignedAddress != null ? BuildingHelper.GetBuildingRegistration(emp.assignedAddress) : null;
                     double scheduledHours = ComputeScheduledHoursToday(emp, reg);
                     bool explicitStandby = sim.State.Labour.IsStandbyEmployee(emp.id);
-                    bool alreadyTraining = emp.isTrainingDay || emp.trainingSession != null;
+                    bool isImplicitStandby = !explicitStandby && emp.assignedWeeklyHours <= 0;
+                    bool alreadyTraining = emp.isTrainingDay || sessionField.GetValue(emp) != null;
 
-                    if (!emp.isAbsent && !alreadyTraining && (explicitStandby || scheduledHours <= 0.0))
+                    if (StandbyBridgeLogic.IsEligibleForStandbyBench(hasBusiness, explicitStandby, emp.assignedWeeklyHours, scheduledHours, emp.isAbsent || alreadyTraining))
                         availableStandbyCount++;
 
                     var skillRec = !string.IsNullOrEmpty(residentId) && !string.IsNullOrEmpty(skillName)
@@ -351,7 +411,6 @@ namespace PersistentCity.Runtime
                     double decayedBoost = skillRec != null ? LabourSkills.DecayedTempBoost(skillRec, day) : 0.0;
                     double effective = skillRec != null ? LabourSkills.EffectiveSkill(skillRec, day) : (primary?.value ?? 0.0);
                     int lastAutoDay = sim.State.Labour.GetLastAutoTrainingDay(emp.id);
-                    previousTrainingDays[emp.id] = lastAutoDay;
 
                     trainables.Add(new HrTrainableEmployee
                     {
@@ -365,7 +424,7 @@ namespace PersistentCity.Runtime
                         LastTrainingDay = lastAutoDay,
                         IsAbsentToday = emp.isAbsent,
                         IsAlreadyTraining = alreadyTraining,
-                        IsStandby = explicitStandby
+                        IsStandby = explicitStandby || isImplicitStandby
                     });
                 }
 
@@ -383,14 +442,15 @@ namespace PersistentCity.Runtime
                     && !float.IsInfinity(__instance.TrainingPriceMultiplier)
                     ? __instance.TrainingPriceMultiplier : 1f;
 
+                bool startedAnyTraining = false;
                 for (int i = 0; i < selected.Count; i++)
                 {
                     var item = selected[i];
                     if (!empById.TryGetValue(item.EmployeeId, out var emp) || string.IsNullOrWhiteSpace(item.SkillName))
-                    {
-                        RestoreAutoTrainingDay(sim.State, item.EmployeeId, previousTrainingDays);
                         continue;
-                    }
+
+                    object? session = Activator.CreateInstance(sessionField.FieldType);
+                    if (session == null) continue;
 
                     float baseCost = EmployeeHelper.GetTrainingCost(emp, item.SkillName, EmployeeHelper.EmployeeTrainingSkillIncrease);
                     float totalCost = baseCost > 0f && !float.IsNaN(baseCost) && !float.IsInfinity(baseCost)
@@ -399,11 +459,7 @@ namespace PersistentCity.Runtime
                     if (totalCost > 0f)
                     {
                         var save = SaveGameManager.Current;
-                        if (save == null || save.Money < totalCost)
-                        {
-                            RestoreAutoTrainingDay(sim.State, item.EmployeeId, previousTrainingDays);
-                            continue;
-                        }
+                        if (save == null || save.Money < totalCost) continue;
                         var txData = new Dictionary<string, string>(StringComparer.Ordinal)
                         {
                             ["employee"] = !string.IsNullOrWhiteSpace(emp.characterData?.name) ? emp.characterData!.name : emp.id,
@@ -411,20 +467,19 @@ namespace PersistentCity.Runtime
                         };
                         var txInfo = new TransactionInfo("Expense", "Training", txData);
                         bool charged = GameManager.ChangeMoneySafe(-totalCost, txInfo, day, emp.assignedAddress, force: false, showNotification: false);
-                        if (!charged)
-                        {
-                            RestoreAutoTrainingDay(sim.State, item.EmployeeId, previousTrainingDays);
-                            continue;
-                        }
+                        if (!charged) continue;
                     }
 
-                    emp.trainingSession = new TrainingInstance
-                    {
-                        skill = item.SkillName,
-                        startDay = day
-                    };
+                    skillField.SetValue(session, item.SkillName);
+                    startDayField.SetValue(session, day);
+                    sessionField.SetValue(emp, session);
                     emp.isTrainingDay = true;
+                    current.RecordAutoTrainingCompleted(sim.State, item.EmployeeId, day);
+                    startedAnyTraining = true;
                 }
+
+                if (startedAnyTraining)
+                    ResolveCurrentStandby(sim, current, notify: true);
 
                 return false;
             }
@@ -433,14 +488,6 @@ namespace PersistentCity.Runtime
                 warning?.Invoke("HR auto-training hook failed: " + error.Message);
                 return false;
             }
-        }
-
-        private static void RestoreAutoTrainingDay(CityState state, string employeeId, Dictionary<string, int> previousTrainingDays)
-        {
-            if (previousTrainingDays.TryGetValue(employeeId, out int previous) && previous >= 0)
-                state.Labour.RecordAutoTrainingDay(employeeId, previous);
-            else
-                state.Labour.ClearAutoTrainingDay(employeeId);
         }
 
         private static double ComputeScheduledHoursToday(EmployeeInstance emp, BuildingRegistration? reg)

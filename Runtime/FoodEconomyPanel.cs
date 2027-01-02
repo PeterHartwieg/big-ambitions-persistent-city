@@ -18,6 +18,7 @@ namespace PersistentCity.Runtime
         private Vector2 economyScroll;
         private GUIStyle? economyLabel;
         private Rect economyRect;
+        private IReadOnlyList<StandbyToggleEntry> cachedStandbyEntries = Array.Empty<StandbyToggleEntry>();
         public object InspectorTiming => inspector.Timing;
         public object InspectorDiagnostics => inspector.Timing;
         public void ResetInspectorTiming() => inspector.ResetTiming();
@@ -202,22 +203,20 @@ namespace PersistentCity.Runtime
         }
         private void DrawStandbyControls()
         {
-            if (!NativeStandbyWorkers.Active || simulation == null) return;
-            var entries = NativeStandbyWorkers.GetStandbyToggleEntries(simulation.State);
-            if (entries.Count == 0) return;
+            if (!NativeStandbyWorkers.Active || simulation == null || cachedStandbyEntries.Count == 0) return;
             GUILayout.Space(8);
             GUILayout.Label("Standby roster toggles", economyLabel);
-            for (int i = 0; i < entries.Count; i++)
+            for (int i = 0; i < cachedStandbyEntries.Count; i++)
             {
-                var entry = entries[i];
+                var entry = cachedStandbyEntries[i];
                 GUILayout.BeginHorizontal();
-                string buttonLabel = entry.IsStandby ? "Standby: ON" : "Standby: OFF";
-                if (GUILayout.Button(buttonLabel, GUILayout.Width(120)))
+                if (GUILayout.Button(entry.ButtonLabel, GUILayout.Width(120)))
                 {
                     NativeStandbyWorkers.ToggleStandby(simulation.State, entry.EmployeeId);
+                    cachedStandbyEntries = NativeStandbyWorkers.GetStandbyToggleEntries(simulation.State);
                     economyRefresh.Invalidate();
                 }
-                GUILayout.Label(entry.EmployeeName + " (" + entry.SkillName + ") — " + entry.BusinessName, economyLabel);
+                GUILayout.Label(entry.RowLabel, economyLabel);
                 GUILayout.EndHorizontal();
             }
         }
@@ -333,6 +332,9 @@ namespace PersistentCity.Runtime
                 foreach (string line in NativeStandbyWorkers.BuildPanelLines(simulation.State, day, rating))
                     text.AppendLine(line);
             }
+            cachedStandbyEntries = NativeStandbyWorkers.Active
+                ? NativeStandbyWorkers.GetStandbyToggleEntries(simulation.State)
+                : Array.Empty<StandbyToggleEntry>();
             text.AppendLine();
             text.AppendLine("Offer counts describe evaluated choices, not unique people or all district demand. Native operating results exclude initial investment, loans and personal taxes. Consumer income is modeled outside income/support; native business accounts remain authoritative.");
             return text.ToString();
