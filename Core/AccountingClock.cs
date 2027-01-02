@@ -70,7 +70,7 @@ namespace PersistentCity.Core
             Milliseconds = hiddenSkip ? SkipMilliseconds : Math.Max(2, Math.Min(4, seconds * 120));
         }
         public const int MaximumUnits = 1024, BehindUnits = 8192, BehindCitizenEvents = 1024;
-        public const double SkipMilliseconds = 200;
+        public const double SkipMilliseconds = 24;
         public int Units { get; }
         public int CitizenEvents { get; }
         public double Milliseconds { get; }
