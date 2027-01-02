@@ -7,12 +7,21 @@ using UnityEngine.AI;
 
 namespace PersistentCity.Runtime
 {
+    internal readonly struct DoorEntrance
+    {
+        public DoorEntrance(Position door, Position approach) { Door = door; Approach = approach; }
+        public Position Door { get; }
+        public Position Approach { get; }
+    }
+
     internal sealed class DoorQueue
     {
-        public DoorQueue(string key, Position door, Position entrance, IReadOnlyList<Position> spots) { Key = key; Door = door; Entrance = entrance; Spots = spots; }
+        public DoorQueue(string key, Position door, Position entrance, IReadOnlyList<Position> spots, Position? approach = null)
+        { Key = key; Door = door; Entrance = entrance; Approach = approach ?? entrance; Spots = spots; }
         public string Key { get; }
         public Position Door { get; }
         public Position Entrance { get; }
+        public Position Approach { get; }
         public IReadOnlyList<Position> Spots { get; }
     }
 
@@ -27,11 +36,14 @@ namespace PersistentCity.Runtime
             return TryQueue(place, ref sampled, out queue);
         }
         public void Invalidate(Place place)
-        { string key = Key(place); queues.Remove(key); retryAt.Remove(key); }
+        { string key = Key(place); queues.Remove(key); retryAt.Remove(key); doorEntrances.Remove(key); doorRetryAt.Remove(key); }
         private const float DoorMatchMetres = 2.5f, WallOffset = 0.6f, FirstGap = 1.1f, Spacing = 0.75f;
-        private const float SampleRadius = 0.6f, LateralTolerance = 0.45f, OtherDoorClearance = 1.2f, RetrySeconds = 60f;
+        private const float SampleRadius = 0.6f, DoorApproachSampleRadius = 1.5f, DoorApproachMaxMetres = 1.25f, LateralTolerance = 0.45f, OtherDoorClearance = 1.2f, RetrySeconds = 60f;
+        private readonly NavMeshPath reachPath = new NavMeshPath();
         private readonly Dictionary<string, DoorQueue> queues = new Dictionary<string, DoorQueue>(StringComparer.Ordinal);
         private readonly Dictionary<string, float> retryAt = new Dictionary<string, float>(StringComparer.Ordinal);
+        private readonly Dictionary<string, DoorEntrance> doorEntrances = new Dictionary<string, DoorEntrance>(StringComparer.Ordinal);
+        private readonly Dictionary<string, float> doorRetryAt = new Dictionary<string, float>(StringComparer.Ordinal);
 
         public static string KeyOf(Place place) => VendorNames.IsVendorPlace(place.Id) ? place.Id : DwellPlanner.DoorKey(place.Position);
 
@@ -80,6 +92,40 @@ namespace PersistentCity.Runtime
         {
             string key = Key(place);
             return !queues.ContainsKey(key) && !(retryAt.TryGetValue(key, out float retry) && Time.unscaledTime < retry);
+        }
+
+        public bool UnsampledDoor(Place place)
+        {
+            if (!DoorEntry.IsBuildingPlace(place)) return false;
+            string key = Key(place);
+            return !doorEntrances.ContainsKey(key) && !(doorRetryAt.TryGetValue(key, out float retry) && Time.unscaledTime < retry);
+        }
+
+        public bool TryDoorEntrance(Place place, out DoorEntrance entrance)
+        {
+            entrance = default;
+            if (!DoorEntry.IsBuildingPlace(place) || !place.Position.IsFinite) return false;
+            string key = Key(place);
+            if (doorEntrances.TryGetValue(key, out entrance)) return true;
+            if (SampledThisFrame || doorRetryAt.TryGetValue(key, out float retry) && Time.unscaledTime < retry) return false;
+            sampledFrame = Time.frameCount;
+            if (IndexPending())
+            {
+                PendingRequests++; deferredFrame = Time.frameCount; deferredKey = key;
+                WarmIndex(System.Diagnostics.Stopwatch.GetTimestamp() + (long)(IndexSliceMilliseconds * System.Diagnostics.Stopwatch.Frequency / 1000));
+                return false;
+            }
+            var manager = CityManager.Instance;
+            if (manager == null || manager.cityBuildingControllers == null)
+            { doorRetryAt[key] = Time.unscaledTime + RetrySeconds; return false; }
+            var door = FindDoor(manager, PhysicalPedestrianBody.Vector(place.Position));
+            if (door == null) { doorRetryAt[key] = Time.unscaledTime + RetrySeconds; return false; }
+            long navigation = System.Diagnostics.Stopwatch.GetTimestamp();
+            try { entrance = BuildDoorEntrance(door, place.Position); }
+            finally { MaximumNavigationMilliseconds = Math.Max(MaximumNavigationMilliseconds, Since(navigation)); }
+            doorRetryAt.Remove(key);
+            doorEntrances[key] = entrance;
+            return true;
         }
 
         private readonly Dictionary<string, (long Opening, Position Entrance, Position Origin, float Heading, string Kind)> vendorLayouts
@@ -142,7 +188,7 @@ namespace PersistentCity.Runtime
         public void ResetDiagnostics() { DoorSearches = IndexedSearches = IndexBuilds = PendingRequests = 0; MaximumSearchMilliseconds = MaximumNavigationMilliseconds = MaximumIndexSliceMilliseconds = 0; }
         internal bool IndexDisabled { get; set; }
         internal int IndexProgress => building?.Cursor ?? index?.ControllerCount ?? 0;
-        public void ForgetDoors() { index = null; building = null; indexFailed = false; }
+        public void ForgetDoors() { index = null; building = null; indexFailed = false; doorEntrances.Clear(); doorRetryAt.Clear(); }
 
         public const double IndexSliceMilliseconds = 1;
         private const float IndexCell = 20f, OtherDoorMetres = 15f;
@@ -282,6 +328,9 @@ namespace PersistentCity.Runtime
 
         private DoorQueue? Queue(string key, Place place, Vector3 entrance, Transform door)
         {
+            DoorEntrance doorEntrance = BuildDoorEntrance(door, place.Position);
+            doorEntrances[key] = doorEntrance;
+            doorRetryAt.Remove(key);
             Vector3 ownFront = door.position + door.forward * 0.5f;
             for (int i = otherDoors.Count - 1; i >= 0; i--) if (Vector3.Distance(otherDoors[i], ownFront) < 0.05f) otherDoors.RemoveAt(i);
             Vector3 outward = Vector3.ProjectOnPlane(door.forward, Vector3.up);
@@ -292,15 +341,39 @@ namespace PersistentCity.Runtime
             var left = Line(door.position, outward, -along, otherDoors);
             foreach (var spots in left.Count > right.Count ? new[] { left, right } : new[] { right, left })
                 if (spots.Count > 0 && Reachable(entrance, spots[0]))
-                    return new DoorQueue(key, PhysicalPedestrianBody.Point(door.position), place.Position, spots);
+                    return new DoorQueue(key, doorEntrance.Door, place.Position, spots, doorEntrance.Approach);
             return null;
         }
 
-        private static bool Reachable(Vector3 from, Position to)
+        private DoorEntrance BuildDoorEntrance(Transform door, Position fallback)
         {
-            var path = new NavMeshPath();
-            return NavMesh.CalculatePath(from, PhysicalPedestrianBody.Vector(to), WalkingRoutes.DryFilter, path)
-                && path.status == NavMeshPathStatus.PathComplete;
+            Position doorPosition = PhysicalPedestrianBody.Point(door.position);
+            Vector3 outward = Vector3.ProjectOnPlane(door.forward, Vector3.up);
+            if (outward.sqrMagnitude < 0.01f) return new DoorEntrance(doorPosition, fallback);
+            outward.Normalize();
+            Vector3 wanted = door.position + outward * (float)DoorEntry.DoorStandOffsetMetres;
+            Position approach = fallback;
+            if (NavMesh.SamplePosition(wanted, out NavMeshHit hit, DoorApproachSampleRadius, WalkingRoutes.DryFilter))
+            {
+                Position sampled = PhysicalPedestrianBody.Point(hit.position);
+                Vector3 fromDoor = hit.position - door.position;
+                float outwardProjection = fromDoor.x * outward.x + fromDoor.z * outward.z;
+                float horizontalDistance = new Vector2(fromDoor.x, fromDoor.z).magnitude;
+                Vector3 fallbackFromDoor = PhysicalPedestrianBody.Vector(fallback) - door.position;
+                float fallbackHorizontal = new Vector2(fallbackFromDoor.x, fallbackFromDoor.z).magnitude;
+                if (sampled.IsFinite && Math.Abs(sampled.Y - door.position.y) <= 1.0
+                    && outwardProjection >= -0.05f && horizontalDistance <= DoorApproachMaxMetres
+                    && horizontalDistance <= fallbackHorizontal + 0.05f
+                    && Reachable(PhysicalPedestrianBody.Vector(fallback), sampled))
+                    approach = sampled;
+            }
+            return new DoorEntrance(doorPosition, approach);
+        }
+
+        private bool Reachable(Vector3 from, Position to)
+        {
+            return NavMesh.CalculatePath(from, PhysicalPedestrianBody.Vector(to), WalkingRoutes.DryFilter, reachPath)
+                && reachPath.status == NavMeshPathStatus.PathComplete;
         }
 
         private static List<Position> Line(Vector3 door, Vector3 outward, Vector3 along, List<Vector3> otherDoors)

@@ -545,6 +545,8 @@ namespace PersistentCity.Runtime
             MarkPlacedCrossings(keepActive: false);
             if (!sameLook) canFade = null;
             gait.Rest(); AllowStartJog = true; ownGait = WalkerClips.Match(Character.animator);
+            nativeDoorAnimActive = false; doorPose = default;
+            CacheDoorBones();
         }
         public string IdentityId { get; private set; } = "";
         public long Generation { get; private set; }
@@ -568,13 +570,13 @@ namespace PersistentCity.Runtime
             if (!Agent.SetPath(path)) return false;
             stopped = false; Tick(); return true;
         }
-        public bool SetPathTarget(Position target, double metresPerScaledSecond)
+        public bool SetPathTarget(Position target, double metresPerScaledSecond, double endpointTolerance = 0.3)
         {
             if (!Valid || !Fits(target) || !PersistentCity.Core.Position.Finite(metresPerScaledSecond) || metresPerScaledSecond <= 0 || metresPerScaledSecond > 12) return false;
             var path = SharedPath;
             if (!Agent.CalculatePath(Vector(target), path) || path.status != NavMeshPathStatus.PathComplete) return false;
             int count = Corners(path);
-            if (count < 1 || PersistentCity.Core.Position.Distance(Point(corners[count - 1]), target) > 0.3) return false;
+            if (count < 1 || PersistentCity.Core.Position.Distance(Point(corners[count - 1]), target) > endpointTolerance) return false;
             Agent.speed = (float)metresPerScaledSecond;
             if (!Agent.SetPath(path)) return false;
             stopped = false; Tick(); return true;
@@ -747,6 +749,67 @@ namespace PersistentCity.Runtime
             }
             crossings.EndPlacement();
         }
+        public void FaceToward(Position target, float deltaSeconds)
+        {
+            if (!Valid || !Fits(target) || !PersistentCity.Core.Position.Finite(deltaSeconds) || !(deltaSeconds > 0)) return;
+            Vector3 direction = Vector(target) - Character.transform.position; direction.y = 0;
+            if (direction.sqrMagnitude <= 0.0001f) return;
+            Quaternion wanted = Quaternion.LookRotation(direction.normalized, Vector3.up);
+            Character.transform.rotation = Quaternion.RotateTowards(Character.transform.rotation, wanted, 540f * deltaSeconds);
+        }
+        private Transform? rightUpperArm, rightLowerArm, spine;
+        private bool nativeDoorAnimActive;
+        private DoorOpenPose doorPose;
+        private void CacheDoorBones()
+        {
+            rightUpperArm = rightLowerArm = spine = null;
+            var animator = Character != null ? Character.animator : null;
+            if (animator == null || !animator.isHuman) return;
+            rightUpperArm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            rightLowerArm = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
+            spine = animator.GetBoneTransform(HumanBodyBones.Spine);
+        }
+        public void BeginDoorOpen()
+        {
+            if (!Valid) return;
+            if (WalkerClips.TryDoorTrigger(Character.animator, out int hash, out bool isBool))
+            {
+                if (isBool) Character.animator.SetBool(hash, true);
+                else Character.animator.SetTrigger(hash);
+                nativeDoorAnimActive = true;
+            }
+            else nativeDoorAnimActive = false;
+        }
+        public void EndDoorOpen()
+        {
+            if (nativeDoorAnimActive && Character != null && Character.animator != null && Character.animator.isActiveAndEnabled
+                && WalkerClips.TryDoorTrigger(Character.animator, out int hash, out bool isBool))
+            {
+                if (isBool) Character.animator.SetBool(hash, false);
+                else Character.animator.ResetTrigger(hash);
+            }
+            nativeDoorAnimActive = false;
+            doorPose = default;
+        }
+        public void SetDoorPose(DoorOpenPose pose) { doorPose = pose; }
+        internal void ApplyDoorPose()
+        {
+            if (nativeDoorAnimActive || !doorPose.Active || !Valid || !(Time.deltaTime > 0)
+                || Character.animator == null || !Character.animator.isActiveAndEnabled || !(Character.animator.speed > 0)) return;
+            Transform root = Character.transform;
+            Vector3 right = root.right, up = root.up;
+            if (spine != null && doorPose.SpineLeanDegrees != 0)
+                spine.Rotate(right, (float)doorPose.SpineLeanDegrees, Space.World);
+            if (rightUpperArm != null)
+            {
+                if (doorPose.ArmPitchDegrees != 0)
+                    rightUpperArm.Rotate(right, -(float)doorPose.ArmPitchDegrees, Space.World);
+                if (doorPose.ArmInwardDegrees != 0)
+                    rightUpperArm.Rotate(up, -(float)doorPose.ArmInwardDegrees, Space.World);
+            }
+            if (rightLowerArm != null && doorPose.ForearmBendDegrees != 0)
+                rightLowerArm.Rotate(right, -(float)doorPose.ForearmBendDegrees, Space.World);
+        }
         public void Tick()
         {
             if (!Valid) return;
@@ -769,7 +832,12 @@ namespace PersistentCity.Runtime
         }
         public void Invalidate()
         {
+<<<<<<< HEAD
             valid = false; stopped = true; placedPosition = new Position(double.NaN, double.NaN, double.NaN); crossings.Clear();
+=======
+            valid = false; stopped = true; crossings.Clear(); departedCrossings.Clear();
+            nativeDoorAnimActive = false; doorPose = default;
+>>>>>>> 97473c0 (Walk residents to building doors and play door-opening animation on entry and exit)
         }
         internal static bool Fits(Position p) => p.IsFinite && Math.Abs(p.X) <= float.MaxValue && Math.Abs(p.Y) <= float.MaxValue && Math.Abs(p.Z) <= float.MaxValue;
         internal static Vector3 Vector(Position p) => new Vector3((float)p.X, (float)p.Y, (float)p.Z);
@@ -781,8 +849,11 @@ namespace PersistentCity.Runtime
     internal static class WalkerClips
     {
         internal static readonly int Forward = Animator.StringToHash("Forward"), MotionTime = Animator.StringToHash("MotionTime");
+        private static readonly string[] DoorTriggerNames = { "OpenDoor", "DoorOpen", "UseDoor" };
         private static RuntimeAnimatorController? seen;
         private static bool matches;
+        private static int doorTriggerHash;
+        private static bool doorTriggerIsBool;
 
         internal static bool Match(Animator animator)
         {
@@ -790,7 +861,23 @@ namespace PersistentCity.Runtime
             if (ReferenceEquals(controller, seen)) return matches;
             seen = controller;
             bool motionTime = false, walk = false, jog = false;
-            foreach (var parameter in animator.parameters) motionTime |= parameter.nameHash == MotionTime;
+            doorTriggerHash = 0; doorTriggerIsBool = false;
+            int doorPriority = int.MaxValue;
+            foreach (var parameter in animator.parameters)
+            {
+                motionTime |= parameter.nameHash == MotionTime;
+                if (parameter.type == AnimatorControllerParameterType.Trigger || parameter.type == AnimatorControllerParameterType.Bool)
+                {
+                    for (int i = 0; i < DoorTriggerNames.Length && i < doorPriority; i++)
+                        if (string.Equals(parameter.name, DoorTriggerNames[i], StringComparison.OrdinalIgnoreCase))
+                        {
+                            doorPriority = i;
+                            doorTriggerHash = parameter.nameHash;
+                            doorTriggerIsBool = parameter.type == AnimatorControllerParameterType.Bool;
+                            break;
+                        }
+                }
+            }
             foreach (var clip in controller.animationClips)
             {
                 walk |= clip.name == "WalkingFast" && Math.Abs(clip.length - WalkerGait.WalkClipSeconds) < 0.02;
@@ -799,6 +886,16 @@ namespace PersistentCity.Runtime
             matches = motionTime && walk && jog;
             Debug.Log("[Persistent City] walker gait: " + (matches ? "own walk and jog timing" : "game timing, unknown clips") + " on " + controller.name + ".");
             return matches;
+        }
+
+        internal static bool TryDoorTrigger(Animator animator, out int hash, out bool isBool)
+        {
+            hash = 0; isBool = false;
+            if (animator == null || animator.runtimeAnimatorController == null) return false;
+            if (!ReferenceEquals(animator.runtimeAnimatorController, seen)) Match(animator);
+            hash = doorTriggerHash;
+            isBool = doorTriggerIsBool;
+            return hash != 0;
         }
     }
 

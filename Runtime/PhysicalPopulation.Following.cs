@@ -102,6 +102,7 @@ namespace PersistentCity.Runtime
         {
             binding.BoundPace = 0;
             if (binding.Person != null && !binding.Person.Valid || binding.Car != null && !binding.Car.Valid) return false;
+            if (binding.DoorEntry.Active) return ObserveDoorEntry(binding);
             if (binding.VendorOpening > 0) return ObserveVendorQueue(binding);
             if (binding.Optional != null) return ObserveOptional(binding);
             if (binding.Person != null && binding.Journey != null) return ObserveWalker(binding);
@@ -113,12 +114,211 @@ namespace PersistentCity.Runtime
             binding.Person!.Stop(true); return true;
         }
 
+        private float CurrentFadeAlpha(Binding binding)
+            => float.IsNaN(binding.FadeInSince) ? 1f : BodyFade.In(Math.Max(0, followClock - followDelta - binding.FadeInSince));
+
+        private bool BeginDoorEntry(Binding binding, Position door, Position approach, bool skipApproach = false, bool fadeOnly = false)
+        {
+            var person = binding.Person;
+            if (person == null || !person.Valid || !person.OnScreen) return false;
+            bool wasCounted = binding.DoorEntry.Phase != DoorEntryPhase.None;
+            float startAlpha = CurrentFadeAlpha(binding);
+            bool immediateOpen;
+            if (fadeOnly)
+            {
+                binding.DoorEntry.BeginFadeOnly(door, approach, person.CanFade, startAlpha);
+                immediateOpen = false;
+            }
+            else
+            {
+                bool needsWalk = !skipApproach && Position.Distance(person.Position, approach) > DoorEntry.ReachMetres;
+                bool hasPath = needsWalk && person.SetPathTarget(approach, NativeTravelPace.WalkingMetresPerSecond, DoorEntry.PathEndpointMetres);
+                immediateOpen = binding.DoorEntry.Begin(door, approach, person.Position, hasPath, person.CanFade, startAlpha);
+            }
+            if (!binding.DoorEntry.Active)
+            {
+                if (wasCounted && Bound(binding)) doorEntryBindings--;
+                binding.DoorEntry.Reset();
+                return false;
+            }
+            if (!wasCounted && Bound(binding)) doorEntryBindings++;
+            if (immediateOpen)
+            {
+                if (person.Agent.hasPath) person.Agent.ResetPath();
+                person.Pace(0);
+                person.FaceToward(door, followDelta);
+                person.BeginDoorOpen();
+                person.SetDoorPose(binding.DoorEntry.CurrentPose());
+            }
+            else if (binding.DoorEntry.Phase == DoorEntryPhase.Fading)
+            {
+                if (person.Agent.hasPath) person.Agent.ResetPath();
+                person.Pace(0);
+            }
+            else person.Tick();
+            return true;
+        }
+
+        private bool BeginDoorExit(Binding binding, Position door, Position approach, Position exitTarget)
+        {
+            var person = binding.Person;
+            if (person == null || !person.Valid) return false;
+            if (!person.OnScreen)
+                return Position.Distance(person.Position, exitTarget) <= DoorEntry.ReachMetres || person.Warp(exitTarget);
+            if (!door.IsFinite || Position.Distance(person.Position, door) > DoorEntry.OpenMaxMetres)
+                return Position.Distance(person.Position, exitTarget) <= DoorEntry.ReachMetres;
+            bool wasCounted = binding.DoorEntry.Phase != DoorEntryPhase.None;
+            binding.DoorEntry.BeginExit(door, approach, exitTarget);
+            if (!wasCounted && Bound(binding)) doorEntryBindings++;
+            if (person.Agent.hasPath) person.Agent.ResetPath();
+            person.Pace(0);
+            person.Face(DoorEntry.ExitFacing(door, approach));
+            person.BeginDoorOpen();
+            person.SetDoorPose(binding.DoorEntry.CurrentPose());
+            return true;
+        }
+
+        private void ClearDoorEntry(Binding binding)
+        {
+            if (binding.DoorEntry.Phase != DoorEntryPhase.None)
+            {
+                if (Bound(binding)) doorEntryBindings--;
+                binding.DoorEntry.Reset();
+            }
+            binding.Person?.EndDoorOpen();
+        }
+
+        private bool FollowFromDoor(Binding binding, Route next, Position door, Position approach)
+        {
+            var body = binding.Person;
+            if (body == null || !body.Valid || next.Legs.Count == 0) return false;
+            Position origin = next.Legs[0].From;
+            if (Position.Distance(body.Position, origin) <= DoorEntry.ReachMetres)
+            {
+                Follow(binding, next, 0);
+                return ObserveWalker(binding);
+            }
+            if (!body.OnScreen)
+            {
+                if (!body.Warp(origin)) return false;
+                Follow(binding, next, 0);
+                return ObserveWalker(binding);
+            }
+            if (!body.SetPathTarget(origin, NativeTravelPace.WalkingMetresPerSecond, DoorEntry.PathEndpointMetres)) return false;
+            bool wasCounted = binding.DoorEntry.Phase != DoorEntryPhase.None;
+            Follow(binding, next, 0);
+            binding.DoorEntry.BeginStepOut(door, approach, origin);
+            if (!wasCounted && Bound(binding)) doorEntryBindings++;
+            body.Tick();
+            return true;
+        }
+
+        private bool ObserveDoorEntry(Binding binding)
+        {
+            var body = binding.Person;
+            var citizen = binding.Citizen;
+            if (body == null || !body.Valid) { ClearDoorEntry(binding); return false; }
+            if (binding.DoorEntry.Phase == DoorEntryPhase.Exiting || binding.DoorEntry.Phase == DoorEntryPhase.SteppingOut)
+            {
+                if (binding.Journey == null && citizen.Phase == CitizenPhase.Travelling && citizen.Journey != null)
+                {
+                    var next = citizen.Journey;
+                    bool fromDoor = next.Legs.Count > 0
+                        && (Position.Distance(next.Legs[0].From, binding.DoorEntry.Door) <= 3
+                            || Position.Distance(next.Legs[0].From, binding.DoorEntry.Approach) <= 3);
+                    if (!fromDoor) { ClearDoorEntry(binding); return false; }
+                    Follow(binding, next, 0);
+                }
+                bool sameJourney = binding.Journey == null
+                    || citizen.Phase == CitizenPhase.Travelling && ReferenceEquals(citizen.Journey, binding.Journey);
+                if (!sameJourney)
+                {
+                    ClearDoorEntry(binding);
+                    return Observe(binding);
+                }
+                if (!body.OnScreen)
+                {
+                    Position exitTarget = binding.DoorEntry.ExitTarget;
+                    ClearDoorEntry(binding);
+                    if (Position.Distance(body.Position, exitTarget) > DoorEntry.ReachMetres && !body.Warp(exitTarget)) return false;
+                    return Observe(binding);
+                }
+                if (!binding.DoorEntry.Advance(body.Position, followDelta, body.HasPath, body.CanFade, out bool enteredStepOut, out _))
+                {
+                    Position exitTarget = binding.DoorEntry.ExitTarget;
+                    ClearDoorEntry(binding);
+                    if (Position.Distance(body.Position, exitTarget) > DoorEntry.ReachMetres) return false;
+                    return Observe(binding);
+                }
+                if (enteredStepOut)
+                {
+                    body.EndDoorOpen();
+                    if (!body.SetPathTarget(binding.DoorEntry.ExitTarget, NativeTravelPace.WalkingMetresPerSecond, DoorEntry.PathEndpointMetres))
+                    {
+                        ClearDoorEntry(binding);
+                        return false;
+                    }
+                    body.Tick();
+                    return true;
+                }
+                if (binding.DoorEntry.Phase == DoorEntryPhase.SteppingOut)
+                {
+                    body.Tick();
+                    return true;
+                }
+                body.Pace(0);
+                body.FaceToward(DoorEntry.ExitFacing(binding.DoorEntry.Door, binding.DoorEntry.Approach), followDelta);
+                body.SetDoorPose(binding.DoorEntry.CurrentPose());
+                return true;
+            }
+            if (citizen.Phase == CitizenPhase.Travelling && citizen.Journey != null)
+            {
+                Position door = binding.DoorEntry.Door;
+                Position approach = binding.DoorEntry.Approach;
+                bool fromDoor = citizen.Journey.Legs.Count > 0
+                    && (Position.Distance(citizen.Journey.Legs[0].From, door) <= 3
+                        || Position.Distance(citizen.Journey.Legs[0].From, approach) <= 3);
+                ClearDoorEntry(binding);
+                body.SetFade(1);
+                return fromDoor && FollowFromDoor(binding, citizen.Journey, door, approach);
+            }
+            if (!body.OnScreen) { ClearDoorEntry(binding); return false; }
+            bool active = binding.DoorEntry.Advance(body.Position, followDelta, body.HasPath, body.CanFade, out bool enteredOpening, out float fadeAlpha, CurrentFadeAlpha(binding));
+            if (enteredOpening)
+            {
+                if (body.Agent.hasPath) body.Agent.ResetPath();
+                body.Pace(0);
+                body.FaceToward(binding.DoorEntry.Door, followDelta);
+                body.BeginDoorOpen();
+            }
+            if (!active)
+            {
+                if (binding.DoorEntry.Phase == DoorEntryPhase.Done && body.CanFade) body.SetFade(0);
+                ClearDoorEntry(binding);
+                return false;
+            }
+            if (binding.DoorEntry.Phase == DoorEntryPhase.Approaching) { body.Tick(); return true; }
+            if (body.Agent.hasPath) body.Agent.ResetPath();
+            body.Pace(0);
+            body.FaceToward(binding.DoorEntry.Door, followDelta);
+            body.SetDoorPose(binding.DoorEntry.CurrentPose());
+            if (binding.DoorEntry.Phase == DoorEntryPhase.Fading) body.SetFade(fadeAlpha);
+            return true;
+        }
+
+        internal void ApplyDoorPoses()
+        {
+            if (doorEntryBindings <= 0) return;
+            foreach (var binding in bindings.Values)
+                if (binding.DoorEntry.NeedsPose && binding.Person != null) binding.Person.ApplyDoorPose();
+        }
+
         private double Commanded(Binding binding) => binding.BoundPace > 0
             ? WalkerFollow.CommandSpeed(binding.BoundPace, WalkerFollow.RouteMetres(binding.Journey!, binding.BodyMinutes, binding.BoundMinutes), Time.deltaTime) : 0;
         private void TraceWalker(Binding binding, Position position, in PlayerPose player)
         {
             var body = binding.Person; var route = binding.Journey;
-            if (body == null || route == null || binding.Queue.HasValue || binding.VendorOpening > 0 || binding.Optional != null || !float.IsNaN(binding.FadeOutSince)) return;
+            if (body == null || route == null || binding.DoorEntry.Active || binding.Queue.HasValue || binding.VendorOpening > 0 || binding.Optional != null || !float.IsNaN(binding.FadeOutSince)) return;
             var own = WalkerFollow.Sample(route, binding.BodyMinutes);
             double lag = WalkerFollow.RouteMetres(route, binding.BodyMinutes, binding.BoundMinutes);
             touching ??= Touching;
@@ -506,7 +706,7 @@ namespace PersistentCity.Runtime
         {
             var citizen = binding.Citizen; var route = binding.Journey;
             if (citizen.IsVisitor) return;
-            if (route == null || binding.Tail || !float.IsNaN(binding.FadeOutSince) || citizen.Phase != CitizenPhase.Travelling
+            if (route == null || binding.Tail || binding.DoorEntry.Active || !float.IsNaN(binding.FadeOutSince) || citizen.Phase != CitizenPhase.Travelling
                 || !ReferenceEquals(citizen.Journey, route)) return;
             bool car = binding.Car != null;
             Position at = binding.Person?.Position ?? binding.Car!.Position;
