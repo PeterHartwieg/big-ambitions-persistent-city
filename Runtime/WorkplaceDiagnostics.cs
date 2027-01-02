@@ -21,17 +21,25 @@ namespace PersistentCity.Runtime
             foreach (var place in places) if (place.Kind == PlaceKind.Work) byId.Add(place.Id, place);
             foreach (var controller in CityManager.Instance.cityBuildingControllers)
             {
-                var reg = controller?.buildingRegistration;
-                if (reg == null || string.IsNullOrWhiteSpace(reg.StreetName)) continue;
-                string id = "address:" + Uri.EscapeDataString(reg.StreetName) + ":" + reg.StreetNumber.ToString(CultureInfo.InvariantCulture) + ":work";
-                if (byId.TryGetValue(id, out var place)) workplaces[id] = new Workplace { Controller = controller!, Place = place };
+                if (controller == null || controller.building == null || controller.blockPedestrianSpawn || !GamePlaces.BuildingAccessible(controller)) continue;
+                if (controller.building.BuildingType == "ba:buildingtype_residential") continue;
+                var reg = controller.buildingRegistration;
+                string street = reg != null ? reg.StreetName : controller.building.StreetName;
+                int number = reg != null ? reg.StreetNumber : controller.building.StreetNumber;
+                if (string.IsNullOrWhiteSpace(street)) continue;
+                string id = "address:" + Uri.EscapeDataString(street) + ":" + number.ToString(CultureInfo.InvariantCulture) + ":work";
+                if (!workplaces.ContainsKey(id) && byId.TryGetValue(id, out var place)
+                    && (reg == null) == place.EvidenceSource.Contains(WorkplaceCapacityPolicy.UnrentablePolicyId))
+                    workplaces[id] = new Workplace { Controller = controller, Place = place };
             }
         }
         public bool WorkplaceOpen(string placeId, double minute)
         {
             if (!workplaces.TryGetValue(placeId, out var w) || w.Controller == null) return false;
             var reg = w.Controller.buildingRegistration;
-            bool closed = reg == null || reg.temporarilyClosed || !reg.HasEstablishedBusiness || reg.scheduleDays == null;
+            if (reg == null)
+                return w.Place.EvidenceSource.Contains(WorkplaceCapacityPolicy.UnrentablePolicyId) && DailyRoutine.Open(w.Place, minute);
+            bool closed = reg.temporarilyClosed || !reg.HasEstablishedBusiness || reg.scheduleDays == null;
             int count = 0; bool same = w.Place.OpenMinute == 0 && w.Place.CloseMinute == 0;
             if (!closed)
                 foreach (var day in reg!.scheduleDays!)

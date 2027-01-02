@@ -6,21 +6,110 @@ namespace PersistentCity.Core
     public static class WorkplaceCapacityPolicy
     {
         public const int MaximumOfficeJobs = 1000;
+        public const int MaximumFactoryJobs = 500;
+        public const int MaximumWarehouseJobs = 250;
         public const string PolicyId = "workplace-bands-offices-by-storeys-v2";
+        public const string UnrentablePolicyId = "unrentable-workplace-footprint-floors-v1";
         public const string Evidence = "native:BuildingSizeData.squareMeters;policy:" + PolicyId;
+        public const string UnrentableEvidence = "native:building-bounds;policy:" + UnrentablePolicyId;
+        public const int OfficeOpenMinute = 8 * 60;
+        public const int OfficeCloseMinute = 18 * 60;
+        public const int IndustrialOpenMinute = 7 * 60;
+        public const int IndustrialCloseMinute = 19 * 60;
+
+        private static readonly Dictionary<string, WorkforceKind> BuildingKinds = new Dictionary<string, WorkforceKind>(StringComparer.Ordinal)
+        {
+            ["ba:buildingtype_office"] = WorkforceKind.Office,
+            ["ba:buildingtype_commercial"] = WorkforceKind.Office,
+            ["ba:buildingtype_headquarters"] = WorkforceKind.Office,
+            ["ba:buildingtype_skyscraper"] = WorkforceKind.Office,
+            ["ba:buildingtype_factory"] = WorkforceKind.Factory,
+            ["ba:buildingtype_industrial"] = WorkforceKind.Factory,
+            ["ba:buildingtype_warehouse"] = WorkforceKind.Warehouse,
+        };
+
+        public static WorkforceKind BuildingWorkforceKind(string? buildingType)
+            => buildingType != null && BuildingKinds.TryGetValue(buildingType, out var kind) ? kind : WorkforceKind.None;
+
+        public static WorkforceKind WorkforceKindFor(string? buildingType, string? businessType)
+        {
+            var fromBusiness = WorkplaceStaffing.KindOf(businessType);
+            return fromBusiness != WorkforceKind.None ? fromBusiness : BuildingWorkforceKind(buildingType);
+        }
+
+        public static string UnrentableBusinessType(WorkforceKind kind)
+            => kind == WorkforceKind.Office ? "ba:businesstype_headquarters"
+                : kind == WorkforceKind.Factory ? "ba:businesstype_factory"
+                : kind == WorkforceKind.Warehouse ? "ba:businesstype_warehouse" : BusinessTypes.None;
+
+        public static List<OpeningWindow> UnrentableWeeklyHours(WorkforceKind kind)
+        {
+            var hours = new List<OpeningWindow>(5);
+            if (kind == WorkforceKind.None) return hours;
+            int from = kind == WorkforceKind.Office ? OfficeOpenMinute : IndustrialOpenMinute;
+            int to = kind == WorkforceKind.Office ? OfficeCloseMinute : IndustrialCloseMinute;
+            for (int day = 0; day < 5; day++)
+                hours.Add(new OpeningWindow { Day = day, FromMinute = from, ToMinute = to });
+            return hours;
+        }
+
+        public static double SquareMetresPerWorker(WorkforceKind kind)
+            => kind == WorkforceKind.Factory ? CityBalance.FactorySquareMetresPerWorker
+                : kind == WorkforceKind.Warehouse ? CityBalance.WarehouseSquareMetresPerWorker
+                : CityBalance.OfficeSquareMetresPerWorker;
+
+        public static int MaximumJobs(WorkforceKind kind)
+            => kind == WorkforceKind.Factory ? MaximumFactoryJobs
+                : kind == WorkforceKind.Warehouse ? MaximumWarehouseJobs
+                : MaximumOfficeJobs;
 
         public static int Work(double areaSquareMetres, bool playerOwned)
             => playerOwned && PopulationCensusPolicy.ExcludePlayerOwnedWorkplaces ? 0 : PopulationCensusPolicy.WorkplaceCapacity(areaSquareMetres);
 
         public static int Work(double areaSquareMetres, bool playerOwned, double footprintSquareMetres, double floors)
+            => Work(areaSquareMetres, playerOwned, footprintSquareMetres, floors, WorkforceKind.Office);
+
+        public static int Work(double areaSquareMetres, bool playerOwned, double footprintSquareMetres, double floors, WorkforceKind kind)
         {
             int band = Work(areaSquareMetres, playerOwned);
-            if (band == 0 || !(footprintSquareMetres > 0) || !(floors > 1)) return band;
-            double jobs = Math.Floor(footprintSquareMetres * Math.Floor(floors) * CityBalance.BuildingUsableShare / CityBalance.OfficeSquareMetresPerWorker);
-            return (int)Math.Max(band, Math.Min(jobs, MaximumOfficeJobs));
+            if (band == 0 || kind == WorkforceKind.None) return band;
+            double minimumFloors = kind == WorkforceKind.Office ? 2 : 1;
+            if (!Position.Finite(footprintSquareMetres) || !Position.Finite(floors) || footprintSquareMetres <= 0 || Math.Floor(floors) < minimumFloors) return band;
+            double jobs = Math.Floor(footprintSquareMetres * Math.Floor(floors) * CityBalance.BuildingUsableShare / SquareMetresPerWorker(kind));
+            if (!Position.Finite(jobs)) return MaximumJobs(kind);
+            return (int)Math.Max(band, Math.Min(jobs, MaximumJobs(kind)));
+        }
+
+        public static bool TryUnrentableCapacity(double footprintSquareMetres, double floors, WorkforceKind kind, out int capacity)
+        {
+            capacity = 0;
+            if (kind == WorkforceKind.None || !Position.Finite(footprintSquareMetres) || !Position.Finite(floors)
+                || footprintSquareMetres <= 0 || floors < 0) return false;
+            double jobs = Math.Floor(footprintSquareMetres * Math.Floor(floors) * CityBalance.BuildingUsableShare / SquareMetresPerWorker(kind));
+            if (!Position.Finite(jobs)) return false;
+            capacity = (int)Math.Min(jobs, MaximumJobs(kind));
+            return true;
         }
 
         public static int Study(double areaSquareMetres) => PopulationCensusPolicy.StudyCapacity(areaSquareMetres);
+    }
+
+    public sealed class UnrentableWorkplaceTally
+    {
+        public int Staffed { get; private set; }
+        public int Unreadable { get; private set; }
+        public int Empty { get; private set; }
+        public long Jobs { get; private set; }
+
+        public int Add(double footprintSquareMetres, double floors, WorkforceKind kind)
+        {
+            if (!WorkplaceCapacityPolicy.TryUnrentableCapacity(footprintSquareMetres, floors, kind, out int capacity)) { Unreadable++; return 0; }
+            if (capacity <= 0) { Empty++; return 0; }
+            Staffed++; Jobs += capacity;
+            return capacity;
+        }
+
+        public string Summary() => "unrentable workplaces staffed=" + Staffed + " jobs=" + Jobs + " unreadable=" + Unreadable + " empty=" + Empty;
     }
 
     public enum WorkforceKind { None, Office, Factory, Warehouse }

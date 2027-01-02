@@ -57,23 +57,24 @@ internal static class CoreIdentityReference
             var futureWork = WorkOnDay(person, currentDay, shift);
             if (futureWork.HasValue && futureWork.Value.StartsAt > minute && futureWork.Value.StartsAt < next)
                 next = futureWork.Value.StartsAt;
-            bool weekend = Weekend(currentDay);
-            double shopFrom = midnight + (late ? 1230 : weekend ? 660 : 1050) + shift;
+            bool retiree = person.Identity.Persona == Persona.Retiree;
+            bool weekend = Weekend(currentDay) || retiree;
+            uint shopDraw = StableRandom.Hash(person.Identity.Id + ":shop:" + currentDay.ToString(CultureInfo.InvariantCulture), citySeed);
+            double shopFrom = midnight + (late ? 1230 : retiree ? DayPlanner.RetireeShopFromMinute + (int)(shopDraw / 3 % DayPlanner.RetireeShopSpreadMinutes) : weekend ? 660 : 1050) + shift;
             double shopUntil = Math.Min(MaxMinute, shopFrom + 45);
             if (person.ShopId.Length > 0 && shopUntil > minute && shopUntil > shopFrom && shopFrom < next
-                && (person.Identity.Persona == Persona.Foodie
-                || StableRandom.Hash(person.Identity.Id + ":shop:" + currentDay.ToString(CultureInfo.InvariantCulture), citySeed) % 3 != 0))
+                && (person.Identity.Persona == Persona.Foodie || shopDraw % 3 != 0))
             {
                 double until = quiet.OptionalEndsAt(shopFrom, shopUntil);
                 if (until > shopFrom && minute >= shopFrom && minute < until)
                 { anchorDay = currentDay; return new RoutineSlot(person.ShopId, Activity.Shop, until); }
                 if (until > shopFrom && shopFrom > minute) next = Math.Min(next, shopFrom);
             }
-            double leisureFrom = midnight + (late ? 1320 : weekend ? 840 : 1140) + shift;
+            uint leisureDraw = StableRandom.Hash(person.Identity.Id + ":leisure:" + currentDay.ToString(CultureInfo.InvariantCulture), citySeed);
+            double leisureFrom = midnight + (late ? 1320 : retiree ? DayPlanner.RetireeLeisureFromMinute + (int)(leisureDraw / 2 % DayPlanner.RetireeLeisureSpreadMinutes) : weekend ? 840 : 1140) + shift;
             double leisureUntil = Math.Min(MaxMinute, leisureFrom + (weekend ? 120 : 75));
             if (person.LeisureId.Length > 0 && leisureUntil > minute && leisureUntil > leisureFrom && leisureFrom < next
-                && (weekend || person.Identity.Persona == Persona.Sporty || late
-                || StableRandom.Hash(person.Identity.Id + ":leisure:" + currentDay.ToString(CultureInfo.InvariantCulture), citySeed) % 2 == 0))
+                && (weekend || person.Identity.Persona == Persona.Sporty || late || leisureDraw % 2 == 0))
             {
                 double until = quiet.OptionalEndsAt(leisureFrom, leisureUntil);
                 if (until > leisureFrom && minute >= leisureFrom && minute < until)

@@ -13,6 +13,8 @@ namespace PersistentCity.Core
         public const int PensionIncomePercent = 70;
         public const double BuildingUsableShare = 0.6;
         public const double OfficeSquareMetresPerWorker = 20;
+        public const double FactorySquareMetresPerWorker = 40;
+        public const double WarehouseSquareMetresPerWorker = 80;
         public const int OpeningCommuters = 1000;
         public const int NightlyNewcomers = 4096;
         public const double UnrentableHomeUsableShare = 0.6;

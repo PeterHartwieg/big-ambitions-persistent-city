@@ -361,29 +361,36 @@ namespace PersistentCity.Core
             return true;
         }
 
+        public const int RetireeShopFromMinute = 540, RetireeShopSpreadMinutes = 211;
+        public const int RetireeLeisureFromMinute = 825, RetireeLeisureSpreadMinutes = 211;
+
         internal static RoutineDay Draw(CitizenState person, RoutineKeys keys, int day, IReadOnlyDictionary<string, Place>? places, ref DailyRhythm.Lookup quiet)
         {
             var result = new RoutineDay { ShopVenue = person.ShopId, LeisureVenue = person.LeisureId };
             int shift = keys.HourShift;
             result.Work = WorkOn(person, day, shift, places);
+            bool retiree = person.Identity.Persona == Persona.Retiree;
             bool dayVisit = person.Visitor?.Stay.Pattern == VisitorPattern.DayVisit;
-            bool leisurely = dayVisit ? RoutineKeys.Draw(keys.LeisureDay, day) % 2 == 0 : DayOff(person, day, places);
-            if (person.IsVisitor && (dayVisit ? !VisitorSchedules.PresentOn(person, keys, day) : leisurely && !HolidayTrip(person, keys, day, places))) return result;
+            bool dayOff = !dayVisit && DayOff(person, day, places);
+            uint leisureDraw = RoutineKeys.Draw(keys.LeisureDay, day);
+            bool leisurely = retiree || (dayVisit ? leisureDraw % 2 == 0 : dayOff);
+            if (person.IsVisitor && (dayVisit ? !VisitorSchedules.PresentOn(person, keys, day) : dayOff && !HolidayTrip(person, keys, day, places))) return result;
             result.Present = true;
             double midnight = day * 1440.0;
             bool late = person.Identity.Persona == Persona.NightOwl;
-            double shopFrom = midnight + (late ? 1230 : leisurely ? 660 : 1050) + shift;
+            uint shopDraw = RoutineKeys.Draw(keys.ShopDay, day);
+            double shopFrom = midnight + (late ? 1230 : retiree ? RetireeShopFromMinute + (int)(shopDraw / 3 % RetireeShopSpreadMinutes) : leisurely ? 660 : 1050) + shift;
             double shopUntil = Math.Min(MaxMinute, shopFrom + 45);
             if (person.ShopId.Length > 0 && shopUntil > shopFrom
-                && (dayVisit || person.Identity.Persona == Persona.Foodie || RoutineKeys.Draw(keys.ShopDay, day) % 3 != 0))
+                && (dayVisit || person.Identity.Persona == Persona.Foodie || shopDraw % 3 != 0))
             {
                 double until = quiet.OptionalEndsAt(shopFrom, shopUntil);
                 if (until > shopFrom) { result.ShopFrom = shopFrom; result.ShopUntil = until; }
             }
-            double leisureFrom = midnight + (late ? 1320 : leisurely ? 840 : 1140) + shift;
+            double leisureFrom = midnight + (late ? 1320 : retiree ? RetireeLeisureFromMinute + (int)(leisureDraw / 2 % RetireeLeisureSpreadMinutes) : leisurely ? 840 : 1140) + shift;
             double leisureUntil = Math.Min(MaxMinute, leisureFrom + (leisurely ? 120 : 75));
             if (person.LeisureId.Length > 0 && leisureUntil > leisureFrom
-                && (dayVisit || leisurely || person.Identity.Persona == Persona.Sporty || late || RoutineKeys.Draw(keys.LeisureDay, day) % 2 == 0))
+                && (dayVisit || leisurely || person.Identity.Persona == Persona.Sporty || late || leisureDraw % 2 == 0))
             {
                 double until = quiet.OptionalEndsAt(leisureFrom, leisureUntil);
                 if (until > leisureFrom) { result.LeisureFrom = leisureFrom; result.LeisureUntil = until; }

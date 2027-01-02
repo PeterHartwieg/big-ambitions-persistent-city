@@ -6,8 +6,8 @@
   "fixtures": [
     {
       "file": "full.json",
-      "sha256": "5eb86daea9eb0d2e5134b44fd979cf3901853958ab3593b23f580a76df46e57a",
-      "characters": 234162,
+      "sha256": "372fee91d56ea427f3f195b9f5d95100d6f1f91bbb68c5821bc4be502d957221",
+      "characters": 234414,
       "builder": "ChangeJournalTests.Fixture(5150) (3-shop fresh city after 2,000 minutes, journal and meal-period causes)",
       "recipe": "SaveCodec.Write(city) (fresh city in the single-pass writer, no migration)",
       "kind": "synthetic offline payload from test builders; not a native save"

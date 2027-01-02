@@ -18,10 +18,12 @@ namespace PersistentCity.Runtime
         };
 
         private const string WorkplaceEvidence = "native-building-traffic;policy:destination-weight;" + WorkplaceCapacityPolicy.Evidence;
+        private const string UnrentableWorkplaceEvidence = "native-building-traffic;policy:destination-weight;" + WorkplaceCapacityPolicy.UnrentableEvidence;
 
         public static List<Place> Read() => Read(null);
 
         public static UnrentableHomeTally LastUnrentableHomes { get; private set; } = new UnrentableHomeTally();
+        public static UnrentableWorkplaceTally LastUnrentableWorkplaces { get; private set; } = new UnrentableWorkplaceTally();
 
         public static List<Place> Read(List<CensusWorkplace>? census)
         {
@@ -34,6 +36,7 @@ namespace PersistentCity.Runtime
                 if (size != null && !string.IsNullOrWhiteSpace(size.buildingSize)) interiorAreas[size.buildingSize] = size.squareMeters;
             int undersizedHomes = 0;
             var unrentable = new UnrentableHomeTally();
+            var unrentableWorkplaces = new UnrentableWorkplaceTally();
             foreach (var controller in manager.cityBuildingControllers)
             {
                 if (controller == null || controller.building == null || controller.blockPedestrianSpawn) continue;
@@ -67,7 +70,31 @@ namespace PersistentCity.Runtime
                     Add(PlaceKind.Home, addressName, capacity, 0, 1440, area, evidence);
                     continue;
                 }
-                if (registration == null || !registration.HasEstablishedBusiness || string.IsNullOrEmpty(registration.businessTypeName)
+                if (registration == null)
+                {
+                    var kind = WorkplaceCapacityPolicy.BuildingWorkforceKind(building.BuildingType);
+                    if (kind != WorkforceKind.None)
+                    {
+                        ReadFootprint(controller, out double footprint, out double floors);
+                        int unrentableJobs = unrentableWorkplaces.Add(footprint, floors, kind);
+                        if (unrentableJobs > 0)
+                        {
+                            weekly.AddRange(WorkplaceCapacityPolicy.UnrentableWeeklyHours(kind));
+                            if (census != null && !ids.Contains(PlaceId(PlaceKind.Work)))
+                                census.Add(new CensusWorkplace
+                                {
+                                    WorkPlaceId = PlaceId(PlaceKind.Work), StudyPlaceId = "",
+                                    AreaSquareMetres = 0, Jobs = unrentableJobs, PlayerOwned = false, NativeStaff = -1
+                                });
+                            Add(PlaceKind.Work, addressName, unrentableJobs, 0, 0,
+                                evidence: UnrentableWorkplaceEvidence,
+                                businessTypeOverride: WorkplaceCapacityPolicy.UnrentableBusinessType(kind));
+                        }
+                    }
+                    else if (CanBecomeShop(building.BuildingType)) Add(PlaceKind.Shop, addressName, BusinessAllocation, 0, 0);
+                    continue;
+                }
+                if (!registration.HasEstablishedBusiness || string.IsNullOrEmpty(registration.businessTypeName)
                     || registration.businessTypeName == "ba:businesstype_empty" || registration.AvailableForRent)
                 {
                     if (CanBecomeShop(building.BuildingType)) Add(PlaceKind.Shop, addressName, BusinessAllocation, 0, 0);
@@ -96,10 +123,11 @@ namespace PersistentCity.Runtime
                 interiorAreas.TryGetValue(building.BuildingSize ?? "", out int businessArea);
                 businessArea = Math.Max(0, businessArea);
                 int jobs = WorkplaceCapacityPolicy.Work(businessArea, registration.RentedByPlayer);
-                if (building.BuildingType == "ba:buildingtype_office")
+                var workforceKind = WorkplaceCapacityPolicy.WorkforceKindFor(building.BuildingType, registration.businessTypeName);
+                if (workforceKind != WorkforceKind.None)
                 {
                     ReadFootprint(controller, out double ground, out double storeys);
-                    jobs = WorkplaceCapacityPolicy.Work(businessArea, registration.RentedByPlayer, ground, storeys);
+                    jobs = WorkplaceCapacityPolicy.Work(businessArea, registration.RentedByPlayer, ground, storeys, workforceKind);
                 }
                 if (census != null && !ids.Contains(PlaceId(PlaceKind.Work)))
                 {
@@ -120,7 +148,7 @@ namespace PersistentCity.Runtime
                         copyWeeklyHours: IsRetailShopActivity(registration.businessTypeName));
 
                 string PlaceId(PlaceKind kind) => "address:" + address + ":" + kind.ToString().ToLowerInvariant();
-                void Add(PlaceKind kind, string name, int capacity, int opening, int closing, double residentialArea = 0, string? evidence = null, bool copyWeeklyHours = true)
+                void Add(PlaceKind kind, string name, int capacity, int opening, int closing, double residentialArea = 0, string? evidence = null, bool copyWeeklyHours = true, string? businessTypeOverride = null)
                 {
                     string id = PlaceId(kind);
                     if (!ids.Add(id)) return;
@@ -129,7 +157,7 @@ namespace PersistentCity.Runtime
                         ResidentialAreaSquareMetres = residentialArea,
                         NativeTrafficIndex = building.trafficIndex >= 0 && building.trafficIndex <= 100 ? building.trafficIndex : -1,
                         AttractionWeight = Attraction(kind, registration?.businessTypeName),
-                        BusinessType = kind == PlaceKind.Home ? BusinessTypes.None : EstablishedType(registration),
+                        BusinessType = kind == PlaceKind.Home ? BusinessTypes.None : businessTypeOverride ?? EstablishedType(registration),
                         EvidenceSource = evidence ?? "native-building-traffic;policy:destination-weight" };
                     if (copyWeeklyHours)
                         foreach (var window in weekly) place.WeeklyHours.Add(new OpeningWindow { Day = window.Day, FromMinute = window.FromMinute, ToMinute = window.ToMinute });
@@ -137,7 +165,9 @@ namespace PersistentCity.Runtime
                 }
             }
             LastUnrentableHomes = unrentable;
+            LastUnrentableWorkplaces = unrentableWorkplaces;
             Debug.Log("[Persistent City] " + unrentable.Summary());
+            Debug.Log("[Persistent City] " + unrentableWorkplaces.Summary());
             if (unrentable.Unreadable > 0 || undersizedHomes > 0)
                 Debug.LogWarning("[Persistent City] Residential places omitted: " + unrentable.Unreadable + " without a finite footprint or floor count; "
                     + undersizedHomes + " below the household policy's minimum interior area.");
@@ -162,12 +192,31 @@ namespace PersistentCity.Runtime
             foreach (var controller in manager.cityBuildingControllers)
             {
                 if (controller == null || controller.building == null || controller.blockPedestrianSpawn || !BuildingAccessible(controller)) continue;
+                var building = controller.building;
+                if (building.BuildingType == "ba:buildingtype_residential") continue;
                 var registration = controller.buildingRegistration;
-                if (registration == null || controller.building.BuildingType == "ba:buildingtype_residential") continue;
-                string type = EstablishedType(registration);
-                if (type.Length == 0 || string.IsNullOrWhiteSpace(registration.StreetName)) continue;
-                types[keys != null ? keys.BuildingKey(controller, registration.StreetName, registration.StreetNumber)
-                    : AddressKeyCache.BuildingKey(registration.StreetName, registration.StreetNumber)] = type;
+                string type;
+                string street;
+                int number;
+                if (registration == null)
+                {
+                    var kind = WorkplaceCapacityPolicy.BuildingWorkforceKind(building.BuildingType);
+                    if (kind == WorkforceKind.None) continue;
+                    type = WorkplaceCapacityPolicy.UnrentableBusinessType(kind);
+                    street = building.StreetName;
+                    number = building.StreetNumber;
+                }
+                else
+                {
+                    type = EstablishedType(registration);
+                    street = registration.StreetName;
+                    number = registration.StreetNumber;
+                }
+                if (type.Length == 0 || string.IsNullOrWhiteSpace(street)) continue;
+                string key = keys != null ? keys.BuildingKey(controller, street, number)
+                    : AddressKeyCache.BuildingKey(street, number);
+                if (registration == null && types.ContainsKey(key)) continue;
+                types[key] = type;
             }
             return types;
         }
