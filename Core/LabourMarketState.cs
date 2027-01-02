@@ -18,6 +18,8 @@ namespace PersistentCity.Core
         public const int MaxHouseholdSentiments = 20000;
         public const int MaxPendingCandidates = 10000;
         public const int MaxPlayerEmployers = 50000;
+        public const int MaxStandbyEmployees = 50000;
+        public const int MaxAutoTrainingRecords = 50000;
         public const int MaxIdLength = 128;
         public const int DefaultPendingCandidateDays = 7;
         public const double HouseholdSentimentDecayDays = 32.0;
@@ -32,6 +34,10 @@ namespace PersistentCity.Core
             = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> playerEmployers
             = new Dictionary<string, string>(StringComparer.Ordinal);
+        private readonly HashSet<string> standbyEmployees
+            = new HashSet<string>(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> lastAutoTrainingDay
+            = new Dictionary<string, int>(StringComparer.Ordinal);
 
         public EmployerRatingState Employer { get; } = new EmployerRatingState();
 
@@ -39,7 +45,11 @@ namespace PersistentCity.Core
         public int HouseholdSentimentCount => householdSentiments.Count;
         public int PendingCandidateCount => pendingCandidates.Count;
         public int PlayerEmployerCount => playerEmployers.Count;
-        public int Records => skillCount + householdSentiments.Count + pendingCandidates.Count + playerEmployers.Count + (Employer.HasNonDefaultState ? 1 : 0);
+        public int StandbyEmployeeCount => standbyEmployees.Count;
+        public int LastAutoTrainingCount => lastAutoTrainingDay.Count;
+        public IReadOnlyCollection<string> StandbyEmployees => standbyEmployees;
+        public IReadOnlyDictionary<string, int> LastAutoTrainingDay => lastAutoTrainingDay;
+        public int Records => skillCount + householdSentiments.Count + pendingCandidates.Count + playerEmployers.Count + standbyEmployees.Count + lastAutoTrainingDay.Count + (Employer.HasNonDefaultState ? 1 : 0);
 
         public ResidentSkillRecord? GetSkill(string residentId, string skillName)
         {
@@ -128,6 +138,36 @@ namespace PersistentCity.Core
 
         public string? GetPlayerEmployer(string residentId)
             => playerEmployers.Count > 0 && !string.IsNullOrEmpty(residentId) && playerEmployers.TryGetValue(residentId, out var placeId) ? placeId : null;
+
+        public bool IsStandbyEmployee(string employeeId)
+            => standbyEmployees.Count > 0 && !string.IsNullOrEmpty(employeeId) && standbyEmployees.Contains(employeeId);
+
+        public bool SetStandbyEmployee(string employeeId, bool isStandby)
+        {
+            RequireValidId(employeeId, nameof(employeeId));
+            if (isStandby)
+            {
+                if (!standbyEmployees.Contains(employeeId) && standbyEmployees.Count >= MaxStandbyEmployees)
+                    throw new InvalidOperationException("Maximum standby employee count exceeded.");
+                return standbyEmployees.Add(employeeId);
+            }
+            return standbyEmployees.Remove(employeeId);
+        }
+
+        public int GetLastAutoTrainingDay(string employeeId)
+            => lastAutoTrainingDay.Count > 0 && !string.IsNullOrEmpty(employeeId) && lastAutoTrainingDay.TryGetValue(employeeId, out int day) ? day : -1;
+
+        public void RecordAutoTrainingDay(string employeeId, int day)
+        {
+            RequireValidId(employeeId, nameof(employeeId));
+            if (day < 0) throw new ArgumentOutOfRangeException(nameof(day));
+            if (!lastAutoTrainingDay.ContainsKey(employeeId) && lastAutoTrainingDay.Count >= MaxAutoTrainingRecords)
+                throw new InvalidOperationException("Maximum auto-training record count exceeded.");
+            lastAutoTrainingDay[employeeId] = day;
+        }
+
+        public bool ClearAutoTrainingDay(string employeeId)
+            => !string.IsNullOrEmpty(employeeId) && lastAutoTrainingDay.Remove(employeeId);
 
         public void MarkPoachedByRival(string residentId, string skillName)
         {
@@ -348,6 +388,35 @@ namespace PersistentCity.Core
                 }
             }
 
+            text.Append(';');
+            if (standbyEmployees.Count > 0)
+            {
+                var standby = new List<string>(standbyEmployees);
+                standby.Sort(StringComparer.Ordinal);
+                string sep = "";
+                for (int i = 0; i < standby.Count; i++)
+                {
+                    text.Append(sep).Append(Uri.EscapeDataString(standby[i]));
+                    sep = "|";
+                }
+            }
+
+            text.Append(';');
+            if (lastAutoTrainingDay.Count > 0)
+            {
+                var trained = new List<string>(lastAutoTrainingDay.Keys);
+                trained.Sort(StringComparer.Ordinal);
+                string sep = "";
+                for (int i = 0; i < trained.Count; i++)
+                {
+                    string id = trained[i];
+                    text.Append(sep)
+                        .Append(Uri.EscapeDataString(id)).Append(',')
+                        .Append(lastAutoTrainingDay[id].ToString(CultureInfo.InvariantCulture));
+                    sep = "|";
+                }
+            }
+
             return text.ToString();
         }
 
@@ -355,7 +424,7 @@ namespace PersistentCity.Core
         {
             if (string.IsNullOrEmpty(wire)) throw Invalid();
             var sections = wire.Split(';');
-            if (sections.Length != 5) throw Invalid();
+            if (sections.Length != 7) throw Invalid();
 
             var header = sections[0].Split('|');
             if (header.Length != 8 || header[0] != "1") throw Invalid();
@@ -476,6 +545,37 @@ namespace PersistentCity.Core
                     string placeId = Uri.UnescapeDataString(cells[1]);
                     if (id.Length == 0 || id.Length > 256 || placeId.Length == 0 || placeId.Length > 256 || string.CompareOrdinal(previousId, id) >= 0) throw Invalid();
                     result.playerEmployers.Add(id, placeId);
+                    previousId = id;
+                }
+            }
+
+            if (sections[5].Length > 0)
+            {
+                var parts = sections[5].Split('|');
+                if (parts.Length > MaxStandbyEmployees) throw Invalid();
+                string previousId = "";
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    string id = Uri.UnescapeDataString(parts[i]);
+                    if (string.IsNullOrWhiteSpace(id) || id.Length > MaxIdLength || string.CompareOrdinal(previousId, id) >= 0) throw Invalid();
+                    result.standbyEmployees.Add(id);
+                    previousId = id;
+                }
+            }
+
+            if (sections[6].Length > 0)
+            {
+                var parts = sections[6].Split('|');
+                if (parts.Length > MaxAutoTrainingRecords) throw Invalid();
+                string previousId = "";
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    var cells = parts[i].Split(',');
+                    if (cells.Length != 2) throw Invalid();
+                    string id = Uri.UnescapeDataString(cells[0]);
+                    if (string.IsNullOrWhiteSpace(id) || id.Length > MaxIdLength || string.CompareOrdinal(previousId, id) >= 0) throw Invalid();
+                    if (!int.TryParse(cells[1], NumberStyles.None, CultureInfo.InvariantCulture, out int day)) throw Invalid();
+                    result.lastAutoTrainingDay.Add(id, day);
                     previousId = id;
                 }
             }

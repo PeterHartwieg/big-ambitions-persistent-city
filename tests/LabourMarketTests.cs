@@ -605,11 +605,11 @@ public sealed class LabourMarketTests
         Assert.Equal(fullJson, SaveCodec.Encode(snapshot));
 
         Assert.Throws<FormatException>(() => LabourMarketState.FromWire(""));
-        Assert.Throws<FormatException>(() => LabourMarketState.FromWire("2|0|0|0|0|0|0|0;;;;"));
-        Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0.6|0.6|0;;;;"));
-        Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;r1,Sales,100,0,0,0,1,0;;;"));
-        Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;r1,Sales,50,0,0,1000001,1,0;;;"));
-        Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;r2,Sales,50,0,0,0,1,0|r1,Sales,50,0,0,0,1,0;;;"));
+        Assert.Throws<FormatException>(() => LabourMarketState.FromWire("2|0|0|0|0|0|0|0;;;;;;"));
+        Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0.6|0.6|0;;;;;;"));
+        Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;r1,Sales,100,0,0,0,1,0;;;;;"));
+        Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;r1,Sales,50,0,0,1000001,1,0;;;;;"));
+        Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;r2,Sales,50,0,0,0,1,0|r1,Sales,50,0,0,0,1,0;;;;;"));
 
         string corrupted = fullJson.Replace("\"Labour\":\"1|", "\"Labour\":\"9|");
         var bad = SaveCodec.Read(corrupted);
