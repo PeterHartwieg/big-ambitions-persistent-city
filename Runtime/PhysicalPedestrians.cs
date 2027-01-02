@@ -832,12 +832,8 @@ namespace PersistentCity.Runtime
         }
         public void Invalidate()
         {
-<<<<<<< HEAD
             valid = false; stopped = true; placedPosition = new Position(double.NaN, double.NaN, double.NaN); crossings.Clear();
-=======
-            valid = false; stopped = true; crossings.Clear(); departedCrossings.Clear();
             nativeDoorAnimActive = false; doorPose = default;
->>>>>>> 97473c0 (Walk residents to building doors and play door-opening animation on entry and exit)
         }
         internal static bool Fits(Position p) => p.IsFinite && Math.Abs(p.X) <= float.MaxValue && Math.Abs(p.Y) <= float.MaxValue && Math.Abs(p.Z) <= float.MaxValue;
         internal static Vector3 Vector(Position p) => new Vector3((float)p.X, (float)p.Y, (float)p.Z);
