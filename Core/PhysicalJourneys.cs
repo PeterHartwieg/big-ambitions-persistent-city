@@ -272,6 +272,7 @@ namespace PersistentCity.Core
         }
 
         public const double TransferMarginMinutes = 1e-6;
+
         public static double WalkOn(Route route, PhysicalJourneySample plan, double leadMinutes)
         {
             if (route == null) throw new ArgumentNullException(nameof(route));
@@ -280,6 +281,42 @@ namespace PersistentCity.Core
             while (next < route.Legs.Count && route.Legs[next].Mode == TravelMode.Walk) end += route.Legs[next++].Minutes;
             double limit = next < route.Legs.Count ? end - TransferMarginMinutes : route.Minutes;
             return Math.Max(plan.ElapsedMinutes, Math.Min(limit, plan.ElapsedMinutes + leadMinutes));
+        }
+
+        public static double ClearRoad(Route route, double bodyMinutes, double goalMinutes)
+        {
+            if (route == null) throw new ArgumentNullException(nameof(route));
+            double total = route.Minutes;
+            double goal = Position.Finite(goalMinutes) ? Math.Max(0, Math.Min(total, goalMinutes)) : 0;
+            double body = Position.Finite(bodyMinutes) ? Math.Max(0, Math.Min(total, bodyMinutes)) : 0;
+            double start = Math.Max(body, goal);
+            var sample = Sample(route, body);
+            if (sample.Mode != TravelMode.Walk || sample.AtEnd) return start;
+            double end = sample.ElapsedMinutes + sample.RemainingLegMinutes;
+            double legMetres = Position.Distance(sample.Position, sample.To);
+            double lead = legMetres >= CushionMetres
+                ? sample.RemainingLegMinutes * (CushionMetres / legMetres)
+                : sample.RemainingLegMinutes;
+            double metres = legMetres;
+            int next = sample.LegIndex + 1;
+            while (next < route.Legs.Count && route.Legs[next].Mode == TravelMode.Walk)
+            {
+                var leg = route.Legs[next++];
+                end += leg.Minutes;
+                if (metres < CushionMetres)
+                {
+                    double nextMetres = Position.Distance(leg.From, leg.To);
+                    if (nextMetres > 0)
+                    {
+                        double need = Math.Min(1, (CushionMetres - metres) / nextMetres);
+                        lead += need * leg.Minutes;
+                        metres += nextMetres;
+                    }
+                    else lead += leg.Minutes;
+                }
+            }
+            double limit = next < route.Legs.Count ? end - TransferMarginMinutes : total;
+            return Math.Max(start, Math.Min(limit, body + lead));
         }
 
         public static double Advance(Route route, double bodyMinutes, double logicalMinutes, Position actual)
@@ -302,6 +339,96 @@ namespace PersistentCity.Core
                 if (progress < legEnd) break;
             }
             return progress;
+        }
+    }
+
+    public sealed class CrossingHold<TCollider, TLink>
+        where TCollider : class
+        where TLink : class
+    {
+        private sealed class Crossing
+        {
+            public Crossing(TLink? link, bool permitted) { Link = link; Permitted = permitted; }
+            public readonly TLink? Link;
+            public bool Permitted;
+        }
+        private readonly Dictionary<TCollider, Crossing> crossings = new Dictionary<TCollider, Crossing>();
+        private readonly HashSet<TCollider> placed = new HashSet<TCollider>();
+        private readonly List<TCollider> departed = new List<TCollider>();
+
+        public bool Held { get; private set; }
+        public bool Active => crossings.Count > 0;
+        public bool HasPlaced => placed.Count > 0;
+
+        public void Clear() { crossings.Clear(); placed.Clear(); departed.Clear(); Held = false; }
+
+        public void ClearPlaced() => placed.Clear();
+
+        public void BeginPlacement(bool keepActive)
+        {
+            placed.Clear();
+            if (!keepActive) { crossings.Clear(); Held = false; }
+        }
+
+        public void NotePlaced(TCollider collider)
+        {
+            if (collider != null) placed.Add(collider);
+        }
+
+        public void EndPlacement()
+        {
+            if (crossings.Count == 0) return;
+            foreach (var pair in crossings)
+                if (placed.Remove(pair.Key)) pair.Value.Permitted = true;
+        }
+
+        public void Enter(TCollider collider, TLink? link)
+        {
+            if (collider == null) return;
+            bool wasPlaced = placed.Remove(collider);
+            if (crossings.TryGetValue(collider, out var existing))
+            {
+                if (wasPlaced) existing.Permitted = true;
+                return;
+            }
+            Crossing? shared = null;
+            if (link != null)
+            {
+                foreach (var current in crossings.Values)
+                    if (ReferenceEquals(current.Link, link)) { shared = current; break; }
+            }
+            if (shared != null)
+            {
+                if (wasPlaced) shared.Permitted = true;
+                crossings.Add(collider, shared);
+                return;
+            }
+            crossings.Add(collider, new Crossing(link, link == null || wasPlaced));
+        }
+
+        public bool Exit(TCollider collider)
+        {
+            if (collider == null) return false;
+            placed.Remove(collider);
+            return crossings.Remove(collider);
+        }
+
+        public bool Evaluate(Func<TCollider, bool> alive, Func<TLink, bool> hasLight, Func<TLink, bool> redForCars)
+        {
+            bool redForPedestrian = false;
+            departed.Clear();
+            foreach (var pair in crossings)
+            {
+                if (!alive(pair.Key)) { departed.Add(pair.Key); continue; }
+                var crossing = pair.Value;
+                if (crossing.Link == null || !hasLight(crossing.Link)) continue;
+                if (!crossing.Permitted && redForCars(crossing.Link)) crossing.Permitted = true;
+                if (!crossing.Permitted) redForPedestrian = true;
+            }
+            for (int i = 0; i < departed.Count; i++) crossings.Remove(departed[i]);
+            departed.Clear();
+            Held = redForPedestrian;
+            return redForPedestrian;
         }
     }
 

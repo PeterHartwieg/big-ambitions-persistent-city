@@ -530,19 +530,18 @@ namespace PersistentCity.Runtime
     {
         private bool valid = true;
         private bool stopped = true;
-        private readonly Dictionary<Collider, Crossing> crossings = new Dictionary<Collider, Crossing>();
-        private readonly List<Collider> departedCrossings = new List<Collider>();
-        private sealed class Crossing
-        {
-            internal Crossing(CrosswalkToTrafficLightLink link) { Link = link; }
-            internal readonly CrosswalkToTrafficLightLink Link;
-            internal bool Permitted;
-        }
+        private Position placedPosition = new Position(double.NaN, double.NaN, double.NaN);
+        private static readonly Collider[] overlapScratch = new Collider[64];
+        private static readonly Func<Collider, bool> CrossingAlive = c => c != null && c.enabled && c.gameObject.activeInHierarchy;
+        private static readonly Func<CrosswalkToTrafficLightLink, bool> CrossingHasLight = l => l != null && l.redTrafficLight != null;
+        private static readonly Func<CrosswalkToTrafficLightLink, bool> CrossingRedForCars = l => l.redTrafficLight.gameObject.activeSelf;
+        private readonly CrossingHold<Collider, CrosswalkToTrafficLightLink> crossings = new CrossingHold<Collider, CrosswalkToTrafficLightLink>();
         internal PhysicalPedestrianBody(ThirdPersonCharacter character) { Character = character; valid = false; }
         public void Renew(string identityId, long generation, PersonDressing dressing, bool sameLook)
         {
             IdentityId = identityId; Generation = generation; Dressing = dressing;
-            valid = true; stopped = true; crossings.Clear(); departedCrossings.Clear();
+            valid = true; stopped = true;
+            MarkPlacedCrossings(keepActive: false);
             if (!sameLook) canFade = null;
             gait.Rest(); AllowStartJog = true; ownGait = WalkerClips.Match(Character.animator);
         }
@@ -605,7 +604,8 @@ namespace PersistentCity.Runtime
             Character.animator.SetFloat(WalkerClips.MotionTime, (float)gait.MotionTime);
         }
         public bool HasPath => Valid && Agent.hasPath && !Agent.isPathStale;
-        public bool HeldAtCrossing { get; private set; }
+        public bool HeldAtCrossing => crossings.Held;
+        public bool OnCrosswalk => Valid && crossings.Active;
         public void Pace(double metresPerScaledSecond)
         {
             if (!Valid) return;
@@ -697,6 +697,7 @@ namespace PersistentCity.Runtime
             if (!Valid || !Fits(target)) return false;
             if (!NavMesh.SamplePosition(Vector(target), out NavMeshHit hit, 0.5f, WalkingRoutes.DryFilter)) return false;
             if (!Agent.Warp(hit.position) || !Agent.isOnNavMesh) return false;
+            MarkPlacedCrossings(keepActive: true);
             Agent.ResetPath(); stopped = true; Tick();
             return Valid;
         }
@@ -716,44 +717,57 @@ namespace PersistentCity.Runtime
             Vector3 direction = Vector(target) - Character.transform.position; direction.y = 0;
             if (direction.sqrMagnitude > 0.0001f) Character.transform.rotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
         }
+        private static bool Contains(Collider other, Vector3 point)
+            => (other is BoxCollider || other is SphereCollider || other is CapsuleCollider || other is MeshCollider mesh && mesh.convex)
+                ? (other.ClosestPoint(point) - point).sqrMagnitude <= 1e-6f : other.bounds.Contains(point);
+
+        private void MarkPlacedCrossings(bool keepActive)
+        {
+            crossings.BeginPlacement(keepActive);
+            placedPosition = Position;
+            if (Character == null) return;
+            Vector3 probe = Character.transform.position + Vector3.up * 0.5f;
+            int hits = Physics.OverlapSphereNonAlloc(probe, 0.01f, overlapScratch, ~0, QueryTriggerInteraction.Collide);
+            if (hits < overlapScratch.Length)
+            {
+                for (int i = 0; i < hits; i++)
+                {
+                    var other = overlapScratch[i];
+                    overlapScratch[i] = null!;
+                    if (other != null && other.CompareTag("Crosswalk") && Contains(other, probe)) crossings.NotePlaced(other);
+                }
+            }
+            else
+            {
+                Array.Clear(overlapScratch, 0, overlapScratch.Length);
+                foreach (var other in Physics.OverlapSphere(probe, 0.01f, ~0, QueryTriggerInteraction.Collide))
+                    if (other != null && other.CompareTag("Crosswalk") && Contains(other, probe)) crossings.NotePlaced(other);
+            }
+            crossings.EndPlacement();
+        }
         public void Tick()
         {
             if (!Valid) return;
-            bool redForPedestrian = false;
-            departedCrossings.Clear();
-            foreach (var pair in crossings)
-            {
-                if (pair.Key == null || !pair.Key.enabled || !pair.Key.gameObject.activeInHierarchy || pair.Value.Link == null)
-                { departedCrossings.Add(pair.Key!); continue; }
-                Crossing crossing = pair.Value;
-                if (!crossing.Permitted && crossing.Link.redTrafficLight != null && crossing.Link.redTrafficLight.gameObject.activeSelf)
-                    crossing.Permitted = true;
-                if (!crossing.Permitted && crossing.Link.redTrafficLight != null) redForPedestrian = true;
-            }
-            foreach (var collider in departedCrossings) crossings.Remove(collider);
+            if (crossings.HasPlaced && (!placedPosition.IsFinite || PersistentCity.Core.Position.Distance(Position, placedPosition) > 0.15))
+                crossings.ClearPlaced();
+            bool redForPedestrian = crossings.Evaluate(CrossingAlive, CrossingHasLight, CrossingRedForCars);
             bool pause = LoadScene.isLoading || (BuildingManager.IsInsideBuilding && !NativeInteriorCityView.Active)
                 || NativeTravelPace.Paused;
-            HeldAtCrossing = redForPedestrian;
             Agent.isStopped = stopped || redForPedestrian || pause;
         }
         internal void Enter(Collider other)
         {
-            if (!valid || other == null || !other.CompareTag("Crosswalk") || crossings.ContainsKey(other)) return;
-            var link = other.GetComponent<CrosswalkToTrafficLightLink>();
-            if (link == null) return;
-            Crossing? crossing = null;
-            foreach (var current in crossings.Values)
-                if (current.Link == link) { crossing = current; break; }
-            crossings.Add(other, crossing ?? new Crossing(link));
+            if (!valid || other == null || !other.CompareTag("Crosswalk")) return;
+            crossings.Enter(other, other.GetComponent<CrosswalkToTrafficLightLink>());
             Tick();
         }
         internal void Exit(Collider other)
         {
-            if (other != null && crossings.Remove(other)) Tick();
+            if (other != null && crossings.Exit(other)) Tick();
         }
         public void Invalidate()
         {
-            valid = false; stopped = true; crossings.Clear(); departedCrossings.Clear();
+            valid = false; stopped = true; placedPosition = new Position(double.NaN, double.NaN, double.NaN); crossings.Clear();
         }
         internal static bool Fits(Position p) => p.IsFinite && Math.Abs(p.X) <= float.MaxValue && Math.Abs(p.Y) <= float.MaxValue && Math.Abs(p.Z) <= float.MaxValue;
         internal static Vector3 Vector(Position p) => new Vector3((float)p.X, (float)p.Y, (float)p.Z);

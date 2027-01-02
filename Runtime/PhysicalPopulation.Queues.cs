@@ -112,6 +112,7 @@ namespace PersistentCity.Runtime
         {
             binding.Journey = journey; binding.BodyMinutes = bodyMinutes; binding.TargetLeg = -1;
             binding.HurrySince = float.NaN; binding.Fading = false; binding.Tail = false; binding.FadeOutSince = float.NaN;
+            binding.ClearingRoad = false;
         }
 
         private bool OptionalVisible(CitizenState citizen) => citizen.Phase == CitizenPhase.AtPlace

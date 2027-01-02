@@ -94,4 +94,81 @@ public sealed class WalkerTraceTests
         }
         Assert.True(slowest > WalkerTrace.StoppedMetresPerSecond);
     }
+
+    [Theory]
+    [InlineData(TravelMode.Walk, 1.0, 1.0, 1.0 + 1.0 / 3)]
+    [InlineData(TravelMode.Walk, 1.9, 1.9, 1.9 + 1.0 / 3)]
+    [InlineData(TravelMode.Walk, 1.0, 2.5, 2.5)]
+    [InlineData(TravelMode.Subway, 1.0, 1.0, 1.0 + 1.0 / 3)]
+    [InlineData(TravelMode.Subway, 2.9, 2.9, 3 - WalkerFollow.TransferMarginMinutes)]
+    [InlineData(TravelMode.Car, 3.5, 3.5, 3.5)]
+    public void ClearRoadKeepsWalkersMovingAcrossTheRoadWithoutEnteringARide(TravelMode second, double body, double goal, double expected)
+    {
+        var route = Walk(second);
+        double at = WalkerFollow.ClearRoad(route, body, goal);
+        Assert.Equal(expected, at, 6);
+        if (body < 3) Assert.Equal(TravelMode.Walk, WalkerFollow.Sample(route, at).Mode);
+    }
+
+    private sealed class CrossingLight { public bool HasLight = true, RedForCars; }
+
+    [Fact]
+    public void CrossingHoldStopsAtSidewalkEntryAndPermitsPlacedOrWarpedCrossings()
+    {
+        var hold = new CrossingHold<string, CrossingLight>();
+        var light = new CrossingLight { RedForCars = false };
+        hold.BeginPlacement(keepActive: false);
+        hold.EndPlacement();
+        hold.Enter("c1", light);
+        Assert.True(hold.Evaluate(_ => true, l => l.HasLight, l => l.RedForCars));
+        Assert.True(hold.Held);
+        Assert.True(hold.Active);
+
+        hold.BeginPlacement(keepActive: true);
+        hold.EndPlacement();
+        Assert.True(hold.Evaluate(_ => true, l => l.HasLight, l => l.RedForCars));
+        Assert.True(hold.Held);
+        Assert.True(hold.Active);
+
+        hold.BeginPlacement(keepActive: true);
+        hold.NotePlaced("c1");
+        hold.EndPlacement();
+        Assert.False(hold.Evaluate(_ => true, l => l.HasLight, l => l.RedForCars));
+        Assert.False(hold.Held);
+        Assert.True(hold.Active);
+
+        hold.Exit("c1");
+        Assert.False(hold.Active);
+
+        hold.BeginPlacement(keepActive: false);
+        hold.NotePlaced("c2");
+        hold.EndPlacement();
+        Assert.False(hold.Active);
+        hold.Enter("c2", light);
+        Assert.False(hold.Evaluate(_ => true, l => l.HasLight, l => l.RedForCars));
+        Assert.False(hold.Held);
+        Assert.True(hold.Active);
+
+        hold.Clear();
+        hold.Enter("c1", null);
+        Assert.False(hold.Evaluate(_ => true, l => l.HasLight, l => l.RedForCars));
+        Assert.False(hold.Held);
+        Assert.True(hold.Active);
+
+        hold.Exit("c1");
+        Assert.False(hold.Active);
+    }
+
+    [Fact]
+    public void CrossingHoldPermitsSidewalkEntryOnceTrafficLightTurnsRedForCars()
+    {
+        var hold = new CrossingHold<string, CrossingLight>();
+        var light = new CrossingLight { RedForCars = false };
+        hold.Enter("c1", light);
+        Assert.True(hold.Evaluate(_ => true, l => l.HasLight, l => l.RedForCars));
+        light.RedForCars = true;
+        Assert.False(hold.Evaluate(_ => true, l => l.HasLight, l => l.RedForCars));
+        light.RedForCars = false;
+        Assert.False(hold.Evaluate(_ => true, l => l.HasLight, l => l.RedForCars));
+    }
 }
