@@ -1412,7 +1412,7 @@ namespace PersistentCity.Runtime
             saveSession = null;
             routes = null;
             saveIdentity = null;
-            startupHold.Reset(); RoadRoutes.ForgetSnapshot(); RloOverrules.ForgetCity(); NativeMidnightWork.ForgetCity();
+            startupHold.Reset(); RoadRoutes.ForgetSnapshot(); RloOverrules.ForgetCity(); NativeMidnightWork.ForgetCity(); NativeSkipScreen.Release();
             enabled = false;
             if (metadataLifetime) { FoodProductMetadataApi.Unload(); metadataLifetime = false; }
         }

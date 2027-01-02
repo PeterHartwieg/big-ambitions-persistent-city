@@ -25,7 +25,7 @@ namespace PersistentCity.Runtime
             var gcHeap = GcAllocationBegin();
             ModFrames.Begin(gcSampler, UnityEngine.Time.frameCount);
             saveEpochUnits++;
-            try { NativeMidnightWork.Settle(); UpdateCity(); ContinueSkip(); KeepInspectorFresh(); }
+            try { NativeMidnightWork.Settle(); NativeSkipScreen.Step(); UpdateCity(); ContinueSkip(); KeepInspectorFresh(); }
             finally
             {
                 ModFrames.End();
