@@ -6,6 +6,7 @@ namespace PersistentCity.Runtime
         {
             if (!active || disposed) return;
             vehicles.CatchNewLoads();
+            ApplyDoorPoses();
         }
     }
 

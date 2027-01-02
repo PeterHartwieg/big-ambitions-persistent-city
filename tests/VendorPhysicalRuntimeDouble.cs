@@ -306,7 +306,7 @@ namespace PersistentCity.Runtime
         internal Position Target, Facing;
         internal static Func<Position, bool>? Unreachable;
         internal static long PathQueries;
-        internal bool SetPathTarget(Position p, double _)
+        internal bool SetPathTarget(Position p, double _, double __ = 0.3)
         { PathQueries++; if (Unreachable?.Invoke(p) == true) return false; Target = p; Agent.hasPath = true; Agent.isPathStale = false; Stopped = false; Agent.isStopped = NativeTravelPace.Paused; return true; }
         internal bool SetTarget(Position p, double speed) { SetTargets++; return SetPathTarget(p, speed); }
         internal int SetTargets;
@@ -333,6 +333,13 @@ namespace PersistentCity.Runtime
         internal void SetFade(float alpha) { Alpha = alpha; Fades.Add(alpha); }
         internal bool Warp(Position p) { Character.transform.position = Vector(p); Agent.hasPath = false; Stopped = true; Agent.isStopped = true; Warps++; return true; }
         internal void Face(Position p) { Facing = p; }
+        internal void FaceToward(Position p, float _) { Facing = p; }
+        internal int DoorOpenStarts, DoorOpenEnds, DoorPoseApplies;
+        internal DoorOpenPose DoorPose;
+        internal void BeginDoorOpen() { DoorOpenStarts++; }
+        internal void EndDoorOpen() { DoorOpenEnds++; DoorPose = default; }
+        internal void SetDoorPose(DoorOpenPose pose) { DoorPose = pose; }
+        internal void ApplyDoorPose() { if (DoorPose.Active) DoorPoseApplies++; }
         internal void Tick() { if (Valid) Agent.isStopped = Stopped || NativeTravelPace.Paused; }
         internal static Vector3 Vector(Position p) => new((float)p.X, (float)p.Y, (float)p.Z);
         internal static Position Point(Vector3 p) => new(p.x, p.y, p.z);

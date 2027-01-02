@@ -19,7 +19,18 @@ namespace PersistentCity.Runtime
             person.Stop(true);
             var citizen = binding.Citizen;
             if (citizen.Phase == CitizenPhase.Travelling)
-                return ReferenceEquals(citizen.Journey, binding.AwaitJourney) && simulation.View.Minute <= binding.AwaitMinute + 0.5;
+            {
+                if (ReferenceEquals(citizen.Journey, binding.AwaitJourney))
+                    return simulation.View.Minute <= binding.AwaitMinute + 0.5;
+                if (citizen.Journey != null && citizen.Journey.Legs.Count > 0
+                    && Position.Distance(citizen.Journey.Legs[0].From, person.Position) <= 3)
+                {
+                    binding.AwaitingArrival = false;
+                    binding.AwaitJourney = null;
+                    return FollowFromDoor(binding, citizen.Journey, person.Position, person.Position);
+                }
+                return false;
+            }
             if (citizen.Phase == CitizenPhase.WaitingForOpening && spots.SampledThisFrame
                 && places.TryGetValue(citizen.PlaceId, out var place) && spots.Unsampled(place)
                 && simulation.View.Minute <= binding.AwaitMinute + 0.5) return true;
@@ -27,10 +38,26 @@ namespace PersistentCity.Runtime
                 && spots.Unsampled(simulation.FindPlace(vendor.PlaceId)) && simulation.View.Minute <= binding.AwaitMinute + 0.5) return true;
             binding.AwaitingArrival = false;
             if (TryJoinVendorQueue(binding) || TryJoinOptional(binding) || TryJoinQueue(binding)) return true;
-            if (citizen.Phase != CitizenPhase.WaitingForOpening || !places.TryGetValue(citizen.PlaceId, out var door) || !spots.Deferred(door)
-                || simulation.View.Minute > binding.AwaitMinute + 0.5) return false;
-            binding.AwaitingArrival = true;
-            return true;
+            if (citizen.Phase == CitizenPhase.WaitingForOpening && places.TryGetValue(citizen.PlaceId, out var door) && spots.Deferred(door)
+                && simulation.View.Minute <= binding.AwaitMinute + 0.5)
+            {
+                binding.AwaitingArrival = true;
+                return true;
+            }
+            if (citizen.Phase == CitizenPhase.AtPlace
+                && person.OnScreen && places.TryGetValue(citizen.PlaceId, out var arrivedPlace) && DoorEntry.IsBuildingPlace(arrivedPlace))
+            {
+                if (spots.TryDoorEntrance(arrivedPlace, out var entrance))
+                    return BeginDoorEntry(binding, entrance.Door, entrance.Approach);
+                if ((spots.Deferred(arrivedPlace) || spots.SampledThisFrame && spots.UnsampledDoor(arrivedPlace))
+                    && simulation.View.Minute <= binding.AwaitMinute + 0.5)
+                {
+                    binding.AwaitingArrival = true;
+                    return true;
+                }
+                return BeginDoorEntry(binding, arrivedPlace.Position, arrivedPlace.Position, fadeOnly: true);
+            }
+            return false;
         }
 
         private bool TryJoinQueue(Binding binding)
@@ -61,7 +88,29 @@ namespace PersistentCity.Runtime
             if (!person.Agent.isStopped) binding.StepWalked += Time.unscaledDeltaTime;
             if (binding.Step == QueueStep.Entering)
             {
-                if (binding.StepWalked >= QueueStepSeconds || Position.Distance(person.Position, line.Entrance) < 0.5) return false;
+                if (binding.Citizen.Phase == CitizenPhase.Travelling && binding.Citizen.Journey != null)
+                {
+                    var next = binding.Citizen.Journey;
+                    bool fromDoor = next.Legs.Count > 0
+                        && (Position.Distance(next.Legs[0].From, line.Entrance) <= 3 || Position.Distance(next.Legs[0].From, line.Door) <= 3);
+                    binding.Queue = null; binding.Line = null;
+                    if (Bound(binding)) queueBindings--;
+                    return fromDoor && FollowFromDoor(binding, next, line.Door, line.Approach);
+                }
+                if (binding.StepWalked >= QueueStepSeconds)
+                {
+                    binding.Queue = null; binding.Line = null;
+                    if (Bound(binding)) queueBindings--;
+                    bool admittedTimeout = citizen.Phase == CitizenPhase.AtPlace && citizen.PlaceId == dwell.SpotId;
+                    return admittedTimeout && person.OnScreen && BeginDoorEntry(binding, line.Door, line.Approach, fadeOnly: true);
+                }
+                if (Position.Distance(person.Position, binding.EntryTarget) <= DoorEntry.ReachMetres)
+                {
+                    binding.Queue = null; binding.Line = null;
+                    if (Bound(binding)) queueBindings--;
+                    bool admitted = citizen.Phase == CitizenPhase.AtPlace && citizen.PlaceId == dwell.SpotId;
+                    return admitted && person.OnScreen && BeginDoorEntry(binding, line.Door, line.Approach, skipApproach: true);
+                }
                 person.Tick(); return true;
             }
             if (citizen.Phase == CitizenPhase.WaitingForOpening && citizen.PlaceId == dwell.SpotId && simulation.View.Minute < dwell.EndMinute + 1)
@@ -77,7 +126,7 @@ namespace PersistentCity.Runtime
                     else
                     {
                         GiveUp(binding);
-                        if (!person.SetPathTarget(line.Entrance, NativeTravelPace.WalkingMetresPerSecond)) return false;
+                        if (!TryTargetQueueEntry(binding, person, line)) return false;
                         binding.Step = QueueStep.Entering; binding.StepWalked = 0;
                         person.Tick(); return true;
                     }
@@ -87,10 +136,28 @@ namespace PersistentCity.Runtime
                 return true;
             }
             if (citizen.Phase != CitizenPhase.AtPlace || citizen.PlaceId != dwell.SpotId) return false;
-            if (person.SetPathTarget(line.Entrance, NativeTravelPace.WalkingMetresPerSecond))
+            if (TryTargetQueueEntry(binding, person, line))
             { binding.Step = QueueStep.Entering; binding.StepWalked = 0; return true; }
             person.Stop(true);
-            return ++binding.EntryAttempts < EntryAttemptFrames;
+            if (++binding.EntryAttempts < EntryAttemptFrames) return true;
+            binding.Queue = null; binding.Line = null;
+            if (Bound(binding)) queueBindings--;
+            return person.OnScreen && BeginDoorEntry(binding, line.Door, line.Approach, fadeOnly: true);
+        }
+
+        private static bool TryTargetQueueEntry(Binding binding, PhysicalPedestrianBody person, DoorQueue line)
+        {
+            if (person.SetPathTarget(line.Approach, NativeTravelPace.WalkingMetresPerSecond, DoorEntry.PathEndpointMetres))
+            {
+                binding.EntryTarget = line.Approach;
+                return true;
+            }
+            if (person.SetPathTarget(line.Entrance, NativeTravelPace.WalkingMetresPerSecond, DoorEntry.PathEndpointMetres))
+            {
+                binding.EntryTarget = line.Entrance;
+                return true;
+            }
+            return false;
         }
 
         private void OnOptionalDeparture(string id, CitizenState citizen, double minute)

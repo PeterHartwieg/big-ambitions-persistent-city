@@ -296,8 +296,14 @@ public sealed class PhysicalWalkerFollowTests
         Assert.True(f.Bound); Assert.Equal(Work, f.Body.Target); Assert.True(f.Body.Speed > 0);
         Assert.Equal(requests + 1, PhysicalPopulation.Telemetry.PathRequests);
         f.Place(f.Body.Target);
+        var body = f.Body;
         f.Run();
+        Assert.True(f.Bound);
+        Assert.Equal(0, body.Speed);
+        for (int i = 0; i < 6 && f.Bound; i++) f.Run(0.3f);
         Assert.False(f.Bound);
+        Assert.Equal(0, body.Alpha);
+        Assert.Equal(requests + 1, PhysicalPopulation.Telemetry.PathRequests);
         Assert.Empty(f.Corrections());
         f.AssertSameAsBodiesOff();
     }

@@ -298,8 +298,29 @@ namespace PersistentCity.Runtime
                 }
                 var binding = new Binding { Citizen = citizen };
                 Position at = candidate.Position;
+                bool exitingDoor = false;
+                DoorEntrance exitEntrance = default;
+                Position exitTarget = candidate.Position;
                 if (queuer) { binding.Queue = queue!.Dwell; binding.VendorOpening = queue.VendorOpening; binding.Line = queue.Line; binding.Slot = queue.Slot; at = queue.Line.Entrance; }
-                if (moving) { binding.Journey = citizen.Journey; binding.BodyMinutes = sample.ElapsedMinutes; }
+                else if (!car && places.TryGetValue(citizen.PlaceId, out var origin)
+                    && (moving ? DoorEntry.CanExitFromDoor(origin, sample) : OptionalVisible(citizen) && DoorEntry.IsBuildingPlace(origin))
+                    && pedestrians.Visible(candidate.Position))
+                {
+                    if (spots.TryDoorEntrance(origin, out exitEntrance))
+                    {
+                        at = exitEntrance.Approach;
+                        exitTarget = origin.Position;
+                        exitingDoor = true;
+                    }
+                    else if (spots.Deferred(origin) || spots.SampledThisFrame && spots.UnsampledDoor(origin))
+                    {
+                        attempts--;
+                        if (float.IsNegativeInfinity(candidate.LastAttempt)) attempted.Remove(citizen.Identity.Id);
+                        else attempted[citizen.Identity.Id] = candidate.LastAttempt;
+                        continue;
+                    }
+                }
+                if (moving) { binding.Journey = citizen.Journey; binding.BodyMinutes = exitingDoor ? 0 : sample.ElapsedMinutes; }
                 bool bound = false;
                 try
                 {
@@ -316,6 +337,13 @@ namespace PersistentCity.Runtime
                     else
                     {
                         bool taken = pedestrians.TryAcquire(citizen.Identity, at, out var body, donor: donors.Of(citizen));
+                        if (!taken && exitingDoor && !pedestrians.LastDeferred)
+                        {
+                            exitingDoor = false;
+                            at = candidate.Position;
+                            if (moving) binding.BodyMinutes = sample.ElapsedMinutes;
+                            taken = pedestrians.TryAcquire(citizen.Identity, at, out body, donor: donors.Of(citizen));
+                        }
                         PhysicalAllocation.Charge(GcAllocationSegment.PhysicalSpawnPedestrian);
                         if (!taken && pedestrians.LastDeferred)
                         {
@@ -331,6 +359,7 @@ namespace PersistentCity.Runtime
                 finally { if (!bound) ReleaseBodies(binding); }
                 if (queuer && !binding.Person!.SetPathTarget(binding.Line!.Spots[binding.Slot], NativeTravelPace.WalkingMetresPerSecond))
                 { GiveUp(binding); Release(binding); continue; }
+                if (exitingDoor && !BeginDoorExit(binding, exitEntrance.Door, exitEntrance.Approach, exitTarget)) { Release(binding); continue; }
                 if (!Observe(binding)) { Release(binding); continue; }
                 BeginFadeIn(binding);
                 if (car) cars++; else people++;
@@ -382,7 +411,7 @@ namespace PersistentCity.Runtime
         private void FadeIn(Binding binding)
         {
             if (float.IsNaN(binding.FadeInSince)) return;
-            if (!float.IsNaN(binding.FadeOutSince)) { binding.FadeInSince = float.NaN; return; }
+            if (!float.IsNaN(binding.FadeOutSince) || binding.DoorEntry.Phase == DoorEntryPhase.Fading) { binding.FadeInSince = float.NaN; return; }
             float alpha = BodyFade.In(followClock - binding.FadeInSince);
             if (alpha >= 1) binding.FadeInSince = float.NaN;
             if (binding.Person != null) binding.Person.SetFade(alpha); else binding.Car?.SetFade(alpha);

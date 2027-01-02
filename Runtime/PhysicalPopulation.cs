@@ -57,10 +57,12 @@ namespace PersistentCity.Runtime
             public QueueStep Step;
             public float StepWalked;
             public int EntryAttempts;
+            public Position EntryTarget;
             public bool AwaitingArrival;
             public double AwaitMinute;
             public Route? AwaitJourney;
             public bool ClearingRoad;
+            public DoorEntryState DoorEntry;
         }
         private enum QueueStep { Approaching, Standing, Entering }
         private sealed class QueuePlanEntry
@@ -106,7 +108,8 @@ namespace PersistentCity.Runtime
         private double followMinute = double.NaN;
         private readonly Dictionary<string, (CitizenState Citizen, Route? Journey, string? ArrivedAt)> fadedUntilHidden
             = new Dictionary<string, (CitizenState Citizen, Route? Journey, string? ArrivedAt)>(StringComparer.Ordinal);
-        private int personBindings, carBindings, queueBindings;
+        private int personBindings, carBindings, queueBindings, doorEntryBindings;
+        internal int DoorEntryBindings => doorEntryBindings;
         private List<Binding>? bindingSnapshot = new List<Binding>();
         private readonly List<CrowdWalker> crowdWalkers = new List<CrowdWalker>();
         private readonly Dictionary<string, int> crowdWalkerIndex = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -194,9 +197,11 @@ namespace PersistentCity.Runtime
             if (binding.Person != null) personBindings += delta;
             if (binding.Car != null) carBindings += delta;
             if (binding.Queue.HasValue || binding.VendorOpening > 0) queueBindings += delta;
+            if (binding.DoorEntry.Phase != DoorEntryPhase.None) doorEntryBindings += delta;
         }
         private void ReleaseBodies(Binding binding)
         {
+            binding.Person?.EndDoorOpen();
             if (binding.Handoff && float.IsNaN(binding.FadeOutSince) && Leaves(binding)) return;
             try { if (binding.Person != null) pedestrians.Release(binding.Person, ReturnMinute(binding.Citizen)); }
             finally { if (binding.Car != null) vehicles.Release(binding.Car); }
