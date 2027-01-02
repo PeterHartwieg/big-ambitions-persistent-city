@@ -111,6 +111,7 @@ namespace PersistentCity.Runtime
         private static void Follow(Binding binding, Route journey, double bodyMinutes)
         {
             binding.Journey = journey; binding.BodyMinutes = bodyMinutes; binding.TargetLeg = -1;
+            binding.CrowdYield.Reset();
             binding.HurrySince = float.NaN; binding.Fading = false; binding.Tail = false; binding.FadeOutSince = float.NaN;
             binding.ClearingRoad = false;
         }

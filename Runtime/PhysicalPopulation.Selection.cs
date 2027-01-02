@@ -176,6 +176,7 @@ namespace PersistentCity.Runtime
             try
             {
                 foreach (var value in bindings.Values) snapshot.Add(value);
+                PrepareCrowdWalkers(snapshot);
                 int keptPeople = 0, keptCars = 0, distanceReleases = 0;
                 foreach (var binding in snapshot)
                 {
@@ -193,7 +194,7 @@ namespace PersistentCity.Runtime
                     FadeIn(binding);
                 }
             }
-            finally { snapshot.Clear(); bindingSnapshot = snapshot; }
+            finally { crowdWalkers.Clear(); crowdWalkerIndex.Clear(); snapshot.Clear(); bindingSnapshot = snapshot; }
             PhysicalAllocation.Charge(GcAllocationSegment.PhysicalBindings);
             if (!interior && activeTime >= nextParked && parkedGate.Allows(UpdateCityClock.OptionalElapsed(), activeTime))
             {

@@ -52,6 +52,7 @@ namespace UnityEngine.AI
     public sealed class NavMeshAgent
     {
         public bool isStopped = true, hasPath, isPathStale;
+        public Vector3 velocity;
         public void ResetPath() { hasPath = false; }
     }
     public static partial class NavMesh
@@ -301,6 +302,7 @@ namespace PersistentCity.Runtime
         internal readonly long Generation;
         internal bool Valid = true;
         internal Position Position => Point(Character.transform.position);
+        internal Position Velocity => Valid ? Point(Agent.velocity) : default;
         internal Position Target, Facing;
         internal static Func<Position, bool>? Unreachable;
         internal static long PathQueries;
