@@ -502,6 +502,9 @@ namespace PersistentCity.Core
             var cachedChoiceShopId="";
             int cachedShopIndex=-1;
             FoodBusiness? cachedBusiness=null;
+            var budget=meal.Budget ?? person.Wallet;
+            double incomeLevel=budget!=null ? ShoppingRules.IncomeLevel(budget.BaseIncomeCents) : 0.0;
+            double playerShopPreference=LabourCustomerEffect.PlayerShopPreference(city.State,person,meal.Day,incomeLevel);
             foreach(var c in intent.Choices)
             {
                 if(!c.ScoreCents.HasValue) continue;
@@ -524,12 +527,15 @@ namespace PersistentCity.Core
                 bool craving=Craves(meal,c.ProductId,taste);
                 double travel=onward ? DetourMinutes(stopPos,city.FindPlace(heldShop.PlaceId).Position,next,c.TravelMinutes!.Value) : c.TravelMinutes!.Value;
                 double back=onward ? 2*travel-c.TravelMinutes.Value : c.ReturnMinutes!.Value;
+                double alternativeWeight=heldShop.AlternativeWeight*(holiday?.Favour(c.ProductId) ?? 1)*(craving ? FoodChoicePolicy.CravingWeight : 1)*MenuFocus.Pull(devotion)*summary.Trust(c.ProductId,qualityBand)
+                    *(coffee ? CoffeeRuns.Fit(c.ProductId,sweet)*summary.CoffeeFocus : summary.Breadth(favourite)*(treat ? FoodChoicePolicy.TreatFit(c.ProductId,shopType,servesMeals)
+                    : servesMeals ? FoodChoicePolicy.Filling(c.ProductId,meal.Kind) : 1));
+                if(heldShop.AlternativeKind==FoodAlternativeKind.Player && playerShopPreference!=1.0)
+                    alternativeWeight*=playerShopPreference;
                 evaluated.Add(new EvaluatedFoodOffer(c.BusinessId,c.ProductId,c.Price,coffee ? CoffeeRuns.TravelCare*travel : travel,queue,
                     c.ServiceEndsAt!.Value-d.OriginAt+back+intent.EatingMinutes,atStop ? d.Deadline-d.OriginAt : usualBreak,
                     c.CustomerServicePercent,c.DistrictDemandPercent,meal.Kind,heldShop.MemoryContribution,
-                    heldShop.AlternativeWeight*(holiday?.Favour(c.ProductId) ?? 1)*(craving ? FoodChoicePolicy.CravingWeight : 1)*MenuFocus.Pull(devotion)*summary.Trust(c.ProductId,qualityBand)
-                        *(coffee ? CoffeeRuns.Fit(c.ProductId,sweet)*summary.CoffeeFocus : summary.Breadth(favourite)*(treat ? FoodChoicePolicy.TreatFit(c.ProductId,shopType,servesMeals)
-                        : servesMeals ? FoodChoicePolicy.Filling(c.ProductId,meal.Kind) : 1)),
+                    alternativeWeight,
                     dynamic.HasValue ? dynamic.Value.TasteBand : FoodMenuPolicy.Code(c.ProductId)>3 ? FoodMenuPolicy.Taste(city.State.Seed,meal.ResidentId,FoodMenuPolicy.Code(c.ProductId)) : -1,
                     ad: d.Awareness?.CampaignActive(c.BusinessId)==true ? AdStrength(c.BusinessId) : 0, ticket: ticket, metadata: dynamic, normal: NormalPrice(c.ProductId),
                     priceEffect: FoodChoicePolicy.PriceEffect(FoodChoicePolicy.ElasticityAt(c.ProductId,shopType,false),meal.Budget?.DailyIncomeCents,craving,HasCompetition(d,heldShop,c.ProductId))));
