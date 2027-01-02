@@ -59,8 +59,7 @@ namespace PersistentCity.Runtime
         }
 
         public MultimodalRoutes(IReadOnlyList<Place> places, double walkingMetresPerMinute = 2, double clockRate = 1)
-            : this(places, walkingMetresPerMinute, clockRate, AppDomain.CurrentDomain.GetAssemblies()
-                .SingleOrDefault(assembly => assembly.GetName().Name == "RealLifeOverhaul")) { }
+            : this(places, walkingMetresPerMinute, clockRate, RloActivity.FindActive(AppDomain.CurrentDomain.GetAssemblies(), typeof(MultimodalRoutes).Assembly)) { }
 
         public MultimodalRoutes(IReadOnlyList<Place> places, double walkingMetresPerMinute, double clockRate,
             Assembly? dependency, IRouteObjectSource? objects = null)

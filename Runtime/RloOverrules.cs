@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using BAModAPI;
 using PersistentCity.Compatibility;
 using PersistentCity.Core;
@@ -38,7 +37,7 @@ namespace PersistentCity.Runtime
             }
         }
 
-        private static System.Reflection.Assembly? Rlo => AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == RloLivingPopulation.AssemblyName);
+        private static System.Reflection.Assembly? Rlo => RloActivity.FindActive(AppDomain.CurrentDomain.GetAssemblies(), typeof(RloOverrules).Assembly);
 
         internal static RloLivingTracker Living => living ??= new RloLivingTracker(RloLivingPopulation.Bind(Rlo).Read);
         private static RloTrafficScenes Scenes => scenes ??= RloTrafficScenes.Bind(Rlo, key => UnityEngine.PlayerPrefs.HasKey(key) ? UnityEngine.PlayerPrefs.GetInt(key) : (int?)null);
@@ -56,6 +55,7 @@ namespace PersistentCity.Runtime
         internal static void ForgetCity()
         {
             living = null;
+            scenes = null;
             nextSceneHold = 0;
         }
 

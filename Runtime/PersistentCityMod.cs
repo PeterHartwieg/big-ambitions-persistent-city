@@ -89,6 +89,8 @@ namespace PersistentCity.Runtime
         private string? initializingPayload;
         private bool initializingHadPayload;
         private Assembly? dependency;
+        private string? hostModId;
+        private bool loggedInactiveRlo;
         private float nextStart, nextDependencyCheck, nextStationScan, nextSummary;
         private readonly StartupClockHold startupHold = new StartupClockHold();
         private int loggedRoadChangeArrivals;
@@ -195,6 +197,7 @@ namespace PersistentCity.Runtime
         {
             log = context.Logger;
             modRootPath = context.ModRootPath ?? "";
+            hostModId = context.ModId;
             RegisterVendorDiagnostics();
             RegisterResearchDiagnostics();
             try
@@ -1026,7 +1029,13 @@ namespace PersistentCity.Runtime
         {
             if (UI.Load.LoadScene.isLoading || !CanStartAccountingSave()) return;
             if (!NativeTravelPace.StartObservation()) { Fail(NativeTravelPace.LastError); return; }
-            dependency = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "RealLifeOverhaul");
+            var rloActivity = RloActivity.Inspect(AppDomain.CurrentDomain.GetAssemblies(), typeof(PopulationRuntime).Assembly, hostModId);
+            dependency = rloActivity.Assembly;
+            if (rloActivity.State == RloActivityState.Inactive && !loggedInactiveRlo)
+            {
+                loggedInactiveRlo = true;
+                log?.Info(rloActivity.Message);
+            }
             var source = ReadRlo("startup");
             if (!DonorReads.Continues(source.Reason)) { Fail(source.Message); return; }
             var save = SaveGameManager.Current;
@@ -1413,6 +1422,7 @@ namespace PersistentCity.Runtime
             saveSession = null;
             routes = null;
             saveIdentity = null;
+            loggedInactiveRlo = false;
             startupHold.Reset(); RoadRoutes.ForgetSnapshot(); RloOverrules.ForgetCity(); NativeMidnightWork.ForgetCity(); NativeSkipScreen.Release();
             enabled = false;
             if (metadataLifetime) { FoodProductMetadataApi.Unload(); metadataLifetime = false; }

@@ -37,7 +37,7 @@ The donor list seeds the city; it does not size it. Housing capacity sets the po
 
 `RloReadStatus` is `Ready`, `MissingDependency`, `Incompatible` or `NotReady`, with a `DonorReadReason` for the cause.
 
-- A new city uses RLO's citizens when RLO is `Ready`. It waits up to 120 seconds while RLO is `NotYet` or `Refreshing` and 5 seconds while it is `Off`, because RLO can report `Off` before it has started. In every other case it starts with its own people at once.
+- A new city uses RLO's citizens when RLO is `Ready`. It waits up to 120 seconds while RLO is `NotYet` or `Refreshing` and 5 seconds while it is `Off`, because RLO can report `Off` before it has started. If RLO's assembly is still loaded in the AppDomain from Steam Workshop or an earlier load while RLO is disabled for the current city (`BigAmbitions.ModsInternal.ModLifecycleLoader` reports the city scope loaded with Persistent City active and RLO absent), Persistent City treats RLO as inactive and starts with its own people at once. In every other case it starts with its own people at once.
 - A saved city starts, runs and saves on its saved catalogue, whatever RLO answers.
 - RLO adds districts and roads. When it is added to or removed from a saved city, travellers whose roads no longer match arrive at once, and the city goes on with the places it saved: added homes and shops stay unused, and residents of removed districts keep their old addresses.
 - `Shared` (a Going Public session) stops the city, at the start and in the check every 30 seconds.
