@@ -121,8 +121,9 @@ internal sealed class GraphFill
             labour.Employer.SetHealthInsuranceCoverage(0.2, 0.3, 0.4);
             var skill = labour.GetOrCreateSkill("r" + n, "CustomerService", 50.0, n, true);
             LabourSkills.ApplyTraining(skill, n, 1.0);
+            labour.RecordPlayerHire("r" + n, "CustomerService", 50.0, n, "shop-" + n);
             labour.RecordHouseholdSentiment("h" + n, 0.5, n);
-            labour.MarkPendingCandidate("r" + (n + 1));
+            labour.MarkPendingCandidate("r" + (n + 1), n + 7);
             return labour;
         }
         if (type == typeof(PersonNeeds))

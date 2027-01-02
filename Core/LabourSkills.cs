@@ -25,16 +25,19 @@ namespace PersistentCity.Core
         public const double BoostHalfHeadroom = 20.0;
         public const double BaseTrainingPermanentGain = 5.0;
         public const double BaseTrainingTempBoost = 15.0;
+        public const double TempBoostDecayPerDay = BaseTrainingTempBoost / TempBoostDurationDays;
         public const double TenureDailyProgressFactor = 0.12;
+        public const int MaxTenureDaysWorked = 1000000;
 
         public static double DecayedTempBoost(ResidentSkillRecord record, int day)
         {
             if (record == null) throw new ArgumentNullException(nameof(record));
             if (record.TempBoost <= 0.0 || !Position.Finite(record.TempBoost)) return 0.0;
+            double clamped = Math.Min(MaxTempBoost, record.TempBoost);
             int elapsed = day - record.TempBoostUpdatedDay;
-            if (elapsed <= 0) return Math.Min(MaxTempBoost, record.TempBoost);
-            if (elapsed >= TempBoostDurationDays) return 0.0;
-            return Math.Min(MaxTempBoost, record.TempBoost) * (1.0 - elapsed / TempBoostDurationDays);
+            if (elapsed <= 0) return clamped;
+            double remaining = clamped - elapsed * TempBoostDecayPerDay;
+            return remaining > 1e-12 ? remaining : 0.0;
         }
 
         public static double EffectiveSkill(double permanentMastery, double decayedTempBoost)
@@ -80,7 +83,8 @@ namespace PersistentCity.Core
         public static void ApplyTenureDay(ResidentSkillRecord record, int day)
         {
             if (record == null) throw new ArgumentNullException(nameof(record));
-            record.TenureDaysWorked = checked(record.TenureDaysWorked + 1);
+            if (record.TenureDaysWorked < MaxTenureDaysWorked)
+                record.TenureDaysWorked++;
             double permanent = Clamp(record.PermanentMastery, 0.0, MaxPermanentMastery);
             if (permanent < TenureSoftCap)
             {

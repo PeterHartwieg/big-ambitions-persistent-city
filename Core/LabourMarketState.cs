@@ -17,34 +17,51 @@ namespace PersistentCity.Core
         public const int MaxSkillRecords = 200000;
         public const int MaxHouseholdSentiments = 20000;
         public const int MaxPendingCandidates = 10000;
+        public const int MaxPlayerEmployers = 50000;
+        public const int DefaultPendingCandidateDays = 7;
         public const double HouseholdSentimentDecayDays = 30.0;
+        public const double HouseholdSentimentDecayPerDay = 1.0 / HouseholdSentimentDecayDays;
 
-        private readonly SortedDictionary<string, ResidentSkillRecord> skills = new SortedDictionary<string, ResidentSkillRecord>(StringComparer.Ordinal);
-        private readonly SortedDictionary<string, HouseholdSentimentRecord> householdSentiments = new SortedDictionary<string, HouseholdSentimentRecord>(StringComparer.Ordinal);
-        private readonly SortedSet<string> pendingCandidates = new SortedSet<string>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Dictionary<string, ResidentSkillRecord>> skillsByResident
+            = new Dictionary<string, Dictionary<string, ResidentSkillRecord>>(StringComparer.Ordinal);
+        private int skillCount;
+        private readonly Dictionary<string, HouseholdSentimentRecord> householdSentiments
+            = new Dictionary<string, HouseholdSentimentRecord>(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> pendingCandidates
+            = new Dictionary<string, int>(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> playerEmployers
+            = new Dictionary<string, string>(StringComparer.Ordinal);
 
         public EmployerRatingState Employer { get; } = new EmployerRatingState();
 
-        public int SkillCount => skills.Count;
+        public int SkillCount => skillCount;
         public int HouseholdSentimentCount => householdSentiments.Count;
         public int PendingCandidateCount => pendingCandidates.Count;
-        public int Records => skills.Count + householdSentiments.Count + pendingCandidates.Count + (Employer.HasNonDefaultState ? 1 : 0);
-
-        private static string SkillKey(string residentId, string skillName) => residentId + "\n" + skillName;
+        public int PlayerEmployerCount => playerEmployers.Count;
+        public int Records => skillCount + householdSentiments.Count + pendingCandidates.Count + playerEmployers.Count + (Employer.HasNonDefaultState ? 1 : 0);
 
         public ResidentSkillRecord? GetSkill(string residentId, string skillName)
         {
-            if (skills.Count == 0 || string.IsNullOrEmpty(residentId) || string.IsNullOrEmpty(skillName)) return null;
-            return skills.TryGetValue(SkillKey(residentId, skillName), out var record) ? record : null;
+            if (skillCount == 0 || string.IsNullOrEmpty(residentId) || string.IsNullOrEmpty(skillName)) return null;
+            return skillsByResident.TryGetValue(residentId, out var bySkill)
+                && bySkill.TryGetValue(skillName, out var record) ? record : null;
         }
 
         public ResidentSkillRecord GetOrCreateSkill(string residentId, string skillName, double initialMastery = 0.0, int day = 0, bool everPlayerHired = false)
         {
             if (string.IsNullOrWhiteSpace(residentId)) throw new ArgumentException("Resident ID is required.", nameof(residentId));
             if (string.IsNullOrWhiteSpace(skillName)) throw new ArgumentException("Skill name is required.", nameof(skillName));
-            string key = SkillKey(residentId, skillName);
-            if (skills.TryGetValue(key, out var existing)) return existing;
-            if (skills.Count >= MaxSkillRecords) throw new InvalidOperationException("Maximum skill record count exceeded.");
+            if (!skillsByResident.TryGetValue(residentId, out var bySkill))
+            {
+                if (skillCount >= MaxSkillRecords) throw new InvalidOperationException("Maximum skill record count exceeded.");
+                bySkill = new Dictionary<string, ResidentSkillRecord>(StringComparer.Ordinal);
+                skillsByResident.Add(residentId, bySkill);
+            }
+            else if (bySkill.TryGetValue(skillName, out var existing))
+            {
+                return existing;
+            }
+            if (skillCount >= MaxSkillRecords) throw new InvalidOperationException("Maximum skill record count exceeded.");
             double capped = everPlayerHired
                 ? LabourSkills.Clamp(initialMastery, 0.0, LabourSkills.MaxPermanentMastery)
                 : LabourSkills.CapInitialSkill(initialMastery, null, day);
@@ -56,11 +73,12 @@ namespace PersistentCity.Core
                 TempBoostUpdatedDay = day,
                 EverPlayerHired = everPlayerHired
             };
-            skills.Add(key, created);
+            bySkill.Add(skillName, created);
+            skillCount++;
             return created;
         }
 
-        public void RecordPlayerHire(string residentId, string skillName, double initialEffectiveSkill, int day)
+        public void RecordPlayerHire(string residentId, string skillName, double initialEffectiveSkill, int day, string businessPlaceId = "")
         {
             var record = GetOrCreateSkill(residentId, skillName, initialEffectiveSkill, day, false);
             if (!record.EverPlayerHired)
@@ -70,32 +88,77 @@ namespace PersistentCity.Core
             }
             record.PoachedByRival = false;
             pendingCandidates.Remove(residentId);
+            string employerId = string.IsNullOrWhiteSpace(businessPlaceId) ? "player" : businessPlaceId;
+            if (!playerEmployers.ContainsKey(residentId) && playerEmployers.Count >= MaxPlayerEmployers)
+                throw new InvalidOperationException("Maximum player employer count exceeded.");
+            playerEmployers[residentId] = employerId;
         }
+
+        public bool RecordPlayerRelease(string residentId)
+            => !string.IsNullOrEmpty(residentId) && playerEmployers.Remove(residentId);
+
+        public bool IsPlayerEmployed(string residentId)
+            => playerEmployers.Count > 0 && !string.IsNullOrEmpty(residentId) && playerEmployers.ContainsKey(residentId);
+
+        public string? GetPlayerEmployer(string residentId)
+            => playerEmployers.Count > 0 && !string.IsNullOrEmpty(residentId) && playerEmployers.TryGetValue(residentId, out var placeId) ? placeId : null;
 
         public void MarkPoachedByRival(string residentId, string skillName)
         {
             var record = GetSkill(residentId, skillName);
             if (record != null) record.PoachedByRival = true;
+            if (!string.IsNullOrEmpty(residentId)) playerEmployers.Remove(residentId);
         }
 
-        public bool IsPendingCandidate(string residentId) => pendingCandidates.Count > 0 && !string.IsNullOrEmpty(residentId) && pendingCandidates.Contains(residentId);
+        public bool IsPendingCandidate(string residentId)
+            => pendingCandidates.Count > 0 && !string.IsNullOrEmpty(residentId) && pendingCandidates.ContainsKey(residentId);
 
-        public void MarkPendingCandidate(string residentId)
+        public bool IsPendingCandidate(string residentId, int day)
+            => pendingCandidates.Count > 0 && !string.IsNullOrEmpty(residentId)
+            && pendingCandidates.TryGetValue(residentId, out int expiryDay) && expiryDay > day;
+
+        public bool TryMarkPendingCandidate(string residentId, int expiryDay)
         {
             if (string.IsNullOrWhiteSpace(residentId)) throw new ArgumentException("Resident ID is required.", nameof(residentId));
-            if (!pendingCandidates.Contains(residentId) && pendingCandidates.Count >= MaxPendingCandidates)
-                throw new InvalidOperationException("Maximum pending candidate count exceeded.");
-            pendingCandidates.Add(residentId);
+            if (expiryDay < 0) throw new ArgumentOutOfRangeException(nameof(expiryDay));
+            if (!pendingCandidates.ContainsKey(residentId) && pendingCandidates.Count >= MaxPendingCandidates)
+                return false;
+            pendingCandidates[residentId] = expiryDay;
+            return true;
         }
 
-        public bool DiscardPendingCandidate(string residentId) => !string.IsNullOrEmpty(residentId) && pendingCandidates.Remove(residentId);
+        public void MarkPendingCandidate(string residentId, int expiryDay = DefaultPendingCandidateDays)
+        {
+            if (!TryMarkPendingCandidate(residentId, expiryDay))
+                throw new InvalidOperationException("Maximum pending candidate count exceeded.");
+        }
+
+        public int PruneExpiredPendingCandidates(int day)
+        {
+            if (pendingCandidates.Count == 0) return 0;
+            List<string>? expired = null;
+            foreach (var pair in pendingCandidates)
+            {
+                if (pair.Value <= day)
+                {
+                    if (expired == null) expired = new List<string>();
+                    expired.Add(pair.Key);
+                }
+            }
+            if (expired == null) return 0;
+            for (int i = 0; i < expired.Count; i++) pendingCandidates.Remove(expired[i]);
+            return expired.Count;
+        }
+
+        public bool DiscardPendingCandidate(string residentId)
+            => !string.IsNullOrEmpty(residentId) && pendingCandidates.Remove(residentId);
 
         public void ClearPendingCandidates() => pendingCandidates.Clear();
 
         public double GetHouseholdSentiment(string homeId, int day)
         {
             if (householdSentiments.Count == 0 || string.IsNullOrEmpty(homeId) || !householdSentiments.TryGetValue(homeId, out var record)) return 0.0;
-            return DecaySigned(record.Sentiment, record.UpdatedDay, day, HouseholdSentimentDecayDays);
+            return DecaySignedByRate(record.Sentiment, record.UpdatedDay, day, HouseholdSentimentDecayPerDay);
         }
 
         public void RecordHouseholdSentiment(string homeId, double delta, int day)
@@ -104,7 +167,7 @@ namespace PersistentCity.Core
             if (!Position.Finite(delta)) throw new ArgumentOutOfRangeException(nameof(delta));
             double current = GetHouseholdSentiment(homeId, day);
             double updated = LabourSkills.Clamp(current + delta, -1.0, 1.0);
-            if (Math.Abs(updated) < 1e-4)
+            if (Math.Abs(updated) < 1e-12)
             {
                 householdSentiments.Remove(homeId);
                 return;
@@ -119,101 +182,157 @@ namespace PersistentCity.Core
             record.UpdatedDay = day;
         }
 
-        private static double DecaySigned(double value, int fromDay, int toDay, double durationDays)
+        private static double DecaySignedByRate(double value, int fromDay, int toDay, double ratePerDay)
         {
             if (value == 0.0 || !Position.Finite(value)) return 0.0;
             int elapsed = toDay - fromDay;
             if (elapsed <= 0) return value;
-            if (elapsed >= durationDays) return 0.0;
-            return value * (1.0 - elapsed / durationDays);
+            double remaining = Math.Abs(value) - elapsed * ratePerDay;
+            return remaining > 1e-12 ? Math.Sign(value) * remaining : 0.0;
+        }
+
+        private static string FormatDouble(double value)
+        {
+            double normalized = value == 0.0 ? 0.0 : value;
+            return normalized.ToString("R", CultureInfo.InvariantCulture);
+        }
+
+        private static bool TryParseDouble(string text, double min, double max, out double value)
+        {
+            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                || !Position.Finite(value) || value < min || value > max)
+            {
+                value = 0.0;
+                return false;
+            }
+            if (value == 0.0) value = 0.0;
+            return true;
         }
 
         public string ToWire()
         {
             var text = new StringBuilder("1|")
                 .Append(Employer.LastUpdatedDay.ToString(CultureInfo.InvariantCulture)).Append('|')
-                .Append(Scale(Employer.FiringPenalty)).Append('|')
-                .Append(Scale(Employer.BonusBoost)).Append('|')
-                .Append(Scale(Employer.BonusWageDiscount)).Append('|')
-                .Append(Scale(Employer.BronzeCoverageShare)).Append('|')
-                .Append(Scale(Employer.SilverCoverageShare)).Append('|')
-                .Append(Scale(Employer.GoldCoverageShare));
+                .Append(FormatDouble(Employer.FiringPenalty)).Append('|')
+                .Append(FormatDouble(Employer.BonusBoost)).Append('|')
+                .Append(FormatDouble(Employer.BonusWageDiscount)).Append('|')
+                .Append(FormatDouble(Employer.BronzeCoverageShare)).Append('|')
+                .Append(FormatDouble(Employer.SilverCoverageShare)).Append('|')
+                .Append(FormatDouble(Employer.GoldCoverageShare));
 
             text.Append(';');
-            string sep = "";
-            foreach (var pair in skills)
+            if (skillCount > 0)
             {
-                var r = pair.Value;
-                text.Append(sep)
-                    .Append(Uri.EscapeDataString(r.ResidentId)).Append(',')
-                    .Append(Uri.EscapeDataString(r.SkillName)).Append(',')
-                    .Append(Scale(r.PermanentMastery)).Append(',')
-                    .Append(Scale(r.TempBoost)).Append(',')
-                    .Append(r.TempBoostUpdatedDay.ToString(CultureInfo.InvariantCulture)).Append(',')
-                    .Append(r.TenureDaysWorked.ToString(CultureInfo.InvariantCulture)).Append(',')
-                    .Append(r.EverPlayerHired ? '1' : '0').Append(',')
-                    .Append(r.PoachedByRival ? '1' : '0');
-                sep = "|";
+                var residentIds = new List<string>(skillsByResident.Keys);
+                residentIds.Sort(StringComparer.Ordinal);
+                string sep = "";
+                for (int i = 0; i < residentIds.Count; i++)
+                {
+                    var bySkill = skillsByResident[residentIds[i]];
+                    var skillNames = new List<string>(bySkill.Keys);
+                    skillNames.Sort(StringComparer.Ordinal);
+                    for (int j = 0; j < skillNames.Count; j++)
+                    {
+                        var r = bySkill[skillNames[j]];
+                        text.Append(sep)
+                            .Append(Uri.EscapeDataString(r.ResidentId)).Append(',')
+                            .Append(Uri.EscapeDataString(r.SkillName)).Append(',')
+                            .Append(FormatDouble(r.PermanentMastery)).Append(',')
+                            .Append(FormatDouble(r.TempBoost)).Append(',')
+                            .Append(r.TempBoostUpdatedDay.ToString(CultureInfo.InvariantCulture)).Append(',')
+                            .Append(r.TenureDaysWorked.ToString(CultureInfo.InvariantCulture)).Append(',')
+                            .Append(r.EverPlayerHired ? '1' : '0').Append(',')
+                            .Append(r.PoachedByRival ? '1' : '0');
+                        sep = "|";
+                    }
+                }
             }
 
             text.Append(';');
-            sep = "";
-            foreach (var pair in householdSentiments)
+            if (householdSentiments.Count > 0)
             {
-                var h = pair.Value;
-                text.Append(sep)
-                    .Append(Uri.EscapeDataString(h.HomeId)).Append(',')
-                    .Append(ScaleSigned(h.Sentiment)).Append(',')
-                    .Append(h.UpdatedDay.ToString(CultureInfo.InvariantCulture));
-                sep = "|";
+                var homes = new List<string>(householdSentiments.Keys);
+                homes.Sort(StringComparer.Ordinal);
+                string sep = "";
+                for (int i = 0; i < homes.Count; i++)
+                {
+                    var h = householdSentiments[homes[i]];
+                    text.Append(sep)
+                        .Append(Uri.EscapeDataString(h.HomeId)).Append(',')
+                        .Append(FormatDouble(h.Sentiment)).Append(',')
+                        .Append(h.UpdatedDay.ToString(CultureInfo.InvariantCulture));
+                    sep = "|";
+                }
             }
 
             text.Append(';');
-            sep = "";
-            foreach (string id in pendingCandidates)
+            if (pendingCandidates.Count > 0)
             {
-                text.Append(sep).Append(Uri.EscapeDataString(id));
-                sep = "|";
+                var pending = new List<string>(pendingCandidates.Keys);
+                pending.Sort(StringComparer.Ordinal);
+                string sep = "";
+                for (int i = 0; i < pending.Count; i++)
+                {
+                    string id = pending[i];
+                    text.Append(sep)
+                        .Append(Uri.EscapeDataString(id)).Append(',')
+                        .Append(pendingCandidates[id].ToString(CultureInfo.InvariantCulture));
+                    sep = "|";
+                }
+            }
+
+            text.Append(';');
+            if (playerEmployers.Count > 0)
+            {
+                var employed = new List<string>(playerEmployers.Keys);
+                employed.Sort(StringComparer.Ordinal);
+                string sep = "";
+                for (int i = 0; i < employed.Count; i++)
+                {
+                    string id = employed[i];
+                    text.Append(sep)
+                        .Append(Uri.EscapeDataString(id)).Append(',')
+                        .Append(Uri.EscapeDataString(playerEmployers[id]));
+                    sep = "|";
+                }
             }
 
             return text.ToString();
         }
 
-        private static string Scale(double value) => ((long)Math.Round(Math.Max(0.0, value) * 10000.0)).ToString(CultureInfo.InvariantCulture);
-        private static string ScaleSigned(double value) => ((long)Math.Round(value * 10000.0)).ToString(CultureInfo.InvariantCulture);
-
         public static LabourMarketState FromWire(string wire)
         {
             if (string.IsNullOrEmpty(wire)) throw Invalid();
             var sections = wire.Split(';');
-            if (sections.Length != 4) throw Invalid();
+            if (sections.Length != 5) throw Invalid();
 
             var header = sections[0].Split('|');
             if (header.Length != 8 || header[0] != "1") throw Invalid();
             if (!int.TryParse(header[1], NumberStyles.None, CultureInfo.InvariantCulture, out int lastDay)
-                || !long.TryParse(header[2], NumberStyles.None, CultureInfo.InvariantCulture, out long firingScaled) || firingScaled > 500000
-                || !long.TryParse(header[3], NumberStyles.None, CultureInfo.InvariantCulture, out long bonusScaled) || bonusScaled > 150000
-                || !long.TryParse(header[4], NumberStyles.None, CultureInfo.InvariantCulture, out long discountScaled) || discountScaled > 1200
-                || !long.TryParse(header[5], NumberStyles.None, CultureInfo.InvariantCulture, out long bronzeScaled) || bronzeScaled > 10000
-                || !long.TryParse(header[6], NumberStyles.None, CultureInfo.InvariantCulture, out long silverScaled) || silverScaled > 10000
-                || !long.TryParse(header[7], NumberStyles.None, CultureInfo.InvariantCulture, out long goldScaled) || goldScaled > 10000
-                || bronzeScaled + silverScaled + goldScaled > 10001)
+                || !TryParseDouble(header[2], 0.0, EmployerRating.MaxFiringPenalty, out double firing)
+                || !TryParseDouble(header[3], 0.0, EmployerRating.MaxBonusBoost, out double bonus)
+                || !TryParseDouble(header[4], 0.0, LabourWages.MaxBonusWageDiscount, out double discount)
+                || !TryParseDouble(header[5], 0.0, 1.0, out double bronze)
+                || !TryParseDouble(header[6], 0.0, 1.0, out double silver)
+                || !TryParseDouble(header[7], 0.0, 1.0, out double gold)
+                || bronze + silver + gold > 1.0 + 1e-9)
                 throw Invalid();
 
             var result = new LabourMarketState();
             result.Employer.LastUpdatedDay = lastDay;
-            result.Employer.FiringPenalty = firingScaled / 10000.0;
-            result.Employer.BonusBoost = bonusScaled / 10000.0;
-            result.Employer.BonusWageDiscount = discountScaled / 10000.0;
-            result.Employer.BronzeCoverageShare = bronzeScaled / 10000.0;
-            result.Employer.SilverCoverageShare = silverScaled / 10000.0;
-            result.Employer.GoldCoverageShare = goldScaled / 10000.0;
+            result.Employer.FiringPenalty = firing;
+            result.Employer.BonusBoost = bonus;
+            result.Employer.BonusWageDiscount = discount;
+            result.Employer.BronzeCoverageShare = bronze;
+            result.Employer.SilverCoverageShare = silver;
+            result.Employer.GoldCoverageShare = gold;
 
             if (sections[1].Length > 0)
             {
                 var parts = sections[1].Split('|');
                 if (parts.Length > MaxSkillRecords) throw Invalid();
-                string previousKey = "";
+                string previousResident = "";
+                string previousSkill = "";
                 for (int i = 0; i < parts.Length; i++)
                 {
                     var cells = parts[i].Split(',');
@@ -221,27 +340,34 @@ namespace PersistentCity.Core
                     string residentId = Uri.UnescapeDataString(cells[0]);
                     string skillName = Uri.UnescapeDataString(cells[1]);
                     if (residentId.Length == 0 || residentId.Length > 256 || skillName.Length == 0 || skillName.Length > 128) throw Invalid();
-                    string key = SkillKey(residentId, skillName);
-                    if (string.CompareOrdinal(previousKey, key) >= 0) throw Invalid();
-                    if (!long.TryParse(cells[2], NumberStyles.None, CultureInfo.InvariantCulture, out long permScaled) || permScaled > 990000
-                        || !long.TryParse(cells[3], NumberStyles.None, CultureInfo.InvariantCulture, out long tempScaled) || tempScaled > 350000
+                    int resCmp = string.CompareOrdinal(previousResident, residentId);
+                    if (resCmp > 0 || resCmp == 0 && string.CompareOrdinal(previousSkill, skillName) >= 0) throw Invalid();
+                    if (!TryParseDouble(cells[2], 0.0, LabourSkills.MaxPermanentMastery, out double perm)
+                        || !TryParseDouble(cells[3], 0.0, LabourSkills.MaxTempBoost, out double temp)
                         || !int.TryParse(cells[4], NumberStyles.None, CultureInfo.InvariantCulture, out int tempDay)
-                        || !int.TryParse(cells[5], NumberStyles.None, CultureInfo.InvariantCulture, out int tenureDays)
+                        || !int.TryParse(cells[5], NumberStyles.None, CultureInfo.InvariantCulture, out int tenureDays) || tenureDays > LabourSkills.MaxTenureDaysWorked
                         || cells[6] != "0" && cells[6] != "1"
                         || cells[7] != "0" && cells[7] != "1")
                         throw Invalid();
-                    result.skills.Add(key, new ResidentSkillRecord
+                    if (!result.skillsByResident.TryGetValue(residentId, out var bySkill))
+                    {
+                        bySkill = new Dictionary<string, ResidentSkillRecord>(StringComparer.Ordinal);
+                        result.skillsByResident.Add(residentId, bySkill);
+                    }
+                    bySkill.Add(skillName, new ResidentSkillRecord
                     {
                         ResidentId = residentId,
                         SkillName = skillName,
-                        PermanentMastery = permScaled / 10000.0,
-                        TempBoost = tempScaled / 10000.0,
+                        PermanentMastery = perm,
+                        TempBoost = temp,
                         TempBoostUpdatedDay = tempDay,
                         TenureDaysWorked = tenureDays,
                         EverPlayerHired = cells[6] == "1",
                         PoachedByRival = cells[7] == "1"
                     });
-                    previousKey = key;
+                    result.skillCount++;
+                    previousResident = residentId;
+                    previousSkill = skillName;
                 }
             }
 
@@ -256,13 +382,13 @@ namespace PersistentCity.Core
                     if (cells.Length != 3) throw Invalid();
                     string homeId = Uri.UnescapeDataString(cells[0]);
                     if (homeId.Length == 0 || homeId.Length > 256 || string.CompareOrdinal(previousHome, homeId) >= 0) throw Invalid();
-                    if (!long.TryParse(cells[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long sentScaled) || Math.Abs(sentScaled) > 10000
+                    if (!TryParseDouble(cells[1], -1.0, 1.0, out double sentiment)
                         || !int.TryParse(cells[2], NumberStyles.None, CultureInfo.InvariantCulture, out int updatedDay))
                         throw Invalid();
                     result.householdSentiments.Add(homeId, new HouseholdSentimentRecord
                     {
                         HomeId = homeId,
-                        Sentiment = sentScaled / 10000.0,
+                        Sentiment = sentiment,
                         UpdatedDay = updatedDay
                     });
                     previousHome = homeId;
@@ -276,9 +402,29 @@ namespace PersistentCity.Core
                 string previousId = "";
                 for (int i = 0; i < parts.Length; i++)
                 {
-                    string id = Uri.UnescapeDataString(parts[i]);
+                    var cells = parts[i].Split(',');
+                    if (cells.Length != 2) throw Invalid();
+                    string id = Uri.UnescapeDataString(cells[0]);
                     if (id.Length == 0 || id.Length > 256 || string.CompareOrdinal(previousId, id) >= 0) throw Invalid();
-                    result.pendingCandidates.Add(id);
+                    if (!int.TryParse(cells[1], NumberStyles.None, CultureInfo.InvariantCulture, out int expiryDay)) throw Invalid();
+                    result.pendingCandidates.Add(id, expiryDay);
+                    previousId = id;
+                }
+            }
+
+            if (sections[4].Length > 0)
+            {
+                var parts = sections[4].Split('|');
+                if (parts.Length > MaxPlayerEmployers) throw Invalid();
+                string previousId = "";
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    var cells = parts[i].Split(',');
+                    if (cells.Length != 2) throw Invalid();
+                    string id = Uri.UnescapeDataString(cells[0]);
+                    string placeId = Uri.UnescapeDataString(cells[1]);
+                    if (id.Length == 0 || id.Length > 256 || placeId.Length == 0 || placeId.Length > 256 || string.CompareOrdinal(previousId, id) >= 0) throw Invalid();
+                    result.playerEmployers.Add(id, placeId);
                     previousId = id;
                 }
             }

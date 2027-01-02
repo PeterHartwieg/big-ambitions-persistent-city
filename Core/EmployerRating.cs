@@ -25,14 +25,14 @@ namespace PersistentCity.Core
 
         public double CurrentRating(int day)
         {
-            double firing = EmployerRating.DecayLinear(FiringPenalty, LastUpdatedDay, day, EmployerRating.FiringRecoveryDays);
-            double bonus = EmployerRating.DecayLinear(BonusBoost, LastUpdatedDay, day, EmployerRating.BonusDecayDays);
+            double firing = EmployerRating.DecayByRate(FiringPenalty, LastUpdatedDay, day, EmployerRating.FiringRecoveryPerDay);
+            double bonus = EmployerRating.DecayByRate(BonusBoost, LastUpdatedDay, day, EmployerRating.BonusDecayPerDay);
             double insurance = InsuranceBoost();
             return LabourSkills.Clamp(EmployerRating.NeutralRating - firing + bonus + insurance, 0.0, 100.0);
         }
 
         public double CurrentBonusWageDiscount(int day)
-            => EmployerRating.DecayLinear(BonusWageDiscount, LastUpdatedDay, day, EmployerRating.BonusWageDiscountDays);
+            => EmployerRating.DecayByRate(BonusWageDiscount, LastUpdatedDay, day, EmployerRating.BonusWageDiscountDecayPerDay);
 
         public double InsuranceBoost()
             => BronzeCoverageShare * EmployerRating.BronzeInsuranceBoost
@@ -42,9 +42,9 @@ namespace PersistentCity.Core
         public void AdvanceToDay(int day)
         {
             if (day <= LastUpdatedDay) return;
-            FiringPenalty = EmployerRating.DecayLinear(FiringPenalty, LastUpdatedDay, day, EmployerRating.FiringRecoveryDays);
-            BonusBoost = EmployerRating.DecayLinear(BonusBoost, LastUpdatedDay, day, EmployerRating.BonusDecayDays);
-            BonusWageDiscount = EmployerRating.DecayLinear(BonusWageDiscount, LastUpdatedDay, day, EmployerRating.BonusWageDiscountDays);
+            FiringPenalty = EmployerRating.DecayByRate(FiringPenalty, LastUpdatedDay, day, EmployerRating.FiringRecoveryPerDay);
+            BonusBoost = EmployerRating.DecayByRate(BonusBoost, LastUpdatedDay, day, EmployerRating.BonusDecayPerDay);
+            BonusWageDiscount = EmployerRating.DecayByRate(BonusWageDiscount, LastUpdatedDay, day, EmployerRating.BonusWageDiscountDecayPerDay);
             LastUpdatedDay = day;
         }
 
@@ -95,11 +95,14 @@ namespace PersistentCity.Core
         public const double FiringPenaltyPerEvent = 8.0;
         public const double MaxFiringPenalty = 50.0;
         public const double FiringRecoveryDays = 30.0;
+        public const double FiringRecoveryPerDay = FiringPenaltyPerEvent / FiringRecoveryDays;
         public const double BaseBonusRatingGain = 3.5;
         public const double MaxBonusBoost = 15.0;
         public const double BonusDecayDays = 20.0;
+        public const double BonusDecayPerDay = BaseBonusRatingGain / BonusDecayDays;
         public const double BaseBonusWageDiscount = 0.10;
         public const double BonusWageDiscountDays = 18.0;
+        public const double BonusWageDiscountDecayPerDay = BaseBonusWageDiscount / BonusWageDiscountDays;
         public const double BronzeInsuranceBoost = 8.0;
         public const double SilverInsuranceBoost = 16.0;
         public const double GoldInsuranceBoost = 25.0;
@@ -108,13 +111,13 @@ namespace PersistentCity.Core
         public const double PoachSafeRating = 55.0;
         public const double MaxDailyPoachRisk = 0.05;
 
-        internal static double DecayLinear(double value, int fromDay, int toDay, double durationDays)
+        internal static double DecayByRate(double value, int fromDay, int toDay, double ratePerDay)
         {
             if (value <= 0.0 || !Position.Finite(value)) return 0.0;
             int elapsed = toDay - fromDay;
             if (elapsed <= 0) return value;
-            if (elapsed >= durationDays) return 0.0;
-            return value * (1.0 - elapsed / durationDays);
+            double remaining = value - elapsed * ratePerDay;
+            return remaining > 1e-12 ? remaining : 0.0;
         }
 
         public static double HighSkillApplicantWillingness(double rating, double effectiveSkill)

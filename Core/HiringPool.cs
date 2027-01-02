@@ -11,6 +11,9 @@ namespace PersistentCity.Core
         public string SkillName { get; set; } = "";
         public double RequestedSkill { get; set; }
         public double BaseHourlyWage { get; set; } = 15.0;
+        public bool PartTime { get; set; }
+        public bool EveningShift { get; set; }
+        public bool WeekendShift { get; set; }
         public bool IsPartTimeOrEveningOrWeekend { get; set; }
         public bool IsNightShift { get; set; }
         public bool DirectSubwayLine { get; set; }
@@ -19,6 +22,8 @@ namespace PersistentCity.Core
         public IReadOnlyCollection<string>? PlayerBusinessPlaceIds { get; set; }
         public IReadOnlyCollection<string>? ExcludedResidentIds { get; set; }
         public int SeedSalt { get; set; }
+
+        internal bool AllowsStudents => PartTime || EveningShift || WeekendShift || IsPartTimeOrEveningOrWeekend;
     }
 
     public sealed class HiringCandidate
@@ -44,9 +49,25 @@ namespace PersistentCity.Core
 
     public sealed class HiringPoolIndex
     {
+        internal readonly struct IndexedCitizen
+        {
+            public IndexedCitizen(CitizenState citizen, bool hasHome, Position homePosition)
+            {
+                Citizen = citizen;
+                HasHome = hasHome;
+                HomePosition = homePosition;
+            }
+            public CitizenState Citizen { get; }
+            public bool HasHome { get; }
+            public Position HomePosition { get; }
+        }
+
         private readonly Dictionary<string, Place> placesById;
         private readonly HashSet<string> playerBusinesses;
         private readonly HashSet<string> backgroundWorkplaces;
+        internal readonly List<IndexedCitizen> Unemployed;
+        internal readonly List<IndexedCitizen> Students;
+        internal readonly List<IndexedCitizen> BackgroundSwitchers;
 
         internal HiringPoolIndex(CityState city, IReadOnlyCollection<string>? playerBusinessPlaceIds)
         {
@@ -69,11 +90,31 @@ namespace PersistentCity.Core
                     backgroundWorkplaces.Add(place.Id);
                 }
             }
+
+            Unemployed = new List<IndexedCitizen>();
+            Students = new List<IndexedCitizen>();
+            BackgroundSwitchers = new List<IndexedCitizen>();
+            for (int i = 0; i < city.Citizens.Count; i++)
+            {
+                var citizen = city.Citizens[i];
+                var persona = citizen.Identity.Persona;
+                if (persona == Persona.Retiree) continue;
+                if (citizen.DayPlaceId.Length > 0 && playerBusinesses.Contains(citizen.DayPlaceId)) continue;
+                bool hasHome = placesById.TryGetValue(citizen.HomeId, out var homePlace);
+                var entry = new IndexedCitizen(citizen, hasHome, hasHome ? homePlace!.Position : default);
+                if (persona == Persona.Student)
+                    Students.Add(entry);
+                else if (citizen.DayPlaceId.Length == 0)
+                    Unemployed.Add(entry);
+                else if (backgroundWorkplaces.Contains(citizen.DayPlaceId))
+                    BackgroundSwitchers.Add(entry);
+            }
         }
 
         public bool TryGetPlace(string placeId, out Place place) => placesById.TryGetValue(placeId, out place!);
-        public bool IsPlayerBusiness(string placeId) => playerBusinesses.Contains(placeId);
+        public bool IsPlayerBusiness(string placeId) => playerBusinesses.Count > 0 && playerBusinesses.Contains(placeId);
         public bool IsBackgroundWorkplace(string placeId) => backgroundWorkplaces.Contains(placeId);
+        internal bool HasPlayerBusinesses => playerBusinesses.Count > 0;
     }
 
     public static class HiringPool
@@ -82,6 +123,7 @@ namespace PersistentCity.Core
         public const double SubwayWalkRadiusMetres = 450.0;
         public const double CloseCommuteMetres = 200.0;
         public const double FarCommuteMetres = 3000.0;
+        public const double SkilledDeclineThreshold = 45.0;
 
         public static HiringPoolIndex BuildIndex(CityState city, IReadOnlyCollection<string>? playerBusinessPlaceIds = null)
         {
@@ -115,7 +157,8 @@ namespace PersistentCity.Core
                 {
                     currentUnemployed++;
                 }
-                else if (playerSet == null || !playerSet.Contains(citizen.DayPlaceId))
+                else if (!city.Labour.IsPlayerEmployed(citizen.Identity.Id)
+                    && (playerSet == null || !playerSet.Contains(citizen.DayPlaceId)))
                 {
                     employedCandidates.Add(citizen);
                 }
@@ -138,7 +181,9 @@ namespace PersistentCity.Core
             {
                 var person = employedCandidates[i];
                 person.DayPlaceId = "";
+                person.Accrual = default;
                 person.EmploymentStartDay = 0;
+                person.JobChanges = checked(person.JobChanges + 1);
                 person.CommutePreparation = CommutePreparation.Reset(person.CommutePreparation);
             }
             return count;
@@ -150,24 +195,39 @@ namespace PersistentCity.Core
         {
             double distance = Position.Distance(home, workplace);
             double baseScore = LabourSkills.Clamp(1.0 - (distance - CloseCommuteMetres) / (FarCommuteMetres - CloseCommuteMetres), 0.0, 1.0);
-            bool subway = directSubwayLine
-                || (hasDirectSubway != null && hasDirectSubway(home, workplace))
-                || HasNearbySubwayStations(home, workplace, subwayStations);
+            bool subway;
+            if (directSubwayLine)
+                subway = true;
+            else if (hasDirectSubway != null)
+                subway = hasDirectSubway(home, workplace);
+            else
+                subway = HasDistinctNearbySubwayStations(home, workplace, subwayStations);
             if (!subway) return baseScore;
             return Math.Min(1.0, Math.Max(baseScore + 0.15, 0.80));
         }
 
-        private static bool HasNearbySubwayStations(Position home, Position workplace, IReadOnlyList<Position>? stations)
+        private static bool HasDistinctNearbySubwayStations(Position home, Position workplace, IReadOnlyList<Position>? stations)
         {
-            if (stations == null || stations.Count == 0) return false;
-            bool nearHome = false;
-            bool nearWork = false;
+            if (stations == null || stations.Count < 2) return false;
+            int firstHome = -1;
+            int secondHome = -1;
+            int firstWork = -1;
+            int secondWork = -1;
             for (int i = 0; i < stations.Count; i++)
             {
                 var station = stations[i];
-                if (!nearHome && Position.Distance(home, station) <= SubwayWalkRadiusMetres) nearHome = true;
-                if (!nearWork && Position.Distance(workplace, station) <= SubwayWalkRadiusMetres) nearWork = true;
-                if (nearHome && nearWork) return true;
+                if (Position.Distance(home, station) <= SubwayWalkRadiusMetres)
+                {
+                    if (firstHome < 0) firstHome = i;
+                    else if (secondHome < 0) secondHome = i;
+                }
+                if (Position.Distance(workplace, station) <= SubwayWalkRadiusMetres)
+                {
+                    if (firstWork < 0) firstWork = i;
+                    else if (secondWork < 0) secondWork = i;
+                }
+                if (firstHome >= 0 && firstWork >= 0 && (firstHome != firstWork || secondHome >= 0 || secondWork >= 0))
+                    return true;
             }
             return false;
         }
@@ -183,6 +243,19 @@ namespace PersistentCity.Core
             return SelectCandidate(city, index, request, day);
         }
 
+        private struct SelectionBest
+        {
+            public CitizenState? Citizen;
+            public HiringPoolTier Tier;
+            public double Skill;
+            public double CommuteFit;
+            public double ShiftFit;
+            public double Sentiment;
+            public bool Remembered;
+            public bool Poached;
+            public double Score;
+        }
+
         public static HiringCandidate? SelectCandidate(CityState city, HiringPoolIndex index, HiringRequest request, int day)
         {
             if (city == null) throw new ArgumentNullException(nameof(city));
@@ -192,6 +265,10 @@ namespace PersistentCity.Core
             if (string.IsNullOrWhiteSpace(request.SkillName)) throw new ArgumentException("Skill name is required.", nameof(request));
             if (!index.TryGetPlace(request.TargetPlaceId, out var targetPlace)) return null;
 
+            var labour = city.Labour;
+            labour.PruneExpiredPendingCandidates(day);
+            if (labour.PendingCandidateCount >= LabourMarketState.MaxPendingCandidates) return null;
+
             HashSet<string>? excluded = null;
             if (request.ExcludedResidentIds != null && request.ExcludedResidentIds.Count > 0)
             {
@@ -199,9 +276,9 @@ namespace PersistentCity.Core
                     ?? new HashSet<string>(request.ExcludedResidentIds, StringComparer.Ordinal);
             }
 
-            var labour = city.Labour;
             double rating = labour.Employer.CurrentRating(day);
             double switcherWillingness = EmployerRating.BackgroundSwitcherWillingness(rating);
+            bool allowsStudents = request.AllowsStudents;
 
             uint requestKey = StableRandom.Begin(city.Seed);
             requestKey = StableRandom.Append(requestKey, ":hire:");
@@ -214,49 +291,102 @@ namespace PersistentCity.Core
             requestKey = StableRandom.Append(requestKey, request.SkillName);
             requestKey = StableRandom.Append(requestKey, ':');
 
-            CitizenState? bestCitizen = null;
-            HiringPoolTier bestTier = HiringPoolTier.Unemployed;
-            double bestSkill = 0.0;
-            double bestCommuteFit = 0.5;
-            double bestShiftFit = 1.0;
-            double bestSentiment = 0.0;
-            bool bestRemembered = false;
-            bool bestPoached = false;
-            double bestScore = double.PositiveInfinity;
+            var best = new SelectionBest { Score = double.PositiveInfinity };
 
-            for (int i = 0; i < city.Citizens.Count; i++)
+            EvaluateBucket(index.Unemployed, HiringPoolTier.Unemployed, 1.0,
+                index, labour, request, targetPlace.Position, excluded, rating, day, requestKey, ref best);
+
+            if (allowsStudents)
             {
-                var citizen = city.Citizens[i];
-                var persona = citizen.Identity.Persona;
-                if (persona == Persona.Retiree) continue;
+                EvaluateBucket(index.Students, HiringPoolTier.Student, 1.15,
+                    index, labour, request, targetPlace.Position, excluded, rating, day, requestKey, ref best);
+            }
+
+            if (switcherWillingness > 0.0)
+            {
+                double switcherTierWeight = switcherWillingness * (request.RequestedSkill >= 55.0 ? 0.90 : 0.50);
+                EvaluateBucket(index.BackgroundSwitchers, HiringPoolTier.BackgroundSwitcher, switcherTierWeight,
+                    index, labour, request, targetPlace.Position, excluded, rating, day, requestKey, ref best);
+            }
+
+            if (best.Citizen == null) return null;
+
+            double bonusDiscount = labour.Employer.CurrentBonusWageDiscount(day);
+            bool isNightOwl = best.Citizen.Identity.Persona == Persona.NightOwl;
+            double wage = LabourWages.CalculateHourlyWage(new WageRequest(
+                request.BaseHourlyWage,
+                best.Skill,
+                best.Citizen.Identity.Persona == Persona.Student,
+                allowsStudents,
+                best.CommuteFit,
+                request.IsNightShift,
+                isNightOwl,
+                bonusDiscount));
+
+            int expiryDay = day + LabourMarketState.DefaultPendingCandidateDays;
+            if (!labour.TryMarkPendingCandidate(best.Citizen.Identity.Id, expiryDay)) return null;
+
+            return new HiringCandidate
+            {
+                ResidentId = best.Citizen.Identity.Id,
+                Name = best.Citizen.Identity.Name,
+                Age = best.Citizen.Identity.Age,
+                Female = best.Citizen.Identity.Female,
+                Persona = best.Citizen.Identity.Persona,
+                AppearanceSeed = best.Citizen.Identity.AppearanceSeed,
+                HomeId = best.Citizen.HomeId,
+                SkillName = request.SkillName,
+                EffectiveSkill = best.Skill,
+                RememberedFromPlayer = best.Remembered,
+                PreviouslyPoached = best.Poached,
+                DemandedHourlyWage = wage,
+                CommuteFit = best.CommuteFit,
+                ShiftFit = best.ShiftFit,
+                DailyNightQuitRisk = LabourWages.NightShiftDailyQuitRisk(request.IsNightShift, isNightOwl),
+                HouseholdSentiment = best.Sentiment,
+                Tier = best.Tier
+            };
+        }
+
+        private static void EvaluateBucket(
+            List<HiringPoolIndex.IndexedCitizen> bucket,
+            HiringPoolTier tier,
+            double tierWeight,
+            HiringPoolIndex index,
+            LabourMarketState labour,
+            HiringRequest request,
+            Position targetPosition,
+            HashSet<string>? excluded,
+            double rating,
+            int day,
+            uint requestKey,
+            ref SelectionBest best)
+        {
+            double cappedRequest = LabourSkills.CapInitialSkill(request.RequestedSkill, null, day);
+            bool hasPending = labour.PendingCandidateCount > 0;
+            bool hasEmployed = labour.PlayerEmployerCount > 0;
+            bool hasSkills = labour.SkillCount > 0;
+            bool hasSentiments = labour.HouseholdSentimentCount > 0;
+            bool hasPlayerBusinesses = index.HasPlayerBusinesses;
+            bool isNightShift = request.IsNightShift;
+            bool directSubwayLine = request.DirectSubwayLine;
+            var subwayStations = request.SubwayStations;
+            var hasDirectSubway = request.HasDirectSubway;
+            string skillName = request.SkillName;
+
+            for (int i = 0; i < bucket.Count; i++)
+            {
+                var entry = bucket[i];
+                var citizen = entry.Citizen;
                 string residentId = citizen.Identity.Id;
-                if (labour.IsPendingCandidate(residentId)) continue;
+                if (hasPending && labour.IsPendingCandidate(residentId, day)) continue;
+                if (hasEmployed && labour.IsPlayerEmployed(residentId)) continue;
                 if (excluded != null && excluded.Contains(residentId)) continue;
-                if (citizen.DayPlaceId.Length > 0 && index.IsPlayerBusiness(citizen.DayPlaceId)) continue;
+                if (hasPlayerBusinesses && citizen.DayPlaceId.Length > 0 && index.IsPlayerBusiness(citizen.DayPlaceId)) continue;
+                if (tier == HiringPoolTier.Unemployed && citizen.DayPlaceId.Length > 0) continue;
 
-                HiringPoolTier tier;
-                double tierWeight;
-                if (persona == Persona.Student)
-                {
-                    tier = HiringPoolTier.Student;
-                    tierWeight = request.IsPartTimeOrEveningOrWeekend ? 1.15 : 0.45;
-                }
-                else if (citizen.DayPlaceId.Length == 0)
-                {
-                    tier = HiringPoolTier.Unemployed;
-                    tierWeight = 1.0;
-                }
-                else if (switcherWillingness > 0.0 && index.IsBackgroundWorkplace(citizen.DayPlaceId))
-                {
-                    tier = HiringPoolTier.BackgroundSwitcher;
-                    tierWeight = switcherWillingness * (request.RequestedSkill >= 55.0 ? 0.90 : 0.50);
-                }
-                else
-                {
-                    continue;
-                }
-
-                var existing = labour.GetSkill(residentId, request.SkillName);
+                uint resKey = StableRandom.Append(requestKey, residentId);
+                var existing = hasSkills ? labour.GetSkill(residentId, skillName) : null;
                 bool remembered = existing != null && existing.EverPlayerHired;
                 double candidateSkill;
                 if (remembered)
@@ -265,78 +395,47 @@ namespace PersistentCity.Core
                 }
                 else
                 {
-                    uint skillHash = StableRandom.Finish(StableRandom.Append(StableRandom.Append(requestKey, residentId), ":sk"));
+                    uint skillHash = StableRandom.Finish(StableRandom.Append(resKey, ":sk"));
                     double jitter = (skillHash / (double)uint.MaxValue - 0.5) * 10.0;
-                    double cappedRequest = LabourSkills.CapInitialSkill(request.RequestedSkill, null, day);
                     candidateSkill = LabourSkills.Clamp(cappedRequest + jitter, 0.0, LabourSkills.MaxNonPlayerInitialSkill);
                     if (tier == HiringPoolTier.Student) candidateSkill = Math.Min(candidateSkill, 55.0);
                 }
 
                 double willingness = EmployerRating.HighSkillApplicantWillingness(rating, candidateSkill);
-                double commuteFit = index.TryGetPlace(citizen.HomeId, out var homePlace)
-                    ? ComputeCommuteFit(homePlace.Position, targetPlace.Position, request.SubwayStations, request.DirectSubwayLine, request.HasDirectSubway)
+                if (candidateSkill >= SkilledDeclineThreshold && willingness < 1.0)
+                {
+                    uint acceptHash = StableRandom.Finish(StableRandom.Append(resKey, ":acc"));
+                    double acceptDraw = acceptHash / (double)uint.MaxValue;
+                    if (acceptDraw >= willingness) continue;
+                }
+
+                double commuteFit = entry.HasHome
+                    ? ComputeCommuteFit(entry.HomePosition, targetPosition, subwayStations, directSubwayLine, hasDirectSubway)
                     : 0.5;
-                double shiftFit = ComputeShiftFit(persona, request.IsNightShift);
-                double sentiment = labour.GetHouseholdSentiment(citizen.HomeId, day);
+                double shiftFit = ComputeShiftFit(citizen.Identity.Persona, isNightShift);
+                double sentiment = hasSentiments ? labour.GetHouseholdSentiment(citizen.HomeId, day) : 0.0;
                 double sentimentFactor = Math.Max(0.15, 1.0 + 0.55 * sentiment);
 
                 double weight = tierWeight * willingness * (0.50 + 0.70 * commuteFit) * shiftFit * sentimentFactor;
                 if (weight <= 0.0) continue;
 
-                uint drawHash = StableRandom.Finish(StableRandom.Append(requestKey, residentId));
+                uint drawHash = StableRandom.Finish(resKey);
                 double u = (drawHash + 1.0) / (uint.MaxValue + 2.0);
                 double score = -Math.Log(u) / weight;
 
-                if (bestCitizen != null && (score > bestScore || score == bestScore && string.CompareOrdinal(residentId, bestCitizen.Identity.Id) >= 0))
+                if (best.Citizen != null && (score > best.Score || score == best.Score && string.CompareOrdinal(residentId, best.Citizen.Identity.Id) >= 0))
                     continue;
 
-                bestCitizen = citizen;
-                bestTier = tier;
-                bestSkill = candidateSkill;
-                bestCommuteFit = commuteFit;
-                bestShiftFit = shiftFit;
-                bestSentiment = sentiment;
-                bestRemembered = remembered;
-                bestPoached = existing != null && existing.PoachedByRival;
-                bestScore = score;
+                best.Citizen = citizen;
+                best.Tier = tier;
+                best.Skill = candidateSkill;
+                best.CommuteFit = commuteFit;
+                best.ShiftFit = shiftFit;
+                best.Sentiment = sentiment;
+                best.Remembered = remembered;
+                best.Poached = existing != null && existing.PoachedByRival;
+                best.Score = score;
             }
-
-            if (bestCitizen == null) return null;
-
-            double bonusDiscount = labour.Employer.CurrentBonusWageDiscount(day);
-            bool isNightOwl = bestCitizen.Identity.Persona == Persona.NightOwl;
-            double wage = LabourWages.CalculateHourlyWage(new WageRequest(
-                request.BaseHourlyWage,
-                bestSkill,
-                bestCitizen.Identity.Persona == Persona.Student,
-                request.IsPartTimeOrEveningOrWeekend,
-                bestCommuteFit,
-                request.IsNightShift,
-                isNightOwl,
-                bonusDiscount));
-
-            labour.MarkPendingCandidate(bestCitizen.Identity.Id);
-
-            return new HiringCandidate
-            {
-                ResidentId = bestCitizen.Identity.Id,
-                Name = bestCitizen.Identity.Name,
-                Age = bestCitizen.Identity.Age,
-                Female = bestCitizen.Identity.Female,
-                Persona = bestCitizen.Identity.Persona,
-                AppearanceSeed = bestCitizen.Identity.AppearanceSeed,
-                HomeId = bestCitizen.HomeId,
-                SkillName = request.SkillName,
-                EffectiveSkill = bestSkill,
-                RememberedFromPlayer = bestRemembered,
-                PreviouslyPoached = bestPoached,
-                DemandedHourlyWage = wage,
-                CommuteFit = bestCommuteFit,
-                ShiftFit = bestShiftFit,
-                DailyNightQuitRisk = LabourWages.NightShiftDailyQuitRisk(request.IsNightShift, isNightOwl),
-                HouseholdSentiment = bestSentiment,
-                Tier = bestTier
-            };
         }
     }
 }
