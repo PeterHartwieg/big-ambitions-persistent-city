@@ -415,7 +415,7 @@ namespace PersistentCity.Runtime
 
         internal static Position Point(Vector3 p) => new Position(p.x, p.y, p.z);
         internal static Vector3 Vector(Position p) => new Vector3((float)p.X, (float)p.Y, (float)p.Z);
-        private static bool SceneReady => (!BuildingManager.IsInsideBuilding || NativeInteriorCityView.Active) && Time.timeScale > 0;
+        private static bool SceneReady => (!BuildingManager.IsInsideBuilding || NativeInteriorCityView.Active) && !NativeTravelPace.Paused;
 
         public bool TryAcquire(CitizenState citizen, PhysicalRoadSample sample, out PhysicalVehicleBody body)
         {
@@ -624,21 +624,24 @@ namespace PersistentCity.Runtime
         {
             if (!Active) return;
             AssertHealthy();
-            float seconds = Time.deltaTime;
-            bodyScratch.Clear();
-            foreach (var value in bodies.Values) bodyScratch.Add(value);
-            foreach (var body in bodyScratch)
+            if (!NativeTravelPace.Paused)
             {
-                if (!body.Valid) { Release(body); continue; }
-                try { Drive(body, seconds); }
-                catch (Exception error)
+                float seconds = Time.deltaTime;
+                bodyScratch.Clear();
+                foreach (var value in bodies.Values) bodyScratch.Add(value);
+                foreach (var body in bodyScratch)
                 {
-                    if (recoveryError.Length == 0) recoveryError = "Own car drive failed: " + error.Message;
-                    throw;
+                    if (!body.Valid) { Release(body); continue; }
+                    try { Drive(body, seconds); }
+                    catch (Exception error)
+                    {
+                        if (recoveryError.Length == 0) recoveryError = "Own car drive failed: " + error.Message;
+                        throw;
+                    }
                 }
+                bodyScratch.Clear();
+                FadeParked(seconds);
             }
-            bodyScratch.Clear();
-            FadeParked(seconds);
             if (!TrafficManager.IsInitialized || !TrafficManager.HasInstance) return;
             KeepNativeAmbientHeld();
             if (heldGroups.Count == 0 && !nativeDensity.HasValue) return;

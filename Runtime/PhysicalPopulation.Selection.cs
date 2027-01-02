@@ -129,7 +129,17 @@ namespace PersistentCity.Runtime
         {
             if (!active || disposed) return;
             long updateStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-            followDelta = simulation.View.Minute > followMinute ? Time.unscaledDeltaTime : 0;
+            bool paused = NativeTravelPace.Paused;
+            if (paused)
+            {
+                if (!wasPaused) { wasPaused = true; pauseStarted = Time.unscaledTime; selectionGate.ResetWait(); parkedGate.ResetWait(); }
+            }
+            else if (wasPaused)
+            {
+                wasPaused = false;
+                pauseClockOffset += Math.Max(0f, Time.unscaledTime - pauseStarted);
+            }
+            followDelta = !paused && simulation.View.Minute > followMinute ? Time.unscaledDeltaTime : 0;
             followClock += followDelta;
             followMinute = simulation.View.Minute;
             trailingMinutes = NativeTravelPace.TrailingMinutes;
@@ -143,11 +153,13 @@ namespace PersistentCity.Runtime
             if (!ambient.Active) throw new InvalidOperationException("Pedestrian ownership guard failed: " + ambient.LastError);
             vehicles.Update();
             PhysicalAllocation.Charge(GcAllocationSegment.PhysicalVehicles);
-            FadeLeaving(all: false);
+            if (!paused) FadeLeaving(all: false);
             PhysicalAllocation.Charge(GcAllocationSegment.PhysicalFade);
             if (NativeTravelPace.HiddenTravel) { SuspendBeforeNativeFastForward(); return; }
             Position focus = NativeTravelPace.Focus;
             if (!focus.IsFinite) { Suspend(); return; }
+            if (paused) { HoldPaused(); return; }
+            float activeTime = ActiveTime;
             double radius = NativeInteriorCityView.AdmissionRadius(this.radius);
             double releaseRadius = NativeInteriorCityView.ReleaseRadius(this.radius);
             int pedestrianLimit = NativeInteriorCityView.Pedestrians(this.pedestrianLimit);
@@ -183,29 +195,29 @@ namespace PersistentCity.Runtime
             }
             finally { snapshot.Clear(); bindingSnapshot = snapshot; }
             PhysicalAllocation.Charge(GcAllocationSegment.PhysicalBindings);
-            if (!interior && Time.unscaledTime >= nextParked && parkedGate.Allows(UpdateCityClock.OptionalElapsed(), Time.unscaledTime))
+            if (!interior && activeTime >= nextParked && parkedGate.Allows(UpdateCityClock.OptionalElapsed(), activeTime))
             {
-                bool scan = Time.unscaledTime >= nextParkedScan;
-                if (scan) nextParkedScan = Time.unscaledTime + ParkedRefreshSeconds;
+                bool scan = activeTime >= nextParkedScan;
+                if (scan) nextParkedScan = activeTime + ParkedRefreshSeconds;
                 bool complete = scan ? ShowParked(focus, radius, vehicleLimit) : vehicles.ContinueParked(ParkedState);
-                nextParked = complete ? nextParkedScan : Time.unscaledTime + ParkedRetrySeconds;
+                nextParked = complete ? nextParkedScan : activeTime + ParkedRetrySeconds;
                 PhysicalAllocation.Charge(GcAllocationSegment.PhysicalParked);
             }
-            if (Time.unscaledTime < nextSelection || !routes.ReadyForPopulation || !selectionGate.Allows(UpdateCityClock.OptionalElapsed(), Time.unscaledTime))
+            if (activeTime < nextSelection || !routes.ReadyForPopulation || !selectionGate.Allows(UpdateCityClock.OptionalElapsed(), activeTime))
             {
                 if (!UpdateCityClock.Reserved && pedestrians.TrimIdle(Time.unscaledTime)) PhysicalAllocation.Charge(GcAllocationSegment.PhysicalRelease);
                 return;
             }
-            nextSelection = Time.unscaledTime + .25f;
+            nextSelection = activeTime + .25f;
             int people = personBindings, cars = bindings.Count - people;
             int attempts = 0, dressScans = 0;
-            if (!journeyIndexFallback && Time.unscaledTime >= nextJourneyIndexCheck)
+            if (!journeyIndexFallback && activeTime >= nextJourneyIndexCheck)
             {
-                nextJourneyIndexCheck = Time.unscaledTime + JourneyIndexCheckSeconds;
+                nextJourneyIndexCheck = activeTime + JourneyIndexCheckSeconds;
                 CheckJourneyIndex();
                 PruneFadeRestrictions();
                 PhysicalAllocation.Charge(GcAllocationSegment.PhysicalIndex);
-                if (selectionGate.Spent(UpdateCityClock.OptionalElapsed())) { nextSelection = Time.unscaledTime; return; }
+                if (selectionGate.Spent(UpdateCityClock.OptionalElapsed())) { nextSelection = activeTime; return; }
             }
             PhysicalAllocation.Charge(GcAllocationSegment.PhysicalIndex);
             var roster = journeyIndexFallback ? simulation.View.ResidentList : simulation.ActiveJourneys.Grid.Query(focus, radius, nearby);
@@ -221,7 +233,7 @@ namespace PersistentCity.Runtime
                     if (people >= pedestrianLimit && cars >= vehicleLimit) break;
                     if (!(c.NextEventMinute > simulation.View.Minute) || bindings.ContainsKey(c.Id) || ambient.IsReserved(c.Id)) continue;
                     bool tried = attempted.TryGetValue(c.Id, out float lastAttempt);
-                    if (tried && !(Time.unscaledTime - lastAttempt >= 2)) continue;
+                    if (tried && !(activeTime - lastAttempt >= 2)) continue;
                     var entity = Entity(c);
                     if (!((c.Phase == CitizenPhase.Travelling && entity.Journey != null) || queuers.ContainsKey(c.Id) || Outdoor(entity))) continue;
                     Position sampled = simulation.PositionOf(entity);
@@ -236,7 +248,7 @@ namespace PersistentCity.Runtime
                         || bindings.ContainsKey(waiter.Id) || ambient.IsReserved(waiter.Id)
                         || !(waiter.NextEventMinute > simulation.View.Minute)) continue;
                     bool tried = attempted.TryGetValue(waiter.Id, out float lastAttempt);
-                    if (tried && Time.unscaledTime - lastAttempt < 2) continue;
+                    if (tried && activeTime - lastAttempt < 2) continue;
                     double distance = Position.Distance(queue.Line.Entrance, focus);
                     if (distance <= radius) candidates.Add(new SelectionCandidate(Entity(waiter), queue.Line.Entrance,
                         tried ? lastAttempt : float.NegativeInfinity, distance, candidates.Count));
@@ -264,7 +276,7 @@ namespace PersistentCity.Runtime
                     || attempts > 0 && (System.Diagnostics.Stopwatch.GetTimestamp() - updateStarted) * 1000.0 / System.Diagnostics.Stopwatch.Frequency >= AcquireStopMilliseconds)
                 { acquireStops++; break; }
                 if (++attempts > 4) break;
-                attempted[citizen.Identity.Id] = Time.unscaledTime;
+                attempted[citizen.Identity.Id] = activeTime;
                 PhysicalRoadSample road = default;
                 if (FadeRestricted(citizen) && pedestrians.Visible(candidate.Position))
                 {
@@ -344,6 +356,12 @@ namespace PersistentCity.Runtime
 
         private readonly HashSet<string> liveAttemptIds = new HashSet<string>(StringComparer.Ordinal);
         private readonly List<string> staleAttemptIds = new List<string>();
+
+        private void HoldPaused()
+        {
+            foreach (var binding in bindings.Values) binding.Person?.Tick();
+            PhysicalAllocation.Charge(GcAllocationSegment.PhysicalBindings);
+        }
 
         private void ReleaseCharged(Binding binding)
         {

@@ -136,7 +136,7 @@ namespace PersistentCity.Runtime
 
         internal void BeforeAnimation()
         {
-            if (gaitFailed) return;
+            if (gaitFailed || NativeTravelPace.Paused) return;
             if (navigationFrame != Time.frameCount) { navigationFrame = Time.frameCount; return; }
             try { foreach (var body in active.Values) body.Animate(Time.deltaTime); }
             catch (Exception error)
@@ -732,7 +732,7 @@ namespace PersistentCity.Runtime
             }
             foreach (var collider in departedCrossings) crossings.Remove(collider);
             bool pause = LoadScene.isLoading || (BuildingManager.IsInsideBuilding && !NativeInteriorCityView.Active)
-                || (InstanceBehavior<UIs>.Instance != null && InstanceBehavior<UIs>.Instance.gameSpeed.Paused);
+                || NativeTravelPace.Paused;
             HeldAtCrossing = redForPedestrian;
             Agent.isStopped = stopped || redForPedestrian || pause;
         }

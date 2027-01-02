@@ -110,6 +110,7 @@ namespace PersistentCity.Runtime
     internal static class NativeTravelPace
     {
         internal static bool HiddenTravel { get; set; }
+        internal static bool Paused { get; set; }
         internal static Position Focus = new(100, 0, 0);
         internal static double WalkingMetresPerSecond => 1.4;
         internal static double TrailingMinutes { get; set; }
@@ -304,7 +305,7 @@ namespace PersistentCity.Runtime
         internal static Func<Position, bool>? Unreachable;
         internal static long PathQueries;
         internal bool SetPathTarget(Position p, double _)
-        { PathQueries++; if (Unreachable?.Invoke(p) == true) return false; Target = p; Agent.hasPath = true; Agent.isPathStale = false; Agent.isStopped = false; return true; }
+        { PathQueries++; if (Unreachable?.Invoke(p) == true) return false; Target = p; Agent.hasPath = true; Agent.isPathStale = false; Stopped = false; Agent.isStopped = NativeTravelPace.Paused; return true; }
         internal bool SetTarget(Position p, double speed) { SetTargets++; return SetPathTarget(p, speed); }
         internal int SetTargets;
         internal bool TryProjectPose(Position p, out Position projected)
@@ -313,7 +314,8 @@ namespace PersistentCity.Runtime
             if (!UnityEngine.AI.NavMesh.SamplePosition(Vector(p), out var hit, 0.5f, default(UnityEngine.AI.NavMeshQueryFilter))) return false;
             projected = Point(hit.position); return true;
         }
-        internal void Stop(bool value) { Agent.isStopped = value; }
+        internal bool Stopped = true;
+        internal void Stop(bool value) { Stopped = value; Agent.isStopped = value || NativeTravelPace.Paused; }
         internal bool HeldAtCrossing { get; set; }
         internal bool AllowStartJog { get; set; } = true;
         internal bool Jogging { get; set; }
@@ -321,14 +323,14 @@ namespace PersistentCity.Runtime
         internal double Speed;
         internal int Warps;
         internal bool OnScreen;
-        internal void Pace(double v) { Speed = v > 0 ? v : 0; Agent.isStopped = !(v > 0); }
+        internal void Pace(double v) { Speed = v > 0 ? v : 0; Stopped = !(v > 0); Agent.isStopped = Stopped || NativeTravelPace.Paused; }
         internal float Alpha = 1;
         internal bool CanFade = true;
         internal readonly List<float> Fades = new();
         internal void SetFade(float alpha) { Alpha = alpha; Fades.Add(alpha); }
-        internal bool Warp(Position p) { Character.transform.position = Vector(p); Agent.hasPath = false; Agent.isStopped = true; Warps++; return true; }
+        internal bool Warp(Position p) { Character.transform.position = Vector(p); Agent.hasPath = false; Stopped = true; Agent.isStopped = true; Warps++; return true; }
         internal void Face(Position p) { Facing = p; }
-        internal void Tick() { }
+        internal void Tick() { if (Valid) Agent.isStopped = Stopped || NativeTravelPace.Paused; }
         internal static Vector3 Vector(Position p) => new((float)p.X, (float)p.Y, (float)p.Z);
         internal static Position Point(Vector3 p) => new(p.x, p.y, p.z);
     }
@@ -385,7 +387,20 @@ namespace PersistentCity.Runtime
     internal sealed partial class PhysicalPopulation { }
     internal struct ResidentPickAccumulator
     {
-        internal static bool Hit(float x, float y, float fx, float fy, float hx, float hy, float width, out float score) { score = 0; return false; }
-        internal void Consider(string id, long generation, float score, float depth) { }
+        internal bool Found;
+        internal string? Id;
+        internal long Generation;
+        private float bestScore, bestDepth;
+        internal static bool Hit(float x, float y, float fx, float fy, float hx, float hy, float width, out float score)
+        {
+            float cx = (fx + hx) * 0.5f, minY = Math.Min(fy, hy), maxY = Math.Max(fy, hy);
+            if (Math.Abs(x - cx) <= width && y >= minY && y <= maxY) { score = Math.Abs(x - cx); return true; }
+            score = 0; return false;
+        }
+        internal void Consider(string id, long generation, float score, float depth)
+        {
+            if (Found && (score > bestScore || score == bestScore && depth >= bestDepth)) return;
+            Found = true; Id = id; Generation = generation; bestScore = score; bestDepth = depth;
+        }
     }
 }

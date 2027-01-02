@@ -32,7 +32,7 @@ namespace PersistentCity.Runtime
         {
             if (!CarCommand(body, out var binding, out var own, out double cap) || own.Stationary)
                 return new PhysicalTrafficCommandLimit(own.Stationary ? HoldDirection : own.Direction, 0, true);
-            if (!float.IsNaN(binding.FadeOutSince) || binding.CornerHandoff.MustHold(own, cap))
+            if (NativeTravelPace.Paused || !float.IsNaN(binding.FadeOutSince) || binding.CornerHandoff.MustHold(own, cap))
                 return new PhysicalTrafficCommandLimit(own.Direction, 0, true);
             var leg = own;
             if (binding.ReachedCarLeg != own.LegIndex && body.TryPeekReached(own.To, out _))
@@ -194,7 +194,7 @@ namespace PersistentCity.Runtime
             if (retarget)
             {
                 bool previous = binding.TargetLeg >= 0 && binding.TargetLeg <= own.LegIndex;
-                if (Time.unscaledTime < binding.NextTargetAttempt) { if (!previous) { body.Pace(0); return true; } }
+                if (ActiveTime < binding.NextTargetAttempt) { if (!previous) { body.Pace(0); return true; } }
                 else
                 {
                     bool aimed = false, poseAim = atPose;
@@ -214,7 +214,7 @@ namespace PersistentCity.Runtime
                     if (aimed) { binding.TargetLeg = own.LegIndex; binding.TargetIsPose = poseAim; binding.TargetPoint = goal; binding.NextTargetAttempt = 0; }
                     else
                     {
-                        binding.NextTargetAttempt = Time.unscaledTime + 1; blockedSamples++;
+                        binding.NextTargetAttempt = ActiveTime + 1; blockedSamples++;
                         if (!previous) { body.Stop(true); return true; }
                     }
                 }
@@ -227,6 +227,11 @@ namespace PersistentCity.Runtime
         private void BoundWalkers()
         {
             if (!active || disposed) return;
+            if (NativeTravelPace.Paused)
+            {
+                foreach (var binding in bindings.Values) binding.Person?.Tick();
+                return;
+            }
             float seconds = Time.deltaTime;
             foreach (var binding in bindings.Values)
             {
