@@ -582,6 +582,25 @@ public sealed class StandbyAndTrainingTests
 
         var scheduled = HrAutoTraining.SelectDailyTrainees(plan, maxed, 100);
         Assert.Empty(scheduled);
+
+        var dupCooldown = new List<HrTrainableEmployee>
+        {
+            new HrTrainableEmployee { EmployeeId = "emp-dup", ResidentId = "res-dup", BusinessPlaceId = "shop-1", SkillName = "Sales", PermanentMastery = 40.0, EffectiveSkill = 40.0, LastTrainingDay = -1 },
+            new HrTrainableEmployee { EmployeeId = "emp-dup", ResidentId = "res-dup", BusinessPlaceId = "shop-1", SkillName = "Sales", PermanentMastery = 40.0, EffectiveSkill = 40.0, LastTrainingDay = 39 }
+        };
+        Assert.Empty(HrAutoTraining.SelectDailyTrainees(plan, dupCooldown, 40));
+
+        var zeroHourSickBench = StandbyBench.ResolveDay(
+            new[] { new StandbyWorkerRecord { EmployeeId = "sb-sick", ResidentId = "r-sb", BusinessPlaceId = "shop-1", SkillName = "Sales", EffectiveSkill = 60.0, HourlyWage = 20.0 } },
+            new[]
+            {
+                new AbsentShiftRequest { AbsentEmployeeId = "sb-sick", AbsentEmployeeName = "Sick Standby", BusinessPlaceId = "shop-1", SkillName = "Sales", ShiftHours = 0.0, Reason = AbsenceReason.Sick },
+                new AbsentShiftRequest { AbsentEmployeeId = "emp-1", AbsentEmployeeName = "Absent Worker", BusinessPlaceId = "shop-1", SkillName = "Sales", ShiftHours = 8.0, Reason = AbsenceReason.Sick }
+            });
+        Assert.Empty(zeroHourSickBench.Assignments);
+        Assert.Empty(zeroHourSickBench.Retainers);
+        Assert.Single(zeroHourSickBench.UncoveredAlerts);
+        Assert.Equal("emp-1", zeroHourSickBench.UncoveredAlerts[0].AbsentEmployeeId);
     }
 
     [Fact]

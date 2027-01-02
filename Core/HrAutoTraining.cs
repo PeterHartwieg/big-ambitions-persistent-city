@@ -100,7 +100,7 @@ namespace PersistentCity.Core
                     if (!alreadyTrainingBusiness.ContainsKey(emp.EmployeeId))
                         alreadyTrainingBusiness.Add(emp.EmployeeId, emp.BusinessPlaceId ?? "");
                 }
-                else if (emp.IsAbsentToday || emp.IsStandby)
+                else if (emp.IsAbsentToday || emp.IsStandby || (emp.LastTrainingDay >= 0 && day - emp.LastTrainingDay < MinAutoTrainingIntervalDays))
                 {
                     excludedIds.Add(emp.EmployeeId);
                 }

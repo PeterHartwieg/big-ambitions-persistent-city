@@ -127,10 +127,11 @@ namespace PersistentCity.Core
             for (int i = 0; i < absences.Count; i++)
             {
                 var a = absences[i];
-                if (a == null || SanitizeHours(a.ShiftHours) <= 0.0) continue;
-                sortedAbsences.Add(a);
+                if (a == null) continue;
                 if (!string.IsNullOrEmpty(a.AbsentEmployeeId))
                     absentEmployeeIds.Add(a.AbsentEmployeeId);
+                if (SanitizeHours(a.ShiftHours) <= 0.0) continue;
+                sortedAbsences.Add(a);
             }
             sortedAbsences.Sort(CompareAbsences);
 
