@@ -23,7 +23,7 @@ namespace PersistentCity.Runtime
     internal sealed class ResidentInspector
     {
         private const float RefreshSeconds = 1f;
-        private const float PopupWidth = 420, PopupHeight = 400;
+        private const float PopupWidth = 400, PopupHeight = 360;
         private enum Mode { Closed, Hover, Open }
         private readonly ResidentPickThrottle throttle = new ResidentPickThrottle();
         private Vector2 mouse = new Vector2(float.NaN, float.NaN);
@@ -33,13 +33,15 @@ namespace PersistentCity.Runtime
         private Rect hoveredRect;
         private string? selectedId;
         private ResidentInsight? insight;
-        private string body = "", personality = "", header = "", homeLabel = "", workLabel = "", mapProblem = "";
+        private ResidentInspectorCard? card;
+        private string richBody = "", plainBody = "", detailBody = "", personality = "", header = "", mapProblem = "";
+        private bool showDetails;
         private float nextRefresh;
         private Rect popup;
         private readonly InspectorPanelGuard panelGuard = new InspectorPanelGuard();
         private Vector2 scroll;
         private bool visible;
-        private GUIStyle? text, link, title;
+        private GUIStyle? text, richText, muted, warning, link, title, popupTitle, badge, smallButton;
         private readonly InspectorTiming timing = new InspectorTiming(Stopwatch.Frequency);
         private const string ClickGuardOwner = "persistentcity.resident-inspector-input";
         private static ResidentInspector? guarded;
@@ -194,7 +196,9 @@ namespace PersistentCity.Runtime
 
         public void Reset()
         {
-            ClearHover(); selectedId = null; insight = null; body = personality = header = homeLabel = workLabel = mapProblem = ""; throttle.Invalidate();
+            ClearHover(); selectedId = null; insight = null; card = null;
+            richBody = plainBody = detailBody = personality = header = mapProblem = ""; showDetails = false;
+            throttle.Invalidate();
             press.Reset();
         }
 
@@ -263,7 +267,7 @@ namespace PersistentCity.Runtime
             }
         }
 
-        internal string PopupText => selectedId == null ? "" : body;
+        internal string PopupText => selectedId == null ? "" : showDetails ? detailBody : plainBody;
         internal Func<string, string?>? ShopName { get; set; }
         internal Func<FoodScope, bool>? CurrentOwnShop { get; set; }
         private void Refresh(CitySimulator simulation)
@@ -272,18 +276,40 @@ namespace PersistentCity.Runtime
             nextRefresh = Time.unscaledTime + RefreshSeconds;
             string? vehicle = CitySimulator.DescribeVehicle(selectedId!);
             insight = vehicle != null ? null : simulation.Inspect(selectedId!, null, FormattedAddress, ShopName, CurrentOwnShop);
-            if (vehicle != null) { body = ModWords.Text(ThroughTraffic.InspectorKey, vehicle) + "."; personality = homeLabel = workLabel = ""; header = "Car"; }
-            else if (insight == null) { body = "This resident has left the city."; personality = homeLabel = workLabel = ""; header = "Resident"; }
+            if (vehicle != null)
+            {
+                card = null;
+                plainBody = ModWords.Text(ThroughTraffic.InspectorKey, vehicle) + ".";
+                richBody = "<color=" + ResidentInspectorCard.BodyColor + ">" + ResidentInspectorCard.Escape(plainBody) + "</color>";
+                detailBody = plainBody;
+                personality = "";
+                header = "Car";
+            }
+            else if (insight == null)
+            {
+                card = null;
+                plainBody = "This resident has left the city.";
+                richBody = "<color=" + ResidentInspectorCard.MutedColor + ">" + plainBody + "</color>";
+                detailBody = plainBody;
+                personality = "";
+                header = "Resident";
+            }
             else
             {
-                body = insight.Text();
-                var visits = VenueFeedbackPanel.ResidentLines(simulation.VenueFeedback, insight.ResidentId, (int)Math.Floor(simulation.State.Minute / 1440),
+                var visits = VenueFeedbackPanel.ResidentVisits(simulation.VenueFeedback, insight.ResidentId, (int)Math.Floor(simulation.State.Minute / 1440),
                     id => simulation.PlaceLabel(id, FormattedAddress), ModWords.Text);
-                if (visits.Count > 0) body += string.Join(".\n", visits) + ".\n";
+                card = ResidentInspectorCard.Build(insight, visits);
+                header = card.Header;
+                richBody = card.RichBody;
+                plainBody = card.PlainBody;
+                detailBody = insight.Text();
+                if (visits.Count > 0)
+                {
+                    var visitLines = new string[visits.Count];
+                    for (int i = 0; i < visits.Count; i++) visitLines[i] = visits[i].Text;
+                    detailBody += string.Join(".\n", visitLines) + ".\n";
+                }
                 personality = insight.Personality.Count == 0 ? "" : "Personality: " + string.Join(" · ", insight.Personality);
-                header = insight.Name + (insight.Age > 0 ? ", " + insight.Age.ToString(System.Globalization.CultureInfo.InvariantCulture) : "");
-                homeLabel = insight.Home == null ? "" : insight.Home.Label + (insight.Home.CanNavigate ? "  ↗" : "");
-                workLabel = insight.Work == null ? "" : insight.Work.Label + (insight.Work.CanNavigate ? "  ↗" : "");
             }
             timing.Build(Stopwatch.GetTimestamp() - started);
         }
@@ -327,7 +353,10 @@ namespace PersistentCity.Runtime
 
         private void Open(string id, Vector2 at)
         {
-            selectedId = id; insight = null; body = "Loading…"; header = "Resident"; personality = homeLabel = workLabel = mapProblem = ""; nextRefresh = 0; scroll = Vector2.zero;
+            selectedId = id; insight = null; card = null;
+            plainBody = detailBody = "Loading…";
+            richBody = "<color=" + ResidentInspectorCard.MutedColor + ">Loading…</color>";
+            header = "Resident"; personality = mapProblem = ""; showDetails = false; nextRefresh = 0; scroll = Vector2.zero;
             float x = Mathf.Clamp(at.x + 24, 10, Math.Max(10, Screen.width - PopupWidth - 10));
             float y = Mathf.Clamp(at.y - PopupHeight * 0.5f, 10, Math.Max(10, Screen.height - PopupHeight - 10));
             popup = new Rect(x, y, PopupWidth, PopupHeight);
@@ -347,40 +376,74 @@ namespace PersistentCity.Runtime
                 GUI.Label(new Rect(hoveredRect.x - 60, hoveredRect.y - 22, hoveredRect.width + 120, 20), hoveredName, Title());
         }
 
-        private GUIStyle Title() => title ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, fontSize = 14 };
+        private GUIStyle Title() => title ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, fontSize = 14, richText = false };
+
+        private void EnsureStyles()
+        {
+            text ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 13, richText = false, normal = { textColor = new Color(.90f, .93f, .96f) } };
+            richText ??= new GUIStyle(text) { richText = true };
+            muted ??= new GUIStyle(text) { normal = { textColor = new Color(.60f, .66f, .74f) } };
+            warning ??= new GUIStyle(text) { normal = { textColor = new Color(.94f, .64f, .36f) } };
+            link ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 13, richText = false, normal = { textColor = new Color(.45f, .75f, 1f) }, hover = { textColor = Color.white } };
+            popupTitle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold, fontSize = 15, richText = false, normal = { textColor = new Color(.96f, .97f, .98f) } };
+            badge ??= new GUIStyle(GUI.skin.label) { wordWrap = true, richText = true, fontSize = 12 };
+            smallButton ??= new GUIStyle(GUI.skin.button) { fontSize = 11 };
+        }
+
+        private static void DrawDivider()
+        {
+            GUILayout.Space(2);
+            var rect = GUILayoutUtility.GetRect(1, 1, GUILayout.ExpandWidth(true));
+            var previous = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, .14f);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = previous;
+            GUILayout.Space(4);
+        }
 
         private void DrawPopup()
         {
-            text ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 14 };
-            link ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 14, normal = { textColor = new Color(.45f, .75f, 1f) }, hover = { textColor = Color.white } };
+            EnsureStyles();
+            bool details = showDetails;
             var previous = GUI.color;
             GUI.color = new Color(.075f, .085f, .105f, .97f);
             GUI.DrawTexture(popup, Texture2D.whiteTexture);
             GUI.color = previous;
             GUILayout.BeginArea(popup, GUI.skin.box);
             GUILayout.BeginHorizontal();
-            GUILayout.Label(header, Title());
-            if (GUILayout.Button("×", GUILayout.Width(28))) { selectedId = null; insight = null; GUILayout.EndHorizontal(); GUILayout.EndArea(); return; }
-            GUILayout.EndHorizontal();
-            if (insight != null)
+            GUILayout.Label(header, popupTitle);
+            if (insight != null && GUILayout.Button(details ? "Less" : "Details", smallButton, GUILayout.Width(54)))
             {
-                AddressRow("Home", insight.Home, homeLabel);
-                AddressRow(insight.WorkRole, insight.Work, workLabel);
-                if (insight.PersonWords.Length > 0) GUILayout.Label(insight.PersonWords, text);
-                if (personality.Length > 0) GUILayout.Label(personality, text);
-                if (mapProblem.Length > 0) GUILayout.Label(mapProblem, text);
+                showDetails = !showDetails;
+                scroll = Vector2.zero;
+            }
+            if (GUILayout.Button("×", GUILayout.Width(28))) { selectedId = null; insight = null; card = null; GUILayout.EndHorizontal(); GUILayout.EndArea(); return; }
+            GUILayout.EndHorizontal();
+            if (insight != null && card != null)
+            {
+                if (card.RoleBadgeRich.Length > 0) GUILayout.Label(card.RoleBadgeRich, badge);
+                AddressRow("Home", insight.Home, card.HomeLabel, "—");
+                AddressRow(card.WorkTitle, insight.Work, card.WorkLabel, card.WorkStatus);
+                if (mapProblem.Length > 0) GUILayout.Label(mapProblem, warning);
+                if (details)
+                {
+                    if (insight.PersonWords.Length > 0) GUILayout.Label(insight.PersonWords, muted);
+                    if (personality.Length > 0) GUILayout.Label(personality, muted);
+                }
+                DrawDivider();
             }
             scroll = GUILayout.BeginScrollView(scroll);
-            GUILayout.Label(body, text);
+            if (details && insight != null) GUILayout.Label(detailBody, text);
+            else GUILayout.Label(richBody, richText);
             GUILayout.EndScrollView();
             GUILayout.EndArea();
         }
 
-        private void AddressRow(string label, ResidentAddress? address, string shown)
+        private void AddressRow(string label, ResidentAddress? address, string shown, string fallback)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(label, text, GUILayout.Width(100));
-            if (address == null) GUILayout.Label("—", text);
+            GUILayout.Label(label, muted, GUILayout.Width(68));
+            if (address == null) GUILayout.Label(fallback, muted);
             else if (!address.CanNavigate) GUILayout.Label(shown, text);
             else if (GUILayout.Button(shown, link))
             {

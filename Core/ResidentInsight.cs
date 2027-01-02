@@ -76,6 +76,8 @@ namespace PersistentCity.Core
         public ResidentAddress? Work { get; private set; }
         public string WorkRole { get; private set; } = "";
         public PersonKind Kind { get; private set; } = PersonKind.Resident;
+        public Persona Persona { get; private set; }
+        public WalletTier? BudgetTier { get; private set; }
         public int HouseholdSize { get; private set; }
         public string PersonWords { get; private set; } = "";
         public IReadOnlyList<string> Personality { get; private set; } = Array.Empty<string>();
@@ -127,7 +129,7 @@ namespace PersistentCity.Core
             string Label(string id) => Address(id)?.Label ?? UnknownPlace;
             Func<string, string> label = Label;
             double now = city.Minute;
-            var insight = new ResidentInsight { ResidentId = person.Identity.Id, Name = person.Identity.Name, Age = person.Identity.Age, Minute = now };
+            var insight = new ResidentInsight { ResidentId = person.Identity.Id, Name = person.Identity.Name, Age = person.Identity.Age, Persona = person.Identity.Persona, Minute = now };
             insight.Home = Address(person.HomeId);
             var day = Find(findPlace, person.DayPlaceId);
             insight.Work = Address(person.DayPlaceId);
@@ -143,7 +145,11 @@ namespace PersistentCity.Core
                     memorySettings ?? new FoodMemorySettings(),
                     memoryReference ?? (slot => memoryFood.BusinessReferences.Find(r => r.Slot == slot)),
                     id => shopName?.Invoke(id) ?? label(id), currentOwnShop);
-            if (mealToday?.Budget != null) insight.BudgetWords = ResidentBudgetWords.Capture(mealToday.Budget);
+            if (mealToday?.Budget != null)
+            {
+                insight.BudgetWords = ResidentBudgetWords.Capture(mealToday.Budget);
+                if (mealToday.Budget.BaseIncomeCents > 0) insight.BudgetTier = NeedModel.Tier(mealToday.Budget);
+            }
             insight.Story = TellStory(person, insight, Doing(person, mealToday, label, productName, now));
             DescribeHeading(person, mealToday, label, productName, now, out string heading, out string reason);
             insight.Heading = heading; insight.HeadingReason = reason;
