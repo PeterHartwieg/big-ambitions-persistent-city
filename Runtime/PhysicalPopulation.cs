@@ -59,6 +59,7 @@ namespace PersistentCity.Runtime
             public bool AwaitingArrival;
             public double AwaitMinute;
             public Route? AwaitJourney;
+            public bool ClearingRoad;
         }
         private enum QueueStep { Approaching, Standing, Entering }
         private sealed class QueuePlanEntry

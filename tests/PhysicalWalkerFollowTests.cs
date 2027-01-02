@@ -701,4 +701,113 @@ public sealed class PhysicalWalkerFollowTests
         Assert.Equal(SaveCodec.Write(plain.State), SaveCodec.Write(city.State));
     }
 
+    [Fact]
+    public void WalkerOnCrosswalkKeepsMovingWhenClockPausesThenWaitsOnSidewalkWithoutAheadTelemetry()
+    {
+        using var f = new Fixture();
+        f.Tick();
+        long aheadBefore = PhysicalPopulation.Telemetry.AheadFrames;
+        f.Advance(Now + 5);
+        f.Place(new Position(50, 0, 0));
+        f.Body.OnCrosswalk = true;
+        f.Tick();
+        Assert.True(f.Bound);
+        Assert.Equal(NativeTravelPace.WalkingMetresPerSecond, f.Body.Speed, 9);
+        Assert.False(f.Body.Agent.isStopped);
+        f.Place(new Position(54, 0, 0));
+        f.Tick();
+        Assert.Equal(NativeTravelPace.WalkingMetresPerSecond, f.Body.Speed, 9);
+        f.Place(new Position(58, 0, 0));
+        f.Body.OnCrosswalk = false;
+        f.Tick();
+        Assert.Equal(0, f.Body.Speed);
+        Assert.True(f.Body.Agent.isStopped);
+        Assert.Empty(f.Corrections());
+        Assert.Equal(aheadBefore, PhysicalPopulation.Telemetry.AheadFrames);
+        f.Advance(Now + 7);
+        f.Tick();
+        Assert.Equal(0, f.Body.Speed);
+        Assert.Equal(aheadBefore, PhysicalPopulation.Telemetry.AheadFrames);
+        f.Advance(Now + 10);
+        f.Tick();
+        Assert.True(f.Body.Speed > 0);
+        Assert.False(f.Body.Agent.isStopped);
+        Assert.Equal(aheadBefore, PhysicalPopulation.Telemetry.AheadFrames);
+        f.AssertSameAsBodiesOff();
+    }
+
+    [Fact]
+    public void WalkerHeldAtRedCrossingStillStopsAtTheCurb()
+    {
+        using var f = new Fixture();
+        f.Tick();
+        f.Advance(Now + 5);
+        f.Place(new Position(50, 0, 0));
+        f.Body.OnCrosswalk = true;
+        f.Body.HeldAtCrossing = true;
+        f.Tick();
+        Assert.True(f.Bound);
+        Assert.Equal(0, f.Body.Speed);
+        Assert.True(f.Body.Agent.isStopped);
+    }
+
+    [Fact]
+    public void WalkerDoesNotStopToFadeOutWhileOnARoadway()
+    {
+        using var f = new Fixture();
+        f.Tick();
+        f.Body.OnScreen = true;
+        f.Advance(Now + 20);
+        for (int i = 0; i < 5; i++) f.Run(3);
+        f.Place(new Position(70, 0, 0));
+        f.Body.OnCrosswalk = true;
+        f.Run();
+        Assert.True(f.Bound);
+        Assert.True(f.Body.Speed > 0);
+        Assert.Empty(f.Corrections());
+        f.Body.OnCrosswalk = false;
+        f.Run();
+        Assert.True(f.Bound);
+        Assert.Equal(0, f.Body.Speed);
+        f.Run(0.6f);
+        f.Run(0.6f);
+        Assert.False(f.Bound);
+        Assert.Single(f.Corrections());
+    }
+
+    [Fact]
+    public void ClearingCrosswalkNearAnUnreachableCornerStillFallsBackToTheCurrentLegPose()
+    {
+        using var f = new Fixture();
+        f.Advance(Now + 14.5);
+        PhysicalPedestrianBody.Unreachable = p => Position.Distance(p, new Position(70, 0, 0)) < 0.01;
+        f.Tick();
+        Assert.True(f.Bound);
+        f.Place(new Position(68.5, 0, 0));
+        f.Body.OnCrosswalk = true;
+        f.Advance(Now + 14.75);
+        f.Tick(1.1f);
+        Assert.True(f.Bound);
+        Assert.True(f.Body.Speed > 0);
+        Assert.False(f.Body.Agent.isStopped);
+        Assert.Equal(new Position(69.5, 0, 0), f.Body.Target);
+        int targets = f.Body.SetTargets;
+        f.Tick();
+        Assert.Equal(targets, f.Body.SetTargets);
+    }
+
+    [Fact]
+    public void ClearingCrosswalkDoesNotAimBackwardsWhenLogicalGoalIsBehindBody()
+    {
+        using var f = new Fixture();
+        f.Advance(Now + 13.5);
+        PhysicalPedestrianBody.Unreachable = p => Position.Distance(p, new Position(70, 0, 0)) < 0.01;
+        f.Tick();
+        Assert.True(f.Bound);
+        f.Place(new Position(69, 0, 0));
+        f.Body.OnCrosswalk = true;
+        f.Tick(1.1f);
+        Assert.NotEqual(new Position(67, 0, 0), f.Body.Target);
+    }
+
 }

@@ -112,14 +112,29 @@ namespace PersistentCity.Runtime
             }
             PhysicalJourneySample logical = following ? simulation.SampleJourney(citizen) : WalkerFollow.Sample(route, route.Minutes);
             if (!float.IsNaN(binding.FadeOutSince)) return FadeOut(binding, logical.Position);
-            var goal = following ? WalkerFollow.Sample(route, WalkerFollow.WalkOn(route, logical, trailingMinutes)) : logical;
-            binding.BodyMinutes = WalkerFollow.Advance(route, binding.BodyMinutes, goal.ElapsedMinutes, body.Position);
+            double plannedGoalMinutes = following ? WalkerFollow.WalkOn(route, logical, trailingMinutes) : route.Minutes;
+            double goalMinutes = plannedGoalMinutes;
+            if (goalMinutes > binding.BodyMinutes)
+                binding.BodyMinutes = WalkerFollow.Advance(route, binding.BodyMinutes, goalMinutes, body.Position);
+            bool wasClearing = binding.ClearingRoad;
+            bool clearing = following && !body.HeldAtCrossing && body.OnCrosswalk
+                && (wasClearing || WalkerFollow.RouteMetres(route, binding.BodyMinutes, goalMinutes) < WalkerFollow.CushionMetres);
+            binding.ClearingRoad = clearing;
+            if (clearing || wasClearing)
+            {
+                double walkLimit = WalkerFollow.WalkOn(route, WalkerFollow.Sample(route, binding.BodyMinutes), route.Minutes);
+                if (walkLimit > binding.BodyMinutes)
+                    binding.BodyMinutes = WalkerFollow.Advance(route, binding.BodyMinutes, walkLimit, body.Position);
+                if (clearing) goalMinutes = WalkerFollow.ClearRoad(route, binding.BodyMinutes, goalMinutes);
+            }
+            var goal = WalkerFollow.Sample(route, goalMinutes);
             double lag = WalkerFollow.RouteMetres(route, binding.BodyMinutes, logical.ElapsedMinutes);
             var own = WalkerFollow.Sample(route, binding.BodyMinutes);
             if (binding.LagFrame != Time.frameCount)
             {
                 binding.LagFrame = Time.frameCount; Telemetry.RecordLag(lag);
-                if (following) Telemetry.RecordAhead(WalkerFollow.AheadMetres(own, goal, body.Position));
+                if (following && !clearing && binding.BodyMinutes <= goal.ElapsedMinutes)
+                    Telemetry.RecordAhead(WalkerFollow.AheadMetres(own, goal, body.Position));
             }
             if (binding.Tail) return ObserveArrivalTail(binding, own, lag);
             if (own.Mode != TravelMode.Walk) { binding.Handoff = true; Telemetry.Handoffs++; return false; }
@@ -131,7 +146,10 @@ namespace PersistentCity.Runtime
                 own = WalkerFollow.Sample(route, binding.BodyMinutes);
                 lag = 0;
             }
-            return WalkLeg(binding, own, WalkerFollow.RouteMetres(route, binding.BodyMinutes, goal.ElapsedMinutes), goal);
+            PhysicalJourneySample? fallback = clearing && goalMinutes > plannedGoalMinutes
+                && WalkerFollow.RouteMetres(route, binding.BodyMinutes, plannedGoalMinutes) > WalkerFollow.StopMetres
+                ? WalkerFollow.Sample(route, plannedGoalMinutes) : (PhysicalJourneySample?)null;
+            return WalkLeg(binding, own, WalkerFollow.RouteMetres(route, binding.BodyMinutes, goal.ElapsedMinutes), goal, fallback);
         }
 
         private bool CorrectWalker(Binding binding, PhysicalJourneySample logical, PhysicalJourneySample own, double lag)
@@ -145,7 +163,7 @@ namespace PersistentCity.Runtime
                     Telemetry.Record(Time.frameCount, id, WalkerCorrectionKind.Move, before, body.Position, false);
                     Trace.Jump(id, before, body.Position, "moved off screen");
                     binding.BodyMinutes = logical.ElapsedMinutes; binding.TargetLeg = -1;
-                    binding.HurrySince = float.NaN; binding.Fading = false;
+                    binding.HurrySince = float.NaN; binding.Fading = false; binding.ClearingRoad = false;
                     return true;
                 }
                 binding.Handoff = logical.Mode != TravelMode.Walk;
@@ -157,7 +175,7 @@ namespace PersistentCity.Runtime
             float hurried = followClock - binding.HurrySince;
             if (!binding.Fading && hurried >= WalkerFollow.HurrySeconds) { binding.Fading = true; binding.FadeLeg = own.LegIndex; }
             if (!binding.Fading) return true;
-            if ((own.LegIndex != binding.FadeLeg || own.Stationary || Position.Distance(before, own.To) <= 0.3) && body.CanFade)
+            if ((own.LegIndex != binding.FadeLeg || own.Stationary || Position.Distance(before, own.To) <= 0.3) && body.CanFade && !body.OnCrosswalk)
                 BeginFade(binding, true);
             return true;
         }
@@ -181,7 +199,7 @@ namespace PersistentCity.Runtime
             return false;
         }
 
-        private bool WalkLeg(Binding binding, PhysicalJourneySample own, double lag, PhysicalJourneySample logical)
+        private bool WalkLeg(Binding binding, PhysicalJourneySample own, double lag, PhysicalJourneySample logical, PhysicalJourneySample? fallback = null)
         {
             var body = binding.Person!;
             double remaining = WalkerFollow.RemainingWalkMetres(binding.Journey!, binding.BodyMinutes);
@@ -189,7 +207,8 @@ namespace PersistentCity.Runtime
             double pace = float.IsNaN(binding.HurrySince) ? WalkerFollow.PaceFactor(lag, remaining, body.Jogging)
                 : lag > WalkerFollow.StopMetres ? WalkerFollow.ApproachPaceCeiling(remaining, body.Jogging) : 0;
             if (own.Stationary || own.AtEnd) { body.Pace(0); return true; }
-            bool retarget = WalkerFollow.NeedsPath(own, logical, lag, binding.TargetLeg, binding.TargetIsPose, binding.TargetPoint,
+            var poseSample = WalkerFollow.PoseOnLeg(own, logical) ? logical : fallback.HasValue && WalkerFollow.PoseOnLeg(own, fallback.Value) ? fallback.Value : logical;
+            bool retarget = WalkerFollow.NeedsPath(own, poseSample, lag, binding.TargetLeg, binding.TargetIsPose, binding.TargetPoint,
                 body.HasPath, out bool atPose);
             if (retarget)
             {
@@ -200,13 +219,13 @@ namespace PersistentCity.Runtime
                     bool aimed = false, poseAim = atPose;
                     var cause = binding.TargetLeg < 0 ? WalkerPathCause.NewJourney : binding.TargetLeg != own.LegIndex ? WalkerPathCause.NextCorner
                         : atPose ? WalkerPathCause.MovedTarget : WalkerPathCause.LostPath;
-                    Position goal = atPose ? logical.Position : own.To;
+                    Position goal = atPose ? poseSample.Position : own.To;
                     if (!atPose) { Telemetry.PathRequests++; aimed = body.SetTarget(goal, NativeTravelPace.WalkingMetresPerSecond); }
-                    if (!aimed && WalkerFollow.PoseOnLeg(own, logical) && lag > WalkerFollow.StopMetres
-                        && Position.Distance(logical.Position, own.To) > 1e-6)
+                    if (!aimed && WalkerFollow.PoseOnLeg(own, poseSample) && lag > WalkerFollow.StopMetres
+                        && Position.Distance(poseSample.Position, own.To) > 1e-6)
                     {
-                        poseAim = true; goal = logical.Position;
-                        if (body.TryProjectPose(goal, out var projected) && WalkerFollow.NotAheadOnLeg(logical.From, logical.To, goal, projected))
+                        poseAim = true; goal = poseSample.Position;
+                        if (body.TryProjectPose(goal, out var projected) && WalkerFollow.NotAheadOnLeg(poseSample.From, poseSample.To, goal, projected))
                         { Telemetry.PathRequests++; aimed = body.SetTarget(projected, NativeTravelPace.WalkingMetresPerSecond); }
                         if (!aimed) { Telemetry.PathRequests++; aimed = body.SetTarget(goal, NativeTravelPace.WalkingMetresPerSecond); }
                     }
@@ -269,7 +288,7 @@ namespace PersistentCity.Runtime
                 if (!binding.Fading) { binding.Fading = true; binding.FadeLeg = own.LegIndex; }
                 bool corner = own.LegIndex != binding.FadeLeg
                     || own.LegIndex < route.Legs.Count - 1 && (own.Stationary || Position.Distance(body.Position, own.To) <= 0.3);
-                if (corner) { BeginFade(binding, true); return FadeOut(binding, door); }
+                if (corner && !body.OnCrosswalk) { BeginFade(binding, true); return FadeOut(binding, door); }
             }
             return WalkLeg(binding, own, Math.Max(lag, WalkerFollow.CushionMetres), WalkerFollow.Sample(route, route.Minutes));
         }
