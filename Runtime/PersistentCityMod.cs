@@ -928,6 +928,7 @@ namespace PersistentCity.Runtime
             vendorMarket?.Rebind(simulation);
             RebindVendorDecisionDiagnostics(simulation);
             NativeLabourMarket.Rebind(simulation);
+            NativeStandbyWorkers.Rebind(simulation);
             ForgetResearchSnapshot();
             seenPlanningRequests = seenEventRestarts = seenInlineRestarts = 0;
             retimeAllocation.Add(RetimeAllocationStage.Rebuild, mark, GcAllocationCounter.Mark());
@@ -1223,6 +1224,13 @@ namespace PersistentCity.Runtime
                 else
                     log?.Warn("Living labour market stayed off: " + labourMissing + " not found.");
             }
+            if (settings.StandbyWorkersEnabled)
+            {
+                if (NativeStandbyWorkers.Attach(simulation, message => log?.Warn(message), out string standbyMissing))
+                    log?.Info("Standby workers and HR auto-training attached.");
+                else
+                    log?.Warn("Standby workers stayed off: " + standbyMissing + " not found.");
+            }
             var fill = new PopulationFillCatalogue(censusPlaces, censusWorkplaces);
             if (fill.Refused) log?.Warn("Population fill detached: census refused the catalogue (" + fill.RefusalReason + "). No person is created or removed.");
             simulation.AttachPopulationFill(fill);
@@ -1405,6 +1413,7 @@ namespace PersistentCity.Runtime
             try { NativeShopCosts.Detach(); } catch (Exception error) { log?.Warn("Shop cost unpatch failed: " + error.Message); }
             NativeHolidays.Detach();
             try { NativeLabourMarket.Detach(); } catch (Exception error) { log?.Warn("Labour market unpatch failed: " + error.Message); }
+            try { NativeStandbyWorkers.Detach(); } catch (Exception error) { log?.Warn("Standby workers unpatch failed: " + error.Message); }
             try { NativeOfficeClients.Detach(); } catch (Exception error) { log?.Warn("Office clients unpatch failed: " + error.Message); }
             try { NativeSalePath.Unpatch(); } catch (Exception error) { log?.Warn("Sale path unpatch failed: " + error.Message); }
             inspector.Detach();

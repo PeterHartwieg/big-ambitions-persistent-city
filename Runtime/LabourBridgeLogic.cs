@@ -423,7 +423,12 @@ namespace PersistentCity.Runtime
         {
             int safeDay = Math.Max(0, day);
             bool hasBinding = TryGetResidentId(employeeId, out var residentId);
-            if (!string.IsNullOrEmpty(employeeId)) RemoveBindingForEmployee(employeeId);
+            if (!string.IsNullOrEmpty(employeeId))
+            {
+                RemoveBindingForEmployee(employeeId);
+                if (state.Labour.IsStandbyEmployee(employeeId))
+                    state.Labour.SetStandbyEmployee(employeeId, false);
+            }
 
             if (isPlayerFiring)
             {
@@ -453,6 +458,8 @@ namespace PersistentCity.Runtime
             if (string.IsNullOrEmpty(employeeId)) return false;
             bool hasBinding = TryGetResidentId(employeeId, out var residentId);
             RemoveBindingForEmployee(employeeId);
+            if (state.Labour.IsStandbyEmployee(employeeId))
+                state.Labour.SetStandbyEmployee(employeeId, false);
             if (!hasBinding) return false;
 
             if (poachedByRival && !string.IsNullOrWhiteSpace(primarySkillName))

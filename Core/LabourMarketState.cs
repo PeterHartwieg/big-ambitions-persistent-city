@@ -58,6 +58,16 @@ namespace PersistentCity.Core
                 && bySkill.TryGetValue(skillName, out var record) ? record : null;
         }
 
+        public IReadOnlyList<ResidentSkillRecord> GetSkills(string residentId)
+        {
+            if (skillCount == 0 || string.IsNullOrEmpty(residentId) || !skillsByResident.TryGetValue(residentId, out var bySkill) || bySkill.Count == 0)
+                return Array.Empty<ResidentSkillRecord>();
+            var list = new List<ResidentSkillRecord>(bySkill.Count);
+            foreach (var record in bySkill.Values) list.Add(record);
+            list.Sort((a, b) => string.CompareOrdinal(a.SkillName, b.SkillName));
+            return list;
+        }
+
         private static void RequireValidId(string value, string paramName)
         {
             if (string.IsNullOrWhiteSpace(value) || value.Length > MaxIdLength)
