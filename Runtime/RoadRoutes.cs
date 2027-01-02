@@ -386,7 +386,7 @@ namespace PersistentCity.Runtime
         {
             if (query.AnyKerb || !nearKnown.TryGetValue((query.Origin, query.Radius, query.Limit), out var known)
                 || Stopwatch.GetTimestamp() > known.Until) return false;
-            foreach (var curb in known.Curbs) if (Disabled(curb.Node)) return false;
+            foreach (var curb in known.Curbs) if (Disabled(curb.Node) || !ConnectorClear(curb.Position, nodes[curb.Node].Position)) return false;
             query.Result!.AddRange(known.Curbs);
             query.Search.Cancel();
             return true;
