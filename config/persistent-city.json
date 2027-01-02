@@ -79,6 +79,7 @@
   "HolidaysEnabled": true,
   "RivalsRespondEnabled": true,
   "LabourMarketEnabled": true,
+  "StandbyWorkersEnabled": true,
   "SpendingRulesEnabled": true,
   "HigherIncomeSpendingPercent": 100,
   "CommuterCitySpendingPercent": 33,

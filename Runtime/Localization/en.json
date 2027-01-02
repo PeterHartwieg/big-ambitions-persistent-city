@@ -58,5 +58,7 @@
   "persistentcity_rival_prices" : "{business} is losing customers to you and has lowered its prices.",
   "persistentcity_rival_service" : "{business} is losing customers to you and now offers better service.",
   "persistentcity_rival_both" : "{business} is losing customers to you. It has lowered its prices and improved its service.",
-  "persistentcity_rival_relaxed" : "{business} has won its customers back and returned to its usual prices and service."
+  "persistentcity_rival_relaxed" : "{business} has won its customers back and returned to its usual prices and service.",
+  "persistentcity_standby_uncovered" : "{business}: {employee}'s {skill} shift is uncovered — no standby worker available.",
+  "persistentcity_standby_called_in" : "{business}: Standby worker {standby} called in to cover {employee}'s {skill} shift."
 }

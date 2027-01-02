@@ -85,6 +85,7 @@ namespace PersistentCity.Core
         public IReadOnlyList<string> Personality { get; private set; } = Array.Empty<string>();
         public IReadOnlyList<string> MemoryWords { get; private set; } = Array.Empty<string>();
         public IReadOnlyList<string> BudgetWords { get; private set; } = Array.Empty<string>();
+        public IReadOnlyList<string> LabourWords { get; private set; } = Array.Empty<string>();
         public string Story { get; private set; } = "";
         public string Heading { get; private set; } = "";
         public string HeadingReason { get; private set; } = "";
@@ -104,7 +105,7 @@ namespace PersistentCity.Core
             Func<string, string?>? shopName = null, Func<FoodScope, bool>? currentOwnShop = null)
         {
             if (city == null) throw new ArgumentNullException(nameof(city));
-            return Capture(new CityView(city), person, meal, findPlace, productName, formatAddress, memorySettings, memoryReference, shopName, currentOwnShop, MemoryFood(city));
+            return Capture(new CityView(city), person, meal, findPlace, productName, formatAddress, memorySettings, memoryReference, shopName, currentOwnShop, MemoryFood(city), city.Labour);
         }
 
         internal static FoodCommerceState? MemoryFood(CityState city) => city.Capabilities.Active ? city.Food : null;
@@ -112,7 +113,8 @@ namespace PersistentCity.Core
         internal static ResidentInsight Capture(ICityView city, CitizenState person, ResidentMeal? meal,
             Func<string, Place?> findPlace, Func<string, string>? productName, Func<string, int, string>? formatAddress,
             FoodMemorySettings? memorySettings, Func<int, BusinessReference?>? memoryReference,
-            Func<string, string?>? shopName, Func<FoodScope, bool>? currentOwnShop, FoodCommerceState? memoryFood)
+            Func<string, string?>? shopName, Func<FoodScope, bool>? currentOwnShop, FoodCommerceState? memoryFood,
+            LabourMarketState? labour = null)
         {
             if (city == null) throw new ArgumentNullException(nameof(city));
             if (person == null) throw new ArgumentNullException(nameof(person));
@@ -154,6 +156,8 @@ namespace PersistentCity.Core
                 insight.BudgetWords = ResidentBudgetWords.Capture(mealToday.Budget);
                 if (mealToday.Budget.BaseIncomeCents > 0) insight.BudgetTier = NeedModel.Tier(mealToday.Budget);
             }
+            if (labour != null)
+                insight.LabourWords = DescribeLabour(labour, person.Identity.Id, Math.Max(0, (int)Math.Floor(now / 1440)));
             insight.Story = TellStory(person, insight, Doing(person, mealToday, label, productName, now, insight.ManagerErrand));
             DescribeHeading(person, mealToday, label, productName, now, insight.ManagerErrand, out string heading, out string reason);
             insight.Heading = heading; insight.HeadingReason = reason;
@@ -168,7 +172,8 @@ namespace PersistentCity.Core
             text.Append(Story).Append('\n').Append('\n');
             foreach (string words in MemoryWords) text.Append(words).Append('.').Append('\n');
             foreach (string words in BudgetWords) text.Append(words).Append('.').Append('\n');
-            if (MemoryWords.Count + BudgetWords.Count > 0) text.Append('\n');
+            foreach (string words in LabourWords) text.Append(words).Append('.').Append('\n');
+            if (MemoryWords.Count + BudgetWords.Count + LabourWords.Count > 0) text.Append('\n');
             text.Append(Heading);
             if (HeadingReason.Length > 0) text.Append(" (").Append(HeadingReason).Append(')');
             text.Append('\n').Append('\n').Append("Today's meals").Append('\n');
@@ -496,6 +501,50 @@ namespace PersistentCity.Core
             return reason.Length > 1 && char.IsUpper(reason[0]) && !char.IsUpper(reason[1])
                 ? char.ToLowerInvariant(reason[0]) + reason.Substring(1) : reason;
         }
+        private static IReadOnlyList<string> DescribeLabour(LabourMarketState labour, string residentId, int day)
+        {
+            bool playerEmployed = labour.IsPlayerEmployed(residentId);
+            var skills = labour.GetSkills(residentId);
+            if (!playerEmployed && skills.Count == 0) return Array.Empty<string>();
+            var lines = new List<string>(skills.Count + 2);
+            if (playerEmployed) lines.Add("Employed by your business");
+            bool poached = false;
+            for (int i = 0; i < skills.Count; i++)
+            {
+                var record = skills[i];
+                if (record.PoachedByRival) poached = true;
+                double effective = LabourSkills.EffectiveSkill(record, day);
+                string level = SkillLevelWords(effective);
+                string skillLabel = HumanizeSkillName(record.SkillName);
+                lines.Add(level + " in " + skillLabel);
+            }
+            if (!playerEmployed && poached) lines.Add("Previously worked for you before joining a rival");
+            return lines;
+        }
+
+        public static string SkillLevelWords(double effectiveSkill)
+        {
+            if (effectiveSkill >= 90.0) return "Master";
+            if (effectiveSkill >= 75.0) return "Highly skilled";
+            if (effectiveSkill >= 50.0) return "Experienced";
+            if (effectiveSkill >= 25.0) return "Developing";
+            return "Beginner";
+        }
+
+        public static string HumanizeSkillName(string? skillName)
+        {
+            if (string.IsNullOrWhiteSpace(skillName)) return "general work";
+            string text = skillName!.Trim();
+            if (text.StartsWith("ba:skill_", StringComparison.OrdinalIgnoreCase))
+                text = text.Substring("ba:skill_".Length);
+            text = text.Replace('_', ' ').Trim();
+            if (string.Equals(text, "customerservice", StringComparison.OrdinalIgnoreCase)) return "customer service";
+            if (string.Equals(text, "graphicdesign", StringComparison.OrdinalIgnoreCase)) return "graphic design";
+            if (string.Equals(text, "webdevelopment", StringComparison.OrdinalIgnoreCase)) return "web development";
+            if (string.Equals(text, "hrmanager", StringComparison.OrdinalIgnoreCase)) return "HR management";
+            return text.Length == 0 ? "general work" : text.ToLowerInvariant();
+        }
+
         private static string ChoiceWords(ResidentMeal meal) => meal.ContextAttempts>0 && meal.Reason.StartsWith("Chose food",StringComparison.Ordinal)
             ? meal.Reason.Substring("Chose food".Length) : "";
     }

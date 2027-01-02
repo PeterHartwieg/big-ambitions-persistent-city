@@ -55,6 +55,7 @@ namespace PersistentCity.Core
 
             AppendActivity(rich, plain, insight);
             AppendTraits(rich, plain, insight.Personality);
+            AppendLabour(rich, plain, insight.LabourWords);
             AppendBudget(rich, plain, insight.BudgetTier, insight.BudgetWords);
             AppendMeals(rich, plain, insight.Meals);
             AppendVisitsAndOpinions(rich, plain, insight.MemoryWords, visits);
@@ -188,6 +189,20 @@ namespace PersistentCity.Core
             }
             rich.Append('\n');
             plain.Append('\n');
+        }
+
+        private static void AppendLabour(StringBuilder rich, StringBuilder plain, IReadOnlyList<string> labourWords)
+        {
+            if (labourWords.Count == 0) return;
+            AppendSection(rich, plain, "WORK & SKILLS");
+            for (int i = 0; i < labourWords.Count; i++)
+            {
+                string line = labourWords[i];
+                string color = line.StartsWith("Employed by your business", StringComparison.Ordinal) ? PositiveColor : BodyColor;
+                AppendColored(rich, color, line);
+                rich.Append('\n');
+                plain.Append(line).Append('\n');
+            }
         }
 
         private static void AppendBudget(StringBuilder rich, StringBuilder plain, WalletTier? tier, IReadOnlyList<string> budgetWords)
