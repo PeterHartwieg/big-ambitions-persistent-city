@@ -316,6 +316,7 @@ namespace PersistentCity.Core
         public const double TravelMargin = 1.5, TravelSlackMinutes = 5, LongestTravelMinutes = 180;
         public const double LuxuryItemMultiple = 1.5;
         private readonly double clockRate;
+        private readonly LabourMarketState? labour;
         private readonly List<Place> portals = new List<Place>();
         private readonly Dictionary<string, List<ShopView>> byType = new Dictionary<string, List<ShopView>>(StringComparer.Ordinal);
         private readonly Dictionary<string, ShopView> byPlace = new Dictionary<string, ShopView>(StringComparer.Ordinal);
@@ -324,9 +325,9 @@ namespace PersistentCity.Core
         private readonly Dictionary<StoreManagerErrandKind, List<Place>> errands = new Dictionary<StoreManagerErrandKind, List<Place>>();
         private static readonly IReadOnlyList<Place> NoErrands = Array.Empty<Place>();
 
-        internal ShoppingMarket(IReadOnlyList<Place> places, IPurchaseMarket? market, double walkMetresPerMinute, double clockRate, RivalMoves? rivals = null, int seed = 0)
+        internal ShoppingMarket(IReadOnlyList<Place> places, IPurchaseMarket? market, double walkMetresPerMinute, double clockRate, RivalMoves? rivals = null, int seed = 0, LabourMarketState? labour = null)
         {
-            WalkMetresPerMinute = walkMetresPerMinute > 0 ? walkMetresPerMinute : 80; this.clockRate = clockRate;
+            WalkMetresPerMinute = walkMetresPerMinute > 0 ? walkMetresPerMinute : 80; this.clockRate = clockRate; this.labour = labour;
             var shopAddresses = new HashSet<string>(StringComparer.Ordinal);
             foreach (var place in places)
             {
@@ -502,6 +503,8 @@ namespace PersistentCity.Core
         {
             if (!byType.TryGetValue(profile.Type, out var row)) return null;
             bool departments = GrandShops.BuysInDepartments(profile, personId, seed);
+            double playerPreference = LabourCustomerEffect.PlayerShopPreference(labour, person, day, level);
+            double playerUtilityShift = playerPreference == 1.0 ? 0.0 : ChoiceSpread * Math.Log(playerPreference);
             ShopView? best = null; double bestValue = double.NegativeInfinity;
             foreach (var view in row)
             {
@@ -510,6 +513,7 @@ namespace PersistentCity.Core
                 double value = Utility(view, metres, care, lastVenue, level);
                 if (person != null && view.Extras.Count > 0)
                     value += FreeExtras.Loyalty * (view.Place.Id == lastVenue ? 1 : FreeExtras.FirstVisitShare) * FreeExtras.Appeal(view.Extras, view.Luxury, person.Identity, person.Traits, level, seed);
+                if (view.Served && playerUtilityShift != 0.0) value += playerUtilityShift;
                 if (value < OutsideOption) continue;
                 if (companions != null) value += companions(view);
                 value -= ChoiceSpread * Math.Log(-Math.Log(ShoppingRules.Uniform(seed, personId, view.Place.Id, "venue", day)));
