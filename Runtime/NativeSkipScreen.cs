@@ -1,4 +1,3 @@
-using UI;
 using UnityEngine;
 using UnityEngine.Rendering.HighDefinition;
 using UnityEngine.UI;
@@ -27,12 +26,11 @@ namespace PersistentCity.Runtime
         {
             camera = Camera.main;
             if (camera == null || camera.targetTexture != null || !camera.TryGetComponent(out drawing)) { camera = null; return; }
-            var front = InstanceBehavior<UIs>.Instance.timeMachine.canvas.rootCanvas;
             still = new RenderTexture(Screen.width, Screen.height, 24);
             camera.targetTexture = still;
             cover = new GameObject("PersistentCitySkipScreen", typeof(Canvas), typeof(RawImage));
             var canvas = cover.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = front.sortingOrder - 1;
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = short.MinValue;
             var image = cover.GetComponent<RawImage>();
             image.texture = still; image.raycastTarget = false;
         }
