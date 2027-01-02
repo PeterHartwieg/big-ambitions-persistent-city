@@ -192,7 +192,7 @@ namespace PersistentCity.Runtime
 
         private static Skill? FindPrimarySkill(EmployeeInstance employee)
         {
-            var list = employee.skills;
+            var list = employee.characterData?.skills;
             if (list == null || list.Count == 0) return null;
             string? primaryName = employee.GetPrimarySkill();
             if (!string.IsNullOrEmpty(primaryName))
