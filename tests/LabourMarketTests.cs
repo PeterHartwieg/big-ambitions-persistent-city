@@ -62,10 +62,10 @@ public sealed class LabourMarketTests
 
         double effDay1 = LabourSkills.EffectiveSkill(record, 1);
         double effDay15 = LabourSkills.EffectiveSkill(record, 15);
-        double effDay29 = LabourSkills.EffectiveSkill(record, 29);
+        double effDay31 = LabourSkills.EffectiveSkill(record, 31);
         Assert.True(effDay1 > effDay15);
-        Assert.True(effDay15 > effDay29);
-        Assert.Equal(record.PermanentMastery, effDay29, 6);
+        Assert.True(effDay15 > effDay31);
+        Assert.Equal(record.PermanentMastery, effDay31);
 
         record.PermanentMastery = 88.0;
         double beforeLate = record.PermanentMastery;
@@ -83,17 +83,17 @@ public sealed class LabourMarketTests
     }
 
     [Fact]
-    public void LinearDecayIsPathIndependentBetweenDailySteppingAndSingleJump()
+    public void LinearDecayIsBitExactBetweenDailySteppingAndSingleJump()
     {
         var steppedSkill = new ResidentSkillRecord { ResidentId = "r1", SkillName = "Sales", PermanentMastery = 50.0 };
         var jumpedSkill = new ResidentSkillRecord { ResidentId = "r2", SkillName = "Sales", PermanentMastery = 50.0 };
         LabourSkills.ApplyTraining(steppedSkill, 0, 1.0);
         LabourSkills.ApplyTraining(jumpedSkill, 0, 1.0);
-        for (int d = 1; d <= 14; d++) LabourSkills.ApplyTenureDay(steppedSkill, d);
-        Assert.Equal(LabourSkills.DecayedTempBoost(jumpedSkill, 14), steppedSkill.TempBoost, 10);
-        for (int d = 15; d <= 28; d++) LabourSkills.ApplyTenureDay(steppedSkill, d);
+        for (int d = 1; d <= 15; d++) LabourSkills.ApplyTenureDay(steppedSkill, d);
+        Assert.Equal(LabourSkills.DecayedTempBoost(jumpedSkill, 15), steppedSkill.TempBoost);
+        for (int d = 16; d <= 30; d++) LabourSkills.ApplyTenureDay(steppedSkill, d);
         Assert.Equal(0.0, steppedSkill.TempBoost);
-        Assert.Equal(0.0, LabourSkills.DecayedTempBoost(jumpedSkill, 28));
+        Assert.Equal(0.0, LabourSkills.DecayedTempBoost(jumpedSkill, 30));
 
         var steppedEmployer = new EmployerRatingState();
         var jumpedEmployer = new EmployerRatingState();
@@ -102,22 +102,28 @@ public sealed class LabourMarketTests
         steppedEmployer.RecordBonus(0, 1.0);
         jumpedEmployer.RecordBonus(0, 1.0);
 
-        for (int d = 1; d <= 10; d++) steppedEmployer.AdvanceToDay(d);
-        Assert.Equal(jumpedEmployer.CurrentRating(10), steppedEmployer.CurrentRating(10), 10);
-        Assert.Equal(jumpedEmployer.CurrentBonusWageDiscount(10), steppedEmployer.CurrentBonusWageDiscount(10), 10);
+        for (int d = 1; d <= 12; d++) steppedEmployer.AdvanceToDay(d);
+        Assert.Equal(jumpedEmployer.CurrentRating(12), steppedEmployer.CurrentRating(12));
+        Assert.Equal(jumpedEmployer.CurrentBonusWageDiscount(12), steppedEmployer.CurrentBonusWageDiscount(12));
 
-        for (int d = 11; d <= 18; d++) steppedEmployer.AdvanceToDay(d);
-        Assert.Equal(0.0, steppedEmployer.CurrentBonusWageDiscount(18));
-        Assert.Equal(0.0, jumpedEmployer.CurrentBonusWageDiscount(18));
-
-        for (int d = 19; d <= 20; d++) steppedEmployer.AdvanceToDay(d);
+        for (int d = 13; d <= 24; d++) steppedEmployer.AdvanceToDay(d);
+        Assert.Equal(0.0, steppedEmployer.CurrentBonusWageDiscount(24));
+        Assert.Equal(0.0, jumpedEmployer.CurrentBonusWageDiscount(24));
         Assert.Equal(0.0, steppedEmployer.BonusBoost);
-        Assert.Equal(jumpedEmployer.CurrentRating(20), steppedEmployer.CurrentRating(20), 10);
+        Assert.Equal(jumpedEmployer.CurrentRating(24), steppedEmployer.CurrentRating(24));
 
-        for (int d = 21; d <= 30; d++) steppedEmployer.AdvanceToDay(d);
+        for (int d = 25; d <= 32; d++) steppedEmployer.AdvanceToDay(d);
         Assert.Equal(0.0, steppedEmployer.FiringPenalty);
-        Assert.Equal(EmployerRating.NeutralRating, steppedEmployer.CurrentRating(30));
-        Assert.Equal(EmployerRating.NeutralRating, jumpedEmployer.CurrentRating(30));
+        Assert.Equal(EmployerRating.NeutralRating, steppedEmployer.CurrentRating(32));
+        Assert.Equal(EmployerRating.NeutralRating, jumpedEmployer.CurrentRating(32));
+
+        var steppedLabour = new LabourMarketState();
+        var jumpedLabour = new LabourMarketState();
+        steppedLabour.RecordHouseholdSentiment("home-near", 0.5, 0);
+        jumpedLabour.RecordHouseholdSentiment("home-near", 0.5, 0);
+        for (int d = 1; d <= 10; d++) steppedLabour.RecordHouseholdSentiment("home-near", 0.0, d);
+        Assert.Equal(jumpedLabour.GetHouseholdSentiment("home-near", 10), steppedLabour.GetHouseholdSentiment("home-near", 10));
+        Assert.Equal(0.0, jumpedLabour.GetHouseholdSentiment("home-near", 16));
     }
 
     [Fact]
@@ -200,9 +206,9 @@ public sealed class LabourMarketTests
         var employer = new EmployerRatingState();
         employer.RecordBonus(10, 1.0);
         double discDay10 = employer.CurrentBonusWageDiscount(10);
-        double discDay19 = employer.CurrentBonusWageDiscount(19);
-        double discDay30 = employer.CurrentBonusWageDiscount(30);
-        Assert.True(discDay10 > discDay19 && discDay19 > 0.0 && discDay30 == 0.0);
+        double discDay22 = employer.CurrentBonusWageDiscount(22);
+        double discDay34 = employer.CurrentBonusWageDiscount(34);
+        Assert.True(discDay10 > discDay22 && discDay22 > 0.0 && discDay34 == 0.0);
         double bonusDiscounted = LabourWages.CalculateHourlyWage(new WageRequest(20.0, 50.0, false, false, 0.5, false, false, discDay10));
         Assert.True(bonusDiscounted < baseAdult);
     }
@@ -216,8 +222,8 @@ public sealed class LabourMarketTests
         rating.RecordFiring(1);
         double afterOneFire = rating.CurrentRating(1);
         Assert.True(afterOneFire < 45.0);
-        Assert.True(rating.CurrentRating(16) > afterOneFire);
-        Assert.Equal(50.0, rating.CurrentRating(31), 5);
+        Assert.True(rating.CurrentRating(17) > afterOneFire);
+        Assert.Equal(50.0, rating.CurrentRating(33));
 
         var bonusState = new EmployerRatingState();
         bonusState.RecordBonus(1, 1.0);
@@ -227,7 +233,7 @@ public sealed class LabourMarketTests
         double secondGain = bonusState.CurrentRating(1) - afterOneBonus;
         Assert.True(secondGain > 0.0 && secondGain < (afterOneBonus - 50.0));
         Assert.True(bonusState.CurrentRating(25) < bonusState.CurrentRating(1));
-        Assert.Equal(50.0, bonusState.CurrentRating(40), 5);
+        Assert.Equal(50.0, bonusState.CurrentRating(50));
 
         var ins = new EmployerRatingState();
         ins.SetHealthInsuranceCoverage(1.0, 0.0, 0.0);
@@ -443,9 +449,15 @@ public sealed class LabourMarketTests
             new Position(3500, 0, 0),
             new Position(0, 0, 0),
             new[] { new Position(3400, 0, 0), new Position(50, 0, 0) },
-            false,
+            true,
             (h, w) => false);
         Assert.Equal(0.0, delegateSaysFalse);
+
+        double duplicateStationPosition = HiringPool.ComputeCommuteFit(
+            new Position(250, 0, 0),
+            new Position(700, 0, 0),
+            new[] { new Position(475, 0, 0), new Position(475, 0, 0) });
+        Assert.Equal(noStationSameDist, duplicateStationPosition);
 
         var city = BuildTestCity(140, seed: 99);
         HiringPool.EnsureUnemployedBaseline(city, 0.25);
@@ -602,5 +614,92 @@ public sealed class LabourMarketTests
         string corrupted = fullJson.Replace("\"Labour\":\"1|", "\"Labour\":\"9|");
         var bad = SaveCodec.Read(corrupted);
         Assert.Equal(SaveReadStatus.Invalid, bad.Status);
+    }
+
+    [Fact]
+    public void EnsureUnemployedBaselineRefillsAfterHiringAndLifecycleSkipsPlayerEmployed()
+    {
+        var city = BuildTestCity(100, seed: 55);
+        int initial = HiringPool.EnsureUnemployedBaseline(city, 0.10);
+        Assert.True(initial > 0);
+
+        var initialUnemployed = city.Citizens
+            .Where(c => ResidentLifecycle.IsWorker(c) && c.DayPlaceId.Length == 0)
+            .ToList();
+        Assert.Equal(initial, initialUnemployed.Count);
+
+        foreach (var person in initialUnemployed)
+        {
+            city.Labour.RecordPlayerHire(person.Identity.Id, "Sales", 45.0, 1, "player-shop");
+            Assert.Null(ResidentLifecycle.BeginEmploymentCheck(city, person, 10000));
+        }
+
+        int refilled = HiringPool.EnsureUnemployedBaseline(city, 0.10);
+        Assert.Equal(initial, refilled);
+        int availableUnemployed = city.Citizens.Count(c =>
+            ResidentLifecycle.IsWorker(c) && c.DayPlaceId.Length == 0 && !city.Labour.IsPlayerEmployed(c.Identity.Id));
+        Assert.Equal(initial, availableUnemployed);
+    }
+
+    [Fact]
+    public void IndexedSelectionHonorsRequestPlayerBusinessExclusions()
+    {
+        var city = BuildTestCity(80, seed: 77);
+        city.Labour.Employer.SetHealthInsuranceCoverage(0.0, 0.0, 1.0);
+        var indexWithoutPlayerPlaces = HiringPool.BuildIndex(city);
+
+        var requestExclusions = new HashSet<string>(StringComparer.Ordinal) { "bg-office", "bg-factory" };
+        var req = new HiringRequest
+        {
+            TargetPlaceId = "player-shop",
+            SkillName = "Sales",
+            RequestedSkill = 50.0,
+            BaseHourlyWage = 18.0,
+            PlayerBusinessPlaceIds = requestExclusions
+        };
+
+        for (int i = 0; i < 20; i++)
+        {
+            req.SeedSalt = i;
+            var cand = HiringPool.SelectCandidate(city, indexWithoutPlayerPlaces, req, 1);
+            if (cand != null)
+            {
+                var citizen = city.Citizens.Single(c => c.Identity.Id == cand.ResidentId);
+                Assert.DoesNotContain(citizen.DayPlaceId, requestExclusions);
+            }
+        }
+    }
+
+    [Fact]
+    public void MutatorsEnforceWireBoundsAndPruneDecayedHouseholdSentiments()
+    {
+        var labour = new LabourMarketState();
+        string oversized = new string('x', LabourMarketState.MaxIdLength + 1);
+
+        Assert.Throws<ArgumentException>(() => labour.GetOrCreateSkill("", "Sales", 10, 0));
+        Assert.Throws<ArgumentException>(() => labour.GetOrCreateSkill(oversized, "Sales", 10, 0));
+        Assert.Throws<ArgumentException>(() => labour.GetOrCreateSkill("r1", oversized, 10, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => labour.GetOrCreateSkill("r1", "Sales", double.NaN, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => labour.GetOrCreateSkill("r1", "Sales", 10, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => labour.RecordPlayerHire("r1", "Sales", double.PositiveInfinity, 0, "shop"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => labour.RecordPlayerHire("r1", "Sales", 50, -1, "shop"));
+        Assert.Throws<ArgumentException>(() => labour.RecordPlayerHire("r1", "Sales", 50, 0, oversized));
+        Assert.Throws<ArgumentException>(() => labour.RecordPlayerRelease(oversized));
+        Assert.Throws<ArgumentException>(() => labour.MarkPoachedByRival(oversized, "Sales"));
+        Assert.Throws<ArgumentException>(() => labour.MarkPendingCandidate(oversized, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => labour.MarkPendingCandidate("r1", -1));
+        Assert.Throws<ArgumentException>(() => labour.RecordHouseholdSentiment(oversized, 0.5, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => labour.RecordHouseholdSentiment("h1", 0.5, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => labour.RecordHouseholdSentiment("h1", double.NaN, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => labour.Employer.AdvanceToDay(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => labour.Employer.SetHealthInsuranceCoverage(double.NaN, 0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => labour.AdvanceToDay(-1));
+
+        labour.RecordHouseholdSentiment("h-old", 0.5, 0);
+        labour.RecordHouseholdSentiment("h-fresh", 0.5, 25);
+        labour.AdvanceToDay(32);
+        Assert.Equal(1, labour.HouseholdSentimentCount);
+        Assert.Equal(0.0, labour.GetHouseholdSentiment("h-old", 32));
+        Assert.True(labour.GetHouseholdSentiment("h-fresh", 32) > 0.0);
     }
 }

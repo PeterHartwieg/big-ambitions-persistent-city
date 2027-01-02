@@ -41,6 +41,7 @@ namespace PersistentCity.Core
 
         public void AdvanceToDay(int day)
         {
+            if (day < 0) throw new ArgumentOutOfRangeException(nameof(day));
             if (day <= LastUpdatedDay) return;
             FiringPenalty = EmployerRating.DecayByRate(FiringPenalty, LastUpdatedDay, day, EmployerRating.FiringRecoveryPerDay);
             BonusBoost = EmployerRating.DecayByRate(BonusBoost, LastUpdatedDay, day, EmployerRating.BonusDecayPerDay);
@@ -73,6 +74,9 @@ namespace PersistentCity.Core
 
         public void SetHealthInsuranceCoverage(double bronzeShare, double silverShare, double goldShare)
         {
+            if (!Position.Finite(bronzeShare)) throw new ArgumentOutOfRangeException(nameof(bronzeShare));
+            if (!Position.Finite(silverShare)) throw new ArgumentOutOfRangeException(nameof(silverShare));
+            if (!Position.Finite(goldShare)) throw new ArgumentOutOfRangeException(nameof(goldShare));
             double b = LabourSkills.Clamp(bronzeShare, 0.0, 1.0);
             double s = LabourSkills.Clamp(silverShare, 0.0, 1.0);
             double g = LabourSkills.Clamp(goldShare, 0.0, 1.0);
@@ -94,15 +98,15 @@ namespace PersistentCity.Core
         public const double NeutralRating = 50.0;
         public const double FiringPenaltyPerEvent = 8.0;
         public const double MaxFiringPenalty = 50.0;
-        public const double FiringRecoveryDays = 30.0;
-        public const double FiringRecoveryPerDay = FiringPenaltyPerEvent / FiringRecoveryDays;
-        public const double BaseBonusRatingGain = 3.5;
-        public const double MaxBonusBoost = 15.0;
-        public const double BonusDecayDays = 20.0;
-        public const double BonusDecayPerDay = BaseBonusRatingGain / BonusDecayDays;
-        public const double BaseBonusWageDiscount = 0.10;
-        public const double BonusWageDiscountDays = 18.0;
-        public const double BonusWageDiscountDecayPerDay = BaseBonusWageDiscount / BonusWageDiscountDays;
+        public const double FiringRecoveryDays = 32.0;
+        public const double FiringRecoveryPerDay = 0.25;
+        public const double BaseBonusRatingGain = 3.0;
+        public const double MaxBonusBoost = 16.0;
+        public const double BonusDecayDays = 24.0;
+        public const double BonusDecayPerDay = 0.125;
+        public const double BaseBonusWageDiscount = 0.09375;
+        public const double BonusWageDiscountDays = 24.0;
+        public const double BonusWageDiscountDecayPerDay = 0.00390625;
         public const double BronzeInsuranceBoost = 8.0;
         public const double SilverInsuranceBoost = 16.0;
         public const double GoldInsuranceBoost = 25.0;

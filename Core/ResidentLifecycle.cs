@@ -37,6 +37,7 @@ namespace PersistentCity.Core
         internal static IReadOnlyList<Place>? BeginEmploymentCheck(CityState city, CitizenState person, double now,
             IReadOnlyDictionary<string, Place>? places, WorkplaceOccupancy? occupancy = null)
         {
+            if (city.Labour.IsPlayerEmployed(person.Identity.Id)) return null;
             if (!IsWorker(person) || !IsSafelyHome(person) || person.LastEmploymentCheckDay >= (int)(now / 1440)) return null;
             int day = checked(person.LastEmploymentCheckDay + 1);
             person.LastEmploymentCheckDay = day;

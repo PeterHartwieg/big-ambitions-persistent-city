@@ -18,9 +18,10 @@ namespace PersistentCity.Core
         public const int MaxHouseholdSentiments = 20000;
         public const int MaxPendingCandidates = 10000;
         public const int MaxPlayerEmployers = 50000;
+        public const int MaxIdLength = 128;
         public const int DefaultPendingCandidateDays = 7;
-        public const double HouseholdSentimentDecayDays = 30.0;
-        public const double HouseholdSentimentDecayPerDay = 1.0 / HouseholdSentimentDecayDays;
+        public const double HouseholdSentimentDecayDays = 32.0;
+        public const double HouseholdSentimentDecayPerDay = 0.03125;
 
         private readonly Dictionary<string, Dictionary<string, ResidentSkillRecord>> skillsByResident
             = new Dictionary<string, Dictionary<string, ResidentSkillRecord>>(StringComparer.Ordinal);
@@ -47,10 +48,26 @@ namespace PersistentCity.Core
                 && bySkill.TryGetValue(skillName, out var record) ? record : null;
         }
 
+        private static void RequireValidId(string value, string paramName)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Length > MaxIdLength)
+                throw new ArgumentException("Identifier must be non-empty and within length bounds.", paramName);
+        }
+
+        public void AdvanceToDay(int day)
+        {
+            if (day < 0) throw new ArgumentOutOfRangeException(nameof(day));
+            Employer.AdvanceToDay(day);
+            PruneExpiredPendingCandidates(day);
+            PruneDecayedHouseholdSentiments(day);
+        }
+
         public ResidentSkillRecord GetOrCreateSkill(string residentId, string skillName, double initialMastery = 0.0, int day = 0, bool everPlayerHired = false)
         {
-            if (string.IsNullOrWhiteSpace(residentId)) throw new ArgumentException("Resident ID is required.", nameof(residentId));
-            if (string.IsNullOrWhiteSpace(skillName)) throw new ArgumentException("Skill name is required.", nameof(skillName));
+            RequireValidId(residentId, nameof(residentId));
+            RequireValidId(skillName, nameof(skillName));
+            if (day < 0) throw new ArgumentOutOfRangeException(nameof(day));
+            if (!Position.Finite(initialMastery)) throw new ArgumentOutOfRangeException(nameof(initialMastery));
             if (!skillsByResident.TryGetValue(residentId, out var bySkill))
             {
                 if (skillCount >= MaxSkillRecords) throw new InvalidOperationException("Maximum skill record count exceeded.");
@@ -80,6 +97,12 @@ namespace PersistentCity.Core
 
         public void RecordPlayerHire(string residentId, string skillName, double initialEffectiveSkill, int day, string businessPlaceId = "")
         {
+            RequireValidId(residentId, nameof(residentId));
+            RequireValidId(skillName, nameof(skillName));
+            if (day < 0) throw new ArgumentOutOfRangeException(nameof(day));
+            if (!Position.Finite(initialEffectiveSkill)) throw new ArgumentOutOfRangeException(nameof(initialEffectiveSkill));
+            string employerId = string.IsNullOrWhiteSpace(businessPlaceId) ? "player" : businessPlaceId;
+            if (employerId.Length > MaxIdLength) throw new ArgumentException("Business place ID exceeds maximum length.", nameof(businessPlaceId));
             var record = GetOrCreateSkill(residentId, skillName, initialEffectiveSkill, day, false);
             if (!record.EverPlayerHired)
             {
@@ -88,14 +111,17 @@ namespace PersistentCity.Core
             }
             record.PoachedByRival = false;
             pendingCandidates.Remove(residentId);
-            string employerId = string.IsNullOrWhiteSpace(businessPlaceId) ? "player" : businessPlaceId;
             if (!playerEmployers.ContainsKey(residentId) && playerEmployers.Count >= MaxPlayerEmployers)
                 throw new InvalidOperationException("Maximum player employer count exceeded.");
             playerEmployers[residentId] = employerId;
         }
 
         public bool RecordPlayerRelease(string residentId)
-            => !string.IsNullOrEmpty(residentId) && playerEmployers.Remove(residentId);
+        {
+            if (string.IsNullOrEmpty(residentId)) return false;
+            if (residentId.Length > MaxIdLength) throw new ArgumentException("Resident ID exceeds maximum length.", nameof(residentId));
+            return playerEmployers.Remove(residentId);
+        }
 
         public bool IsPlayerEmployed(string residentId)
             => playerEmployers.Count > 0 && !string.IsNullOrEmpty(residentId) && playerEmployers.ContainsKey(residentId);
@@ -105,9 +131,11 @@ namespace PersistentCity.Core
 
         public void MarkPoachedByRival(string residentId, string skillName)
         {
+            RequireValidId(residentId, nameof(residentId));
+            RequireValidId(skillName, nameof(skillName));
             var record = GetSkill(residentId, skillName);
             if (record != null) record.PoachedByRival = true;
-            if (!string.IsNullOrEmpty(residentId)) playerEmployers.Remove(residentId);
+            playerEmployers.Remove(residentId);
         }
 
         public bool IsPendingCandidate(string residentId)
@@ -119,7 +147,7 @@ namespace PersistentCity.Core
 
         public bool TryMarkPendingCandidate(string residentId, int expiryDay)
         {
-            if (string.IsNullOrWhiteSpace(residentId)) throw new ArgumentException("Resident ID is required.", nameof(residentId));
+            RequireValidId(residentId, nameof(residentId));
             if (expiryDay < 0) throw new ArgumentOutOfRangeException(nameof(expiryDay));
             if (!pendingCandidates.ContainsKey(residentId) && pendingCandidates.Count >= MaxPendingCandidates)
                 return false;
@@ -161,9 +189,28 @@ namespace PersistentCity.Core
             return DecaySignedByRate(record.Sentiment, record.UpdatedDay, day, HouseholdSentimentDecayPerDay);
         }
 
+        public int PruneDecayedHouseholdSentiments(int day)
+        {
+            if (day < 0) throw new ArgumentOutOfRangeException(nameof(day));
+            if (householdSentiments.Count == 0) return 0;
+            List<string>? decayed = null;
+            foreach (var pair in householdSentiments)
+            {
+                if (DecaySignedByRate(pair.Value.Sentiment, pair.Value.UpdatedDay, day, HouseholdSentimentDecayPerDay) == 0.0)
+                {
+                    if (decayed == null) decayed = new List<string>();
+                    decayed.Add(pair.Key);
+                }
+            }
+            if (decayed == null) return 0;
+            for (int i = 0; i < decayed.Count; i++) householdSentiments.Remove(decayed[i]);
+            return decayed.Count;
+        }
+
         public void RecordHouseholdSentiment(string homeId, double delta, int day)
         {
-            if (string.IsNullOrWhiteSpace(homeId)) throw new ArgumentException("Home ID is required.", nameof(homeId));
+            RequireValidId(homeId, nameof(homeId));
+            if (day < 0) throw new ArgumentOutOfRangeException(nameof(day));
             if (!Position.Finite(delta)) throw new ArgumentOutOfRangeException(nameof(delta));
             double current = GetHouseholdSentiment(homeId, day);
             double updated = LabourSkills.Clamp(current + delta, -1.0, 1.0);
@@ -174,7 +221,11 @@ namespace PersistentCity.Core
             }
             if (!householdSentiments.TryGetValue(homeId, out var record))
             {
-                if (householdSentiments.Count >= MaxHouseholdSentiments) return;
+                if (householdSentiments.Count >= MaxHouseholdSentiments)
+                {
+                    PruneDecayedHouseholdSentiments(day);
+                    if (householdSentiments.Count >= MaxHouseholdSentiments) return;
+                }
                 record = new HouseholdSentimentRecord { HomeId = homeId };
                 householdSentiments.Add(homeId, record);
             }

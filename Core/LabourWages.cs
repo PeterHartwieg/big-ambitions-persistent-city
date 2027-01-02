@@ -36,7 +36,7 @@ namespace PersistentCity.Core
         public const double NightShiftNonNightOwlDailyQuitRisk = 0.015;
         public const double MaxCommuteDiscount = 0.10;
         public const double MaxCommutePenalty = 0.08;
-        public const double MaxBonusWageDiscount = 0.12;
+        public const double MaxBonusWageDiscount = 0.125;
         public const double MinimumHourlyWage = 1.0;
 
         public static double SkillMultiplier(double effectiveSkill)

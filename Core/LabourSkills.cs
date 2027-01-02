@@ -20,12 +20,12 @@ namespace PersistentCity.Core
         public const double MaxPermanentMastery = 99.0;
         public const double MaxEffectiveSkill = 99.5;
         public const double TenureSoftCap = 82.0;
-        public const double TempBoostDurationDays = 28.0;
+        public const double TempBoostDurationDays = 30.0;
         public const double MaxTempBoost = 35.0;
         public const double BoostHalfHeadroom = 20.0;
         public const double BaseTrainingPermanentGain = 5.0;
         public const double BaseTrainingTempBoost = 15.0;
-        public const double TempBoostDecayPerDay = BaseTrainingTempBoost / TempBoostDurationDays;
+        public const double TempBoostDecayPerDay = 0.5;
         public const double TenureDailyProgressFactor = 0.12;
         public const int MaxTenureDaysWorked = 1000000;
 

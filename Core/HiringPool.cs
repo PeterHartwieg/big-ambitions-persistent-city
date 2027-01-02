@@ -153,11 +153,13 @@ namespace PersistentCity.Core
                 var citizen = city.Citizens[i];
                 if (!ResidentLifecycle.IsWorker(citizen)) continue;
                 totalWorkers++;
-                if (citizen.DayPlaceId.Length == 0)
+                bool playerEmployed = city.Labour.IsPlayerEmployed(citizen.Identity.Id);
+                if (citizen.DayPlaceId.Length == 0 && !playerEmployed)
                 {
                     currentUnemployed++;
                 }
-                else if (!city.Labour.IsPlayerEmployed(citizen.Identity.Id)
+                else if (citizen.DayPlaceId.Length > 0
+                    && !playerEmployed
                     && (playerSet == null || !playerSet.Contains(citizen.DayPlaceId)))
                 {
                     employedCandidates.Add(citizen);
@@ -196,10 +198,10 @@ namespace PersistentCity.Core
             double distance = Position.Distance(home, workplace);
             double baseScore = LabourSkills.Clamp(1.0 - (distance - CloseCommuteMetres) / (FarCommuteMetres - CloseCommuteMetres), 0.0, 1.0);
             bool subway;
-            if (directSubwayLine)
-                subway = true;
-            else if (hasDirectSubway != null)
+            if (hasDirectSubway != null)
                 subway = hasDirectSubway(home, workplace);
+            else if (directSubwayLine)
+                subway = true;
             else
                 subway = HasDistinctNearbySubwayStations(home, workplace, subwayStations);
             if (!subway) return baseScore;
@@ -209,24 +211,26 @@ namespace PersistentCity.Core
         private static bool HasDistinctNearbySubwayStations(Position home, Position workplace, IReadOnlyList<Position>? stations)
         {
             if (stations == null || stations.Count < 2) return false;
-            int firstHome = -1;
-            int secondHome = -1;
-            int firstWork = -1;
-            int secondWork = -1;
+            bool hasFirstHome = false;
+            bool hasSecondDistinctHome = false;
+            Position firstHomePos = default;
+            bool hasFirstWork = false;
+            bool hasSecondDistinctWork = false;
+            Position firstWorkPos = default;
             for (int i = 0; i < stations.Count; i++)
             {
                 var station = stations[i];
                 if (Position.Distance(home, station) <= SubwayWalkRadiusMetres)
                 {
-                    if (firstHome < 0) firstHome = i;
-                    else if (secondHome < 0) secondHome = i;
+                    if (!hasFirstHome) { firstHomePos = station; hasFirstHome = true; }
+                    else if (!station.Equals(firstHomePos)) hasSecondDistinctHome = true;
                 }
                 if (Position.Distance(workplace, station) <= SubwayWalkRadiusMetres)
                 {
-                    if (firstWork < 0) firstWork = i;
-                    else if (secondWork < 0) secondWork = i;
+                    if (!hasFirstWork) { firstWorkPos = station; hasFirstWork = true; }
+                    else if (!station.Equals(firstWorkPos)) hasSecondDistinctWork = true;
                 }
-                if (firstHome >= 0 && firstWork >= 0 && (firstHome != firstWork || secondHome >= 0 || secondWork >= 0))
+                if (hasFirstHome && hasFirstWork && (!firstHomePos.Equals(firstWorkPos) || hasSecondDistinctHome || hasSecondDistinctWork))
                     return true;
             }
             return false;
@@ -275,6 +279,12 @@ namespace PersistentCity.Core
                 excluded = request.ExcludedResidentIds as HashSet<string>
                     ?? new HashSet<string>(request.ExcludedResidentIds, StringComparer.Ordinal);
             }
+            HashSet<string>? requestPlayerPlaces = null;
+            if (request.PlayerBusinessPlaceIds != null && request.PlayerBusinessPlaceIds.Count > 0)
+            {
+                requestPlayerPlaces = request.PlayerBusinessPlaceIds as HashSet<string>
+                    ?? new HashSet<string>(request.PlayerBusinessPlaceIds, StringComparer.Ordinal);
+            }
 
             double rating = labour.Employer.CurrentRating(day);
             double switcherWillingness = EmployerRating.BackgroundSwitcherWillingness(rating);
@@ -294,19 +304,19 @@ namespace PersistentCity.Core
             var best = new SelectionBest { Score = double.PositiveInfinity };
 
             EvaluateBucket(index.Unemployed, HiringPoolTier.Unemployed, 1.0,
-                index, labour, request, targetPlace.Position, excluded, rating, day, requestKey, ref best);
+                index, labour, request, targetPlace.Position, excluded, requestPlayerPlaces, rating, day, requestKey, ref best);
 
             if (allowsStudents)
             {
                 EvaluateBucket(index.Students, HiringPoolTier.Student, 1.15,
-                    index, labour, request, targetPlace.Position, excluded, rating, day, requestKey, ref best);
+                    index, labour, request, targetPlace.Position, excluded, requestPlayerPlaces, rating, day, requestKey, ref best);
             }
 
             if (switcherWillingness > 0.0)
             {
                 double switcherTierWeight = switcherWillingness * (request.RequestedSkill >= 55.0 ? 0.90 : 0.50);
                 EvaluateBucket(index.BackgroundSwitchers, HiringPoolTier.BackgroundSwitcher, switcherTierWeight,
-                    index, labour, request, targetPlace.Position, excluded, rating, day, requestKey, ref best);
+                    index, labour, request, targetPlace.Position, excluded, requestPlayerPlaces, rating, day, requestKey, ref best);
             }
 
             if (best.Citizen == null) return null;
@@ -357,6 +367,7 @@ namespace PersistentCity.Core
             HiringRequest request,
             Position targetPosition,
             HashSet<string>? excluded,
+            HashSet<string>? requestPlayerPlaces,
             double rating,
             int day,
             uint requestKey,
@@ -382,7 +393,7 @@ namespace PersistentCity.Core
                 if (hasPending && labour.IsPendingCandidate(residentId, day)) continue;
                 if (hasEmployed && labour.IsPlayerEmployed(residentId)) continue;
                 if (excluded != null && excluded.Contains(residentId)) continue;
-                if (hasPlayerBusinesses && citizen.DayPlaceId.Length > 0 && index.IsPlayerBusiness(citizen.DayPlaceId)) continue;
+                if (citizen.DayPlaceId.Length > 0 && ((hasPlayerBusinesses && index.IsPlayerBusiness(citizen.DayPlaceId)) || (requestPlayerPlaces != null && requestPlayerPlaces.Contains(citizen.DayPlaceId)))) continue;
                 if (tier == HiringPoolTier.Unemployed && citizen.DayPlaceId.Length > 0) continue;
 
                 uint resKey = StableRandom.Append(requestKey, residentId);
