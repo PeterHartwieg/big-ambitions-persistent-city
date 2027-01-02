@@ -538,6 +538,7 @@ namespace PersistentCity.Core
         public VendorTable Vendors { get; set; } = new VendorTable();
         public List<string> FloorShoppers { get; set; } = new List<string>();
         public RivalMoves RivalMoves { get; set; } = new RivalMoves();
+        public LabourMarketState Labour { get; set; } = new LabourMarketState();
         public long PlayerHoldSequence { get; set; }
     }
 

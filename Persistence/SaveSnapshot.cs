@@ -79,6 +79,7 @@ namespace PersistentCity.Persistence
                         wire.PlayerHoldSequence = live.PlayerHoldSequence;
                         wire.FloorShoppers = Values(live.FloorShoppers)!;
                         wire.RivalMoves = RivalMoves.FromWire(live.RivalMoves.ToWire());
+                        wire.Labour = LabourMarketState.FromWire(live.Labour.ToWire());
                         return;
                     case SnapshotSection.Places: wire.Places = List(live.Places, Place)!; return;
                     case SnapshotSection.Residents:

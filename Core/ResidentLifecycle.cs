@@ -40,6 +40,7 @@ namespace PersistentCity.Core
             if (!IsWorker(person) || !IsSafelyHome(person) || person.LastEmploymentCheckDay >= (int)(now / 1440)) return null;
             int day = checked(person.LastEmploymentCheckDay + 1);
             person.LastEmploymentCheckDay = day;
+            if (city.Labour.IsPlayerEmployed(person.Identity.Id)) return null;
             string key = person.Identity.Id + ":employment:" + day.ToString(CultureInfo.InvariantCulture);
             double chance = (StableRandom.Hash(key, city.Seed) + 1.0) / (uint.MaxValue + 2.0);
             if (person.DayPlaceId == "" && person.VisitorCarried == ResidentIncomeSource.ExternalEmployment)

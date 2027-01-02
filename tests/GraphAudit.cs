@@ -40,6 +40,8 @@ internal sealed class GraphAudit
         if (a is Delegate) { Differences.Add(path + ": delegate in a saved graph"); return; }
         if (a is RivalMoves moves)
         { if (moves.ToWire() != ((RivalMoves)b).ToWire()) Differences.Add(path + ": rival moves differ"); return; }
+        if (a is LabourMarketState labour)
+        { if (labour.ToWire() != ((LabourMarketState)b).ToWire()) Differences.Add(path + ": labour market differs"); return; }
         if (a is IList left)
         {
             var right = (IList)b;
@@ -112,6 +114,18 @@ internal sealed class GraphFill
         if (type == typeof(Position)) return new Position(n, n + 0.25, n + 0.5);
         if (type == typeof(long[])) return new long[] { n, n + 1 };
         if (type == typeof(ResearchLedger)) return ResearchSaveTests.AllStates();
+        if (type == typeof(LabourMarketState))
+        {
+            var labour = new LabourMarketState();
+            labour.Employer.RecordBonus(n, 1.0);
+            labour.Employer.SetHealthInsuranceCoverage(0.2, 0.3, 0.4);
+            var skill = labour.GetOrCreateSkill("r" + n, "CustomerService", 50.0, n, true);
+            LabourSkills.ApplyTraining(skill, n, 1.0);
+            labour.RecordPlayerHire("r" + n, "CustomerService", 50.0, n, "shop-" + n);
+            labour.RecordHouseholdSentiment("h" + n, 0.5, n);
+            labour.MarkPendingCandidate("r" + (n + 1), n + 7);
+            return labour;
+        }
         if (type == typeof(PersonNeeds))
         {
             var needs = new PersonNeeds(n, "s" + n);
