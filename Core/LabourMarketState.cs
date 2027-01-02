@@ -424,7 +424,7 @@ namespace PersistentCity.Core
         {
             if (string.IsNullOrEmpty(wire)) throw Invalid();
             var sections = wire.Split(';');
-            if (sections.Length != 5 && sections.Length != 7) throw Invalid();
+            if (sections.Length != 7) throw Invalid();
 
             var header = sections[0].Split('|');
             if (header.Length != 8 || header[0] != "1") throw Invalid();
@@ -549,7 +549,7 @@ namespace PersistentCity.Core
                 }
             }
 
-            if (sections.Length == 7 && sections[5].Length > 0)
+            if (sections[5].Length > 0)
             {
                 var parts = sections[5].Split('|');
                 if (parts.Length > MaxStandbyEmployees) throw Invalid();
@@ -557,13 +557,13 @@ namespace PersistentCity.Core
                 for (int i = 0; i < parts.Length; i++)
                 {
                     string id = Uri.UnescapeDataString(parts[i]);
-                    if (id.Length == 0 || id.Length > MaxIdLength || string.CompareOrdinal(previousId, id) >= 0) throw Invalid();
+                    if (string.IsNullOrWhiteSpace(id) || id.Length > MaxIdLength || string.CompareOrdinal(previousId, id) >= 0) throw Invalid();
                     result.standbyEmployees.Add(id);
                     previousId = id;
                 }
             }
 
-            if (sections.Length == 7 && sections[6].Length > 0)
+            if (sections[6].Length > 0)
             {
                 var parts = sections[6].Split('|');
                 if (parts.Length > MaxAutoTrainingRecords) throw Invalid();
@@ -573,7 +573,7 @@ namespace PersistentCity.Core
                     var cells = parts[i].Split(',');
                     if (cells.Length != 2) throw Invalid();
                     string id = Uri.UnescapeDataString(cells[0]);
-                    if (id.Length == 0 || id.Length > MaxIdLength || string.CompareOrdinal(previousId, id) >= 0) throw Invalid();
+                    if (string.IsNullOrWhiteSpace(id) || id.Length > MaxIdLength || string.CompareOrdinal(previousId, id) >= 0) throw Invalid();
                     if (!int.TryParse(cells[1], NumberStyles.None, CultureInfo.InvariantCulture, out int day)) throw Invalid();
                     result.lastAutoTrainingDay.Add(id, day);
                     previousId = id;

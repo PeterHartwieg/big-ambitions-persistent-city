@@ -43,7 +43,7 @@ namespace PersistentCity.Core
 
     public static class HrAutoTraining
     {
-        public const int MinAutoTrainingIntervalDays = 25;
+        public const int MinAutoTrainingIntervalDays = 30;
         public const double RefreshBoostThreshold = 2.0;
         public const double EffectiveTargetCeiling = LabourSkills.MaxPermanentMastery;
 
@@ -77,31 +77,54 @@ namespace PersistentCity.Core
             int perBusinessCap = plan.MaxConcurrentTraineesPerBusiness;
             if (perBusinessCap <= 0) return selected;
 
-            int planCap = plan.AvailableStandbyCount > 0
-                ? plan.AvailableStandbyCount
-                : Math.Max(1, perBusinessCap);
-
+            int planCap = Math.Max(1, plan.AvailableStandbyCount);
             double cappedTarget = Math.Min(plan.TrainingTarget, EffectiveTargetCeiling);
 
-            var activeByBusiness = new Dictionary<string, int>(StringComparer.Ordinal);
-            int activeTotal = 0;
-            var eligible = new List<EligibleCandidate>();
-
+            var sortedRows = new List<HrTrainableEmployee>(employees.Count);
             for (int i = 0; i < employees.Count; i++)
             {
                 var emp = employees[i];
                 if (emp == null || string.IsNullOrEmpty(emp.EmployeeId)) continue;
-                string businessId = emp.BusinessPlaceId ?? "";
+                sortedRows.Add(emp);
+            }
+            sortedRows.Sort(CompareRowsForDedup);
 
+            var excludedIds = new HashSet<string>(StringComparer.Ordinal);
+            var alreadyTrainingBusiness = new Dictionary<string, string>(StringComparer.Ordinal);
+            for (int i = 0; i < sortedRows.Count; i++)
+            {
+                var emp = sortedRows[i];
                 if (emp.IsAlreadyTraining)
                 {
-                    activeTotal++;
-                    activeByBusiness.TryGetValue(businessId, out int count);
-                    activeByBusiness[businessId] = count + 1;
-                    continue;
+                    excludedIds.Add(emp.EmployeeId);
+                    if (!alreadyTrainingBusiness.ContainsKey(emp.EmployeeId))
+                        alreadyTrainingBusiness.Add(emp.EmployeeId, emp.BusinessPlaceId ?? "");
                 }
+                else if (emp.IsAbsentToday || emp.IsStandby)
+                {
+                    excludedIds.Add(emp.EmployeeId);
+                }
+            }
 
-                if (emp.IsAbsentToday || emp.IsStandby) continue;
+            var activeByBusiness = new Dictionary<string, int>(StringComparer.Ordinal);
+            int activeTotal = 0;
+            foreach (var businessId in alreadyTrainingBusiness.Values)
+            {
+                activeTotal++;
+                activeByBusiness.TryGetValue(businessId, out int count);
+                activeByBusiness[businessId] = count + 1;
+            }
+
+            if (activeTotal >= planCap) return selected;
+
+            var seenEligibleIds = new HashSet<string>(StringComparer.Ordinal);
+            var eligible = new List<EligibleCandidate>();
+
+            for (int i = 0; i < sortedRows.Count; i++)
+            {
+                var emp = sortedRows[i];
+                if (excludedIds.Contains(emp.EmployeeId)) continue;
+                if (!seenEligibleIds.Add(emp.EmployeeId)) continue;
                 if (emp.LastTrainingDay >= 0 && day - emp.LastTrainingDay < MinAutoTrainingIntervalDays) continue;
 
                 double permanent = LabourSkills.Clamp(emp.PermanentMastery, 0.0, LabourSkills.MaxPermanentMastery);
@@ -120,7 +143,7 @@ namespace PersistentCity.Core
                 }
             }
 
-            if (eligible.Count == 0 || activeTotal >= planCap) return selected;
+            if (eligible.Count == 0) return selected;
 
             eligible.Sort(CompareCandidates);
 
@@ -145,6 +168,21 @@ namespace PersistentCity.Core
             }
 
             return selected;
+        }
+
+        private static int CompareRowsForDedup(HrTrainableEmployee a, HrTrainableEmployee b)
+        {
+            int cmp = string.CompareOrdinal(a.EmployeeId ?? "", b.EmployeeId ?? "");
+            if (cmp != 0) return cmp;
+            cmp = string.CompareOrdinal(a.BusinessPlaceId ?? "", b.BusinessPlaceId ?? "");
+            if (cmp != 0) return cmp;
+            cmp = string.CompareOrdinal(a.SkillName ?? "", b.SkillName ?? "");
+            if (cmp != 0) return cmp;
+            cmp = a.LastTrainingDay.CompareTo(b.LastTrainingDay);
+            if (cmp != 0) return cmp;
+            double effA = Position.Finite(a.EffectiveSkill) ? a.EffectiveSkill : 0.0;
+            double effB = Position.Finite(b.EffectiveSkill) ? b.EffectiveSkill : 0.0;
+            return effA.CompareTo(effB);
         }
 
         private static int CompareCandidates(EligibleCandidate a, EligibleCandidate b)

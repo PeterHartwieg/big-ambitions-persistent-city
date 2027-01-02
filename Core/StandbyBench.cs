@@ -73,6 +73,7 @@ namespace PersistentCity.Core
         public const double DefaultRetainerHours = 8.0;
         public const double DefaultRetainerFraction = 0.25;
         public const double MaxShiftHours = 24.0;
+        public const double MaxHourlyWage = 1000000.0;
 
         private readonly struct SkillScopeKey : IEquatable<SkillScopeKey>
         {
@@ -121,14 +122,35 @@ namespace PersistentCity.Core
 
             var result = new DailyStandbyResolution();
 
-            var workers = new List<StandbyWorkerRecord>(bench.Count);
-            var seenBenchIds = new HashSet<string>(StringComparer.Ordinal);
+            var sortedAbsences = new List<AbsentShiftRequest>(absences.Count);
+            var absentEmployeeIds = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < absences.Count; i++)
+            {
+                var a = absences[i];
+                if (a == null || SanitizeHours(a.ShiftHours) <= 0.0) continue;
+                sortedAbsences.Add(a);
+                if (!string.IsNullOrEmpty(a.AbsentEmployeeId))
+                    absentEmployeeIds.Add(a.AbsentEmployeeId);
+            }
+            sortedAbsences.Sort(CompareAbsences);
+
+            var validBench = new List<StandbyWorkerRecord>(bench.Count);
             for (int i = 0; i < bench.Count; i++)
             {
                 var w = bench[i];
                 if (w == null || string.IsNullOrEmpty(w.EmployeeId)) continue;
-                if (!seenBenchIds.Add(w.EmployeeId)) continue;
-                workers.Add(w);
+                if (absentEmployeeIds.Contains(w.EmployeeId)) continue;
+                validBench.Add(w);
+            }
+            validBench.Sort(CompareBenchForDedup);
+
+            var workers = new List<StandbyWorkerRecord>(validBench.Count);
+            var seenBenchIds = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < validBench.Count; i++)
+            {
+                var w = validBench[i];
+                if (seenBenchIds.Add(w.EmployeeId))
+                    workers.Add(w);
             }
 
             var byLocal = new Dictionary<SkillScopeKey, CandidateBucket>();
@@ -172,41 +194,56 @@ namespace PersistentCity.Core
                 if (bucket.Indices.Count > 1) bucket.Indices.Sort(candidateComparison);
             }
 
-            var sortedAbsences = new List<AbsentShiftRequest>(absences.Count);
-            for (int i = 0; i < absences.Count; i++)
-            {
-                var a = absences[i];
-                if (a == null) continue;
-                sortedAbsences.Add(a);
-            }
-            sortedAbsences.Sort(CompareAbsences);
-
             var calledIn = new bool[workers.Count];
+            var assignedWorker = new int[sortedAbsences.Count];
+            for (int i = 0; i < assignedWorker.Length; i++) assignedWorker[i] = -1;
+
             for (int i = 0; i < sortedAbsences.Count; i++)
             {
                 var absence = sortedAbsences[i];
                 string skill = absence.SkillName ?? "";
                 string businessId = absence.BusinessPlaceId ?? "";
-                string hrPlanId = absence.HrPlanId ?? "";
-                string absentId = absence.AbsentEmployeeId ?? "";
-                double shiftHours = SanitizeHours(absence.ShiftHours);
-
-                int chosenIndex = -1;
                 if (skill.Length > 0 && businessId.Length > 0
                     && byLocal.TryGetValue(new SkillScopeKey(skill, businessId), out var localBucket))
                 {
-                    chosenIndex = TakeNextAvailable(localBucket, workers, calledIn, absentId);
+                    int chosen = TakeNextAvailable(localBucket, calledIn);
+                    if (chosen >= 0)
+                    {
+                        calledIn[chosen] = true;
+                        assignedWorker[i] = chosen;
+                    }
                 }
+            }
 
-                if (chosenIndex < 0 && skill.Length > 0 && hrPlanId.Length > 0
+            for (int i = 0; i < sortedAbsences.Count; i++)
+            {
+                if (assignedWorker[i] >= 0) continue;
+                var absence = sortedAbsences[i];
+                string skill = absence.SkillName ?? "";
+                string hrPlanId = absence.HrPlanId ?? "";
+                if (skill.Length > 0 && hrPlanId.Length > 0
                     && byHrPlan.TryGetValue(new SkillScopeKey(skill, hrPlanId), out var planBucket))
                 {
-                    chosenIndex = TakeNextAvailable(planBucket, workers, calledIn, absentId);
+                    int chosen = TakeNextAvailable(planBucket, calledIn);
+                    if (chosen >= 0)
+                    {
+                        calledIn[chosen] = true;
+                        assignedWorker[i] = chosen;
+                    }
                 }
+            }
+
+            for (int i = 0; i < sortedAbsences.Count; i++)
+            {
+                var absence = sortedAbsences[i];
+                string skill = absence.SkillName ?? "";
+                string businessId = absence.BusinessPlaceId ?? "";
+                string absentId = absence.AbsentEmployeeId ?? "";
+                double shiftHours = SanitizeHours(absence.ShiftHours);
+                int chosenIndex = assignedWorker[i];
 
                 if (chosenIndex >= 0)
                 {
-                    calledIn[chosenIndex] = true;
                     var standby = workers[chosenIndex];
                     double wage = SanitizeWage(standby.HourlyWage);
                     result.Assignments.Add(new StandbyAssignment
@@ -257,24 +294,33 @@ namespace PersistentCity.Core
             return result;
         }
 
-        private static int TakeNextAvailable(
-            CandidateBucket bucket,
-            List<StandbyWorkerRecord> workers,
-            bool[] calledIn,
-            string absentEmployeeId)
+        private static int TakeNextAvailable(CandidateBucket bucket, bool[] calledIn)
         {
-            while (bucket.Cursor < bucket.Indices.Count && calledIn[bucket.Indices[bucket.Cursor]])
-                bucket.Cursor++;
-
-            for (int i = bucket.Cursor; i < bucket.Indices.Count; i++)
+            while (bucket.Cursor < bucket.Indices.Count)
             {
-                int workerIndex = bucket.Indices[i];
-                if (calledIn[workerIndex]) continue;
-                if (string.Equals(workers[workerIndex].EmployeeId, absentEmployeeId, StringComparison.Ordinal)) continue;
-                if (i == bucket.Cursor) bucket.Cursor++;
-                return workerIndex;
+                int workerIndex = bucket.Indices[bucket.Cursor++];
+                if (!calledIn[workerIndex]) return workerIndex;
             }
             return -1;
+        }
+
+        private static int CompareBenchForDedup(StandbyWorkerRecord a, StandbyWorkerRecord b)
+        {
+            int cmp = string.CompareOrdinal(a.EmployeeId ?? "", b.EmployeeId ?? "");
+            if (cmp != 0) return cmp;
+            cmp = string.CompareOrdinal(a.BusinessPlaceId ?? "", b.BusinessPlaceId ?? "");
+            if (cmp != 0) return cmp;
+            cmp = string.CompareOrdinal(a.HrPlanId ?? "", b.HrPlanId ?? "");
+            if (cmp != 0) return cmp;
+            cmp = string.CompareOrdinal(a.SkillName ?? "", b.SkillName ?? "");
+            if (cmp != 0) return cmp;
+            double skillA = Position.Finite(a.EffectiveSkill) ? a.EffectiveSkill : 0.0;
+            double skillB = Position.Finite(b.EffectiveSkill) ? b.EffectiveSkill : 0.0;
+            cmp = skillB.CompareTo(skillA);
+            if (cmp != 0) return cmp;
+            cmp = SanitizeWage(a.HourlyWage).CompareTo(SanitizeWage(b.HourlyWage));
+            if (cmp != 0) return cmp;
+            return b.ExplicitStandby.CompareTo(a.ExplicitStandby);
         }
 
         private static int CompareCandidates(StandbyWorkerRecord a, StandbyWorkerRecord b)
@@ -292,7 +338,15 @@ namespace PersistentCity.Core
             if (cmp != 0) return cmp;
             cmp = string.CompareOrdinal(a.SkillName ?? "", b.SkillName ?? "");
             if (cmp != 0) return cmp;
-            return string.CompareOrdinal(a.AbsentEmployeeId ?? "", b.AbsentEmployeeId ?? "");
+            cmp = string.CompareOrdinal(a.AbsentEmployeeId ?? "", b.AbsentEmployeeId ?? "");
+            if (cmp != 0) return cmp;
+            cmp = SanitizeHours(b.ShiftHours).CompareTo(SanitizeHours(a.ShiftHours));
+            if (cmp != 0) return cmp;
+            cmp = string.CompareOrdinal(a.HrPlanId ?? "", b.HrPlanId ?? "");
+            if (cmp != 0) return cmp;
+            cmp = ((int)a.Reason).CompareTo((int)b.Reason);
+            if (cmp != 0) return cmp;
+            return string.CompareOrdinal(a.AbsentEmployeeName ?? "", b.AbsentEmployeeName ?? "");
         }
 
         private static int CompareRetainerOrder(StandbyWorkerRecord a, StandbyWorkerRecord b)
@@ -306,6 +360,6 @@ namespace PersistentCity.Core
             => !Position.Finite(hours) || hours <= 0.0 ? 0.0 : Math.Min(MaxShiftHours, hours);
 
         private static double SanitizeWage(double wage)
-            => !Position.Finite(wage) || wage <= 0.0 ? 0.0 : wage;
+            => !Position.Finite(wage) || wage <= 0.0 ? 0.0 : Math.Min(MaxHourlyWage, wage);
     }
 }

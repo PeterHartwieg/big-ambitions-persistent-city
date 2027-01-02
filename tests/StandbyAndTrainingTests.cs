@@ -361,10 +361,95 @@ public sealed class StandbyAndTrainingTests
             }
         }
 
-        Assert.InRange(trainingDays.Count, 1, 3);
+        Assert.InRange(trainingDays.Count, 1, 2);
         Assert.Equal(0, trainingDays[0]);
-        Assert.True(trainingDays.Count >= 2);
+        Assert.Equal(2, trainingDays.Count);
         Assert.True(trainingDays[1] >= HrAutoTraining.MinAutoTrainingIntervalDays);
+    }
+
+    [Fact]
+    public void AbsentBenchWorkersCannotCoverEachOtherOrReceiveRetainersAndZeroHoursSkipped()
+    {
+        var bench = new List<StandbyWorkerRecord>
+        {
+            new StandbyWorkerRecord { EmployeeId = "sb-1", BusinessPlaceId = "shop-a", HrPlanId = "hr-1", SkillName = "Sales", EffectiveSkill = 70.0, HourlyWage = 20.0 },
+            new StandbyWorkerRecord { EmployeeId = "sb-2", BusinessPlaceId = "shop-a", HrPlanId = "hr-1", SkillName = "Sales", EffectiveSkill = 65.0, HourlyWage = 20.0 },
+            new StandbyWorkerRecord { EmployeeId = "sb-healthy", BusinessPlaceId = "shop-a", HrPlanId = "hr-1", SkillName = "Sales", EffectiveSkill = 50.0, HourlyWage = double.MaxValue }
+        };
+
+        var absences = new List<AbsentShiftRequest>
+        {
+            new AbsentShiftRequest { AbsentEmployeeId = "sb-1", AbsentEmployeeName = "Sick 1", BusinessPlaceId = "shop-a", HrPlanId = "hr-1", SkillName = "Sales", ShiftHours = 8, Reason = AbsenceReason.Sick },
+            new AbsentShiftRequest { AbsentEmployeeId = "sb-2", AbsentEmployeeName = "Sick 2", BusinessPlaceId = "shop-a", HrPlanId = "hr-1", SkillName = "Sales", ShiftHours = 8, Reason = AbsenceReason.Sick },
+            new AbsentShiftRequest { AbsentEmployeeId = "emp-zero", AbsentEmployeeName = "Zero", BusinessPlaceId = "shop-a", HrPlanId = "hr-1", SkillName = "Sales", ShiftHours = 0, Reason = AbsenceReason.Sick },
+            new AbsentShiftRequest { AbsentEmployeeId = "emp-nan", AbsentEmployeeName = "NaN", BusinessPlaceId = "shop-a", HrPlanId = "hr-1", SkillName = "Sales", ShiftHours = double.NaN, Reason = AbsenceReason.Sick }
+        };
+
+        var res = StandbyBench.ResolveDay(bench, absences);
+
+        Assert.Single(res.Assignments);
+        Assert.Equal("sb-1", res.Assignments[0].AbsentEmployeeId);
+        Assert.Equal("sb-healthy", res.Assignments[0].StandbyEmployeeId);
+        Assert.True(Position.Finite(res.Assignments[0].CalledInPay));
+        Assert.Equal(8.0 * StandbyBench.MaxHourlyWage, res.Assignments[0].CalledInPay);
+
+        Assert.Single(res.UncoveredAlerts);
+        Assert.Equal("sb-2", res.UncoveredAlerts[0].AbsentEmployeeId);
+        Assert.Empty(res.Retainers);
+    }
+
+    [Fact]
+    public void TwoPassLocalFirstMatchingPreventsCrossBusinessStealingOfLocalStandby()
+    {
+        var bench = new List<StandbyWorkerRecord>
+        {
+            new StandbyWorkerRecord { EmployeeId = "sb-b-local", BusinessPlaceId = "shop-b", HrPlanId = "hr-1", SkillName = "Sales", EffectiveSkill = 80.0, HourlyWage = 22.0 },
+            new StandbyWorkerRecord { EmployeeId = "sb-floater", BusinessPlaceId = "shop-c", HrPlanId = "hr-1", SkillName = "Sales", EffectiveSkill = 60.0, HourlyWage = 18.0 }
+        };
+
+        var absences = new List<AbsentShiftRequest>
+        {
+            new AbsentShiftRequest { AbsentEmployeeId = "abs-a", AbsentEmployeeName = "Shop A", BusinessPlaceId = "shop-a", HrPlanId = "hr-1", SkillName = "Sales", ShiftHours = 8, Reason = AbsenceReason.Sick },
+            new AbsentShiftRequest { AbsentEmployeeId = "abs-b", AbsentEmployeeName = "Shop B", BusinessPlaceId = "shop-b", HrPlanId = "hr-1", SkillName = "Sales", ShiftHours = 8, Reason = AbsenceReason.Sick }
+        };
+
+        var res = StandbyBench.ResolveDay(bench, absences);
+
+        Assert.Equal(2, res.Assignments.Count);
+        Assert.Empty(res.UncoveredAlerts);
+        Assert.Equal("sb-floater", res.Assignments.Single(a => a.AbsentEmployeeId == "abs-a").StandbyEmployeeId);
+        Assert.Equal("sb-b-local", res.Assignments.Single(a => a.AbsentEmployeeId == "abs-b").StandbyEmployeeId);
+    }
+
+    [Fact]
+    public void HrAutoTrainingDeduplicatesEmployeesAndKeepsPlanCapMonotonic()
+    {
+        var plan = new HrTrainingPlanInput
+        {
+            HrPlanId = "hr-1",
+            TrainingTarget = 80.0,
+            MaxConcurrentTraineesPerBusiness = 2,
+            AvailableStandbyCount = 0
+        };
+
+        var employees = new List<HrTrainableEmployee>
+        {
+            new HrTrainableEmployee { EmployeeId = "emp-1", BusinessPlaceId = "shop-1", SkillName = "Sales", PermanentMastery = 40.0, EffectiveSkill = 40.0 },
+            new HrTrainableEmployee { EmployeeId = "emp-1", BusinessPlaceId = "shop-1", SkillName = "Sales", PermanentMastery = 40.0, EffectiveSkill = 40.0 },
+            new HrTrainableEmployee { EmployeeId = "emp-2", BusinessPlaceId = "shop-1", SkillName = "Sales", PermanentMastery = 30.0, EffectiveSkill = 30.0 },
+            new HrTrainableEmployee { EmployeeId = "emp-2", BusinessPlaceId = "shop-1", SkillName = "Sales", PermanentMastery = 30.0, EffectiveSkill = 30.0, IsAbsentToday = true },
+            new HrTrainableEmployee { EmployeeId = "emp-3", BusinessPlaceId = "shop-1", SkillName = "Sales", PermanentMastery = 50.0, EffectiveSkill = 50.0 }
+        };
+
+        var zeroStandby = HrAutoTraining.SelectDailyTrainees(plan, employees, 40);
+        Assert.Single(zeroStandby);
+        Assert.Equal("emp-1", zeroStandby[0].EmployeeId);
+
+        plan.AvailableStandbyCount = 2;
+        var twoStandby = HrAutoTraining.SelectDailyTrainees(plan, employees, 40);
+        Assert.Equal(2, twoStandby.Count);
+        Assert.Equal("emp-1", twoStandby[0].EmployeeId);
+        Assert.Equal("emp-3", twoStandby[1].EmployeeId);
     }
 
     [Fact]
@@ -535,17 +620,16 @@ public sealed class StandbyAndTrainingTests
         var snapshot = SaveCodec.Capture(city);
         Assert.Equal(json, SaveCodec.Encode(snapshot));
 
-        var legacyFiveSection = LabourMarketState.FromWire("1|0|0|0|0|0|0|0;;;;");
-        Assert.Equal(0, legacyFiveSection.StandbyEmployeeCount);
-        Assert.Equal(0, legacyFiveSection.LastAutoTrainingCount);
-
+        Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;;;;"));
         Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;;;;;"));
         Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;;;;;;;"));
         Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;;;;;emp-b|emp-a;"));
         Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;;;;;emp-a|emp-a;"));
+        Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;;;;;%20;"));
         Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;;;;;;emp-b,10|emp-a,5"));
         Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;;;;;;emp-a,-1"));
         Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;;;;;;emp-a"));
+        Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;;;;;;%20,5"));
         Assert.Throws<FormatException>(() => LabourMarketState.FromWire("1|0|0|0|0|0|0|0;;;;;" + new string('x', LabourMarketState.MaxIdLength + 1) + ";"));
 
         string oversized = new string('x', LabourMarketState.MaxIdLength + 1);
