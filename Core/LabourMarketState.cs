@@ -310,6 +310,8 @@ namespace PersistentCity.Core
             return true;
         }
 
+        private static readonly Comparison<string> OrdinalComparison = string.CompareOrdinal;
+
         public string ToWire()
         {
             var text = new StringBuilder("1|")
@@ -325,13 +327,13 @@ namespace PersistentCity.Core
             if (skillCount > 0)
             {
                 var residentIds = new List<string>(skillsByResident.Keys);
-                residentIds.Sort(StringComparer.Ordinal);
+                residentIds.Sort(OrdinalComparison);
                 string sep = "";
                 for (int i = 0; i < residentIds.Count; i++)
                 {
                     var bySkill = skillsByResident[residentIds[i]];
                     var skillNames = new List<string>(bySkill.Keys);
-                    skillNames.Sort(StringComparer.Ordinal);
+                    skillNames.Sort(OrdinalComparison);
                     for (int j = 0; j < skillNames.Count; j++)
                     {
                         var r = bySkill[skillNames[j]];
@@ -353,7 +355,7 @@ namespace PersistentCity.Core
             if (householdSentiments.Count > 0)
             {
                 var homes = new List<string>(householdSentiments.Keys);
-                homes.Sort(StringComparer.Ordinal);
+                homes.Sort(OrdinalComparison);
                 string sep = "";
                 for (int i = 0; i < homes.Count; i++)
                 {
@@ -370,7 +372,7 @@ namespace PersistentCity.Core
             if (pendingCandidates.Count > 0)
             {
                 var pending = new List<string>(pendingCandidates.Keys);
-                pending.Sort(StringComparer.Ordinal);
+                pending.Sort(OrdinalComparison);
                 string sep = "";
                 for (int i = 0; i < pending.Count; i++)
                 {
@@ -386,7 +388,7 @@ namespace PersistentCity.Core
             if (playerEmployers.Count > 0)
             {
                 var employed = new List<string>(playerEmployers.Keys);
-                employed.Sort(StringComparer.Ordinal);
+                employed.Sort(OrdinalComparison);
                 string sep = "";
                 for (int i = 0; i < employed.Count; i++)
                 {
@@ -402,7 +404,7 @@ namespace PersistentCity.Core
             if (standbyEmployees.Count > 0)
             {
                 var standby = new List<string>(standbyEmployees);
-                standby.Sort(StringComparer.Ordinal);
+                standby.Sort(OrdinalComparison);
                 string sep = "";
                 for (int i = 0; i < standby.Count; i++)
                 {
@@ -415,7 +417,7 @@ namespace PersistentCity.Core
             if (lastAutoTrainingDay.Count > 0)
             {
                 var trained = new List<string>(lastAutoTrainingDay.Keys);
-                trained.Sort(StringComparer.Ordinal);
+                trained.Sort(OrdinalComparison);
                 string sep = "";
                 for (int i = 0; i < trained.Count; i++)
                 {
