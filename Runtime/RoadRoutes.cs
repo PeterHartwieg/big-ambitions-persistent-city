@@ -149,7 +149,7 @@ namespace PersistentCity.Runtime
         private readonly bool hadScene;
         public void SetAccess(PublicRoadAccess current)
         {
-            if (!ReferenceEquals(access, current)) Array.Clear(closureGateClear, 0, closureGateClear.Length);
+            if (!ReferenceEquals(access, current)) { Array.Clear(closureGateClear, 0, closureGateClear.Length); nearKnown.Clear(); }
             access = current;
         }
         private int sweepNode = -1, sweepJunction;

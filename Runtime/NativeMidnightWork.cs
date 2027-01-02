@@ -54,11 +54,13 @@ namespace PersistentCity.Runtime
             Deferred++;
         }
 
+        public static void ForgetCity() { save = null; portrait = null; unload = false; }
+
         public static void Settle()
         {
-            if (save == null || NativeCityClock.ProcessingEconomySkip) return;
+            if (save == null || NativeCityClock.ProcessingEconomySkip || UI.Load.LoadScene.isLoading) return;
             var draw = portrait; bool clean = unload, current = ReferenceEquals(save, SaveGameManager.Current);
-            save = null; portrait = null; unload = false;
+            ForgetCity();
             if (!current) return;
             draw?.Invoke();
             if (clean) Resources.UnloadUnusedAssets();
