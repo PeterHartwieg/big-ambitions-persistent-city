@@ -75,6 +75,8 @@ namespace PersistentCity.Core
         public ResidentAddress? Home { get; private set; }
         public ResidentAddress? Work { get; private set; }
         public string WorkRole { get; private set; } = "";
+        public bool IsStoreManager { get; private set; }
+        public StoreManagerErrandKind ManagerErrand { get; private set; }
         public PersonKind Kind { get; private set; } = PersonKind.Resident;
         public Persona Persona { get; private set; }
         public WalletTier? BudgetTier { get; private set; }
@@ -133,9 +135,11 @@ namespace PersistentCity.Core
             insight.Home = Address(person.HomeId);
             var day = Find(findPlace, person.DayPlaceId);
             insight.Work = Address(person.DayPlaceId);
+            insight.IsStoreManager = day != null && StoreManagers.IsManager(city, person, day);
+            insight.ManagerErrand = insight.IsStoreManager ? StoreManagers.ActiveErrandKind(person, findPlace, now) : StoreManagerErrandKind.None;
             insight.WorkRole = day == null ? person.DayPlaceId.Length > 0 ? "Work or study location unknown"
                 : person.Identity.Persona == Persona.Retiree ? "Retired" : "No regular workplace"
-                : day.Kind == PlaceKind.Study ? "Studies at" : "Works at";
+                : day.Kind == PlaceKind.Study ? "Studies at" : insight.IsStoreManager ? "Store manager at" : "Works at";
             insight.HouseholdSize = CountHousehold(city, person, Find(findPlace, person.HomeId));
             insight.PersonWords = DescribePerson(person, insight.HouseholdSize, day);
             insight.Personality = DescribePersonality(person, meal, productName);
@@ -150,8 +154,8 @@ namespace PersistentCity.Core
                 insight.BudgetWords = ResidentBudgetWords.Capture(mealToday.Budget);
                 if (mealToday.Budget.BaseIncomeCents > 0) insight.BudgetTier = NeedModel.Tier(mealToday.Budget);
             }
-            insight.Story = TellStory(person, insight, Doing(person, mealToday, label, productName, now));
-            DescribeHeading(person, mealToday, label, productName, now, out string heading, out string reason);
+            insight.Story = TellStory(person, insight, Doing(person, mealToday, label, productName, now, insight.ManagerErrand));
+            DescribeHeading(person, mealToday, label, productName, now, insight.ManagerErrand, out string heading, out string reason);
             insight.Heading = heading; insight.HeadingReason = reason;
             insight.Meals = TodaysMeals(city, mealToday, label, productName, now, out string note);
             insight.MealNote = note;
@@ -281,7 +285,7 @@ namespace PersistentCity.Core
             }
         }
 
-        private static string Doing(CitizenState person, ResidentMeal? meal, Func<string, string> label, Func<string, string> productName, double now)
+        private static string Doing(CitizenState person, ResidentMeal? meal, Func<string, string> label, Func<string, string> productName, double now, StoreManagerErrandKind errand)
         {
             var stop = person.OptionalStop;
             if (stop != null && stop.ActiveAt(now)) return StopWords(stop.Kind) + " near " + label(stop.PlaceId);
@@ -309,18 +313,22 @@ namespace PersistentCity.Core
             if (meal != null && person.MealOuting != null && meal.PlaceId == person.PlaceId
                 && (meal.Status == MealStatus.Travelling || meal.Status == MealStatus.Serving))
                 return "getting " + KindName(meal.Kind).ToLowerInvariant() + " (" + productName(meal.ProductId) + ") at " + label(person.PlaceId);
-            string at = ActivityAt(person.Activity, label(person.PlaceId));
+            string at = errand != StoreManagerErrandKind.None && person.Activity == Activity.Shop
+                ? StoreManagers.ErrandWords(errand) + " at " + label(person.PlaceId)
+                : ActivityAt(person.Activity, label(person.PlaceId));
             return person.ActivityUntilMinute > now && person.ActivityUntilMinute - now < 1440 ? at + " until " + Clock(person.ActivityUntilMinute) : at;
         }
 
         private static void DescribeHeading(CitizenState person, ResidentMeal? meal, Func<string, string> label,
-            Func<string, string> productName, double now, out string heading, out string reason)
+            Func<string, string> productName, double now, StoreManagerErrandKind errand, out string heading, out string reason)
         {
             bool moving = person.Phase != CitizenPhase.AtPlace && person.DestinationId.Length > 0;
             var stop = person.OptionalStop;
             if (!moving)
             {
-                heading = "Not travelling: " + ActivityAt(person.Activity, label(person.PlaceId));
+                heading = "Not travelling: " + (errand != StoreManagerErrandKind.None && person.Activity == Activity.Shop
+                    ? StoreManagers.ErrandWords(errand) + " at " + label(person.PlaceId)
+                    : ActivityAt(person.Activity, label(person.PlaceId)));
                 reason = stop != null && stop.ActiveAt(now) ? StopWords(stop.Kind) + " until " + Clock(stop.EndMinute)
                     : person.ActivityUntilMinute > now && person.ActivityUntilMinute - now < 1440 ? "stays until " + Clock(person.ActivityUntilMinute) : "";
                 string weather = RainWords.For(person, now);
@@ -344,7 +352,7 @@ namespace PersistentCity.Core
                 {
                     case Activity.Work: reason = "for work" + until; break;
                     case Activity.Study: reason = "for classes" + until; break;
-                    case Activity.Shop: reason = "to go shopping" + until; break;
+                    case Activity.Shop: reason = (errand != StoreManagerErrandKind.None ? StoreManagers.ErrandWords(errand) : "to go shopping") + until; break;
                     case Activity.Leisure: reason = "for some free time" + until; break;
                     default: reason = "to go home"; break;
                 }

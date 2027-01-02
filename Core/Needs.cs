@@ -39,7 +39,7 @@ namespace PersistentCity.Core
 
     public sealed class PersonNeeds
     {
-        public const int MaximumNeeds = 16;
+        public const int MaximumNeeds = 32;
         private readonly List<NeedState> needs = new List<NeedState>();
         public PersonNeeds(int lastImpulseDay = -1, string impulseVenue = "")
         {
@@ -264,9 +264,9 @@ namespace PersistentCity.Core
             return null;
         }
 
-        public static void EnsureCatalogue(CitizenState person, NeedPlanning planning, int day, int seed)
+        public static void EnsureCatalogue(CitizenState person, NeedPlanning planning, int day, int seed, int householdSize = 1)
         {
-            if (planning?.Shops != null) { ShoppingTrips.EnsureNeeds(person, planning.Shops, day, seed); return; }
+            if (planning?.Shops != null) { ShoppingTrips.EnsureNeeds(person, planning.Shops, day, seed, householdSize); return; }
             if (person.IsVisitor || person.Wallet == null || planning == null) return;
             bool copied = false;
             foreach (var place in planning.Venues)

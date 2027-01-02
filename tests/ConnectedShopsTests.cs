@@ -45,8 +45,11 @@ public sealed class ConnectedShopsTests
             ShoppingRules.Cinema or ShoppingRules.Theater => PurchaseFamily.CinemaTheater, _ => PurchaseFamily.SelfService,
         };
         foreach (var profile in ShoppingRules.Profiles)
+        {
+            if (profile.SpecialPlace) continue;
             foreach (PurchaseFamily family in Enum.GetValues(typeof(PurchaseFamily)))
                 Assert.Equal(family == Family(profile.Type), ConnectedShops.Connects(profile.Type, family));
+        }
         Assert.False(ConnectedShops.Connects(null, PurchaseFamily.SelfService));
     }
 

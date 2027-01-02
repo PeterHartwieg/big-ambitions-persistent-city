@@ -48,20 +48,24 @@ namespace PersistentCity.Core
             choice.Slot = proposed; choice.Route = null; choice.Selected = false;
             var origin = places[person.PlaceId];
             var kind = proposed.Activity == Activity.Shop ? PlaceKind.Shop : PlaceKind.Leisure;
+            bool managerErrand = IsStoreManager(person) && StoreManagers.IsErrandSlot(person, proposed, State.Seed, places, now);
+            RoutineSlot FallbackSlot() => managerErrand && person.DayPlaceId.Length > 0 && places.ContainsKey(person.DayPlaceId)
+                ? new RoutineSlot(person.DayPlaceId, Activity.Work, proposed.EndsAt)
+                : new RoutineSlot(person.HomeId, Activity.Home, proposed.EndsAt);
             uint key = OptionalKeyState(person.Identity.Id, proposed.Activity, proposed.EndsAt, State.Seed);
             uint rainKey = RainKey(person, proposed.Activity, proposed.EndsAt);
             var weather = reacting ? person.W! : CaptureOuting(person, now, rainKey, proposed.Activity == Activity.Leisure);
             bool sheltering = weather.Kind == WeatherCaptureKind.Shelter;
             if (sheltering && weather.Value == WeatherCommitment.HeadsHome)
             {
-                choice.Slot = new RoutineSlot(person.HomeId, Activity.Home, proposed.EndsAt);
+                choice.Slot = FallbackSlot();
                 rainOutcome = RainOutcome.WentHome;
                 ObserveRoutine(person, proposed, now, "weather-sheltered", "heads-home");
                 yield break;
             }
             if(weather.RainedOff)
             {
-                choice.Slot=new RoutineSlot(person.HomeId,Activity.Home,proposed.EndsAt);
+                choice.Slot = FallbackSlot();
                 rainOutcome = RainOutcome.StayedIn;
                 DayPlanExecutor.Mark(person,proposed.Activity,proposed.EndsAt,PlanItemState.Cancelled);
                 ObserveRoutine(person,proposed,now,"weather-declined","captured-rain");
@@ -71,12 +75,17 @@ namespace PersistentCity.Core
             bool indoors = sheltering || weather.Kind == WeatherCaptureKind.Outing && weather.Value == WeatherCommitment.IndoorsOnly;
             bool avoided = indoors && outdoorPlaces.Contains(proposed.PlaceId);
             var candidates = choice.Candidates; candidates.Clear();
-            if (!avoided && places.TryGetValue(proposed.PlaceId, out var preferred) && preferred.Kind == kind && preferred.Capacity > 0)
+            if (!avoided && places.TryGetValue(proposed.PlaceId, out var preferred)
+                && (preferred.Kind == kind || managerErrand && preferred.Kind == PlaceKind.Work && StoreManagers.IsWholesalerType(preferred.BusinessType))
+                && preferred.Capacity > 0)
                 candidates.Add(preferred);
-            DestinationChoice.Shortlist(indoors ? indoorPlaces : optionalPlaces, origin, kind, key, choice.Ranked);
-            foreach (var ranked in choice.Ranked)
-                if (ranked.Place.Id != proposed.PlaceId && candidates.Count < 8) candidates.Add(ranked.Place);
-            choice.Ranked.Clear();
+            if (!managerErrand)
+            {
+                DestinationChoice.Shortlist(indoors ? indoorPlaces : optionalPlaces, origin, kind, key, choice.Ranked);
+                foreach (var ranked in choice.Ranked)
+                    if (ranked.Place.Id != proposed.PlaceId && candidates.Count < 8) candidates.Add(ranked.Place);
+                choice.Ranked.Clear();
+            }
             int routeCalls = 0;
             double stay = MinimumOptionalStay(proposed.Activity);
             var cause = PlanMissCause.None;
@@ -137,7 +146,7 @@ namespace PersistentCity.Core
             }
             if (weather.Kind == WeatherCaptureKind.Resume) rainOutcome = RainOutcome.MissedAfterRain;
             MissRoutine(person, proposed, now, routeCalls == 2 ? "optional-search-exhausted" : "no-feasible-optional-venue", cause);
-            choice.Slot = new RoutineSlot(person.HomeId, Activity.Home, proposed.EndsAt);
+            choice.Slot = FallbackSlot();
             choice.Route = null; choice.Selected = false;
         }
     }

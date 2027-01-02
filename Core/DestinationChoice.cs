@@ -32,6 +32,7 @@ namespace PersistentCity.Core
         private static void Rank(Place place, Place origin, PlaceKind kind, uint key, List<(Place Place, double Score)> ranked, int maximum)
         {
             if (place.Kind != kind || place.Capacity <= 0) return;
+            if (kind == PlaceKind.Shop && StoreManagers.RestrictedFromOrdinaryShop(place.BusinessType)) return;
             double attraction = Position.Finite(place.AttractionWeight) ? Math.Max(.05, Math.Min(20, place.AttractionWeight)) : 1;
             double traffic = place.NativeTrafficIndex < 0 ? 1 : 1 + Math.Min(100, place.NativeTrafficIndex) / 100.0;
             double distance = Position.Distance(origin.Position, place.Position) / 250.0;
@@ -54,6 +55,7 @@ namespace PersistentCity.Core
             foreach (var place in places)
             {
                 if (place.Kind != kind || place.Capacity <= 0) continue;
+                if (kind == PlaceKind.Shop && StoreManagers.RestrictedFromOrdinaryShop(place.BusinessType)) continue;
                 if (eligible != null && !eligible(place)) continue;
                 Consider(place, origin, key, ref best, ref bestScore);
             }
@@ -68,7 +70,8 @@ namespace PersistentCity.Core
             for (int i = 0; i < places.Count; i++)
             {
                 var place = places[i];
-                if (place.Kind == kind && place.Capacity > 0) Consider(place, origin, key, ref best, ref bestScore, group.Weight(place.BusinessType));
+                if (place.Kind == kind && place.Capacity > 0 && !(kind == PlaceKind.Shop && StoreManagers.RestrictedFromOrdinaryShop(place.BusinessType)))
+                    Consider(place, origin, key, ref best, ref bestScore, group.Weight(place.BusinessType));
             }
             return best;
         }

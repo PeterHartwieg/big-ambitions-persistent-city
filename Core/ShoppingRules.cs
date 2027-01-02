@@ -54,6 +54,10 @@ namespace PersistentCity.Core
         public double PriceAversion { get; }
         public NeedProfile Need { get; }
         public double IncomeLean { get; internal set; }
+        public double HouseholdLean { get; internal set; }
+        public double CommuterWeight { get; internal set; } = 1;
+        public bool PreferEveningOrWeekend { get; internal set; }
+        public bool SpecialPlace { get; internal set; }
         public double DearItemTilt { get; internal set; } = -.5;
         public double Loyalty { get; internal set; } = 1;
         public bool Luxury { get; internal set; }
@@ -76,7 +80,11 @@ namespace PersistentCity.Core
             Liquor = "ba:businesstype_liquorstore", Clothing = "ba:businesstype_clothingstore", Electronics = "ba:businesstype_electronicsstore",
             Jewelry = "ba:businesstype_jewelrystore", Gifts = "ba:businesstype_giftshop", Florist = "ba:businesstype_florist",
             Books = "ba:businesstype_bookstore", Cinema = "ba:businesstype_cinema", Theater = "ba:businesstype_theater", Gym = "ba:businesstype_gym",
-            Nightclub = "ba:businesstype_nightclub", Hairdresser = "ba:businesstype_hairdresser";
+            Nightclub = "ba:businesstype_nightclub", Hairdresser = "ba:businesstype_hairdresser",
+            Furniture = "ba:businesstype_furniturestore", Appliances = "ba:businesstype_appliancestore",
+            Toys = "ba:businesstype_toys", OfficeSupply = "ba:businesstype_officesupplystore",
+            Bank = "ba:businesstype_bank", Clinic = "ba:businesstype_clinic",
+            TravelAgency = "ba:businesstype_travelagency", Casino = "ba:businesstype_casino";
 
         public const int MaximumStops = 3;
         public const double NearbyMetres = 250, NearbyWalkMinutes = 25, LuxuryStreetMetres = 150, LuxuryDemandGain = .5;
@@ -100,6 +108,14 @@ namespace PersistentCity.Core
             new ShoppingProfile(Theater, PlaceKind.Leisure, 10, 14, 4, 1, 2, 6000, .7) { TouristBasisPoints = 200, IncomeLean = 1, VisitMinutes = 120, LargestParty = 4 },
             new ShoppingProfile(Gym, PlaceKind.Leisure, 35, 2, 1, 1, 1, 2000, 1.4) { Loyalty = 3, MinimumAge = 16, VisitMinutes = 60 },
             new ShoppingProfile(Nightclub, PlaceKind.Leisure, 50, 14, 3, 1, 3, 1500, 1.4) { TouristBasisPoints = 400, LargestParty = 4, MinimumAge = 21, MaximumAge = 45, VisitMinutes = 120, EarliestMinute = 1320 },
+            new ShoppingProfile(Furniture, PlaceKind.Shop, 65, 45, 15, 1, 2, 35000, 2.5) { IncomeLean = .7, HouseholdLean = .35, CommuterWeight = .2, VisitMinutes = 40, SavingDays = 7, PreferEveningOrWeekend = true, SpecialPlace = true },
+            new ShoppingProfile(Appliances, PlaceKind.Shop, 55, 45, 15, 1, 1, 45000, 2.5) { IncomeLean = .7, HouseholdLean = .35, CommuterWeight = .2, VisitMinutes = 35, SavingDays = 7, PreferEveningOrWeekend = true, SpecialPlace = true },
+            new ShoppingProfile(Toys, PlaceKind.Shop, 40, 45, 15, 1, 2, 3000, 1.5) { HouseholdLean = .4, TouristBasisPoints = 400, VisitMinutes = 20, SpecialPlace = true },
+            new ShoppingProfile(OfficeSupply, PlaceKind.Shop, 25, 60, 15, 1, 3, 2500, 1.5) { CommuterWeight = .5, VisitMinutes = 15, SpecialPlace = true },
+            new ShoppingProfile(Bank, PlaceKind.Shop, 60, 35, 10, 1, 1, 500, .5) { CommuterWeight = .4, VisitMinutes = 20, SpecialPlace = true },
+            new ShoppingProfile(Clinic, PlaceKind.Shop, 80, 45, 15, 1, 1, 5000, .6) { TouristBasisPoints = 20, CommuterWeight = .2, VisitMinutes = 35, SpecialPlace = true },
+            new ShoppingProfile(TravelAgency, PlaceKind.Shop, 30, 90, 20, 1, 1, 15000, 1.2) { IncomeLean = .8, CommuterWeight = 0, VisitMinutes = 25, SpecialPlace = true },
+            new ShoppingProfile(Casino, PlaceKind.Leisure, 25, 21, 7, 1, 2, 5000, 1) { TouristBasisPoints = 500, IncomeLean = .5, MinimumAge = 21, VisitMinutes = 120, EarliestMinute = 1140, SpecialPlace = true },
         };
 
         static ShoppingRules()
@@ -122,19 +138,25 @@ namespace PersistentCity.Core
 
         public static double WillingShare(double ratio, double care) => ratio <= 1 ? 1 : Math.Exp(-care * Math.Pow(ratio - 1, 1.5));
 
-        public static bool Takes(ShoppingProfile profile, CitizenState person, double incomeLevel, int seed)
+        public static bool Takes(ShoppingProfile profile, CitizenState person, double incomeLevel, int seed, int householdSize = 1)
         {
             int age = person.Identity.Age;
             if (age < profile.MinimumAge || age > profile.MaximumAge) return false;
-            double share = Math.Min(1, profile.SharePercent / 100.0 * Math.Pow(2, profile.IncomeLean * incomeLevel));
+            double household = 1 + profile.HouseholdLean * Math.Min(3, Math.Max(0, householdSize - 1));
+            double persona = profile.Type == Toys && person.Identity.Persona == Persona.Parent ? 1.5 : 1;
+            double share = Math.Min(1, profile.SharePercent / 100.0 * Math.Pow(2, profile.IncomeLean * incomeLevel) * household * persona);
             return Uniform(seed, person.Identity.Id, profile.Type, "takes", 0) < share;
         }
 
         public static double VisitorChance(ShoppingProfile profile, CitizenState person, double incomeLevel, double demandGain, int seed, Holiday? holiday = null)
         {
             double chance;
-            if (CitySpending.Tourist(person) || holiday?.Themed(profile.Type) == true) chance = profile.TouristBasisPoints / 10000.0 * Math.Pow(2, profile.IncomeLean * incomeLevel);
-            else chance = Takes(profile, person, incomeLevel, seed) ? 7.0 / profile.Need.IntervalDays * CommuterShare / CommuterWorkdaysPerWeek : 0;
+            double group = person.IsVisitor ? VisitorTable.GroupOf(person.Identity.Id, seed).Weight(profile.Type) : 1;
+            if (CitySpending.Tourist(person) || holiday?.Themed(profile.Type) == true)
+                chance = profile.TouristBasisPoints / 10000.0 * Math.Pow(2, profile.IncomeLean * incomeLevel) * group;
+            else
+                chance = profile.CommuterWeight > 0 && Takes(profile, person, incomeLevel, seed)
+                    ? 7.0 / profile.Need.IntervalDays * CommuterShare / CommuterWorkdaysPerWeek * profile.CommuterWeight * group : 0;
             return Math.Min(1, chance * (1 + demandGain) * (holiday != null && (CitySpending.Tourist(person) || holiday.Themed(profile.Type)) ? holiday.DemandFor(profile.Type) : 1));
         }
 
@@ -299,11 +321,29 @@ namespace PersistentCity.Core
         private readonly Dictionary<string, ShopView> byPlace = new Dictionary<string, ShopView>(StringComparer.Ordinal);
         private readonly Dictionary<string, List<ShopView>> departments = new Dictionary<string, List<ShopView>>(StringComparer.Ordinal);
         private readonly Dictionary<string, double> bestGain = new Dictionary<string, double>(StringComparer.Ordinal);
+        private readonly Dictionary<StoreManagerErrandKind, List<Place>> errands = new Dictionary<StoreManagerErrandKind, List<Place>>();
+        private static readonly IReadOnlyList<Place> NoErrands = Array.Empty<Place>();
 
         internal ShoppingMarket(IReadOnlyList<Place> places, IPurchaseMarket? market, double walkMetresPerMinute, double clockRate, RivalMoves? rivals = null, int seed = 0)
         {
             WalkMetresPerMinute = walkMetresPerMinute > 0 ? walkMetresPerMinute : 80; this.clockRate = clockRate;
-            foreach (var place in places) if (PortalPlaces.Is(place)) portals.Add(place);
+            var shopAddresses = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var place in places)
+            {
+                if (PortalPlaces.Is(place)) portals.Add(place);
+                if (place.Kind == PlaceKind.Shop && BusinessTypes.AddressKey(place.Id) is { } key) shopAddresses.Add(key);
+            }
+            foreach (var place in places)
+            {
+                var errand = StoreManagers.ErrandKindForPlace(place.BusinessType);
+                if (errand == StoreManagerErrandKind.None) continue;
+                bool include = place.Kind == PlaceKind.Shop
+                    || place.Kind == PlaceKind.Work && StoreManagers.IsWholesalerType(place.BusinessType)
+                        && (BusinessTypes.AddressKey(place.Id) is not { } workKey || !shopAddresses.Contains(workKey));
+                if (!include) continue;
+                if (!errands.TryGetValue(errand, out var bucket)) errands.Add(errand, bucket = new List<Place>());
+                bucket.Add(place);
+            }
             var offers = market as IShopOffers;
             var grand = market as IGrandShops;
             var leisure = LeisureVenues.Ids(places);
@@ -417,6 +457,8 @@ namespace PersistentCity.Core
         public ShopView? Find(string placeId) => byPlace.TryGetValue(placeId, out var view) ? view : null;
         public bool Sells(string type) => byType.ContainsKey(type);
         public double DemandGain(string type) => bestGain.TryGetValue(type, out double best) ? best : 0;
+        internal IReadOnlyList<Place> ErrandPlaces(StoreManagerErrandKind kind)
+            => errands.TryGetValue(kind, out var list) ? list : NoErrands;
 
         internal bool AnyNear(string type, Position at, double metres)
         {

@@ -82,7 +82,14 @@ namespace PersistentCity.Core
             var today = DayPlanner.On(person, keys, day, index, ref quiet);
             var work = today.Work;
             if (work.HasValue && minute >= work.Value.StartsAt && minute < work.Value.EndsAt)
-                return new RoutineSlot(work.Value.PlaceId, work.Value.Activity, Math.Min(MaxMinute, work.Value.EndsAt));
+            {
+                if (today.HasShop && TryMidShiftShop(today, work.Value, minute, out var errand))
+                    return errand;
+                double workEnd = Math.Min(MaxMinute, work.Value.EndsAt);
+                if (today.HasShop && NextMidShiftShopStart(today, work.Value, minute, out double errandStart))
+                    workEnd = Math.Min(workEnd, errandStart);
+                return new RoutineSlot(work.Value.PlaceId, work.Value.Activity, workEnd);
+            }
             if (day > 0 && minute < day * 1440.0 + 480 && !(person.Plan != null && person.Plan.Day >= day))
             {
                 var overnight = DayPlanner.WorkFor(person, keys, day - 1, index);
@@ -124,6 +131,47 @@ namespace PersistentCity.Core
             }
             if (next == MaxMinute && person.Visitor?.Stay.Pattern == VisitorPattern.DayVisit) next = Math.Min(MaxMinute, (day + 9) * 1440.0);
             return new RoutineSlot(person.HomeId, Activity.Home, next);
+        }
+
+        internal static double? NextMidShiftShop(CitizenState person, int citySeed, double minute, IReadOnlyDictionary<string, Place>? index)
+        {
+            if (person.Plan == null) return null;
+            int day = (int)Math.Floor(minute / 1440);
+            var keys = RoutineKeys.For(person, citySeed);
+            var quiet = new DailyRhythm.Lookup(person, keys);
+            var today = DayPlanner.On(person, keys, day, index, ref quiet);
+            return today.Work.HasValue && today.HasShop && NextMidShiftShopStart(today, today.Work.Value, minute, out double start) ? start : (double?)null;
+        }
+
+        private static bool TryMidShiftShop(RoutineDay today, WorkWindow work, double minute, out RoutineSlot slot)
+        {
+            if (today.ShopFrom >= work.StartsAt && today.ShopUntil <= work.EndsAt && minute >= today.ShopFrom && minute < today.ShopUntil)
+            { slot = new RoutineSlot(today.ShopVenue, Activity.Shop, today.ShopUntil); return true; }
+            if (today.NextShops != null)
+                for (int i = 0; i < today.NextShops.Count; i++)
+                {
+                    var stop = today.NextShops[i];
+                    if (stop.EarliestStart >= work.StartsAt && stop.EndsAt <= work.EndsAt && minute >= stop.EarliestStart && minute < stop.EndsAt)
+                    { slot = new RoutineSlot(stop.VenueId, Activity.Shop, stop.EndsAt); return true; }
+                }
+            slot = default;
+            return false;
+        }
+
+        private static bool NextMidShiftShopStart(RoutineDay today, WorkWindow work, double minute, out double start)
+        {
+            double best = double.PositiveInfinity;
+            if (today.ShopFrom >= work.StartsAt && today.ShopUntil <= work.EndsAt && today.ShopFrom > minute && today.ShopFrom < best)
+                best = today.ShopFrom;
+            if (today.NextShops != null)
+                for (int i = 0; i < today.NextShops.Count; i++)
+                {
+                    var stop = today.NextShops[i];
+                    if (stop.EarliestStart >= work.StartsAt && stop.EndsAt <= work.EndsAt && stop.EarliestStart > minute && stop.EarliestStart < best)
+                        best = stop.EarliestStart;
+                }
+            start = best;
+            return best < work.EndsAt;
         }
 
         private static void CheckMinute(double minute)
