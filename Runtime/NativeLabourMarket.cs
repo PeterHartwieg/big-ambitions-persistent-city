@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BigAmbitions.Characters;
+using BigAmbitions.Characters.Skills;
 using Buildings.Office.Headquarters;
 using Entities;
 using HarmonyLib;
@@ -12,6 +13,20 @@ namespace PersistentCity.Runtime
 {
     internal static class NativeLabourMarket
     {
+        private readonly struct PreDailyStatus
+        {
+            public PreDailyStatus(int workedHoursToday, bool isAbsent, bool isTrainingDay)
+            {
+                WorkedHoursToday = workedHoursToday;
+                IsAbsent = isAbsent;
+                IsTrainingDay = isTrainingDay;
+            }
+
+            public int WorkedHoursToday { get; }
+            public bool IsAbsent { get; }
+            public bool IsTrainingDay { get; }
+        }
+
         private const string PatchId = "persistentcity.labour-market";
         private static readonly Harmony patches = new Harmony(PatchId);
         private static LabourBridgeLogic? bridge;
@@ -19,10 +34,13 @@ namespace PersistentCity.Runtime
         private static bool patched;
 
         [ThreadStatic]
-        private static int firingDepth;
+        private static int nonFiringRemovalDepth;
 
         [ThreadStatic]
         private static bool suppressWageHook;
+
+        [ThreadStatic]
+        private static Dictionary<string, PreDailyStatus>? preDailyStatuses;
 
         internal static bool Active => bridge != null;
 
@@ -49,8 +67,6 @@ namespace PersistentCity.Runtime
                 var finishTraining = AccessTools.Method(typeof(EmployeeInstance), "FinishTraining", Type.EmptyTypes);
                 var removeEmployee = AccessTools.Method(typeof(EmployeeInstance), "RemoveEmployee", Type.EmptyTypes);
                 var resign = AccessTools.Method(typeof(EmployeeInstance), "Resign", Type.EmptyTypes);
-                var fireEmployee = AccessTools.Method(typeof(UI.Smartphone.Apps.MyEmployees.MyEmployees), "FireEmployee");
-                var fireMass = AccessTools.Method(typeof(UI.Smartphone.Apps.MyEmployees.Types.FireMassAction), "Perform");
 
                 missing = MissingMember(
                     ("RecruitmentHelper.GenerateCandidate", generateCandidate),
@@ -62,30 +78,44 @@ namespace PersistentCity.Runtime
                     ("EmployeeInstance.GiveBonus", giveBonus),
                     ("EmployeeInstance.FinishTraining", finishTraining),
                     ("EmployeeInstance.RemoveEmployee", removeEmployee),
-                    ("EmployeeInstance.Resign", resign),
-                    ("MyEmployees.FireEmployee", fireEmployee),
-                    ("FireMassAction.Perform", fireMass));
+                    ("EmployeeInstance.Resign", resign));
                 if (missing.Length > 0) return false;
 
-                patches.Patch(generateCandidate, postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterGenerateCandidate)));
-                patches.Patch(replaceEmployee, postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterReplaceEmployee)));
-                patches.Patch(hireCandidate, postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterHireCandidate)));
-                patches.Patch(discardCandidate, postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterDiscardCandidate)));
-                patches.Patch(calcWage, postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterCalculateHourlyWageForSkill)));
-                patches.Patch(runDaily, postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterRunDaily)));
-                patches.Patch(giveBonus, postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterGiveBonus)));
-                patches.Patch(finishTraining,
-                    prefix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(BeforeFinishTraining)),
-                    postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterFinishTraining)));
-                patches.Patch(removeEmployee, prefix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(BeforeRemoveEmployee)));
-                patches.Patch(resign, prefix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(BeforeResign)));
-                patches.Patch(fireEmployee,
-                    prefix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(BeginFiring)),
-                    finalizer: new HarmonyMethod(typeof(NativeLabourMarket), nameof(EndFiring)));
-                patches.Patch(fireMass,
-                    prefix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(BeginFiring)),
-                    finalizer: new HarmonyMethod(typeof(NativeLabourMarket), nameof(EndFiring)));
-                patched = true;
+                try
+                {
+                    patches.Patch(generateCandidate, postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterGenerateCandidate)));
+                    patches.Patch(replaceEmployee,
+                        prefix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(BeginNonFiringRemoval)),
+                        postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterReplaceEmployee)),
+                        finalizer: new HarmonyMethod(typeof(NativeLabourMarket), nameof(EndNonFiringRemoval)));
+                    patches.Patch(hireCandidate, postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterHireCandidate)));
+                    patches.Patch(discardCandidate,
+                        prefix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(BeginNonFiringRemoval)),
+                        postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterDiscardCandidate)),
+                        finalizer: new HarmonyMethod(typeof(NativeLabourMarket), nameof(EndNonFiringRemoval)));
+                    patches.Patch(calcWage, postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterCalculateHourlyWageForSkill)));
+                    patches.Patch(runDaily,
+                        prefix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(BeforeRunDaily)),
+                        postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterRunDaily)),
+                        finalizer: new HarmonyMethod(typeof(NativeLabourMarket), nameof(FinallyRunDaily)));
+                    patches.Patch(giveBonus, postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterGiveBonus)));
+                    patches.Patch(finishTraining,
+                        prefix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(BeforeFinishTraining)),
+                        postfix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(AfterFinishTraining)));
+                    patches.Patch(removeEmployee, prefix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(BeforeRemoveEmployee)));
+                    patches.Patch(resign,
+                        prefix: new HarmonyMethod(typeof(NativeLabourMarket), nameof(BeforeResign)),
+                        finalizer: new HarmonyMethod(typeof(NativeLabourMarket), nameof(EndNonFiringRemoval)));
+                    patched = true;
+                }
+                catch (Exception error)
+                {
+                    patches.UnpatchAll(PatchId);
+                    patched = false;
+                    missing = error.Message;
+                    warning?.Invoke("Labour market patching failed: " + error.Message);
+                    return false;
+                }
             }
 
             var created = new LabourBridgeLogic(simulation.State);
@@ -123,8 +153,9 @@ namespace PersistentCity.Runtime
         {
             bridge = null;
             warning = null;
-            firingDepth = 0;
+            nonFiringRemovalDepth = 0;
             suppressWageHook = false;
+            preDailyStatuses = null;
             if (!patched) return;
             patched = false;
             patches.UnpatchAll(PatchId);
@@ -159,6 +190,23 @@ namespace PersistentCity.Runtime
             return "";
         }
 
+        private static Skill? FindPrimarySkill(EmployeeInstance employee)
+        {
+            var list = employee.skills;
+            if (list == null || list.Count == 0) return null;
+            string? primaryName = employee.GetPrimarySkill();
+            if (!string.IsNullOrEmpty(primaryName))
+            {
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var skill = list[i];
+                    if (skill != null && string.Equals(skill.name, primaryName, StringComparison.Ordinal))
+                        return skill;
+                }
+            }
+            return list[0];
+        }
+
         private static void AfterGenerateCandidate(string? __0, float __1, Address? __2, List<string>? __3, ref EmployeeInstance? __result)
         {
             var current = bridge;
@@ -179,8 +227,8 @@ namespace PersistentCity.Runtime
             if (current == null || __0 == null) return;
             try
             {
-                var primary = __0.GetPrimarySkill();
-                string? skillName = primary?.name;
+                var primary = FindPrimarySkill(__0);
+                string? skillName = primary?.name ?? __0.GetPrimarySkill();
                 float requestedSkill = primary?.value ?? 0f;
                 ApplyCandidateSelection(current, __0, skillName, requestedSkill, __0.assignedAddress, __0.demands, isReplacement: true);
             }
@@ -194,8 +242,8 @@ namespace PersistentCity.Runtime
             string? requestedSkillName, float requestedSkill, Address? assignedAddress, List<string>? demands, bool isReplacement)
         {
             int day = CurrentDay(current);
-            var primary = employee.GetPrimarySkill();
-            string skillName = !string.IsNullOrWhiteSpace(requestedSkillName) ? requestedSkillName! : primary?.name ?? "";
+            var primary = FindPrimarySkill(employee);
+            string skillName = !string.IsNullOrWhiteSpace(requestedSkillName) ? requestedSkillName! : primary?.name ?? employee.GetPrimarySkill() ?? "";
             string placeId = ResolveAddressPlaceId(current, assignedAddress ?? employee.assignedAddress);
             double baseWage = QueryVanillaBaseWage(skillName, employee.hourlyWage, requestedSkill, current, day);
             bool nightShift = HasNightShift(employee, assignedAddress ?? employee.assignedAddress);
@@ -222,7 +270,7 @@ namespace PersistentCity.Runtime
             if (primary != null) primary.value = (float)selection.EffectiveSkill;
             employee.hourlyWage = (float)selection.HourlyWage;
 
-            if (isReplacement && employee.hired && selection.BoundToResident)
+            if (isReplacement && !employee.IsCandidate && selection.BoundToResident)
             {
                 current.OnCandidateHired(
                     employee.id ?? "",
@@ -240,11 +288,12 @@ namespace PersistentCity.Runtime
             if (current == null || __0 == null) return;
             try
             {
-                var primary = __0.GetPrimarySkill();
+                var primary = FindPrimarySkill(__0);
+                string skillName = primary?.name ?? __0.GetPrimarySkill() ?? "";
                 string placeId = ResolveAddressPlaceId(current, __0.assignedAddress);
                 current.OnCandidateHired(
                     __0.id ?? "",
-                    primary?.name ?? "",
+                    skillName,
                     primary?.value ?? 0.0,
                     placeId,
                     __0.satisfaction,
@@ -270,11 +319,11 @@ namespace PersistentCity.Runtime
             }
         }
 
-        private static void BeginFiring() => firingDepth++;
+        private static void BeginNonFiringRemoval() => nonFiringRemovalDepth++;
 
-        private static void EndFiring()
+        private static void EndNonFiringRemoval()
         {
-            if (firingDepth > 0) firingDepth--;
+            if (nonFiringRemovalDepth > 0) nonFiringRemovalDepth--;
         }
 
         private static void BeforeRemoveEmployee(EmployeeInstance? __instance)
@@ -283,7 +332,8 @@ namespace PersistentCity.Runtime
             if (current == null || __instance == null) return;
             try
             {
-                current.OnEmployeeRemoved(__instance.id ?? "", firingDepth > 0, CurrentDay(current));
+                bool isFiring = !__instance.IsCandidate && nonFiringRemovalDepth == 0;
+                current.OnEmployeeRemoved(__instance.id ?? "", isFiring, CurrentDay(current));
             }
             catch (Exception error)
             {
@@ -293,12 +343,14 @@ namespace PersistentCity.Runtime
 
         private static void BeforeResign(EmployeeInstance? __instance)
         {
+            nonFiringRemovalDepth++;
             var current = bridge;
             if (current == null || __instance == null) return;
             try
             {
                 bool poached = __instance.poached || !string.IsNullOrEmpty(__instance.poachedByRivalId);
-                current.OnEmployeeResigned(__instance.id ?? "", __instance.GetPrimarySkill()?.name ?? "", poached);
+                string skillName = FindPrimarySkill(__instance)?.name ?? __instance.GetPrimarySkill() ?? "";
+                current.OnEmployeeResigned(__instance.id ?? "", skillName, poached);
             }
             catch (Exception error)
             {
@@ -337,7 +389,7 @@ namespace PersistentCity.Runtime
 
         private static void BeforeFinishTraining(EmployeeInstance? __instance, out float __state)
         {
-            __state = __instance?.GetPrimarySkill()?.value ?? 0f;
+            __state = __instance != null ? FindPrimarySkill(__instance)?.value ?? 0f : 0f;
         }
 
         private static void AfterFinishTraining(EmployeeInstance? __instance, float __state)
@@ -346,7 +398,7 @@ namespace PersistentCity.Runtime
             if (current == null || __instance == null) return;
             try
             {
-                var primary = __instance.GetPrimarySkill();
+                var primary = FindPrimarySkill(__instance);
                 if (primary == null) return;
                 double effective = current.OnTrainingFinished(__instance.id ?? "", primary.name ?? "", __state, CurrentDay(current));
                 primary.value = (float)effective;
@@ -354,6 +406,37 @@ namespace PersistentCity.Runtime
             catch (Exception error)
             {
                 warning?.Invoke("Labour training hook failed: " + error.Message);
+            }
+        }
+
+        private static void BeforeRunDaily()
+        {
+            nonFiringRemovalDepth++;
+            var current = bridge;
+            if (current == null)
+            {
+                preDailyStatuses = null;
+                return;
+            }
+            try
+            {
+                var list = EmployeeHelper.GetEmployeeInstances();
+                var captured = new Dictionary<string, PreDailyStatus>(StringComparer.Ordinal);
+                if (list != null)
+                {
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        var emp = list[i];
+                        if (emp == null || emp.IsCandidate || string.IsNullOrEmpty(emp.id)) continue;
+                        captured[emp.id] = new PreDailyStatus(emp.workedHoursToday, emp.isAbsent, emp.isTrainingDay);
+                    }
+                }
+                preDailyStatuses = captured;
+            }
+            catch (Exception error)
+            {
+                preDailyStatuses = null;
+                warning?.Invoke("Labour daily prefix failed: " + error.Message);
             }
         }
 
@@ -366,15 +449,19 @@ namespace PersistentCity.Runtime
                 var list = EmployeeHelper.GetEmployeeInstances();
                 var snapshots = new List<DailyEmployeeSnapshot>();
                 var byId = new Dictionary<string, EmployeeInstance>(StringComparer.Ordinal);
+                var captured = preDailyStatuses;
 
                 if (list != null)
                 {
                     for (int i = 0; i < list.Count; i++)
                     {
                         var emp = list[i];
-                        if (emp == null || !emp.hired || string.IsNullOrEmpty(emp.id)) continue;
-                        byId[emp.id] = emp;
-                        snapshots.Add(BuildSnapshot(current, emp));
+                        if (emp == null || string.IsNullOrEmpty(emp.id)) continue;
+                        if (!emp.IsCandidate) byId[emp.id] = emp;
+                        if (captured != null && captured.TryGetValue(emp.id, out var status))
+                            snapshots.Add(BuildSnapshot(current, emp, status.WorkedHoursToday, status.IsAbsent, status.IsTrainingDay));
+                        else
+                            snapshots.Add(BuildSnapshot(current, emp, emp.workedHoursToday, emp.isAbsent, emp.isTrainingDay));
                     }
                 }
 
@@ -390,7 +477,7 @@ namespace PersistentCity.Runtime
 
                     if (action.ShouldUpdateSkill)
                     {
-                        var primary = emp.GetPrimarySkill();
+                        var primary = FindPrimarySkill(emp);
                         if (primary != null) primary.value = (float)action.UpdatedEffectiveSkill;
                     }
 
@@ -402,19 +489,20 @@ namespace PersistentCity.Runtime
 
                     if (action.TriggerNightShiftQuit)
                     {
-                        emp.Resign();
-                    }
-                    else if (action.TriggerRivalPoach)
-                    {
-                        if (!string.IsNullOrEmpty(rivalId))
+                        nonFiringRemovalDepth++;
+                        try
                         {
-                            emp.PoachByRival(rivalId!, action.PoachDeadlineDays, action.PoachPercentageRaise);
-                        }
-                        else
-                        {
-                            current.OnEmployeeResigned(action.EmployeeId, action.PrimarySkillName, true);
                             emp.Resign();
+                            emp.RemoveEmployee();
                         }
+                        finally
+                        {
+                            if (nonFiringRemovalDepth > 0) nonFiringRemovalDepth--;
+                        }
+                    }
+                    else if (action.TriggerRivalPoach && !string.IsNullOrEmpty(rivalId))
+                    {
+                        emp.PoachByRival(rivalId!, action.PoachDeadlineDays, action.PoachPercentageRaise);
                     }
                 }
             }
@@ -422,6 +510,12 @@ namespace PersistentCity.Runtime
             {
                 warning?.Invoke("Labour daily hook failed: " + error.Message);
             }
+        }
+
+        private static void FinallyRunDaily()
+        {
+            preDailyStatuses = null;
+            if (nonFiringRemovalDepth > 0) nonFiringRemovalDepth--;
         }
 
         private static void ReconcileLoadedEmployees(LabourBridgeLogic current)
@@ -432,37 +526,40 @@ namespace PersistentCity.Runtime
             for (int i = 0; i < list.Count; i++)
             {
                 var emp = list[i];
-                if (emp == null || !emp.hired || string.IsNullOrEmpty(emp.id)) continue;
-                snapshots.Add(BuildSnapshot(current, emp));
+                if (emp == null || string.IsNullOrEmpty(emp.id)) continue;
+                snapshots.Add(BuildSnapshot(current, emp, emp.workedHoursToday, emp.isAbsent, emp.isTrainingDay));
             }
-            if (snapshots.Count > 0) current.ReconcileHiredEmployees(snapshots);
+            if (snapshots.Count > 0) current.ReconcileEmployees(snapshots, CurrentDay(current));
         }
 
-        private static DailyEmployeeSnapshot BuildSnapshot(LabourBridgeLogic current, EmployeeInstance emp)
+        private static DailyEmployeeSnapshot BuildSnapshot(LabourBridgeLogic current, EmployeeInstance emp,
+            int workedHoursToday, bool isAbsent, bool isTrainingDay)
         {
-            var primary = emp.GetPrimarySkill();
+            var primary = FindPrimarySkill(emp);
+            string skillName = primary?.name ?? emp.GetPrimarySkill() ?? "";
             string placeId = ResolveAddressPlaceId(current, emp.assignedAddress);
-            var tier = ResolveInsuranceTier(emp.assignedHrManagerPlanId);
-            bool nightShift = HasNightShift(emp, emp.assignedAddress);
+            var tier = emp.IsCandidate ? HealthInsuranceTier.None : ResolveInsuranceTier(emp.assignedHrManagerPlanId);
+            bool nightShift = !emp.IsCandidate && HasNightShift(emp, emp.assignedAddress);
             string name = emp.characterData?.name ?? "";
             int ageInDays = emp.characterData?.ageInDays ?? 0;
             bool female = emp.characterData != null && emp.characterData.gender == Gender.Female;
 
             return new DailyEmployeeSnapshot(
                 emp.id ?? "",
-                primary?.name ?? "",
+                skillName,
                 primary?.value ?? 0.0,
                 emp.satisfaction,
-                emp.workedHoursToday,
-                emp.isTrainingDay,
-                emp.isAbsent,
+                workedHoursToday,
+                isTrainingDay,
+                isAbsent,
                 emp.poached || !string.IsNullOrEmpty(emp.poachedByRivalId),
                 nightShift,
                 placeId,
                 tier,
                 name,
                 ageInDays,
-                female);
+                female,
+                emp.IsCandidate);
         }
 
         private static HealthInsuranceTier ResolveInsuranceTier(string? hrPlanId)
@@ -521,8 +618,7 @@ namespace PersistentCity.Runtime
             foreach (var reg in save.BuildingRegistrations)
             {
                 if (reg == null || !reg.RentedByPlayer || string.IsNullOrWhiteSpace(reg.StreetName)) continue;
-                string placeId = current.ResolvePlaceId(reg.StreetName, reg.StreetNumber);
-                if (!string.IsNullOrEmpty(placeId)) result.Add(placeId);
+                current.AddPlacesForAddress(reg.StreetName, reg.StreetNumber, result);
             }
             return result;
         }

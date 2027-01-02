@@ -61,7 +61,8 @@ namespace PersistentCity.Runtime
     {
         public DailyEmployeeSnapshot(string employeeId, string primarySkillName, double nativeSkillValue, float satisfaction,
             int workedHoursToday, bool isTrainingDay, bool isAbsent, bool alreadyPoached, bool hasNightShift,
-            string businessPlaceId, HealthInsuranceTier insuranceTier, string name, int ageInDays, bool female)
+            string businessPlaceId, HealthInsuranceTier insuranceTier, string name, int ageInDays, bool female,
+            bool isCandidate = false)
         {
             EmployeeId = employeeId;
             PrimarySkillName = primarySkillName;
@@ -77,6 +78,7 @@ namespace PersistentCity.Runtime
             Name = name;
             AgeInDays = ageInDays;
             Female = female;
+            IsCandidate = isCandidate;
         }
 
         public string EmployeeId { get; }
@@ -93,6 +95,7 @@ namespace PersistentCity.Runtime
         public string Name { get; }
         public int AgeInDays { get; }
         public bool Female { get; }
+        public bool IsCandidate { get; }
     }
 
     internal readonly struct DailyEmployeeAction
@@ -146,8 +149,8 @@ namespace PersistentCity.Runtime
         private readonly Dictionary<string, CitizenState> citizensById = new Dictionary<string, CitizenState>(StringComparer.Ordinal);
         private readonly Dictionary<string, Place> placesById = new Dictionary<string, Place>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> addressToPlaceId = new Dictionary<string, string>(StringComparer.Ordinal);
+        private readonly Dictionary<string, List<string>> addressToAllPlaceIds = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         private readonly List<Position> subwayStations = new List<Position>();
-        private int candidateSalt;
 
         public LabourBridgeLogic(CityState state)
         {
@@ -224,34 +227,71 @@ namespace PersistentCity.Runtime
             return key + ":shop";
         }
 
-        public int ReconcileHiredEmployees(IReadOnlyList<DailyEmployeeSnapshot> hiredEmployees)
+        public void AddPlacesForAddress(string? streetName, int streetNumber, HashSet<string> destination)
         {
-            if (hiredEmployees == null || hiredEmployees.Count == 0) return 0;
+            if (destination == null || string.IsNullOrWhiteSpace(streetName)) return;
+            string prefix = "address:" + Uri.EscapeDataString(streetName) + ":" + streetNumber.ToString(CultureInfo.InvariantCulture);
+            if (addressToAllPlaceIds.TryGetValue(prefix, out var list))
+            {
+                for (int i = 0; i < list.Count; i++) destination.Add(list[i]);
+            }
+            else
+            {
+                destination.Add(prefix + ":shop");
+            }
+        }
+
+        public int ReconcileHiredEmployees(IReadOnlyList<DailyEmployeeSnapshot> hiredEmployees, int day = 0)
+            => ReconcileEmployees(hiredEmployees, day);
+
+        public int ReconcileEmployees(IReadOnlyList<DailyEmployeeSnapshot> employees, int day = 0)
+        {
+            if (employees == null || employees.Count == 0) return 0;
+            int safeDay = Math.Max(0, day);
             RefreshCitizenIndexIfNeeded();
             int reconciled = 0;
 
-            for (int i = 0; i < hiredEmployees.Count; i++)
+            for (int i = 0; i < employees.Count; i++)
             {
-                var emp = hiredEmployees[i];
-                if (string.IsNullOrEmpty(emp.EmployeeId) || employeeToResident.ContainsKey(emp.EmployeeId)) continue;
+                var emp = employees[i];
+                if (!emp.IsCandidate || string.IsNullOrEmpty(emp.EmployeeId)
+                    || pendingEmployeeToResident.ContainsKey(emp.EmployeeId)
+                    || employeeToResident.ContainsKey(emp.EmployeeId))
+                    continue;
+
+                string? matched = FindBestMatchingPendingResident(emp, safeDay);
+                if (matched != null)
+                {
+                    pendingEmployeeToResident[emp.EmployeeId] = matched;
+                    pendingResidentToEmployee[matched] = emp.EmployeeId;
+                    if (!string.IsNullOrEmpty(emp.BusinessPlaceId))
+                        employeeBusinessPlace[emp.EmployeeId] = emp.BusinessPlaceId;
+                    reconciled++;
+                }
+            }
+
+            for (int i = 0; i < employees.Count; i++)
+            {
+                var emp = employees[i];
+                if (emp.IsCandidate || string.IsNullOrEmpty(emp.EmployeeId) || employeeToResident.ContainsKey(emp.EmployeeId))
+                    continue;
 
                 if (pendingEmployeeToResident.TryGetValue(emp.EmployeeId, out var pendingResident))
                 {
                     BindEmployee(emp.EmployeeId, pendingResident, emp.BusinessPlaceId);
+                    RecordReconciledPlayerHire(pendingResident, emp, safeDay);
                     reconciled++;
                     continue;
                 }
 
-                string? matched = FindBestMatchingResident(emp, requirePlayerEmployed: true, requireMatchingPlace: true)
-                    ?? FindBestMatchingResident(emp, requirePlayerEmployed: true, requireMatchingPlace: false)
-                    ?? FindBestMatchingResident(emp, requirePlayerEmployed: false, requireMatchingPlace: false);
+                string? matched = FindBestMatchingHiredResident(emp, safeDay, requirePlayerEmployed: true, requireMatchingPlace: true)
+                    ?? FindBestMatchingHiredResident(emp, safeDay, requirePlayerEmployed: true, requireMatchingPlace: false)
+                    ?? FindBestMatchingHiredResident(emp, safeDay, requirePlayerEmployed: false, requireMatchingPlace: false);
 
                 if (matched != null)
                 {
                     BindEmployee(emp.EmployeeId, matched, emp.BusinessPlaceId);
-                    if (!state.Labour.IsPlayerEmployed(matched) && !string.IsNullOrWhiteSpace(emp.PrimarySkillName))
-                        state.Labour.RecordPlayerHire(matched, emp.PrimarySkillName, emp.NativeSkillValue,
-                            Math.Max(0, state.Labour.Employer.LastUpdatedDay), emp.BusinessPlaceId);
+                    RecordReconciledPlayerHire(matched, emp, safeDay);
                     reconciled++;
                 }
             }
@@ -297,7 +337,7 @@ namespace PersistentCity.Runtime
                     IsNightShift = demandNightShift,
                     SubwayStations = subwayStations.Count > 0 ? subwayStations : null,
                     PlayerBusinessPlaceIds = playerBusinessPlaceIds,
-                    SeedSalt = unchecked(++candidateSalt)
+                    SeedSalt = ComputeDeterministicSalt(employeeId, safeDay)
                 };
                 candidate = HiringPool.SelectCandidate(state, request, safeDay);
             }
@@ -428,11 +468,17 @@ namespace PersistentCity.Runtime
             if (!Position.Finite(vanillaWage) || vanillaWage <= 0.0) return vanillaWage;
             int safeDay = Math.Max(0, day);
             double clampedSkill = LabourSkills.Clamp(skillValue, 0.0, 100.0);
-            double linearBaseline = 1.0 + clampedSkill / 100.0;
+            double vanillaBaseline = VanillaSkillWageMultiplier(clampedSkill);
             double nonLinear = LabourWages.SkillMultiplier(clampedSkill);
             double discount = LabourWages.BonusDiscountMultiplier(state.Labour.Employer.CurrentBonusWageDiscount(safeDay));
-            double adjusted = vanillaWage * (nonLinear / linearBaseline) * discount;
+            double adjusted = vanillaWage * (nonLinear / vanillaBaseline) * discount;
             return Math.Max(LabourWages.MinimumHourlyWage, Math.Round(adjusted, 2, MidpointRounding.AwayFromZero));
+        }
+
+        public static double VanillaSkillWageMultiplier(double skillValue)
+        {
+            double clamped = LabourSkills.Clamp(skillValue, 0.0, 100.0);
+            return 1.0 + Math.Pow(clamped, 1.05) / 100.0;
         }
 
         public double RecoverBaseWageFromAdjusted(double adjustedWage, double skillValue, int day)
@@ -472,52 +518,53 @@ namespace PersistentCity.Runtime
                 return LabourSkills.EffectiveSkill(record, safeDay);
             }
 
-            var transient = new ResidentSkillRecord
-            {
-                ResidentId = employeeId ?? "",
-                SkillName = skillName,
-                PermanentMastery = LabourSkills.Clamp(preTrainingSkill, 0.0, LabourSkills.MaxPermanentMastery),
-                TempBoostUpdatedDay = safeDay,
-                EverPlayerHired = true
-            };
-            LabourSkills.ApplyTraining(transient, safeDay);
-            return LabourSkills.EffectiveSkill(transient, safeDay);
+            double permanent = LabourSkills.Clamp(preTrainingSkill, 0.0, LabourSkills.MaxPermanentMastery);
+            double headroomFraction = Math.Max(0.0, 1.0 - permanent / LabourSkills.MaxEffectiveSkill);
+            double permanentGain = LabourSkills.BaseTrainingPermanentGain * headroomFraction * headroomFraction;
+            return Math.Min(LabourSkills.MaxPermanentMastery, permanent + permanentGain);
         }
 
-        public List<DailyEmployeeAction> RunDaily(IReadOnlyList<DailyEmployeeSnapshot> hiredEmployees, int day)
+        public List<DailyEmployeeAction> RunDaily(IReadOnlyList<DailyEmployeeSnapshot> employees, int day)
         {
             int safeDay = Math.Max(0, day);
             state.Labour.AdvanceToDay(safeDay);
             var actions = new List<DailyEmployeeAction>();
 
-            if (hiredEmployees == null || hiredEmployees.Count == 0)
+            if (employees == null || employees.Count == 0)
             {
                 state.Labour.Employer.SetHealthInsuranceCoverage(0.0, 0.0, 0.0);
                 return actions;
             }
 
-            ReconcileHiredEmployees(hiredEmployees);
+            ReconcileEmployees(employees, safeDay);
 
+            int hiredTotal = 0;
             int bronze = 0;
             int silver = 0;
             int gold = 0;
-            for (int i = 0; i < hiredEmployees.Count; i++)
+            for (int i = 0; i < employees.Count; i++)
             {
-                switch (hiredEmployees[i].InsuranceTier)
+                if (employees[i].IsCandidate) continue;
+                hiredTotal++;
+                switch (employees[i].InsuranceTier)
                 {
                     case HealthInsuranceTier.Bronze: bronze++; break;
                     case HealthInsuranceTier.Silver: silver++; break;
                     case HealthInsuranceTier.Gold: gold++; break;
                 }
             }
-            double total = hiredEmployees.Count;
-            state.Labour.Employer.SetHealthInsuranceCoverage(bronze / total, silver / total, gold / total);
+
+            if (hiredTotal > 0)
+                state.Labour.Employer.SetHealthInsuranceCoverage(bronze / (double)hiredTotal, silver / (double)hiredTotal, gold / (double)hiredTotal);
+            else
+                state.Labour.Employer.SetHealthInsuranceCoverage(0.0, 0.0, 0.0);
 
             double rating = state.Labour.Employer.CurrentRating(safeDay);
 
-            for (int i = 0; i < hiredEmployees.Count; i++)
+            for (int i = 0; i < employees.Count; i++)
             {
-                var emp = hiredEmployees[i];
+                var emp = employees[i];
+                if (emp.IsCandidate) continue;
                 if (!TryGetResidentId(emp.EmployeeId, out var residentId)) continue;
 
                 var citizen = FindCitizen(residentId);
@@ -608,6 +655,31 @@ namespace PersistentCity.Runtime
                 boundEmployeeCount: employeeToResident.Count);
         }
 
+        public int ComputeDeterministicSalt(string? employeeId, int day)
+        {
+            string key = (employeeId ?? "")
+                + "|" + state.Labour.Records.ToString(CultureInfo.InvariantCulture)
+                + "|" + Math.Max(0, day).ToString(CultureInfo.InvariantCulture);
+            return unchecked((int)StableRandom.Hash(key, ":candidate-salt", state.Seed));
+        }
+
+        private void RecordReconciledPlayerHire(string residentId, DailyEmployeeSnapshot emp, int day)
+        {
+            if (state.Labour.IsPlayerEmployed(residentId) || string.IsNullOrWhiteSpace(emp.PrimarySkillName)) return;
+            int hireDay = Math.Max(day, state.Labour.Employer.LastUpdatedDay);
+            var existing = state.Labour.GetSkill(residentId, emp.PrimarySkillName);
+            if (existing == null)
+            {
+                state.Labour.GetOrCreateSkill(residentId, emp.PrimarySkillName, emp.NativeSkillValue, hireDay, everPlayerHired: true);
+            }
+            else if (!existing.EverPlayerHired && emp.NativeSkillValue > 0.0)
+            {
+                existing.PermanentMastery = LabourSkills.Clamp(emp.NativeSkillValue, 0.0, LabourSkills.MaxPermanentMastery);
+                existing.EverPlayerHired = true;
+            }
+            state.Labour.RecordPlayerHire(residentId, emp.PrimarySkillName, emp.NativeSkillValue, hireDay, emp.BusinessPlaceId);
+        }
+
         private void ReleasePreviousOwnerForReplacement(string employeeId)
         {
             if (string.IsNullOrEmpty(employeeId)) return;
@@ -661,7 +733,34 @@ namespace PersistentCity.Runtime
             }
         }
 
-        private string? FindBestMatchingResident(DailyEmployeeSnapshot emp, bool requirePlayerEmployed, bool requireMatchingPlace)
+        private string? FindBestMatchingPendingResident(DailyEmployeeSnapshot emp, int day)
+        {
+            if (string.IsNullOrWhiteSpace(emp.Name) || state.Labour.PendingCandidateCount == 0) return null;
+            int empAgeYears = emp.AgeInDays > 0 ? emp.AgeInDays / 365 : -1;
+            string? bestId = null;
+            int bestAgeDiff = int.MaxValue;
+
+            for (int i = 0; i < state.Citizens.Count; i++)
+            {
+                var citizen = state.Citizens[i];
+                string id = citizen.Identity.Id;
+                if (residentToEmployee.ContainsKey(id) || pendingResidentToEmployee.ContainsKey(id)) continue;
+                if (!state.Labour.IsPendingCandidate(id, day)) continue;
+                if (citizen.Identity.Female != emp.Female) continue;
+                if (!string.Equals(citizen.Identity.Name, emp.Name, StringComparison.OrdinalIgnoreCase)) continue;
+
+                int ageDiff = empAgeYears >= 0 ? Math.Abs(citizen.Identity.Age - empAgeYears) : 0;
+                if (bestId == null || ageDiff < bestAgeDiff
+                    || ageDiff == bestAgeDiff && string.CompareOrdinal(id, bestId) < 0)
+                {
+                    bestId = id;
+                    bestAgeDiff = ageDiff;
+                }
+            }
+            return bestId;
+        }
+
+        private string? FindBestMatchingHiredResident(DailyEmployeeSnapshot emp, int day, bool requirePlayerEmployed, bool requireMatchingPlace)
         {
             if (string.IsNullOrWhiteSpace(emp.Name)) return null;
             int empAgeYears = emp.AgeInDays > 0 ? emp.AgeInDays / 365 : -1;
@@ -672,7 +771,8 @@ namespace PersistentCity.Runtime
             {
                 var citizen = state.Citizens[i];
                 string id = citizen.Identity.Id;
-                if (residentToEmployee.ContainsKey(id)) continue;
+                if (residentToEmployee.ContainsKey(id) || pendingResidentToEmployee.ContainsKey(id)) continue;
+                if (state.Labour.IsPendingCandidate(id, day)) continue;
                 if (requirePlayerEmployed && !state.Labour.IsPlayerEmployed(id)) continue;
                 if (requireMatchingPlace && !string.IsNullOrEmpty(emp.BusinessPlaceId))
                 {
@@ -759,6 +859,7 @@ namespace PersistentCity.Runtime
         {
             placesById.Clear();
             addressToPlaceId.Clear();
+            addressToAllPlaceIds.Clear();
             subwayStations.Clear();
 
             for (int i = 0; i < state.Places.Count; i++)
@@ -771,6 +872,12 @@ namespace PersistentCity.Runtime
                     if (lastColon > 8)
                     {
                         string prefix = place.Id.Substring(0, lastColon);
+                        if (!addressToAllPlaceIds.TryGetValue(prefix, out var list))
+                        {
+                            list = new List<string>();
+                            addressToAllPlaceIds[prefix] = list;
+                        }
+                        list.Add(place.Id);
                         if (!addressToPlaceId.TryGetValue(prefix, out var existing)
                             || PlacePriority(place.Kind) < PlacePriority(placesById[existing].Kind))
                             addressToPlaceId[prefix] = place.Id;

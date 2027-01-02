@@ -187,18 +187,25 @@ public sealed class LabourRuntimeBridgeTests
     }
 
     [Fact]
-    public void NonLinearWageAdjustment_CheaperMidSkillAndSteeperHighSkill()
+    public void NonLinearWageAdjustment_UsesVanillaPower105Baseline()
     {
         var city = CreateCity(unemployedCount: 2, nightOwlCount: 0, studentCount: 0);
         var bridge = new LabourBridgeLogic(city);
 
-        double atZero = bridge.AdjustHourlyWageForSkill(15.0, 0.0, 1);
-        double atMid = bridge.AdjustHourlyWageForSkill(22.5, 50.0, 1);
-        double atHigh = bridge.AdjustHourlyWageForSkill(29.25, 95.0, 1);
+        double baseWage = 15.0;
+        double vanillaZero = baseWage * LabourBridgeLogic.VanillaSkillWageMultiplier(0.0);
+        double vanillaMid = baseWage * LabourBridgeLogic.VanillaSkillWageMultiplier(50.0);
+        double vanillaHigh = baseWage * LabourBridgeLogic.VanillaSkillWageMultiplier(95.0);
+
+        double atZero = bridge.AdjustHourlyWageForSkill(vanillaZero, 0.0, 1);
+        double atMid = bridge.AdjustHourlyWageForSkill(vanillaMid, 50.0, 1);
+        double atHigh = bridge.AdjustHourlyWageForSkill(vanillaHigh, 95.0, 1);
 
         Assert.Equal(15.0, atZero);
-        Assert.True(atMid < 22.5);
-        Assert.True(atHigh > 29.25);
+        Assert.Equal(Math.Round(baseWage * LabourWages.SkillMultiplier(50.0), 2, MidpointRounding.AwayFromZero), atMid);
+        Assert.Equal(Math.Round(baseWage * LabourWages.SkillMultiplier(95.0), 2, MidpointRounding.AwayFromZero), atHigh);
+        Assert.True(atMid < vanillaMid);
+        Assert.True(atHigh > vanillaHigh);
     }
 
     [Fact]
@@ -406,6 +413,107 @@ public sealed class LabourRuntimeBridgeTests
         Assert.True(bridgeAfterLoad.TryGetResidentId("emp-b", out var resB));
         Assert.Equal(first.ResidentId, resA);
         Assert.Equal(second.ResidentId, resB);
+    }
+
+    [Fact]
+    public void ReconcileEmployees_PreservesPreExistingSkilledStaffAt95()
+    {
+        var city = CreateCity(unemployedCount: 3, nightOwlCount: 0, studentCount: 0);
+        var bridge = new LabourBridgeLogic(city);
+        string shopId = bridge.ResolvePlaceId("Broadway", 10);
+        var veteran = city.Citizens[0];
+
+        int reconciled = bridge.ReconcileEmployees(new[]
+        {
+            new DailyEmployeeSnapshot("emp-vet", CustomerService, 95.0, 80f, 8, false, false, false, false,
+                shopId, HealthInsuranceTier.Gold, veteran.Identity.Name, veteran.Identity.Age * 365, veteran.Identity.Female)
+        }, day: 10);
+
+        Assert.Equal(1, reconciled);
+        Assert.True(bridge.TryGetResidentId("emp-vet", out var boundRes));
+        Assert.Equal(veteran.Identity.Id, boundRes);
+
+        var skill = city.Labour.GetSkill(veteran.Identity.Id, CustomerService);
+        Assert.NotNull(skill);
+        Assert.True(skill!.EverPlayerHired);
+        Assert.Equal(95.0, skill.PermanentMastery, 6);
+        Assert.Equal(95.0, LabourSkills.EffectiveSkill(skill, 10), 6);
+    }
+
+    [Fact]
+    public void OnTrainingFinished_UnboundEmployeeGetsPermanentOnlyDiminishingGain()
+    {
+        var city = CreateCity(unemployedCount: 1, nightOwlCount: 0, studentCount: 0);
+        var bridge = new LabourBridgeLogic(city);
+
+        double start = 60.0;
+        double after = bridge.OnTrainingFinished("emp-unbound", CustomerService, start, day: 5);
+        double headroom = 1.0 - start / LabourSkills.MaxEffectiveSkill;
+        double expected = start + LabourSkills.BaseTrainingPermanentGain * headroom * headroom;
+
+        Assert.Equal(expected, after, 6);
+        Assert.True(after > start);
+        Assert.True(after <= LabourSkills.MaxPermanentMastery);
+
+        double nearCap = bridge.OnTrainingFinished("emp-unbound", CustomerService, 99.0, day: 5);
+        Assert.Equal(LabourSkills.MaxPermanentMastery, nearCap, 6);
+    }
+
+    [Fact]
+    public void ReconcileEmployees_BindsPendingCandidatesAndNeverStealsReservations()
+    {
+        var city = CreateCity(unemployedCount: 4, nightOwlCount: 0, studentCount: 0);
+        var bridgeBefore = new LabourBridgeLogic(city);
+        string shopId = bridgeBefore.ResolvePlaceId("Broadway", 10);
+
+        var pending = bridgeBefore.OnCandidateGenerated("cand-1", shopId, CustomerService, 55.0, 15.0, null, false, new[] { shopId }, day: 4);
+        Assert.True(pending.BoundToResident);
+
+        var bridgeAfterLoad = new LabourBridgeLogic(city);
+        int reconciled = bridgeAfterLoad.ReconcileEmployees(new[]
+        {
+            new DailyEmployeeSnapshot("cand-1", CustomerService, pending.EffectiveSkill, 60f, 0, false, false, false, false,
+                shopId, HealthInsuranceTier.None, pending.Name, pending.AgeInDays, pending.Female, isCandidate: true),
+            new DailyEmployeeSnapshot("emp-same-name", CustomerService, 50.0, 70f, 8, false, false, false, false,
+                shopId, HealthInsuranceTier.None, pending.Name, pending.AgeInDays, pending.Female, isCandidate: false)
+        }, day: 4);
+
+        Assert.Equal(1, reconciled);
+        Assert.Equal(1, bridgeAfterLoad.PendingBindingCount);
+        Assert.Equal(0, bridgeAfterLoad.BoundEmployeeCount);
+        Assert.True(bridgeAfterLoad.TryGetResidentId("cand-1", out var pendingRes));
+        Assert.Equal(pending.ResidentId, pendingRes);
+        Assert.False(bridgeAfterLoad.TryGetResidentId("emp-same-name", out _));
+        Assert.True(city.Labour.IsPendingCandidate(pending.ResidentId, 4));
+    }
+
+    [Fact]
+    public void CandidateSalt_IsDeterministicAcrossBridgeReconstruction()
+    {
+        var city = CreateCity(unemployedCount: 5, nightOwlCount: 0, studentCount: 0);
+        var bridgeA = new LabourBridgeLogic(city);
+        var bridgeB = new LabourBridgeLogic(city);
+
+        int saltA = bridgeA.ComputeDeterministicSalt("emp-42", 12);
+        int saltB = bridgeB.ComputeDeterministicSalt("emp-42", 12);
+        int saltOther = bridgeA.ComputeDeterministicSalt("emp-43", 12);
+
+        Assert.Equal(saltA, saltB);
+        Assert.NotEqual(saltA, saltOther);
+    }
+
+    [Fact]
+    public void AddPlacesForAddress_CollectsAllPlaceKindsAtSameBuilding()
+    {
+        var city = CreateCity(unemployedCount: 1, nightOwlCount: 0, studentCount: 0);
+        city.Places.Add(new Place { Id = "address:Broadway:10:work", Name = "Player Work", Kind = PlaceKind.Work, Position = new Position(100, 0, 100) });
+        var bridge = new LabourBridgeLogic(city);
+
+        var places = new HashSet<string>(StringComparer.Ordinal);
+        bridge.AddPlacesForAddress("Broadway", 10, places);
+
+        Assert.Contains("address:Broadway:10:shop", places);
+        Assert.Contains("address:Broadway:10:work", places);
     }
 
     private static CityState CreateCity(int unemployedCount, int nightOwlCount, int studentCount, int retireeCount = 0)
