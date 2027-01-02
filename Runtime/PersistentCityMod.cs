@@ -246,7 +246,6 @@ namespace PersistentCity.Runtime
 
         private const int MaximumSkipStepsPerFrame = 120;
         private const int SkipEventsPerSlice = 16;
-        private int closureFrame = -1;
         private bool snapshotDue;
         private long skipFrameStarted;
         private double SkipMillisecondsLeft => PopulationFrameBudget.SkipMilliseconds
@@ -259,7 +258,7 @@ namespace PersistentCity.Runtime
                 for (int step = 1; step < MaximumSkipStepsPerFrame && !failed && simulation != null && NativeCityClock.ProcessingEconomySkip
                     && !NativeCityClock.Refused && SkipMillisecondsLeft > 0 && simulation.IsCaughtUpTo(AccountingClock.Target(Now())); step++)
                 {
-                    NativeCityClock.StepSkip();
+                    OutsideSaveEpochUnit(NativeCityClock.StepSkip);
                     UpdateCity();
                 }
             }
@@ -298,7 +297,6 @@ namespace PersistentCity.Runtime
                     }
                     return;
                 }
-                NativeMidnightWork.Settle();
                 NativeShopFloor.Update();
                 FastForwardLights.Step();
                 NativeHolidays.Step(Now(), message => log?.Warn(message));
@@ -462,9 +460,7 @@ namespace PersistentCity.Runtime
                     SuspendInspector(); return;
                 }
                 long closureStarted = Stopwatch.GetTimestamp();
-                bool closuresKnown = closureFrame == Time.frameCount && NativeCityClock.ProcessingEconomySkip && simulation.TrafficNetworkSettled;
-                bool networkReady = closuresKnown || simulation.TryRefreshTrafficClosures(frameBudget.Slice(UpdateCityClock.Elapsed(), ClockRetimeStages.SliceMilliseconds));
-                closureFrame = networkReady ? Time.frameCount : -1;
+                bool networkReady = simulation.TryRefreshTrafficClosures(frameBudget.Slice(UpdateCityClock.Elapsed(), ClockRetimeStages.SliceMilliseconds));
                 double closureElapsed = (Stopwatch.GetTimestamp() - closureStarted) * MillisecondsPerTimestamp;
                 if (!networkReady)
                 {
@@ -480,7 +476,7 @@ namespace PersistentCity.Runtime
                 RecordRoutingFrame(prepareElapsed, closureElapsed, true);
                 if (!NativeCityClock.CheckInputEpoch(target, simulation.State.Minute)) { StopAccounting(); return; }
                 ModFrames.Charge(GcAllocationSegment.ModClosures);
-                bool publishedNetwork = !closuresKnown && simulation.NetworkPublished;
+                bool publishedNetwork = simulation.NetworkPublished;
                 int roadChangeArrivals = simulation.JourneysEndedByRoadChanges;
                 if (roadChangeArrivals > loggedRoadChangeArrivals)
                     log?.Info("The city's roads differ from the saved ones: " + (roadChangeArrivals - loggedRoadChangeArrivals) + " travellers whose roads are gone arrived at once.");

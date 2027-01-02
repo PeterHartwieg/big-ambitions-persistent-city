@@ -338,7 +338,7 @@ namespace PersistentCity.Runtime
             internal double Radius;
             internal int Limit;
             internal List<Curb>? Result;
-            internal bool AnyKerb, Blocked;
+            internal bool AnyKerb, Blocked, Obstructed;
             public long Now() => Stopwatch.GetTimestamp();
             public void CollectCell(int x, int z, List<int> into) => Owner!.CollectCell(this, x, z, into);
             public void Order(List<int> nearby) => Owner!.OrderNearby(Origin, nearby);
@@ -364,7 +364,7 @@ namespace PersistentCity.Runtime
             if (!Ready || !position.IsFinite || Math.Abs(position.X) > 1000000 || Math.Abs(position.Z) > 1000000
                 || !Position.Finite(radius) || radius < 0 || radius > 100 || limit < 1 || limit > 2) { query.Search.Cancel(); return; }
             if (KnownNear(query)) return;
-            query.Blocked = false;
+            query.Blocked = query.Obstructed = false;
             var cell = Cell(position);
             query.Search.Begin(cell.X, cell.Z, (int)Math.Ceiling(radius / 50));
         }
@@ -375,16 +375,17 @@ namespace PersistentCity.Runtime
             if (!ReferenceEquals(query.Owner, this) || !Ready || query.Search.Calls > 0 && !IsCurrent) { query.Search.Cancel(); query.Result?.Clear(); return true; }
             trafficBuilder?.BeginQuery();
             if (!query.Search.Continue(query, deadline)) return false;
-            if (!query.Blocked && !query.AnyKerb) nearKnown[(query.Origin, query.Radius, query.Limit)] = (query.Result!.ToArray(), Stopwatch.GetTimestamp());
+            if (!query.Blocked && !query.AnyKerb) nearKnown[(query.Origin, query.Radius, query.Limit)] = (query.Result!.ToArray(),
+                Stopwatch.GetTimestamp() + (long)((query.Obstructed ? ObstructedKnownSeconds : NearKnownSeconds) * Stopwatch.Frequency));
             return true;
         }
 
-        private const double NearKnownSeconds = 300;
-        private readonly Dictionary<(Position, double, int), (Curb[] Curbs, long At)> nearKnown = new Dictionary<(Position, double, int), (Curb[], long)>();
+        private const double NearKnownSeconds = 300, ObstructedKnownSeconds = 20;
+        private readonly Dictionary<(Position, double, int), (Curb[] Curbs, long Until)> nearKnown = new Dictionary<(Position, double, int), (Curb[], long)>();
         private bool KnownNear(NearQuery query)
         {
             if (query.AnyKerb || !nearKnown.TryGetValue((query.Origin, query.Radius, query.Limit), out var known)
-                || Stopwatch.GetTimestamp() - known.At > NearKnownSeconds * Stopwatch.Frequency) return false;
+                || Stopwatch.GetTimestamp() > known.Until) return false;
             foreach (var curb in known.Curbs) if (Disabled(curb.Node)) return false;
             query.Result!.AddRange(known.Curbs);
             query.Search.Cancel();
@@ -421,10 +422,10 @@ namespace PersistentCity.Runtime
             var result = query.Result!;
             var road = nodes[index].Position;
             var beside = query.AnyKerb ? road : ParkingSpots.Map![ParkingSpot(index)].At;
-            if (!NavMesh.SamplePosition(Vector(beside), out NavMeshHit hit, (float)ConnectorMetres, WalkingRoutes.DryFilter)) return;
+            if (!NavMesh.SamplePosition(Vector(beside), out NavMeshHit hit, (float)ConnectorMetres, WalkingRoutes.DryFilter)) { query.Obstructed = true; return; }
             Position curb = Point(hit.position);
             foreach (var old in result) if (old.Node == index || Position.Distance(old.Position, curb) < 5) return;
-            if (!ConnectorClear(curb, road)) return;
+            if (!ConnectorClear(curb, road)) { query.Obstructed = true; return; }
             result.Add(new Curb { Node = index, Position = curb });
         }
 

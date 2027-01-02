@@ -25,7 +25,7 @@ namespace PersistentCity.Runtime
             var gcHeap = GcAllocationBegin();
             ModFrames.Begin(gcSampler, UnityEngine.Time.frameCount);
             saveEpochUnits++;
-            try { UpdateCity(); ContinueSkip(); KeepInspectorFresh(); }
+            try { NativeMidnightWork.Settle(); UpdateCity(); ContinueSkip(); KeepInspectorFresh(); }
             finally
             {
                 ModFrames.End();
@@ -34,6 +34,14 @@ namespace PersistentCity.Runtime
                 saveEpochUnits--;
                 if (saveEpochStopPending && saveEpochUnits == 0) FinishDeferredSaveEpochStop();
             }
+        }
+
+        private void OutsideSaveEpochUnit(Action step)
+        {
+            int units = saveEpochUnits;
+            saveEpochUnits = 0;
+            try { step(); }
+            finally { saveEpochUnits = units; }
         }
 
         internal void RunSaveEpochUnit(Action unit)
