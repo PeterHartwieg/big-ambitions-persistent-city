@@ -78,6 +78,7 @@
   "ShoppingRulesEnabled": true,
   "HolidaysEnabled": true,
   "RivalsRespondEnabled": true,
+  "LabourMarketEnabled": true,
   "SpendingRulesEnabled": true,
   "HigherIncomeSpendingPercent": 100,
   "CommuterCitySpendingPercent": 33,

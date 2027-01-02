@@ -41,6 +41,7 @@ namespace PersistentCity.Runtime
         public bool ShoppingRulesEnabled { get; set; } = true;
         public bool HolidaysEnabled { get; set; } = true;
         public bool RivalsRespondEnabled { get; set; } = true;
+        public bool LabourMarketEnabled { get; set; } = true;
 
         internal VisitorAreas? Areas() => !VisitorAreasEnabled ? null
             : new VisitorAreas(visitorAreas.Select(a => new VisitorArea(a.Key, a.Value.Commuters, a.Value.Tourists)), touristWeekend, touristMaximum, touristReaction);

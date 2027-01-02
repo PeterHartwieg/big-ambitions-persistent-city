@@ -927,6 +927,7 @@ namespace PersistentCity.Runtime
             ForgetStaleHoldReplay();
             vendorMarket?.Rebind(simulation);
             RebindVendorDecisionDiagnostics(simulation);
+            NativeLabourMarket.Rebind(simulation);
             ForgetResearchSnapshot();
             seenPlanningRequests = seenEventRestarts = seenInlineRestarts = 0;
             retimeAllocation.Add(RetimeAllocationStage.Rebuild, mark, GcAllocationCounter.Mark());
@@ -1215,6 +1216,13 @@ namespace PersistentCity.Runtime
             var areas = settings.Areas();
             if (areas != null) simulation.AttachVisitorAreas(areas, save.modData);
             if (settings.HolidaysEnabled) log?.Info(NativeHolidays.Attach(simulation, settings.TouristWeekendPercent));
+            if (settings.LabourMarketEnabled)
+            {
+                if (NativeLabourMarket.Attach(simulation, message => log?.Warn(message), out string labourMissing))
+                    log?.Info("Living labour market attached.");
+                else
+                    log?.Warn("Living labour market stayed off: " + labourMissing + " not found.");
+            }
             var fill = new PopulationFillCatalogue(censusPlaces, censusWorkplaces);
             if (fill.Refused) log?.Warn("Population fill detached: census refused the catalogue (" + fill.RefusalReason + "). No person is created or removed.");
             simulation.AttachPopulationFill(fill);
@@ -1396,6 +1404,7 @@ namespace PersistentCity.Runtime
             try { NativeBuildingLimit.Detach(); } catch (Exception error) { log?.Warn("Building limit unpatch failed: " + error.Message); }
             try { NativeShopCosts.Detach(); } catch (Exception error) { log?.Warn("Shop cost unpatch failed: " + error.Message); }
             NativeHolidays.Detach();
+            try { NativeLabourMarket.Detach(); } catch (Exception error) { log?.Warn("Labour market unpatch failed: " + error.Message); }
             try { NativeOfficeClients.Detach(); } catch (Exception error) { log?.Warn("Office clients unpatch failed: " + error.Message); }
             try { NativeSalePath.Unpatch(); } catch (Exception error) { log?.Warn("Sale path unpatch failed: " + error.Message); }
             inspector.Detach();
