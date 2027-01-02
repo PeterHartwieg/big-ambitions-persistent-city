@@ -56,6 +56,13 @@ namespace PersistentCity.Core
         public int RefusalCount { get { int n = 0; foreach (var pair in Refusals) n += pair.Value; return n; } }
     }
 
+    public readonly struct ResidentVisitLine
+    {
+        public ResidentVisitLine(VenueEventKind kind, string text) { Kind = kind; Text = text ?? ""; }
+        public VenueEventKind Kind { get; }
+        public string Text { get; }
+    }
+
     public static class VenueFeedbackPanel
     {
         public static IReadOnlyList<VenueFeedbackRow> Build(VenueFeedbackLog log, IReadOnlyList<string> venueIds, int day)
@@ -91,11 +98,11 @@ namespace PersistentCity.Core
             return text.ToString();
         }
 
-        public static IReadOnlyList<string> ResidentLines(VenueFeedbackLog log, string residentId, int day, Func<string, string> placeName,
+        public static IReadOnlyList<ResidentVisitLine> ResidentVisits(VenueFeedbackLog log, string residentId, int day, Func<string, string> placeName,
             Func<string, string, string>? words = null)
         {
             Func<string, string, string> w = words ?? ((_, english) => english);
-            var lines = new List<string>();
+            var lines = new List<ResidentVisitLine>();
             for (int i = 0; i < log.Count; i++)
             {
                 var item = log[i];
@@ -104,8 +111,17 @@ namespace PersistentCity.Core
                 string key = item.Kind == VenueEventKind.Visit ? VenueWords.ResidentVisit : item.Kind == VenueEventKind.Bought ? VenueWords.ResidentBought
                     : item.Kind == VenueEventKind.Refused ? VenueWords.ResidentRefused : VenueWords.ResidentMissed;
                 string cause = item.CauseKey.Length == 0 ? "" : w(item.CauseKey, VenueWords.English(item.CauseKey));
-                lines.Add(Format(w(key, VenueWords.English(key)), at, place, item.Kind == VenueEventKind.Bought ? Dollars(item.Total) : cause));
+                lines.Add(new ResidentVisitLine(item.Kind, Format(w(key, VenueWords.English(key)), at, place, item.Kind == VenueEventKind.Bought ? Dollars(item.Total) : cause)));
             }
+            return lines;
+        }
+
+        public static IReadOnlyList<string> ResidentLines(VenueFeedbackLog log, string residentId, int day, Func<string, string> placeName,
+            Func<string, string, string>? words = null)
+        {
+            var visits = ResidentVisits(log, residentId, day, placeName, words);
+            var lines = new List<string>(visits.Count);
+            for (int i = 0; i < visits.Count; i++) lines.Add(visits[i].Text);
             return lines;
         }
 
